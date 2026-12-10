@@ -15,14 +15,14 @@ const testWebGL = test.extend({
 })
 
 /** Shares provider-free account preferences across navigations in a single browser test. */
-async function seedPremiumBubbles(page: Page, baseURL: string, preset: Record<string, unknown> = {}) {
+async function seedPremiumClock(page: Page, baseURL: string, preset: Record<string, unknown> = {}, backgroundId = bubblesId) {
   await installSignedInSessionCookie(page.context(), baseURL, user)
   await page.addInitScript(() => {
     if ("serviceWorker" in navigator) {
       Object.defineProperty(navigator.serviceWorker, "register", { value: () => Promise.reject(new Error("Routed QA fixture")) })
     }
   })
-  const initialSettings = { backgroundId: bubblesId, movingBackgroundEnabled: true, ...preset }
+  const initialSettings = { backgroundId, movingBackgroundEnabled: true, ...preset }
   let chimerSettings: Record<string, unknown> = initialSettings
   await page.addInitScript(({ key, backgroundId, settings }) => {
     if (!localStorage.getItem(key)) {
@@ -40,7 +40,7 @@ async function seedPremiumBubbles(page: Page, baseURL: string, preset: Record<st
         migrations: { legacyMusicBackground: true },
       }))
     }
-  }, { key: settingsKey, backgroundId: bubblesId, settings: initialSettings })
+  }, { key: settingsKey, backgroundId, settings: initialSettings })
   await page.route("**/api/auth/session", route => route.fulfill({ json: { user, expires: new Date(Date.now() + 3600_000).toISOString() } }))
   await page.route("**/api/account/preferences", route => {
     if (route.request().method() === "PUT") {
@@ -84,7 +84,7 @@ function savedSettings(page: Page) {
 }
 
 testWebGL("website Clock runs authored-default Bubbles on GPU and commits customized Bubbles on CSS", async ({ page, baseURL }) => {
-  await seedPremiumBubbles(page, baseURL!)
+  await seedPremiumClock(page, baseURL!)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto("/clock")
   // The transition underlay can briefly share the selected Clock's test ID.
@@ -113,7 +113,7 @@ testWebGL("website Clock runs authored-default Bubbles on GPU and commits custom
 })
 
 testWebGL("ordinary Chimer and Music visualizer keep authored Bubbles CSS", async ({ page, baseURL }) => {
-  await seedPremiumBubbles(page, baseURL!)
+  await seedPremiumClock(page, baseURL!)
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const access = page.waitForResponse(response => new URL(response.url()).pathname === "/api/account/preferences" && response.ok())
   await page.goto("/chimer")
@@ -214,7 +214,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
   }
 
   testWebGL("clips the demanding preset only while fullscreen and restores authored CSS on loss", async ({ page, baseURL }) => {
-    await seedPremiumBubbles(page, baseURL!, preset)
+    await seedPremiumClock(page, baseURL!, preset)
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await seedBrowserHints(page, measuredModel, measuredVersion)
     await page.addInitScript(() => {
@@ -286,7 +286,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     ["wrong version", measuredModel, "119.0.6045.193"],
   ]) {
     testWebGL(`keeps the ${label} on CSS with the exact fullscreen geometry`, async ({ page, baseURL }) => {
-      await seedPremiumBubbles(page, baseURL!, preset)
+      await seedPremiumClock(page, baseURL!, preset)
       await page.emulateMedia({ reducedMotion: "no-preference" })
       await seedBrowserHints(page, model, version)
       await page.goto("/clock")
@@ -311,4 +311,67 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
       await expect(page.getByTestId("running-current-time")).toBeVisible()
     })
   }
+})
+
+
+test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
+  test.use({ viewport: { width: 846, height: 412 }, deviceScaleFactor: 3.5 })
+
+  test("uses the split cache only in the calibrated fullscreen and falls back on paint failure", async ({ page, baseURL }) => {
+    const hexId = "massage-lab-hex-grid"
+    const preset = { hexGridHexSize: 18, hexGridJointSize: 1, hexGridActivePercent: 60 }
+    await seedPremiumClock(page, baseURL!, preset, hexId)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "userAgentData", {
+        configurable: true,
+        value: {
+          platform: "Android",
+          mobile: true,
+          async getHighEntropyValues() {
+            return { model: "SM-N950U1", fullVersionList: [{ brand: "Google Chrome", version: "119.0.6045.67" }] }
+          },
+        },
+      })
+      const draw = CanvasRenderingContext2D.prototype.drawImage
+      CanvasRenderingContext2D.prototype.drawImage = function (...args: [CanvasImageSource, ...number[]]) {
+        if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches('canvas[class*="hexGridCanvas"]')
+          && document.documentElement.dataset.testRejectHexCache === "true") {
+          throw new DOMException("Test cache blit failure", "InvalidStateError")
+        }
+        Reflect.apply(draw, this, args)
+      }
+    })
+    await page.goto("/clock")
+    const host = page.getByTestId("chimer-premium-background")
+      .and(page.locator('[data-background-fallback-only="false"]'))
+    const canvas = host.locator('canvas[class*="hexGridCanvas"]')
+    const clock = page.getByTestId("running-current-time")
+    await expect(host).toHaveAttribute("data-background-id", hexId)
+    await expect(canvas).toBeVisible()
+    await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
+    await expect(clock).toBeVisible()
+
+    const fullscreen = page.getByRole("button", { name: "Toggle fullscreen" })
+    await fullscreen.click()
+    await expect(canvas).toHaveAttribute("data-hex-grid-renderer", "split-canvas")
+    await expect(canvas).toHaveJSProperty("width", 1269)
+    await expect(canvas).toHaveJSProperty("height", 618)
+    await expect(clock).toBeVisible()
+    await expect.poll(() => savedSettings(page)).toMatchObject({ backgroundId: hexId, ...preset })
+
+    await page.evaluate(() => document.exitFullscreen())
+    await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
+    await expect(canvas).toBeVisible()
+    await clock.click()
+    await fullscreen.click()
+    await expect(canvas).toHaveAttribute("data-hex-grid-renderer", "split-canvas")
+    await page.evaluate(() => { document.documentElement.dataset.testRejectHexCache = "true" })
+    await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
+    await expect(canvas).toBeVisible()
+    await expect(clock).toBeVisible()
+    const rgb = await canvas.evaluate((element: HTMLCanvasElement) =>
+      Array.from(element.getContext("2d")!.getImageData(590, 280, 1, 1).data))
+    expect(rgb.slice(0, 3).some(channel => channel > 0)).toBe(true)
+  })
 })
