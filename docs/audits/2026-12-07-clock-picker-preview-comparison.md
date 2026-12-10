@@ -75,3 +75,9 @@ The S22 Ultra ran Chrome 158 with a 748 × 298 CSS-pixel picker at DPR 3.75. The
 | Ripple Grid | 1,372 / 1,415 ms | 350 / 503 ms | 327 / 524 ms | 870 / 781 ms |
 
 The recorded preview became ready sooner in all three warm pairs. The live preview became ready sooner in the cold Bubbles sample. All six warm swipes advanced the picker and each close restored the prior Clock. The short callback samples measured about 16.7–16.8 ms at p95 for both treatments. Local media fulfillment and short sampling limit conclusions about external transfer and sustained playback under input. Recorded previews remain the selected policy, with still images when animation is unavailable or explicitly disabled.
+
+## Note 8 cold recorded picker under delayed media delivery
+
+The ordinary Clock build `102a6849` used Chrome 119 on Android 9 with the tab cache and service worker bypassed. An isolated loopback fixture supplied the approved legacy WebM recordings and WebP posters for DNA and Hypercube from verified local bytes. The picker opened in 1,144 ms. DNA remained at video ready state 0 while its request was held. A trusted touch swipe advanced to Hypercube while DNA was still pending. The Hypercube video began decoding after the fixture's fixed 1.5-second response delay and reported advancing video frames at 2.000 and 2.083 seconds.
+
+Closing removed the preview nodes, kept visible Clock digits and preserved the original Solid Color settings byte for byte. The temporary tab closed and the original foreground, display, rotation and radios were restored. This verifies the recorded picker with simulated response latency and the legacy asset source. Delivery of the published version 3 recordings remains a separate measurement.
