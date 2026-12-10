@@ -82,7 +82,7 @@ export function ClockAndroidCompatibilityGuide() {
           </div>
           <div>
             <dt className="font-medium">Android 9 browser tests</dt>
-            <dd>On a Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second near the end of a 20-minute fullscreen test.</dd>
+            <dd>On a Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second near the end of a 20-minute fullscreen landscape test.</dd>
             <dd>Descent’s updated Canvas fallback averaged 60 frames per second in fullscreen landscape Chrome on the Galaxy Note 8 with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
           </div>
           <div>

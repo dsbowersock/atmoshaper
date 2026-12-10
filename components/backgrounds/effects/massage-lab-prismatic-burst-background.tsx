@@ -295,13 +295,20 @@ export default function MassageLabPrismaticBurstBackground({
     const maySpecialize = prismaticBurstClockStockShader && isMeasuredStockOptions(options)
     const maySpecializeInstalled = mayUseInstalled && isMeasuredInstalledOptions(options)
     const visualViewport = maySpecialize ? window.visualViewport : null
+    let rendererReady = false
+    let awaitingResizedStill = false
+    const reportReady = (ready: boolean) => {
+      rendererReady = ready
+      if (ready) awaitingResizedStill = false
+      onRenderReadyChange?.(ready)
+    }
     const createGpuReadiness = () => onRenderReadyChange
-      ? observeWebGLTrialFrame(gl, pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 1 }), onRenderReadyChange)
+      ? observeWebGLTrialFrame(gl, pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 1 }), reportReady)
       : undefined
     let gpuReadiness: ReturnType<typeof createGpuReadiness>
     let fallbackFrame = 0
-    const readiness = onRenderReadyChange && canObserveWebGlBitmap()
-      ? observeWebGlFirstDraw(gl, onRenderReadyChange, {
+    const createBitmapReadiness = () => onRenderReadyChange && canObserveWebGlBitmap()
+      ? observeWebGlFirstDraw(gl, reportReady, {
         fallbackOnResize: true,
         fallbackOnDrawError: true,
         onBitmapFailure: () => {
@@ -312,6 +319,7 @@ export default function MassageLabPrismaticBurstBackground({
         },
       })
       : undefined
+    let readiness = createBitmapReadiness()
     if (!readiness) gpuReadiness = createGpuReadiness()
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -324,12 +332,13 @@ export default function MassageLabPrismaticBurstBackground({
     let width = 1
     let height = 1
 
-    const shouldAnimate = () => shouldAnimateAmbientBackground({
+    const shouldAnimate = (documentHidden = document.visibilityState !== "visible") => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
       ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
-      documentHidden: document.visibilityState !== "visible",
+      documentHidden,
     })
+    const willContinue = (animate: boolean) => animate && (options.speed > 1e-6 || options.animationType === "hover")
 
     const resize = () => {
       const bounds = canvas.getBoundingClientRect()
@@ -340,11 +349,22 @@ export default function MassageLabPrismaticBurstBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
-        const replacePendingSample = gpuReadiness?.isPending()
-        if (replacePendingSample) gpuReadiness?.dispose()
+        // A still only paints once after a resize. Its old verified framebuffer
+        // cannot establish readiness for the new blank backing.
+        const replaceVerifiedStill = (rendererReady || awaitingResizedStill) && !willContinue(shouldAnimate(false))
+        const replaceGpuSample = gpuReadiness && (replaceVerifiedStill || gpuReadiness.isPending())
+        if (replaceVerifiedStill) {
+          awaitingResizedStill = true
+          readiness?.release()
+        }
+        if (replaceGpuSample) gpuReadiness?.dispose()
         canvas.width = width
         canvas.height = height
-        if (replacePendingSample) gpuReadiness = createGpuReadiness()
+        if (replaceGpuSample) gpuReadiness = createGpuReadiness()
+        if (replaceVerifiedStill) {
+          readiness = gpuReadiness ? undefined : createBitmapReadiness()
+          if (!readiness && !gpuReadiness) gpuReadiness = createGpuReadiness()
+        }
       }
 
       gl.viewport(0, 0, width, height)
@@ -409,7 +429,7 @@ export default function MassageLabPrismaticBurstBackground({
           renderPrismaticBurst(gl, authored, width, height, time, smooth, options)
         }
       }
-      const shouldContinue = animate && (options.speed > 1e-6 || options.animationType === "hover")
+      const shouldContinue = willContinue(animate)
       // Bitmap verification can install the GPU observer after a failed draw.
       // The new observer must wait for a separate frame.
       gpuReadiness?.sample()

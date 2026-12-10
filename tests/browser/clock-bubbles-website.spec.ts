@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test"
 import { centerCarouselItem } from "./carousel-test-helpers"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
+import { settlesWithin } from "../helpers/async-control.mjs"
 
 const bubblesId = "massage-lab-bubble"
 const settingsKey = "massagelab-chimer-settings"
@@ -61,7 +62,7 @@ async function seedPremiumClock(page: Page, baseURL: string, preset: Record<stri
 }
 
 async function loseWebGL(canvas: Locator) {
-  await canvas.evaluate((element: HTMLCanvasElement) => {
+  await settlesWithin(canvas.evaluate((element: HTMLCanvasElement) => {
     const extension = element.getContext("webgl")?.getExtension("WEBGL_lose_context")
     if (!extension) throw new Error("Bubbles WebGL context loss is unavailable")
 
@@ -69,7 +70,7 @@ async function loseWebGL(canvas: Locator) {
       element.addEventListener("webglcontextlost", () => resolve(), { once: true })
       extension.loseContext()
     })
-  })
+  }), 10_000, "Bubbles WebGL context loss did not arrive")
 }
 
 async function expectCss(host: Locator, blur: number) {
@@ -183,6 +184,7 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
   await expect(host.locator("canvas")).toHaveCount(0)
   await expect(host.locator('[class*="bubbleOrbOne"]')).toHaveCSS("animation-duration", "60s")
   await expect(status).toHaveText("Preview playing")
+  expect(await savedSettings(page)).toEqual(original)
   await preview.getByRole("button", { name: "Reset to defaults" }).click()
   await pollFrame(() => effect.getAttribute("data-active-renderer")).toBe("webgl")
   await loseWebGL(host.locator("canvas"))
@@ -342,6 +344,15 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
           },
         },
       })
+      const isContextLost = CanvasRenderingContext2D.prototype.isContextLost
+      CanvasRenderingContext2D.prototype.isContextLost = function () {
+        if (this.canvas.matches('canvas[class*="hexGridCanvas"]')
+          && document.documentElement.dataset.testLoseHexContext === "true") {
+          document.documentElement.dataset.testObservedHexLoss = "true"
+          return true
+        }
+        return isContextLost.call(this)
+      }
       const draw = CanvasRenderingContext2D.prototype.drawImage
       CanvasRenderingContext2D.prototype.drawImage = function (...args: [CanvasImageSource, ...number[]]) {
         if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches('canvas[class*="hexGridCanvas"]')
@@ -356,6 +367,17 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
       .and(page.locator('[data-background-fallback-only="false"]'))
     const canvas = host.locator('canvas[class*="hexGridCanvas"]')
     const clock = page.getByTestId("running-current-time")
+    const readPattern = () => canvas.evaluate((element: HTMLCanvasElement) => {
+      const pixels = element.getContext("2d")!.getImageData(590, 240, 72, 72).data
+      let backdrop = 0
+      let tiles = 0
+      for (let index = 0; index < pixels.length; index += 4) {
+        if (pixels[index + 3] !== 255) continue
+        if (pixels[index] === 18 && pixels[index + 1] === 22 && pixels[index + 2] === 26) backdrop++
+        else tiles++
+      }
+      return { joints: backdrop > 10, tiles: tiles > 100 }
+    })
     await expect(host).toHaveAttribute("data-background-id", hexId)
     await expect(canvas).toBeVisible()
     await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
@@ -375,13 +397,26 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
     await clock.click()
     await fullscreen.click()
     await expect(canvas).toHaveAttribute("data-hex-grid-renderer", "split-canvas")
+
+    // Only the visible drawing surface is lost. The cache should survive a
+    // scheduled frame before the unchanged-size restore can use it again.
+    await canvas.evaluate((element: HTMLCanvasElement) => {
+      document.documentElement.dataset.testLoseHexContext = "true"
+      element.getContext("2d")!.reset()
+    })
+    await expect(page.locator("html")).toHaveAttribute("data-test-observed-hex-loss", "true")
+    await canvas.evaluate((element: HTMLCanvasElement) => {
+      delete document.documentElement.dataset.testLoseHexContext
+      element.dispatchEvent(new Event("contextrestored"))
+    })
+    await expect(canvas).toHaveAttribute("data-hex-grid-renderer", "split-canvas")
+    await expect.poll(readPattern).toEqual({ joints: true, tiles: true })
+
     await page.evaluate(() => { document.documentElement.dataset.testRejectHexCache = "true" })
     await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
     await expect(canvas).toBeVisible()
     await expect(clock).toBeVisible()
-    const rgb = await canvas.evaluate((element: HTMLCanvasElement) =>
-      Array.from(element.getContext("2d")!.getImageData(590, 280, 1, 1).data))
-    expect(rgb.slice(0, 3).some(channel => channel > 0)).toBe(true)
+    await expect.poll(readPattern).toEqual({ joints: true, tiles: true })
 
     // Emulate the drawing-state reset of a restored 2D context at unchanged size.
     await canvas.evaluate((element: HTMLCanvasElement) => {

@@ -636,6 +636,7 @@ for (const blankFrame of [false, true]) {
     })).toBe(true)
 
     if (blankFrame) {
+      await page.clock.runFor(100)
       await expect(status).toHaveText("Loading preview…")
       await page.clock.fastForward(16_000)
       await expect(status).toHaveText("Live preview unavailable")
@@ -3679,6 +3680,48 @@ test("Kaleidoscope Rays Clock trial verifies a fresh draw after an isolated WebG
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)
 })
+
+for (const { mode, verifier, width } of [
+  { mode: "compact", verifier: "bitmap", width: 350 },
+  { mode: "compact", verifier: "WebGL 2", width: 350 },
+  { mode: "reduced-motion", verifier: "bitmap", width: 500 },
+]) {
+  test(`Kaleidoscope Rays trial verifies its resized ${mode} still with ${verifier}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 420 })
+    await page.addInitScript(disableBitmap => {
+      if (disableBitmap) Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
+      const draw = WebGL2RenderingContext.prototype.drawArrays
+      WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+        if (this.canvas instanceof HTMLCanvasElement
+          && this.canvas.closest('[data-testid="clock-trial-background"]')
+          && document.documentElement.dataset.blankPrismaticResize === "true") {
+          this.clear(this.COLOR_BUFFER_BIT)
+          document.documentElement.dataset.prismaticResizeCleared = "true"
+          return
+        }
+        Reflect.apply(draw, this, args)
+      }
+    }, verifier === "WebGL 2")
+
+    const preview = await openControlledClockTrial(page, "massage-lab-prismatic-burst", "Kaleidoscope Rays",
+      mode === "reduced-motion" ? () => page.emulateMedia({ reducedMotion: "reduce" }) : undefined)
+    const status = preview.getByRole("status")
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+    await page.clock.fastForward(20_000)
+
+    await page.evaluate(() => { document.documentElement.dataset.blankPrismaticResize = "true" })
+    await page.setViewportSize({ width: width - 20, height: 420 })
+    await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-prismatic-resize-cleared")).toBe("true")
+    await expect(status).toHaveText("Recovering preview…")
+    await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+
+    await page.evaluate(() => { delete document.documentElement.dataset.blankPrismaticResize })
+    await page.setViewportSize({ width: width - 10, height: 420 })
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+    await page.clock.fastForward(11_000)
+    await expect(preview).toHaveCount(0)
+  })
+}
 
 test("Scanline Clock trial retries a failed bitmap worker on a fresh WebGL 2 canvas", async ({ page }) => {
   await page.setViewportSize({ width: 350, height: 420 })

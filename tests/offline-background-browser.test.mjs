@@ -1376,6 +1376,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await effectPage.goto(new URL("clock-effect.html", entry).href)
         await effectPage.evaluate(motion => {
           Object.defineProperty(window, "devicePixelRatio", { value: 2 })
+          window.clockDrawTarget = "massage-lab-dotted-glow"
+          window.clockTargetDraws = 0
           return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", motion)
         }, motion)
         const fallback = shimmer.locator("canvas")
@@ -1408,12 +1410,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           const restoredFrame = await readFrame()
           await expect.poll(readFrame, { timeout: 3_000 }).not.toBe(restoredFrame)
         } else {
-          const staysStill = await fallback.evaluate(async canvas => {
+          const still = await fallback.evaluate(async canvas => {
             const before = canvas.toDataURL()
+            const beforeDraws = window.clockTargetDraws
             await new Promise(resolve => setTimeout(resolve, 200))
-            return canvas.toDataURL() === before
+            return {
+              unchangedPixels: canvas.toDataURL() === before,
+              continuedDraws: window.clockTargetDraws - beforeDraws,
+            }
           })
-          assert.equal(staysStill, true, "Restored Shimmer stays still with Motion Off")
+          assert.deepEqual(still, { unchangedPixels: true, continuedDraws: 0 },
+            "Restored Shimmer stays still without drawing again with Motion Off")
         }
       }
 
@@ -1541,10 +1548,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         try {
           await mkdir(evidence, { recursive: true })
           const diagnostics = await Promise.allSettled([
-            effectPage.evaluate(() => ({
+            settlesWithin(effectPage.evaluate(() => ({
               renderer: document.querySelector("[data-offline-background]")?.getAttribute("data-offline-background") ?? null,
               prism: window.readPrismState?.(),
-            })).catch(() => ({ renderer: null }))
+            })), 3_000, "Packaged renderer state could not be read in time").catch(() => ({ renderer: null }))
               .then(details => writeFile(path.join(evidence, "packaged-renderer-failure.json"), JSON.stringify({
                 ...details, message: error.message, errors, foreign,
               }, null, 2))),

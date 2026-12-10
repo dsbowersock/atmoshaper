@@ -27,10 +27,10 @@ export function observeWebGlFirstDraw(
   const start = performance.now()
   let deadline = start + SAMPLE_WINDOW_MS
   let hiddenSince = document.visibilityState === "visible" ? undefined : start
-  let visibilityRevision = 0
   let nextSampleAt = 0
   let samples = 0
   let pending = false
+  let awaitingVisibleSample = false
   let stopped = false
   let ready = false
   let reader: Worker | undefined
@@ -87,10 +87,11 @@ export function observeWebGlFirstDraw(
   }
 
   function scheduleDeadline() {
+    if (timeout !== undefined) return
     timeout = window.setTimeout(() => {
       timeout = undefined
       if (document.visibilityState !== "visible") return
-      if (pending) failBitmap()
+      if (pending || awaitingVisibleSample) failBitmap()
       else finishExhaustedSamples()
     }, Math.max(0, deadline - performance.now()))
   }
@@ -100,7 +101,16 @@ export function observeWebGlFirstDraw(
     if (document.visibilityState !== "visible") {
       if (hiddenSince === undefined) {
         hiddenSince = now
-        visibilityRevision += 1
+        if (pending) {
+          // Refund this invisible attempt and retire its worker. A late reply
+          // cannot block or settle the capture from the resumed still frame.
+          pending = false
+          awaitingVisibleSample = true
+          samples -= 1
+          nextSampleAt = now
+          reader?.terminate()
+          reader = undefined
+        }
       }
       if (timeout !== undefined) window.clearTimeout(timeout)
       if (retryTimeout !== undefined) window.clearTimeout(retryTimeout)
@@ -111,7 +121,7 @@ export function observeWebGlFirstDraw(
       deadline += hiddenDuration
       nextSampleAt += hiddenDuration
       hiddenSince = undefined
-      if (reader) scheduleDeadline()
+      if (reader || awaitingVisibleSample) scheduleDeadline()
     }
   }
 
@@ -144,7 +154,7 @@ export function observeWebGlFirstDraw(
     }, Math.ceil(Math.max(0, nextSampleAt - now)))
   }
 
-  function sampleMissed(revision: number, sampleVisibility: number) {
+  function sampleMissed(revision: number) {
     if (stopped) return
     const now = performance.now()
     // A pending capture timed out even when its reply beats the timer callback.
@@ -154,7 +164,7 @@ export function observeWebGlFirstDraw(
     }
     // A capture invalidated by visibility or resize cannot prove a blank frame.
     // Retry with the existing cadence and visible deadline.
-    if (sampleVisibility !== visibilityRevision) samples -= 1
+    if (document.visibilityState !== "visible") samples -= 1
     else if (observeFramebuffer() !== revision) {
       if (fallbackOnResize) sampleInvalidated = true
       else samples -= 1
@@ -166,6 +176,8 @@ export function observeWebGlFirstDraw(
   return {
     drawn(redraw?: () => void) {
       if (stopped) return
+      // A visibility redraw can run before the observer's listener.
+      if (hiddenSince !== undefined || document.visibilityState !== "visible") handleVisibilityChange()
       const revision = observeFramebuffer()
       redrawStill = redraw
       if (retryTimeout !== undefined && !redraw) {
@@ -201,43 +213,50 @@ export function observeWebGlFirstDraw(
 
       const width = Math.min(drawingBufferWidth, MAX_SAMPLE_EDGE)
       const height = Math.min(drawingBufferHeight, MAX_SAMPLE_EDGE)
-      const sampleVisibility = visibilityRevision
-      const isCurrent = () => !stopped && performance.now() < deadline && document.visibilityState === "visible"
-        && sampleVisibility === visibilityRevision && !context.isContextLost() && observeFramebuffer() === revision
+      const isCurrent = () => performance.now() < deadline && document.visibilityState === "visible"
+        && !context.isContextLost() && observeFramebuffer() === revision
       nextSampleAt = now + SAMPLE_INTERVAL_MS
       samples += 1
       pending = true
+      awaitingVisibleSample = false
 
       try {
         if (!reader) {
           reader = new Worker(new URL("./observe-webgl-first-draw.worker.ts", import.meta.url), { type: "module" })
-          reader.onerror = event => {
-            event.preventDefault()
-            failBitmap()
-          }
           scheduleDeadline()
         }
-        reader.onmessage = (event: MessageEvent<boolean>) => {
+        const captureReader = reader
+        const ownsCapture = () => !stopped && reader === captureReader
+        captureReader.onerror = event => {
+          event.preventDefault()
+          if (ownsCapture()) failBitmap()
+        }
+        captureReader.onmessage = (event: MessageEvent<boolean>) => {
+          if (!ownsCapture()) return
           pending = false
           if (event.data === true && isCurrent()) {
             stop()
             ready = true
             onReady(true)
           } else {
-            sampleMissed(revision, sampleVisibility)
+            sampleMissed(revision)
           }
         }
 
         void createImageBitmap(context.canvas, { resizeWidth: width, resizeHeight: height, resizeQuality: "low" })
           .then(bitmap => {
-            if (!reader || !isCurrent()) {
+            if (!ownsCapture()) {
               bitmap.close()
-              sampleMissed(revision, sampleVisibility)
+              return
+            }
+            if (!isCurrent()) {
+              bitmap.close()
+              sampleMissed(revision)
               return
             }
             try {
               if (bitmap.width === width && bitmap.height === height) {
-                reader.postMessage({ bitmap, minimumChannel, minimumAlpha, minimumPixels }, [bitmap])
+                captureReader.postMessage({ bitmap, minimumChannel, minimumAlpha, minimumPixels }, [bitmap])
                 return
               }
             } catch {
@@ -245,7 +264,7 @@ export function observeWebGlFirstDraw(
             }
             bitmap.close()
             failBitmap()
-          }, failBitmap)
+          }, () => { if (ownsCapture()) failBitmap() })
       } catch {
         failBitmap()
       }

@@ -107,6 +107,7 @@ describe("preview WebGL draw readiness", () => {
     const receipts = []
     const disposed = []
     let resolution
+    let rejection
     let now = 100
     let visible = false
     let holdReplies = false
@@ -154,7 +155,8 @@ describe("preview WebGL draw readiness", () => {
       createImageBitmap(source, options) {
         const painted = visible
         receipts.push({ source, options })
-        return new Promise(resolve => {
+        return new Promise((resolve, reject) => {
+          rejection = reject
           resolution = () => resolve({ width: 64, height: 64, painted, close() { disposed.push(true) } })
         })
       },
@@ -188,6 +190,7 @@ describe("preview WebGL draw readiness", () => {
         holdReplies = false
         workerReply()
       },
+      bitmapCompletion() { return { resolve: resolution, reject: rejection } },
       async resolve() {
         resolution()
         await Promise.resolve()
@@ -250,15 +253,44 @@ describe("preview WebGL draw readiness", () => {
 
     frame.setVisibility("visible")
     redraw()
+    assert.equal(frame.receipts.length, 2)
     frame.releaseReply()
     assert.deepEqual(reports, [])
-    frame.advance(0)
-    assert.equal(frame.receipts.length, 2)
+    assert.equal(observer.isPending(), true)
     await frame.resolve()
     assert.deepEqual(reports, [true])
     assert.equal(failures, 0)
     observer.release()
   })
+
+  for (const outcome of ["resolve", "reject"]) {
+    it(`ignores a hidden bitmap that ${outcome}s after a replacement draw`, async t => {
+      const frame = useFrameCapture(t)
+      const reports = []
+      let failures = 0
+      const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready), {
+        onBitmapFailure: () => { failures++ },
+      })
+      frame.paintVisiblePixels()
+      observer.drawn()
+      const stale = frame.bitmapCompletion()
+      frame.setVisibility("hidden")
+      frame.advance(300)
+      frame.setVisibility("visible")
+      observer.drawn()
+      assert.equal(frame.receipts.length, 2)
+
+      stale[outcome](new Error("Previous bitmap lost"))
+      await Promise.resolve()
+      assert.equal(observer.isPending(), true)
+      assert.equal(failures, 0)
+      assert.deepEqual(reports, [])
+      if (outcome === "resolve") assert.equal(frame.disposed.length, 1)
+      await frame.resolve()
+      assert.deepEqual(reports, [true])
+      observer.release()
+    })
+  }
 
   it("enforces the remaining visible deadline after a hidden interval", async t => {
     const frame = useFrameCapture(t)
@@ -577,8 +609,10 @@ describe("preview WebGL draw readiness", () => {
       frame.context.drawingBufferWidth += 4
       frame.releaseReply()
     }
-    frame.advance(11_000)
+    assert.equal(fallbacks, 1)
+    frame.advance(180)
     assert.equal(frame.receipts.length, 4)
+    frame.advance(11_000)
     assert.equal(fallbacks, 1)
     assert.deepEqual(reports, [])
     observer.release()

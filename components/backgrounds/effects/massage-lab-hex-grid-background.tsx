@@ -220,10 +220,14 @@ export default function MassageLabHexGridBackground({
     }
 
     const draw = (animate: boolean, timestamp = performance.now()) => {
-      if (cache && animate && drawCachedHexGrid(context, cache, cells, timestamp, resolved, pixelRatio)) {
-        if (canvas.dataset.hexGridRenderer !== "split-canvas") canvas.dataset.hexGridRenderer = "split-canvas"
-        firstFrame?.painted()
-        return
+      if (cache && animate) {
+        if (drawCachedHexGrid(context, cache, cells, timestamp, resolved, pixelRatio)) {
+          if (canvas.dataset.hexGridRenderer !== "split-canvas") canvas.dataset.hexGridRenderer = "split-canvas"
+          firstFrame?.painted()
+          return
+        }
+        // The visible canvas can recover without rebuilding the offscreen layers.
+        if (context.isContextLost?.()) return
       }
       if (animate) discardCache()
       else delete canvas.dataset.hexGridRenderer
