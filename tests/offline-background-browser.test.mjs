@@ -451,11 +451,78 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await effectPage.evaluate(({ firstColor, fullscreen, failCompile, motion, ua }) => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
           Object.defineProperty(navigator, "userAgent", { value: `Version/4.0 Chrome/${ua} Mobile Safari/537.36` })
+          // Observe the renderer's own submissions. Polling synchronous GL
+          // introspection on a large software-backed canvas can stall Chromium.
+          const prototype = WebGL2RenderingContext.prototype
+          const shaderRoles = new WeakMap(), programs = new WeakMap()
+          const activePrograms = new WeakMap(), uniforms = new WeakMap()
+          const native = {
+            shaderSource: prototype.shaderSource, attachShader: prototype.attachShader,
+            getUniformLocation: prototype.getUniformLocation, useProgram: prototype.useProgram,
+            uniform1f: prototype.uniform1f, uniform1i: prototype.uniform1i, drawArrays: prototype.drawArrays,
+          }
+          let compiled = 0
+          let latestDraw
+          let originalCanvas
+          prototype.shaderSource = function (shader, source) {
+            if (source.includes("float layeredNoise(vec2 fragPx)") && source.includes("float rayPattern")) {
+              shaderRoles.set(shader, source.includes("if (product > 0.5)"))
+              compiled++
+            }
+            return native.shaderSource.call(this, shader, source)
+          }
+          prototype.attachShader = function (program, shader) {
+            const result = native.attachShader.call(this, program, shader)
+            if (shaderRoles.has(shader)) programs.set(program, { specialized: shaderRoles.get(shader) })
+            return result
+          }
+          prototype.getUniformLocation = function (program, name) {
+            const uniform = native.getUniformLocation.call(this, program, name)
+            if (uniform && programs.has(program) && (name === "uTime" || name === "uColorCount")) {
+              uniforms.set(uniform, name)
+            }
+            return uniform
+          }
+          prototype.useProgram = function (program) {
+            const result = native.useProgram.call(this, program)
+            activePrograms.set(this, programs.get(program))
+            return result
+          }
+          prototype.uniform1f = function (uniform, value) {
+            const result = native.uniform1f.call(this, uniform, value)
+            const program = activePrograms.get(this)
+            if (program && uniforms.get(uniform) === "uTime") program.time = value
+            return result
+          }
+          prototype.uniform1i = function (uniform, value) {
+            const result = native.uniform1i.call(this, uniform, value)
+            const program = activePrograms.get(this)
+            if (program && uniforms.get(uniform) === "uColorCount") program.gradientColors = value
+            return result
+          }
+          const selector = '[data-offline-background="massage-lab-prismatic-burst"] canvas'
+          prototype.drawArrays = function (...args) {
+            const result = native.drawArrays.apply(this, args)
+            const program = activePrograms.get(this)
+            if (program && this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
+              latestDraw = { ...program, canvas: this.canvas }
+            }
+            return result
+          }
+          window.readPrismState = (rememberCanvas = false) => {
+            if (rememberCanvas) originalCanvas = latestDraw?.canvas
+            const canvas = document.querySelector(selector)
+            return {
+              specialized: latestDraw?.specialized, gradientColors: latestDraw?.gradientColors,
+              time: latestDraw?.time, sameCanvas: Boolean(latestDraw && latestDraw.canvas === originalCanvas),
+              canvasMounted: Boolean(canvas), compiled, backing: canvas && [canvas.width, canvas.height],
+              bridgeStatuses: window.clockEffectStatuses,
+            }
+          }
           if (failCompile) {
-            const prototype = WebGL2RenderingContext.prototype
             const getShaderParameter = prototype.getShaderParameter
             prototype.getShaderParameter = function (shader, parameter) {
-              if (parameter === this.COMPILE_STATUS && this.getShaderSource(shader)?.includes("if (product > 0.5)")) {
+              if (parameter === this.COMPILE_STATUS && shaderRoles.get(shader) === true) {
                 window.prismCompileRejected = true
                 return false
               }
@@ -466,28 +533,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             false, false, false, fullscreen)
         }, { firstColor, fullscreen, failCompile, motion, ua })
       }
-      const prismState = () => prismCanvas.evaluate(canvas => {
-        const gl = canvas.getContext("webgl2")
-        const program = gl?.getParameter(gl.CURRENT_PROGRAM)
-        if (!program) return null
-        const fragment = gl.getAttachedShaders(program)?.find(shader => gl.getShaderParameter(shader, gl.SHADER_TYPE) === gl.FRAGMENT_SHADER)
-        if (!fragment) return null
-        return {
-          specialized: gl.getShaderSource(fragment)?.includes("if (product > 0.5)"),
-          gradientColors: gl.getUniform(program, gl.getUniformLocation(program, "uColorCount")),
-          time: gl.getUniform(program, gl.getUniformLocation(program, "uTime")),
-          sameCanvas: canvas === window.prismCanvas,
-        }
-      })
+      const prismState = () => effectPage.evaluate(() => window.readPrismState())
       await showPrism("#8a5cf6", false)
-      await expect.poll(async () => (await prismState())?.specialized).toBe(false)
-      await expect.poll(async () => (await prismState())?.time).toBeGreaterThan(0.1)
-      let previousPrismTime = await prismCanvas.evaluate(canvas => {
-        window.prismCanvas = canvas
-        const gl = canvas.getContext("webgl2")
-        const program = gl.getParameter(gl.CURRENT_PROGRAM)
-        return gl.getUniform(program, gl.getUniformLocation(program, "uTime"))
-      })
+      await expect(prismCanvas).toBeVisible({ timeout: 12_000 })
+      await expect.poll(prismState, { timeout: 12_000 })
+        .toMatchObject({ specialized: false, gradientColors: 4 })
+      await expect.poll(async () => (await prismState()).time).toBeGreaterThan(0.1)
+      let previousPrismTime = await effectPage.evaluate(() => window.readPrismState(true).time)
       for (const fullscreen of [true, false, true]) {
         await effectPage.evaluate(enabled => window.atmoSetPrismaticBurstFullscreen(enabled), fullscreen)
         await expect.poll(async () => (await prismState())?.specialized).toBe(fullscreen)
@@ -1192,10 +1244,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         try {
           await mkdir(evidence, { recursive: true })
           const diagnostics = await Promise.allSettled([
-            effectPage.evaluate(() => document.querySelector("[data-offline-background]")?.getAttribute("data-offline-background") ?? null)
-              .catch(() => null)
-              .then(renderer => writeFile(path.join(evidence, "packaged-renderer-failure.json"), JSON.stringify({
-                renderer, message: error.message, errors, foreign,
+            effectPage.evaluate(() => ({
+              renderer: document.querySelector("[data-offline-background]")?.getAttribute("data-offline-background") ?? null,
+              prism: window.readPrismState?.(),
+            })).catch(() => ({ renderer: null }))
+              .then(details => writeFile(path.join(evidence, "packaged-renderer-failure.json"), JSON.stringify({
+                ...details, message: error.message, errors, foreign,
               }, null, 2))),
             effectPage.screenshot({ path: path.join(evidence, "packaged-renderer-failure.png"), timeout: 3000 }),
           ])
