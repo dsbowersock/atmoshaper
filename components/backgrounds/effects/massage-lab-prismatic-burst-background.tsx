@@ -327,11 +327,14 @@ export default function MassageLabPrismaticBurstBackground({
         return
       }
 
-      const dt = Math.max(0, timestamp - lastFrameTime) / 1000
-      lastFrameTime = timestamp
+      // Resize draws use performance.now(), which can be ahead of the next
+      // animation callback's timestamp. Keep the shader and pointer clocks monotonic.
+      const frameTime = Math.max(timestamp, lastFrameTime)
+      const dt = (frameTime - lastFrameTime) / 1000
+      lastFrameTime = frameTime
       const animate = shouldAnimate()
       if (animate) {
-        elapsedTime = (timestamp - startTime) / 1000
+        elapsedTime = (frameTime - startTime) / 1000
       }
 
       const tau = 0.02 + options.hoverDampness * 0.5
