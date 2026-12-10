@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-10 — Note 8 Hex grid and installed Canvas acceptance
+
+The Note 8 Chrome 119 Hex grid cache held about 58 presentations per second near the end of both measured 20-minute landscape runs. Matched optics, live fade timing, fullscreen reentry, Motion Off, unsupported settings, and reopening the saved preset passed. The compatibility guide and purchase notice now identify the two measured profiles and retain the original short-run results as historical evidence. The installed S22 Ultra completed separate 20-minute Currents and Code Confetti holds with readable native digits and the intended motion. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#note-8-ordinary-hex-grid-sustained-retest)
+
 ## 2026-12-10 — Installed Constellations and recorded picker
 
 Scoped the packed Constellations renderer to the measured installed S22 Ultra WebView, saved stock settings and fullscreen geometry. Exit and reentry keep the same canvas and elapsed time. The Note 8 saved Motion Off fix holds the authored frame as native seconds advance. The compatibility guide and purchase notices now distinguish both installed Constellations results from the Moto X browser sample.
