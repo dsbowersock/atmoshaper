@@ -2109,13 +2109,13 @@ export function MassageLabDottedGlowBackground({
     let hasFrame = false
     let lastPaintTime: number | undefined
 
-    let disposed = false
-    let attemptedClockBatch = false
+    let clockBatchAttempt: { dots: DottedGlowDot[] } | undefined
     let clockBatchRecoveryPending = false
     let clockBatch: DottedGlowClockBatch | undefined
     let batchSurface: HTMLCanvasElement | undefined
     const clockBatchControls = dottedGlowClockWebGL && gap === 14 && radius === 1.7
       && opacity === 0.58 && resolved.glowStrength === 6 && resolved.speed === 1
+    const clockBatchResolution = clockBatchControls ? window.matchMedia("(resolution: 3.5dppx)") : undefined
     const canUseClockBatch = () => clockBatchControls && canvasWidth === 846 && canvasHeight === 412
       && window.devicePixelRatio === 3.5 && pixelRatio === 2
 
@@ -2133,6 +2133,14 @@ export function MassageLabDottedGlowBackground({
       batchSurface = undefined
     }
 
+    // A new eligible visit needs a fresh attempt even when DPR left the Canvas
+    // backing unchanged. Allocation and paint failures keep the current attempt.
+    const leaveClockBatchProfile = () => {
+      clockBatchAttempt = undefined
+      if (clockBatch) hasFrame = false
+      releaseClockBatch()
+    }
+
     const handleBatchContextLoss = () => {
       clockBatchRecoveryPending = true
       releaseClockBatch()
@@ -2146,23 +2154,23 @@ export function MassageLabDottedGlowBackground({
     }
 
     const prepareClockBatch = () => {
-      if (attemptedClockBatch || !canUseClockBatch()) return
-      attemptedClockBatch = true
-      const batchDots = dots
+      if (clockBatchAttempt || !canUseClockBatch()) return
+      const attempt = { dots }
+      clockBatchAttempt = attempt
       void import("./dotted-glow-clock-batch").then(async ({ createDottedGlowClockBatch }) => {
-        if (disposed || dots !== batchDots || !canUseClockBatch()) return
+        if (clockBatchAttempt !== attempt || !canUseClockBatch()) return
         const surface = document.createElement("canvas")
         surface.className = canvas.className
         surface.dataset.dottedGlowClockWebgl = ""
         surface.dataset.webglContextFallback = "canvas-2d"
         surface.width = canvas.width
         surface.height = canvas.height
-        const batch = await createDottedGlowClockBatch(surface, batchDots, {
+        const batch = await createDottedGlowClockBatch(surface, attempt.dots, {
           ratio: pixelRatio, radius, baseColor, glowColor, glowStrength: resolved.glowStrength, opacity, speed: resolved.speed,
         })
         if (!batch) return
         // A resize or unmount can win while the optional bitmap is being prepared.
-        if (disposed || dots !== batchDots || !canUseClockBatch()) {
+        if (clockBatchAttempt !== attempt || !canUseClockBatch()) {
           batch.dispose()
           return
         }
@@ -2176,7 +2184,7 @@ export function MassageLabDottedGlowBackground({
     const paintClockBatch = (now: number) => {
       if (!clockBatch || !batchSurface) return false
       if (!canUseClockBatch()) {
-        releaseClockBatch()
+        leaveClockBatchProfile()
         return false
       }
       let painted = false
@@ -2229,22 +2237,21 @@ export function MassageLabDottedGlowBackground({
     const resizeCanvas = () => {
       const { width, height } = measureCanvasArea()
       if (width < 32 || height < 32) {
+        leaveClockBatchProfile()
         return false
       }
 
       const nextPixelRatio = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2)
       if (canvasWidth === width && canvasHeight === height && pixelRatio === nextPixelRatio) {
-        if (clockBatch && !canUseClockBatch()) {
-          releaseClockBatch()
-          hasFrame = false
+        if (canUseClockBatch()) {
+          prepareClockBatch()
+        } else {
+          leaveClockBatchProfile()
         }
-        prepareClockBatch()
         return true
       }
 
-      releaseClockBatch()
-      // Let a qualifying landscape return retry without retrying a failed frame.
-      attemptedClockBatch = false
+      leaveClockBatchProfile()
       canvasWidth = width
       canvasHeight = height
       pixelRatio = nextPixelRatio
@@ -2410,7 +2417,10 @@ export function MassageLabDottedGlowBackground({
     }
 
     const handleResize = () => {
-      if (canvas.hidden) return
+      if (canvas.hidden) {
+        if (clockBatchAttempt && !canUseClockBatch()) leaveClockBatchProfile()
+        return
+      }
 
       if (resizeCanvas()) {
         if (motionPaused.current) paintPausedFrame()
@@ -2433,6 +2443,7 @@ export function MassageLabDottedGlowBackground({
     resizeObserver.observe(container)
     canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
+    clockBatchResolution?.addEventListener("change", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
@@ -2440,14 +2451,14 @@ export function MassageLabDottedGlowBackground({
     updateAnimationState()
 
     return () => {
-      disposed = true
-      releaseClockBatch()
+      leaveClockBatchProfile()
       reconcileMotion.current = null
       hideCanvas()
       if (dottedGlowClockWebGL) delete container.dataset.activeRenderer
       canvas.removeEventListener("contextrestored", handleContextRestored)
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
+      clockBatchResolution?.removeEventListener("change", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)

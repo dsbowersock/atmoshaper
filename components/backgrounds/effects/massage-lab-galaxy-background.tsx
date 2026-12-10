@@ -238,7 +238,12 @@ export default function MassageLabGalaxyBackground({
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   // The shared context belongs to the canvas across option-driven effect runs.
-  const atlasContext = useRef<{ context: WebGLRenderingContext; visibility?: string; restoreAttempts: number } | null>(null)
+  const atlasContext = useRef<{
+    context: WebGLRenderingContext
+    options: ResolvedGalaxyOptions
+    visibility?: string
+    restoreAttempts: number
+  } | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
   const targetActiveRef = useRef(0)
@@ -321,6 +326,12 @@ export default function MassageLabGalaxyBackground({
     }
 
     let recovery = atlasContext.current?.context === gl ? atlasContext.current : null
+    // A new settings selection gets its own bounded rebuild. Listener changes
+    // and redraws keep the current budget, and a lost context still waits to restore.
+    if (recovery && recovery.options !== options) {
+      recovery.options = options
+      recovery.restoreAttempts = 0
+    }
     const awaitingRestore = recovery && (gl.isContextLost() || recovery.visibility !== undefined)
     let resources = awaitingRestore ? null : createGalaxyResources(gl)
     if (!resources && !awaitingRestore) {
@@ -420,10 +431,10 @@ export default function MassageLabGalaxyBackground({
       let rendered = false
       // The last pointer position has no effect once the shader's float
       // repulsion factor reaches zero. Retain the authored decay until then.
-      if (measuredViewport && animate && !savedMotionOff.current && Math.fround(mouseActive) === 0) {
+      if (measuredViewport && recovery?.visibility === undefined && animate && !savedMotionOff.current && Math.fround(mouseActive) === 0) {
         if (atlas === undefined) {
           // Atlas allocation or its first draw can lose the shared context.
-          recovery ??= { context: gl, restoreAttempts: 0 }
+          recovery ??= { context: gl, options, restoreAttempts: 0 }
           atlasContext.current = recovery
           atlas = createGalaxyPackedAtlas(gl, resources)
         }

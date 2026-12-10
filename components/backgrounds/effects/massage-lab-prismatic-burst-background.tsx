@@ -1,6 +1,7 @@
 "use client"
 
-import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
+import { canObserveWebGlBitmap, observeWebGlFirstDraw } from "./observe-webgl-first-draw"
+import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
 import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "./s22-ultra-clock-profile"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
@@ -265,9 +266,23 @@ export default function MassageLabPrismaticBurstBackground({
     let measuredBrowser = false
     const maySpecialize = prismaticBurstClockStockShader && isMeasuredStockOptions(options)
     const visualViewport = maySpecialize ? window.visualViewport : null
-    const readiness = onRenderReadyChange
-      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+    const createGpuReadiness = () => onRenderReadyChange
+      ? observeWebGLTrialFrame(gl, pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 1 }), onRenderReadyChange)
       : undefined
+    let gpuReadiness: ReturnType<typeof createGpuReadiness>
+    let fallbackFrame = 0
+    const readiness = onRenderReadyChange && canObserveWebGlBitmap()
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange, {
+        fallbackOnResize: true,
+        onBitmapFailure: () => {
+          // Prismatic Burst already owns a WebGL 2 context. Verify the next
+          // frame on that context, including a redraw when motion is paused.
+          gpuReadiness = createGpuReadiness()
+          fallbackFrame = window.requestAnimationFrame(render)
+        },
+      })
+      : undefined
+    if (!readiness) gpuReadiness = createGpuReadiness()
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
@@ -295,8 +310,11 @@ export default function MassageLabPrismaticBurstBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
+        const replacePendingSample = gpuReadiness?.isPending()
+        if (replacePendingSample) gpuReadiness?.dispose()
         canvas.width = width
         canvas.height = height
+        if (replacePendingSample) gpuReadiness = createGpuReadiness()
       }
 
       gl.viewport(0, 0, width, height)
@@ -349,6 +367,7 @@ export default function MassageLabPrismaticBurstBackground({
       renderPrismaticBurst(gl, resources, width, height, animate ? elapsedTime : 0, smooth, options)
       const shouldContinue = animate && (options.speed > 1e-6 || options.animationType === "hover")
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
+      gpuReadiness?.sample()
 
       if (shouldContinue) {
         frame = window.requestAnimationFrame(draw)
@@ -384,8 +403,10 @@ export default function MassageLabPrismaticBurstBackground({
 
     return () => {
       readiness?.release()
+      gpuReadiness?.dispose()
       disposed = true
       window.cancelAnimationFrame(frame)
+      window.cancelAnimationFrame(fallbackFrame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
       window.removeEventListener("pointermove", handlePointerMove)

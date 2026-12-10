@@ -2056,6 +2056,7 @@ for (const profile of [
         fullFloatTextures: false,
         fullFloatRenderable: false,
         blendQueries: 0,
+        deniedQueries: 0,
       }
       Object.assign(window, { fluidTargetProof: result })
       function isTrial(context: WebGLRenderingContext) {
@@ -2067,8 +2068,10 @@ for (const profile of [
           result.blendQueries++
           return null
         }
-        if (mode === "denied" && name === "WEBGL_color_buffer_float") return null
-        if (mode === "denied" && name === "EXT_color_buffer_half_float") return null
+        if (mode === "denied" && (name === "WEBGL_color_buffer_float" || name === "EXT_color_buffer_half_float")) {
+          result.deniedQueries++
+          return null
+        }
         const extension = Reflect.apply(getExtension, this, [name])
         if (name === "OES_texture_float") result.fullFloatTextures = Boolean(extension)
         if (name === "WEBGL_color_buffer_float") result.fullFloatRenderable = Boolean(extension)
@@ -2101,6 +2104,14 @@ for (const profile of [
     const status=preview.getByRole("status")
     const host=preview.getByTestId("clock-trial-background")
     if (profile.mode === "denied") {
+      // Let the renderer attempt the denied targets and process its first
+      // presentation callbacks before advancing past the startup deadline.
+      await pollTrialWithClock(page, () => page.evaluate(() =>
+        Reflect.get(window, "fluidTargetProof").deniedQueries,
+      )).toBeGreaterThan(0)
+      await page.clock.runFor(250)
+      await expect(status).toHaveText("Loading preview…")
+      expect((await trialBitmapProof(page)).firstPlayingAt).toBeNull()
       await page.clock.fastForward(16_000)
       await expect(status).toHaveText("Live preview unavailable")
       await expect(host).toHaveCount(0)
@@ -3508,39 +3519,43 @@ for (const {id,label} of [
   })
 }
 
-test("Scanline Clock trial keeps GPU frame verification when worker bitmap support is unavailable", async ({ page }) => {
-  test.setTimeout(60_000)
-  await page.setViewportSize({ width: 350, height: 420 })
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "OffscreenCanvas", {configurable: true, value: undefined})
-    const realWait = WebGL2RenderingContext.prototype.clientWaitSync
-    let held = true
-    const probe = {
-      pendingPolls: 0,
-      release() { held = false },
-    }
-    Object.assign(window, { scanlineFenceProbe: probe })
-    WebGL2RenderingContext.prototype.clientWaitSync = function (this: WebGL2RenderingContext, ...args) {
-      if (held && this.canvas instanceof HTMLCanvasElement
-        && this.canvas.closest('[data-testid="clock-trial-background"]')) {
-        probe.pendingPolls += 1
-        return this.TIMEOUT_EXPIRED
+for (const { id, label } of [
+  { id: "massage-lab-faulty-terminal", label: "Scanline" },
+  { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
+]) {
+  test(`${label} Clock trial keeps GPU frame verification when worker bitmap support is unavailable`, async ({ page }) => {
+    test.setTimeout(60_000)
+    await page.setViewportSize({ width: 350, height: 420 })
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "OffscreenCanvas", {configurable: true, value: undefined})
+      const realWait = WebGL2RenderingContext.prototype.clientWaitSync
+      let held = true
+      const probe = {
+        pendingPolls: 0,
+        release() { held = false },
       }
-      return Reflect.apply(realWait, this, args)
-    }
+      Object.assign(window, { trialFenceProbe: probe })
+      WebGL2RenderingContext.prototype.clientWaitSync = function (this: WebGL2RenderingContext, ...args) {
+        if (held && this.canvas instanceof HTMLCanvasElement
+          && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+          probe.pendingPolls += 1
+          return this.TIMEOUT_EXPIRED
+        }
+        return Reflect.apply(realWait, this, args)
+      }
+    })
+    const preview = await openControlledClockTrial(page, id, label)
+    const status = preview.getByRole("status")
+    await pollTrialWithClock(page, () => page.evaluate(() =>
+      Reflect.get(window, "trialFenceProbe").pendingPolls,
+    )).toBeGreaterThan(0)
+    await expect(status).toHaveText("Loading preview…")
+    await page.evaluate(() => Reflect.get(window, "trialFenceProbe").release())
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    await preview.getByRole("button", {name:"End preview"}).click()
+    await expect(preview).toHaveCount(0)
   })
-  const preview = await openScanlineTrial(page)
-  const status = preview.getByRole("status")
-  await pollTrialWithClock(page, () => page.evaluate(() =>
-    Reflect.get(window, "scanlineFenceProbe").pendingPolls,
-  )).toBeGreaterThan(0)
-  await expect(status).toHaveText("Loading preview…")
-  await page.evaluate(() => Reflect.get(window, "scanlineFenceProbe").release())
-  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
-  await preview.getByRole("button", {name:"End preview"}).click()
-  await expect(preview).toHaveCount(0)
-})
-
+}
 
 test("Scanline Clock trial retries a failed bitmap worker on a fresh WebGL 2 canvas", async ({ page }) => {
   await page.setViewportSize({ width: 350, height: 420 })

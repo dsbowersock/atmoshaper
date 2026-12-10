@@ -205,6 +205,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     await context.route("**/*", serveAcceptanceAsset)
     const effectPage = await context.newPage()
     effectPage.on("pageerror", error => errors.push(error.message))
+    effectPage.on("console", value => { if (value.type() === "error") errors.push(value.text()) })
     try {
       await effectPage.addInitScript(() => {
         window.clockEffectStatuses = []
