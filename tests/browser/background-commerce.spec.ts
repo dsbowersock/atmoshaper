@@ -3519,12 +3519,13 @@ for (const {id,label} of [
   })
 }
 
-for (const { id, label } of [
-  { id: "massage-lab-faulty-terminal", label: "Scanline" },
-  { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
+for (const { id, label, readyStatus } of [
+  { id: "massage-lab-faulty-terminal", label: "Scanline", readyStatus: "Preview playing" },
+  { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays", readyStatus: "Still preview" },
 ]) {
   test(`${label} Clock trial keeps GPU frame verification when worker bitmap support is unavailable`, async ({ page }) => {
     test.setTimeout(60_000)
+    // On this compact viewport, Kaleidoscope intentionally presents a still.
     await page.setViewportSize({ width: 350, height: 420 })
     await page.addInitScript(() => {
       Object.defineProperty(window, "OffscreenCanvas", {configurable: true, value: undefined})
@@ -3551,7 +3552,7 @@ for (const { id, label } of [
     )).toBeGreaterThan(0)
     await expect(status).toHaveText("Loading preview…")
     await page.evaluate(() => Reflect.get(window, "trialFenceProbe").release())
-    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
     await preview.getByRole("button", {name:"End preview"}).click()
     await expect(preview).toHaveCount(0)
   })
