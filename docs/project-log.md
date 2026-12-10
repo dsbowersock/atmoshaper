@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-10 — Installed Constellations and recorded picker
+
+Scoped the packed Constellations renderer to the measured installed S22 Ultra WebView, saved stock settings and fullscreen geometry. Exit and reentry keep the same canvas and elapsed time. The Note 8 saved Motion Off fix holds the authored frame as native seconds advance. The compatibility guide and purchase notices now distinguish both installed Constellations results from the Moto X browser sample.
+
+The Note 8 ordinary recorded picker accepted trusted swipes while its DNA recording was pending and decoded the next Hypercube clip after a controlled delay. Convergence replay on the same phone reproduced the two glow excursions by widening the source surface. Source clipping preserved the excursion at both phases. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#december-10-installed-constellations-acceptance) · [Picker evidence](audits/2026-12-07-clock-picker-preview-comparison.md#note-8-cold-recorded-picker-under-delayed-media-delivery)
+
 ## 2026-12-10 — Clock trial and installed recovery review
 
 Firework Dust now reports a still preview when system reduced motion stops its beams during a running timer. Starlight marks its trial ready after the renderer completes a draw. A direct Chromium comparison held the old and new Starlight code at the same viewport with the authored context initially lost. The old renderer reported ready without painting. The correction waited for visible Canvas strokes and reported once.
