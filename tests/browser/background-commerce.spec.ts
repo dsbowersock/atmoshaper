@@ -760,6 +760,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of the same test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(guideLimitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
@@ -3330,6 +3332,8 @@ test("Clock reviews the exact permanent background collection before requesting 
     { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
     { id: "massage-lab-floating-lines", label: "Arc Currant" },
     { id: "massage-lab-twisted-cubes", label: "Hypercube" },
+    { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
+    { id: "massage-lab-galaxy", label: "Constellations" },
     { id: "massage-lab-aerial-rays", label: "Skybreak" },
     { id: "massage-lab-dna", label: "DNA" },
     { id: "massage-lab-photon-beam", label: "Convergence" },
@@ -3374,6 +3378,8 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations).toContainText("Hypercube showed uneven motion at default settings")
+  await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(limitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of the same test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(limitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")

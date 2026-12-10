@@ -1,5 +1,11 @@
 # AtmoShaper Project Log
 
+## 2026-12-10 — Clock startup, installed catalog, and compatibility
+
+The Note 8 demanding Bubbles correction keeps the authored motion clock running while excluding the already transparent CSS source from paint after WebGL first draws. At `327601d5`, five native samples from entry through a 20-minute hold reached 59.31–59.56 presentations per second with no sample gaps over 40 ms. Fullscreen reentry and genuine WebGL loss selected the expected renderers. The S22 Ultra displayed all 81 packaged defaults with readable native digits, and the hosted web and Android jobs passed. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-10-exact-note-8-bubbles-and-s22-catalog)
+
+The Moto X default browser tests recorded about 3 presentations per second for Kaleidoscope Rays and 6 for Constellations in fullscreen landscape. The Android guide and synthetic collection purchase check now include these measured limitations. PR #262 remains draft for the failed physical profiles and complete trusted coverage. [Additional renderer probes](audits/2026-12-08-clock-release-gate-audit.md#december-10-additional-physical-renderer-probes)
+
 ## 2026-12-10 — Installed Clock renderer and picker follow-up
 
 The scoped Note 8 installed Descent WebGL renderer passed two 20-minute holds at 51.21 and 51.89 compositor presentations per second. Both palettes recovered to moving Canvas after a real context loss. Applying Motion On in the native picker preserved the saved palette and resumed motion after reopening. The S22 Ultra Source Signal Comets correction reached 55.91 presentations per second near the end of a 20-minute installed test, with matched stroke and glow checks. The S22 Ultra Source Descent Canvas held 60.04 presentations per second in a separate installed landscape test. Its offline native picker showed all 84 entries and discarding a selection preserved the saved Clock. [Release gate audit](audits/2026-12-08-clock-release-gate-audit.md#december-10-physical-follow-up)
