@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { getEventListeners } from "node:events"
 import { readFileSync } from "node:fs"
 import { describe, it } from "node:test"
 import { observeWebGLTrialFrame } from "../components/backgrounds/effects/observe-webgl-trial-frame.ts"
@@ -616,36 +617,51 @@ describe("preview WebGL draw readiness", () => {
 })
 
 describe("WebGL trial pixel sampling", () => {
-  function captureTrialSamples(focus, horizontalRange, { width = 1600, attempts = 1 } = {}) {
+  function trialFrame(t, { width = 1600, horizontalRange, hidden = false, visiblePixels = false } = {}) {
     const reads = []
     const offsets = []
     const allocations = []
-    let fences = 0
-    let nextFrame
+    const buffers = []
+    const fences = []
+    const releasedBuffers = []
+    const releasedFences = []
+    const reports = []
+    const frames = new Map()
     let now = 0
-    const originalPerformance = globalThis.performance
-    const document = new EventTarget()
-    document.visibilityState = "visible"
-    Object.assign(globalThis, {
+    let frameId = 0
+    let fenceReady = true
+    let readbacks = 0
+    const document = Object.assign(new EventTarget(), { visibilityState: hidden ? "hidden" : "visible" })
+    const services = {
       document,
       performance: { now: () => now },
-      requestAnimationFrame: (callback) => {
-        nextFrame = callback
-        return 1
+      requestAnimationFrame(callback) {
+        frames.set(++frameId, callback)
+        return frameId
       },
-      cancelAnimationFrame: () => {},
-    })
+      cancelAnimationFrame: id => frames.delete(id),
+    }
+    const previous = Object.fromEntries(Object.keys(services).map(key => [
+      key, Object.getOwnPropertyDescriptor(globalThis, key),
+    ]))
+    Object.assign(globalThis, services)
+    const canvas = new EventTarget()
     const gl = {
-      canvas: new EventTarget(),
+      canvas,
       drawingBufferWidth: width,
       drawingBufferHeight: 800,
       NO_ERROR: 0,
       ALREADY_SIGNALED: 0x911A,
-      clientWaitSync: () => 0x911A,
-      getBufferSubData: () => {},
+      TIMEOUT_EXPIRED: 0x911B,
+      clientWaitSync: () => fenceReady ? gl.ALREADY_SIGNALED : gl.TIMEOUT_EXPIRED,
+      getBufferSubData: () => { readbacks++ },
       getError: () => 0,
       isContextLost: () => false,
-      createBuffer: () => ({}),
+      createBuffer() {
+        const buffer = {}
+        buffers.push(buffer)
+        return buffer
+      },
       getParameter: () => null,
       bindBuffer: () => {},
       bufferData: (_target, bytes) => allocations.push(bytes),
@@ -653,34 +669,57 @@ describe("WebGL trial pixel sampling", () => {
         reads.push([x, y, width, height])
         offsets.push(offset)
       },
-      fenceSync: () => {
-        fences++
-        return {}
+      fenceSync() {
+        const fence = {}
+        fences.push(fence)
+        return fence
       },
       flush: () => {},
-      deleteSync: () => {},
-      deleteBuffer: () => {},
+      deleteSync: fence => releasedFences.push(fence),
+      deleteBuffer: buffer => releasedBuffers.push(buffer),
     }
 
-    const observer = observeWebGLTrialFrame(gl, () => false, () => {}, horizontalRange)
-    try {
-      for (let attempt = 0; attempt < attempts; attempt++) {
-        observer.sample(focus)
-        nextFrame()
-        now += 200
-      }
-      return { reads, offsets, allocations, fences }
-    } finally {
+    const observer = observeWebGLTrialFrame(gl, () => visiblePixels, ready => reports.push(ready), horizontalRange)
+    t.after(() => {
       observer.dispose()
-      delete globalThis.document
-      delete globalThis.requestAnimationFrame
-      delete globalThis.cancelAnimationFrame
-      globalThis.performance = originalPerformance
+      for (const [key, descriptor] of Object.entries(previous)) {
+        if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+        else delete globalThis[key]
+      }
+    })
+
+    return {
+      reads, offsets, allocations, buffers, fences, releasedBuffers, releasedFences,
+      document, canvas, frames, reports, observer,
+      setTime: time => { now = time },
+      setFenceReady: ready => { fenceReady = ready },
+      get readbacks() { return readbacks },
+      setVisibility(state) {
+        document.visibilityState = state
+        document.dispatchEvent(new Event("visibilitychange"))
+      },
+      runFrame() {
+        const next = frames.entries().next().value
+        assert.ok(next, "expected one pending fence poll")
+        const [id, callback] = next
+        frames.delete(id)
+        callback()
+      },
     }
   }
 
-  it("spreads Lightning strips horizontally inside the clipped search range using one pixel buffer and fence", () => {
-    const { reads, offsets, allocations, fences } = captureTrialSamples(undefined, [-0.1, 0.625])
+  function captureTrialSamples(t, focus, horizontalRange, { width, attempts = 1 } = {}) {
+    const trial = trialFrame(t, { width, horizontalRange })
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      trial.setTime(attempt * 200)
+      trial.observer.sample(focus)
+      trial.runFrame()
+    }
+    return { reads: trial.reads, offsets: trial.offsets, allocations: trial.allocations, fences: trial.fences.length }
+  }
+
+  it("spreads Lightning strips horizontally inside the clipped search range using one pixel buffer and fence", (t) => {
+    const { reads, offsets, allocations, fences } = captureTrialSamples(t, undefined, [-0.1, 0.625])
     assert.deepEqual(reads, [
       [452, 214, 192, 5],
       [226, 397, 192, 5],
@@ -691,20 +730,132 @@ describe("WebGL trial pixel sampling", () => {
     assert.equal(fences, 1)
   })
 
-  it("samples the whole visible width across repeated clipped Lightning attempts", () => {
-    const { reads, allocations, fences } = captureTrialSamples(undefined, [-0.4, 1.2], { width: 960, attempts: 5 })
+  it("samples the whole visible width across repeated clipped Lightning attempts", (t) => {
+    const { reads, allocations, fences } = captureTrialSamples(t, undefined, [-0.4, 1.2], { width: 960, attempts: 5 })
     assert.deepEqual([...new Set(reads.map(([x]) => x))].sort((a, b) => a - b), [0, 192, 384, 576, 768])
     assert.equal(reads.length, 15)
     assert.deepEqual(allocations, Array(5).fill(11_520))
     assert.equal(fences, 5)
   })
 
-  it("keeps all Fluid strips centered on its fixed horizontal focus", () => {
-    const { reads } = captureTrialSamples({ x: 0.7, y: 0.55 })
+  it("keeps all Fluid strips centered on its fixed horizontal focus", (t) => {
+    const { reads } = captureTrialSamples(t, { x: 0.7, y: 0.55 })
     assert.deepEqual(reads, [
       [1024, 253, 192, 5],
       [1024, 437, 192, 5],
       [1024, 621, 192, 5],
     ])
+  })
+
+  it("gives a hidden mount its full visible budget, including the first visibility redraw", (t) => {
+    const trial = trialFrame(t, { hidden: true, visiblePixels: true })
+    trial.setTime(20_000)
+    trial.observer.sample()
+    assert.equal(trial.fences.length, 0)
+
+    // A renderer can redraw before this observer's visibility listener runs.
+    trial.document.visibilityState = "visible"
+    trial.observer.sample()
+    trial.document.dispatchEvent(new Event("visibilitychange"))
+    assert.equal(trial.observer.isPending(), true)
+    trial.runFrame()
+    assert.deepEqual(trial.reports, [true])
+  })
+
+  it("cancels a hidden pending fence and preserves the remaining visible cadence", (t) => {
+    const trial = trialFrame(t, { visiblePixels: true })
+    trial.setFenceReady(false)
+    trial.observer.sample()
+    trial.setTime(50)
+    trial.runFrame()
+    assert.equal(trial.frames.size, 1)
+    trial.setVisibility("hidden")
+    assert.equal(trial.observer.isPending(), false)
+    assert.equal(trial.frames.size, 0)
+    assert.deepEqual(trial.releasedFences, trial.fences)
+    assert.deepEqual(trial.releasedBuffers, trial.buffers)
+    assert.equal(trial.readbacks, 0)
+
+    trial.setTime(20_050)
+    trial.setVisibility("visible")
+    trial.setTime(20_179)
+    trial.observer.sample()
+    assert.equal(trial.fences.length, 1)
+
+    trial.setTime(20_180)
+    trial.setFenceReady(true)
+    trial.observer.sample()
+    assert.equal(trial.fences.length, 2)
+    trial.runFrame()
+    assert.deepEqual(trial.reports, [true])
+    assert.equal(trial.readbacks, 1)
+
+    trial.canvas.dispatchEvent(new Event("webglcontextlost"))
+    trial.observer.dispose()
+    assert.deepEqual(trial.reports, [true, false])
+    assert.deepEqual(trial.releasedBuffers, trial.buffers)
+    assert.deepEqual(trial.releasedFences, trial.fences)
+    assert.equal(trial.frames.size, 0)
+    assert.equal(getEventListeners(trial.document, "visibilitychange").length, 0)
+    assert.equal(getEventListeners(trial.canvas, "webglcontextlost").length, 0)
+  })
+
+  it("stops when a pending fence reaches 3.5 seconds of visible time", (t) => {
+    const trial = trialFrame(t, { visiblePixels: true })
+    trial.setFenceReady(false)
+    trial.observer.sample()
+    trial.setTime(3_499)
+    trial.runFrame()
+    assert.equal(trial.observer.isPending(), true)
+
+    trial.setTime(3_500)
+    trial.setFenceReady(true)
+    trial.runFrame()
+    assert.equal(trial.observer.isPending(), false)
+    assert.deepEqual(trial.reports, [])
+    assert.equal(trial.readbacks, 0)
+    assert.equal(trial.frames.size, 0)
+    assert.deepEqual(trial.releasedBuffers, trial.buffers)
+    assert.deepEqual(trial.releasedFences, trial.fences)
+    trial.observer.sample()
+    assert.equal(trial.fences.length, 1)
+  })
+
+  it("enforces the lifetime cap after excluding a hidden interval", (t) => {
+    const trial = trialFrame(t, { visiblePixels: true })
+    trial.setTime(10_950)
+    trial.setVisibility("hidden")
+    trial.setTime(30_950)
+    trial.setVisibility("visible")
+    trial.setTime(30_999)
+    trial.observer.sample()
+    assert.equal(trial.observer.isPending(), true)
+
+    trial.setTime(31_000)
+    trial.runFrame()
+    assert.equal(trial.observer.isPending(), false)
+    assert.equal(trial.readbacks, 0)
+    assert.deepEqual(trial.reports, [])
+    trial.observer.sample()
+    assert.equal(trial.fences.length, 1)
+  })
+
+  it("keeps the nine-attempt limit when hiding cancels one fence", (t) => {
+    const trial = trialFrame(t)
+    trial.observer.sample()
+    trial.setVisibility("hidden")
+    trial.setTime(20_000)
+    trial.setVisibility("visible")
+    for (let attempt = 1; attempt <= 8; attempt++) {
+      trial.setTime(20_000 + attempt * 180)
+      trial.observer.sample()
+      trial.runFrame()
+    }
+
+    trial.setTime(21_620)
+    trial.observer.sample()
+    assert.equal(trial.fences.length, 9)
+    assert.equal(trial.readbacks, 8)
+    assert.equal(trial.frames.size, 0)
   })
 })

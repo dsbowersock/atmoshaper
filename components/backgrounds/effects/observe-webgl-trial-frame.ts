@@ -48,7 +48,9 @@ export function observeWebGLTrialFrame(
   let frame = 0
   let attempts = 0
   let nextSampleAt = 0
-  const deadline = performance.now() + TRIAL_PROBE_LIFETIME_MS
+  const start = performance.now()
+  let deadline = start + TRIAL_PROBE_LIFETIME_MS
+  let hiddenSince = document.visibilityState === "visible" ? undefined : start
   let stopped = false
   let ready = false
 
@@ -65,16 +67,34 @@ export function observeWebGLTrialFrame(
     releaseSample()
   }
 
-  function cancelHiddenSample() {
-    if (document.visibilityState !== "hidden") return
-    cancelAnimationFrame(frame)
-    releaseSample()
+  function updateVisibility(now: number) {
+    if (document.visibilityState !== "visible") {
+      hiddenSince ??= now
+      if (pending) {
+        cancelAnimationFrame(frame)
+        releaseSample()
+      }
+      return false
+    }
+    if (hiddenSince !== undefined) {
+      // Spending the visible budget resumes even if a redraw runs before the
+      // document's visibility listener. An abandoned fence still used a slot.
+      const hiddenDuration = now - hiddenSince
+      deadline += hiddenDuration
+      nextSampleAt += hiddenDuration
+      hiddenSince = undefined
+    }
+    return true
+  }
+
+  function handleVisibilityChange() {
+    if (!stopped) updateVisibility(performance.now())
   }
 
   function dispose() {
     stop()
     gl.canvas.removeEventListener("webglcontextlost", dispose)
-    document.removeEventListener("visibilitychange", cancelHiddenSample)
+    document.removeEventListener("visibilitychange", handleVisibilityChange)
     if (ready) {
       ready = false
       onReadyChange(false)
@@ -83,7 +103,9 @@ export function observeWebGLTrialFrame(
 
   function poll() {
     if (!pending || stopped) return
-    if (performance.now() >= pending.deadline || gl.isContextLost()) {
+    const now = performance.now()
+    if (!updateVisibility(now)) return
+    if (now >= pending.deadline || gl.isContextLost()) {
       stop()
       return
     }
@@ -123,8 +145,9 @@ export function observeWebGLTrialFrame(
 
   /** Optional focus is in normalized bottom-left framebuffer coordinates. */
   function sample(focus?: SampleFocus) {
-    if (stopped || pending || document.visibilityState === "hidden" || gl.isContextLost()) return
+    if (stopped) return
     const now = performance.now()
+    if (!updateVisibility(now) || pending || gl.isContextLost()) return
     if (now >= deadline || attempts >= MAX_ATTEMPTS) {
       stop()
       return
@@ -191,7 +214,7 @@ export function observeWebGLTrialFrame(
   }
 
   gl.canvas.addEventListener("webglcontextlost", dispose)
-  document.addEventListener("visibilitychange", cancelHiddenSample)
+  document.addEventListener("visibilitychange", handleVisibilityChange)
   return {
     sample,
     dispose,
