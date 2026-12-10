@@ -2,6 +2,7 @@ package com.atmoshaper.app
 
 import android.app.ActivityManager
 import android.content.Intent
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -100,7 +101,12 @@ class HomeJourneyTest {
     private fun returnToLauncher() {
         val launcher = checkNotNull(device.launcherPackageName)
         device.pressHome()
-        waitForDestination(By.pkg(launcher), "Expected the device launcher to become visible")
+        // The emulator launcher can own the foreground without exposing a searchable accessibility node.
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        while (device.currentPackageName != launcher && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(100)
+        }
+        if (device.currentPackageName != launcher) failDestination("Expected launcher package $launcher")
         device.waitForIdle()
     }
 
@@ -110,9 +116,11 @@ class HomeJourneyTest {
         waitForDestination(destination, description, launch)
     }
 
-    private fun waitForDestination(destination: BySelector, description: String, launch: String? = null) {
-        if (device.wait(Until.hasObject(destination), 15_000)) return
+    private fun waitForDestination(destination: BySelector, description: String, launch: String) {
+        if (!device.wait(Until.hasObject(destination), 15_000)) failDestination(description, launch)
+    }
 
+    private fun failDestination(description: String, launch: String? = null): Nothing {
         // Capture the window state after the timeout. It may change immediately after am start.
         val foreground = device.currentPackageName
         val resumed = readDiagnostic("dumpsys activity activities", "ResumedActivity")
