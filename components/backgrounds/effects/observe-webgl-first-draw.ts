@@ -142,9 +142,21 @@ export function observeWebGlFirstDraw(
   }
 
   function sampleMissed(revision: number) {
-    sampleInvalidated ||= observeFramebuffer() !== revision
+    if (stopped) return
+    const now = performance.now()
+    // A pending capture timed out even when its reply beats the timer callback.
+    if (document.visibilityState === "visible" && now >= deadline) {
+      failBitmap()
+      return
+    }
+    if (observeFramebuffer() !== revision) {
+      if (fallbackOnResize) sampleInvalidated = true
+      // A retired backing cannot prove a blank frame on the active backing.
+      // Retry with the existing cadence and visible deadline.
+      else samples -= 1
+    }
     pending = false
-    scheduleStillRetry(performance.now())
+    scheduleStillRetry(now)
   }
 
   return {

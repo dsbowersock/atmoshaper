@@ -794,43 +794,48 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.ok(hiddenRecovery.includes("ready"))
       assert.ok(!hiddenRecovery.includes("failed"))
 
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
-      await effectPage.evaluate(() => {
-        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
-        const request = window.requestAnimationFrame
-        const cancel = window.cancelAnimationFrame
-        const pending = new Set()
-        let nextFrame
-        window.requestAnimationFrame = callback => {
-          const id = request(time => { pending.delete(id); callback(time) })
-          pending.add(id)
-          return id
-        }
-        window.cancelAnimationFrame = id => { pending.delete(id); cancel(id) }
-        window.clockHoldShimmerFrames = () => {
-          for (const id of pending) cancel(id)
-          pending.clear()
-          window.requestAnimationFrame = callback => { nextFrame = callback; return 1 }
-          window.cancelAnimationFrame = () => { nextFrame = undefined }
-        }
-        window.clockReleaseShimmerFrame = () => {
-          window.requestAnimationFrame = request
-          window.cancelAnimationFrame = cancel
-          nextFrame?.(performance.now())
-        }
-        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", true)
-      })
-      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
-      await effectPage.evaluate(() => {
-        const canvas = document.querySelector("canvas[data-dotted-glow-clock-webgl]")
-        window.clockShimmerLostSurface = canvas
-        // Let the browser deliver loss on the attached surface before any fallback paint.
-        window.clockHoldShimmerFrames()
-        Object.defineProperty(document, "hidden", { configurable: true, value: true })
-        canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()
-      })
-      await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
-      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+      const loseShimmerWithFramesHeld = async () => {
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(() => {
+          Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+          const request = window.requestAnimationFrame
+          const cancel = window.cancelAnimationFrame
+          const pending = new Set()
+          let nextFrame
+          window.requestAnimationFrame = callback => {
+            const id = request(time => { pending.delete(id); callback(time) })
+            pending.add(id)
+            return id
+          }
+          window.cancelAnimationFrame = id => { pending.delete(id); cancel(id) }
+          window.clockHoldShimmerFrames = () => {
+            for (const id of pending) cancel(id)
+            pending.clear()
+            window.requestAnimationFrame = callback => { nextFrame = callback; return 1 }
+            window.cancelAnimationFrame = () => { nextFrame = undefined }
+          }
+          window.clockReleaseShimmerFrame = () => {
+            window.requestAnimationFrame = request
+            window.cancelAnimationFrame = cancel
+            nextFrame?.(performance.now())
+          }
+          return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", true)
+        })
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+        await effectPage.evaluate(() => {
+          const canvas = document.querySelector("canvas[data-dotted-glow-clock-webgl]")
+          if (!canvas?.isConnected) throw new Error("WebGL loss must reach the native capture listener")
+          window.clockShimmerLostSurface = canvas
+          // Let the browser deliver loss on the attached surface before any fallback paint.
+          window.clockHoldShimmerFrames()
+          Object.defineProperty(document, "hidden", { configurable: true, value: true })
+          canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()
+        })
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+        assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+      }
+
+      await loseShimmerWithFramesHeld()
       await effectPage.evaluate(() => {
         const scene = document.querySelector('[data-offline-background="massage-lab-dotted-glow"] > *')
         const getContext = HTMLCanvasElement.prototype.getContext
@@ -854,6 +859,30 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmerGpu).toBeVisible()
       assert.equal(await effectPage.evaluate(() => window.clockShimmerLostSurface.isConnected), false)
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A painted replacement GPU keeps native Clock ready")
+
+      await loseShimmerWithFramesHeld()
+      const expectHealthyPendingCanvas = async () => {
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+        await expect(shimmerGpu).toHaveCount(0)
+        assert.equal(await shimmer.locator("canvas").evaluate(canvas => {
+          const context = canvas.getContext("2d")
+          return Boolean(context && !context.isContextLost?.())
+        }), true)
+      }
+      await expectHealthyPendingCanvas()
+      await effectPage.evaluate(() => {
+        Reflect.deleteProperty(document, "hidden")
+        document.dispatchEvent(new Event("visibilitychange"))
+        // Leave the scheduled paint held so the healthy renderer never reports its own failure.
+      })
+      await expect(shimmer.locator("canvas")).toBeVisible()
+      await expectHealthyPendingCanvas()
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
+      await expect.poll(readClockStatusesAfterTimers, {
+        message: "The visible pending Shimmer fallback reaches the native bridge deadline",
+        timeout: 2500,
+      }).toEqual(["ready", "failed"])
+      await expectHealthyPendingCanvas()
 
       await effectPage.goto(new URL("clock-effect.html", entry).href)
       await effectPage.evaluate(() => {

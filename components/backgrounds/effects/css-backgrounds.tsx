@@ -4036,8 +4036,16 @@ export function MassageLabHoleBackground({
       }
     }
 
+    const handleContextRestored = () => {
+      // The restored backing is empty. Repaint the frozen scene without
+      // advancing it; the existing frame loop handles recovery during motion.
+      hasCompleteCanvasFrame = false
+      if (!shouldRun) reportCanvasReady(drawFrame(0))
+    }
+
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
@@ -4052,6 +4060,7 @@ export function MassageLabHoleBackground({
       delete container.dataset.descentCompositeLimit
       if (reportedReady) onRenderReadyChange?.(false)
       resizeObserver.disconnect()
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)

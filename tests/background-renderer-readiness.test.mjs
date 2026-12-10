@@ -163,6 +163,7 @@ describe("preview WebGL draw readiness", () => {
         document.dispatchEvent(new Event("visibilitychange"))
       },
       failRead() { reportWorkerFailure() },
+      elapseWithoutTimers(ms) { now += ms },
       advance(ms) {
         now += ms
         for (const [id, timer] of timers) {
@@ -450,6 +451,55 @@ describe("preview WebGL draw readiness", () => {
     assert.deepEqual(reports, [])
     observer.release()
   })
+
+  it("verifies the final compact draw after four earlier backing sizes were invalidated", async t => {
+    const frame = useFrameCapture(t)
+    const reports = []
+    const observer = observeWebGlFirstDraw(frame.context, ready => reports.push(ready))
+    const redraw = () => observer.drawn(redraw)
+    frame.paintVisiblePixels()
+    frame.context.drawingBufferWidth = 300
+
+    redraw()
+    for (let attempt = 0; attempt < 4; attempt++) {
+      frame.holdReplies()
+      await frame.resolve()
+      frame.context.drawingBufferWidth += 4
+      redraw()
+      frame.releaseReply()
+      assert.deepEqual(reports, [])
+      frame.advance(180)
+    }
+    assert.equal(frame.receipts.length, 5)
+    await frame.resolve()
+    assert.deepEqual(reports, [true])
+    observer.release()
+  })
+
+  for (const stage of ["bitmap creation", "worker response"]) {
+    it(`reports one bitmap failure when a late ${stage} runs before the deadline timer`, async t => {
+      const frame = useFrameCapture(t)
+      let failures = 0
+      const observer = observeWebGlFirstDraw(frame.context, () => assert.fail("Late frame must stay unready"), {
+        onBitmapFailure: () => { failures++ },
+      })
+      frame.paintVisiblePixels()
+      observer.drawn()
+      if (stage === "worker response") {
+        frame.holdReplies()
+        await frame.resolve()
+      }
+
+      frame.elapseWithoutTimers(11_001)
+      if (stage === "worker response") frame.releaseReply()
+      else await frame.resolve()
+      assert.equal(failures, 1)
+      assert.equal(observer.isPending(), false)
+      frame.advance(0)
+      assert.equal(failures, 1)
+      observer.release()
+    })
+  }
 
   it("hands off once when all four bitmap samples are invalidated by resize", async t => {
     const frame = useFrameCapture(t)

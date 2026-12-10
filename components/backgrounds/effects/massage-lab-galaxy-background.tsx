@@ -235,6 +235,8 @@ export default function MassageLabGalaxyBackground({
   massageLabGalaxy,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  // The shared context belongs to the canvas across option-driven effect runs.
+  const atlasContext = useRef<{ context: WebGLRenderingContext; visibility?: string } | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
   const targetActiveRef = useRef(0)
@@ -313,8 +315,10 @@ export default function MassageLabGalaxyBackground({
       return undefined
     }
 
-    let resources = createGalaxyResources(gl)
-    if (!resources) {
+    let recovery = atlasContext.current?.context === gl ? atlasContext.current : null
+    const awaitingRestore = recovery && (gl.isContextLost() || recovery.visibility !== undefined)
+    let resources = awaitingRestore ? null : createGalaxyResources(gl)
+    if (!resources && !awaitingRestore) {
       return undefined
     }
     const readiness = onRenderReadyChange
@@ -331,15 +335,13 @@ export default function MassageLabGalaxyBackground({
         gl.clearColor(0, 0, 0, 1)
       }
     }
-    setBlend()
+    if (resources) setBlend()
 
     const mayPack = constellationClockPackedAtlas && isMeasuredGalaxyOptions(options)
     const visualViewport = mayPack ? window.visualViewport : null
     let measuredBrowser = false
     let measuredViewport = false
     let atlas: ReturnType<typeof createGalaxyPackedAtlas> | undefined
-    let managedContext = false
-    let previousVisibility: string | undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
@@ -417,7 +419,8 @@ export default function MassageLabGalaxyBackground({
       if (measuredViewport && animate && !savedMotionOff.current && Math.fround(mouseActive) === 0) {
         if (atlas === undefined) {
           // Atlas allocation or its first draw can lose the shared context.
-          managedContext = true
+          recovery ??= { context: gl }
+          atlasContext.current = recovery
           atlas = createGalaxyPackedAtlas(gl, resources)
         }
         if (atlas) {
@@ -447,23 +450,28 @@ export default function MassageLabGalaxyBackground({
 
     // A lost shared context invalidates both renderers. Keep the registry
     // underlay visible, then reconstruct only the authored path after recovery.
-    const handleContextLoss = (event: Event) => {
-      if (!managedContext || disposed) return
-      event.preventDefault()
+    const suspendForContextLoss = () => {
+      if (!recovery) return
       window.cancelAnimationFrame(frame)
-      if (previousVisibility === undefined) previousVisibility = canvas.style.visibility
+      recovery.visibility ??= canvas.style.visibility
       canvas.style.visibility = "hidden"
       atlas = null
       resources = null
     }
+    const handleContextLoss = (event: Event) => {
+      if (!recovery || disposed) return
+      event.preventDefault()
+      suspendForContextLoss()
+    }
     const handleContextRestore = () => {
-      if (!managedContext || disposed || resources) return
+      if (!recovery || disposed || resources || gl.isContextLost()) return
       resources = createGalaxyResources(gl)
       if (!resources) return
+      atlas = null
       setBlend()
       render()
-      canvas.style.visibility = previousVisibility ?? ""
-      previousVisibility = undefined
+      canvas.style.visibility = recovery.visibility ?? ""
+      recovery.visibility = undefined
     }
 
     const resizeObserver = new ResizeObserver(render)
@@ -473,19 +481,27 @@ export default function MassageLabGalaxyBackground({
     document.addEventListener("visibilitychange", render)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
+    if (mayPack || recovery) {
+      canvas.addEventListener("webglcontextlost", handleContextLoss)
+      canvas.addEventListener("webglcontextrestored", handleContextRestore)
+    }
     if (mayPack) {
       document.addEventListener("fullscreenchange", render)
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
-      canvas.addEventListener("webglcontextlost", handleContextLoss)
-      canvas.addEventListener("webglcontextrestored", handleContextRestore)
       void isMeasuredS22UltraClockBrowser().then(matches => {
         if (disposed || !matches) return
         measuredBrowser = true
         render()
       })
     }
-    render()
+    if (awaitingRestore) {
+      // The previous effect may have lost the context before this setup ran.
+      suspendForContextLoss()
+      if (!gl.isContextLost()) handleContextRestore()
+    } else {
+      render()
+    }
 
     return () => {
       readiness?.release()
@@ -502,10 +518,11 @@ export default function MassageLabGalaxyBackground({
         document.removeEventListener("fullscreenchange", render)
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
+      }
+      if (mayPack || recovery) {
         canvas.removeEventListener("webglcontextlost", handleContextLoss)
         canvas.removeEventListener("webglcontextrestored", handleContextRestore)
       }
-      if (previousVisibility !== undefined) canvas.style.visibility = previousVisibility
       atlas?.dispose()
       if (resources) disposeGalaxyResources(gl, resources)
       canvas.width = 1

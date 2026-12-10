@@ -428,7 +428,6 @@ const compactStillTrialEffects = [
 async function openCompactTrial(page: Page, effect: { id: string; label: string }) {
   await page.setViewportSize({ width: 760, height: 640 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await page.addInitScript(() => {
     // The supported fullscreen fallback lets the test resize the open scene.
@@ -444,6 +443,8 @@ async function openCompactTrial(page: Page, effect: { id: string; label: string 
   await panel.getByRole("button", { name: `Unlock ${effect.label} background`, exact: true }).click()
   const acquisition = page.getByRole("dialog", { name: `Unlock ${effect.label}`, exact: true })
   await page.setViewportSize({ width: 340, height: 700 })
+  // Let the picker settle on the real clock before controlling trial time.
+  const pauseClock = await installControlledTrialClock(page)
   await pauseClock()
   await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
   return page.getByRole("dialog", { name: `Preview ${effect.label}`, exact: true })
@@ -1967,6 +1968,7 @@ test("Electric Storm Clock trial stays unavailable when compact motion renders n
   const preview = await openCompactTrial(page, { id: "massage-lab-lightning", label: "Electric Storm" })
   await expect.poll(() => page.evaluate(() => Reflect.get(window, "compactElectricContextOpened")())).toBe(true)
   const status = preview.getByRole("status")
+  await page.clock.runFor(100)
   await expect(status).toHaveText("Loading preview…")
   await page.clock.fastForward(16_000)
   await expect(status).toHaveText("Live preview unavailable")
