@@ -772,6 +772,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("can return to the original renderer if graphics rendering is interrupted again after recovery")
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
+  await expect(guideLimitations.getByText(/Hex grid averaged about 19 frames per second/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(guideLimitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
@@ -3419,6 +3420,7 @@ test("Clock reviews the exact permanent background collection before requesting 
     { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
     { id: "massage-lab-galaxy", label: "Constellations" },
     { id: "massage-lab-aerial-rays", label: "Skybreak" },
+    { id: "massage-lab-hex-grid", label: "Hex grid" },
     { id: "massage-lab-dna", label: "DNA" },
     { id: "massage-lab-photon-beam", label: "Convergence" },
     { id: "massage-lab-background-lines", label: "Signal Comets" },
@@ -3470,6 +3472,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("can return to the original renderer if graphics rendering is interrupted again after recovery")
   await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
+  await expect(limitations.getByText(/Hex grid averaged about 19 frames per second/)).toContainText("With smaller hexes and more active tiles, it averaged about 4 frames per second.")
   await expect(limitations.getByText(/DNA showed uneven motion at default settings/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")

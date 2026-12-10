@@ -40,6 +40,9 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   if (id === "massage-lab-aerial-rays") {
     return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
   }
+  if (id === "massage-lab-hex-grid") {
+    return `${label} averaged about 19 frames per second at default settings in a short fullscreen landscape web Clock test on the ${NOTE_8_BROWSER}. With smaller hexes and more active tiles, it averaged about 4 frames per second.`
+  }
   if (id === "massage-lab-dna") {
     return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${NOTE_8_BROWSER}.`
   }
