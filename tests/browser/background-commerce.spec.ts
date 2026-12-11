@@ -1871,6 +1871,56 @@ function openScanlineTrial(page: Page) {
   return openControlledClockTrial(page, "massage-lab-faulty-terminal", "Scanline")
 }
 
+test("Constellations Clock trial uses the measured Moto X fullscreen renderer", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 900, height: 640 })
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+    Object.defineProperty(navigator, "userAgent", {
+      configurable: true,
+      value: "Mozilla/5.0 (Linux; Android 7.0; XT1575) AppleWebKit/537.36 Chrome/119.0.6045.193 Mobile Safari/537.36",
+    })
+    Object.defineProperty(navigator, "userAgentData", {
+      configurable: true,
+      value: {
+        mobile: true,
+        platform: "Android",
+        getHighEntropyValues: async () => ({
+          model: "XT1575", fullVersionList: [{ brand: "Google Chrome", version: "119.0.6045.193" }],
+        }),
+      },
+    })
+    const prototype = WebGL2RenderingContext.prototype
+    const draw = prototype.drawArraysInstanced
+    let count = 0
+    prototype.drawArraysInstanced = function (...args) {
+      if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
+        count++
+      }
+      return draw.apply(this, args)
+    }
+    Reflect.set(window, "readConstellationsTrialDraws", () => count)
+  })
+  const readSavedSettings = () => page.evaluate(() => localStorage.getItem("massage-lab-settings"))
+  let originalSettings: string | null = null
+  const preview = await openControlledClockTrial(page, "massage-lab-galaxy", "Constellations", async () => {
+    originalSettings = await readSavedSettings()
+    await page.setViewportSize({ width: 732, height: 412 })
+  })
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
+  await expect.poll(() => canvas.evaluate(element => document.fullscreenElement?.contains(element))).toBe(true)
+  await pollTrialWithClock(page, () => page.evaluate(() => Reflect.get(window, "readConstellationsTrialDraws")()))
+    .toBeGreaterThan(0)
+  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => [element.width, element.height]))
+    .toEqual([1464, 824])
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement)).toBe(null)
+  await expect(page.getByRole("region", { name: "Chimer clock" })).toBeVisible()
+  expect(await readSavedSettings()).toBe(originalSettings)
+})
+
 function setTrialDocumentHidden(page: Page, hidden: boolean) {
   return page.evaluate(hidden => {
     if (hidden) {

@@ -48,10 +48,11 @@ export function ClockBackgroundTrialScene({
     deadline: number | null
   }>({ presentation: "loading", deadline: null })
   const nativeAppMode = useNativeAppMode()
-  // Arc Currant requests its atlas after its own first draw, so switching
-  // renderers does not restart the readiness check or the preview deadline.
+  // Arc Currant handles its own handoff. Constellations must choose the
+  // eligible context before its first draw so the trial keeps one canvas.
   const websiteClockWebGL = !nativeAppMode && (
     background.id === "massage-lab-floating-lines"
+    || background.id === "massage-lab-galaxy"
     || (presentation === "playing"
       && (background.id === "massage-lab-bubble" || background.id === "massage-lab-hole"))
   )
