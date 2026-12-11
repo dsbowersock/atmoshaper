@@ -7,12 +7,15 @@ import ts from "typescript"
 const filename = "use-stock-dna-surface.ts"
 const source = readFileSync(new URL("../components/backgrounds/effects/" + filename, import.meta.url), "utf8")
 const parsed = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true)
-const rendererFunctions = ["matchesMeasuredViewport", "matchesMeasuredBounds", "sameBounds", "startSurface", "useStockDnaSurface"]
-const rendererSource = rendererFunctions.map(name => {
+const rendererFunctions = ["getMeasuredViewportWidth", "matchesMeasuredViewport", "matchesMeasuredBounds", "sameBounds", "startSurface", "useStockDnaSurface"]
+const profilesSource = parsed.statements.find(node => ts.isVariableStatement(node)
+  && node.declarationList.declarations.some(declaration => declaration.name.getText(parsed) === "measuredProfiles"))
+assert(profilesSource)
+const rendererSource = [profilesSource.getText(parsed), ...rendererFunctions.map(name => {
   const declaration = parsed.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === name)
   assert(declaration, name)
   return declaration.getText(parsed)
-}).join("\n")
+})].join("\n")
 const javascript = ts.transpileModule(rendererSource, {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
@@ -41,8 +44,9 @@ class EventSource {
 
 // Use the production start/stop and React effect wiring. Only layout capture,
 // Canvas paint and the Chrome-owned animation objects are controlled fixtures.
-async function fixture() {
-  const bounds = { x: 0, y: 0, left: 0, top: 0, width: 732, height: 412 }
+async function fixture({ model = "XT1575", version = "119.0.6045.193", viewportWidth = 732, adopts = true,
+  brand = "Google Chrome" } = {}) {
+  const bounds = { x: 0, y: 0, left: 0, top: 0, width: viewportWidth, height: 412 }
   const attributes = new Set()
   const attachedCanvases = new Set()
   const frames = new Map()
@@ -61,10 +65,10 @@ async function fixture() {
     fullscreenElement: { contains: item => item === root },
     createElement: () => ({ style: {}, setAttribute() {}, remove() { attachedCanvases.delete(this) } }),
   })
-  const viewport = Object.assign(new EventSource(), { width: 732, height: 412, scale: 1, offsetLeft: 0, offsetTop: 0 })
+  const viewport = Object.assign(new EventSource(), { width: viewportWidth, height: 412, scale: 1, offsetLeft: 0, offsetTop: 0 })
   const window = Object.assign(new EventSource(), {
     location: { pathname: "/clock" }, visualViewport: viewport,
-    innerWidth: 732, innerHeight: 412, devicePixelRatio: 3.5,
+    innerWidth: viewportWidth, innerHeight: 412, devicePixelRatio: 3.5,
   })
   window.top = window
   let now = 100
@@ -75,9 +79,9 @@ async function fixture() {
   let tracks = [makeTrack(120), makeTrack(170), makeTrack(215)]
   const exports = {}
   runInNewContext(javascript, {
-    exports, document, window, width: 732, height: 412, dpr: 3.5, boundsTolerance: 0.1,
-    matchesMeasuredBrowser: async () => true,
-    getMeasuredViewportWidth: async () => 732,
+    exports, document, window, height: 412, dpr: 3.5, boundsTolerance: 0.1,
+    navigator: { userAgentData: { mobile: true, platform: "Android",
+      getHighEntropyValues: async () => ({ model, fullVersionList: [{ brand, version }] }) } },
     captureScene: () => ({ layout: { nodes: [{ timing: { delay: 0 } }, { timing: { delay: 0 } }] },
       animations: tracks.map(animation => ({ animation, time: animation.currentTime })), paints: [] }),
     createDnaSurfacePainter: (_canvas, layout) => {
@@ -98,14 +102,20 @@ async function fixture() {
   })
   const mount = async () => {
     exports.useStockDnaSurface({ current: composition }, true)
-    await Promise.resolve()
+    await new Promise(resolve => setImmediate(resolve))
+    if (!adopts) {
+      assert.equal(attachedCanvases.size, 0)
+      assert.equal(scene.visibility, "visible")
+      assert(tracks.every(track => track.playState === "running"))
+      return
+    }
     assert.equal(attachedCanvases.size, 1)
     assert.equal(scene.visibility, "hidden")
     assert.equal(frames.size, 1)
     assert(tracks.every(track => track.playState === "paused"))
   }
   await mount()
-  assert.deepEqual(painterDelays, [-50, -95])
+  if (adopts) assert.deepEqual(painterDelays, [-50, -95])
   const verifyLayerReleased = () => {
     assert.equal(attachedCanvases.size, 0)
     assert.equal(scene.visibility, "visible")
@@ -119,6 +129,19 @@ async function fixture() {
     mount, root, document, window, attributes, verifyLayerReleased,
   }
 }
+
+test("the Note 8 stock canvas requires its own measured browser fingerprint and viewport", async () => {
+  const measured = { model: "SM-N950U1", version: "119.0.6045.67", viewportWidth: 846 }
+  for (const profile of [measured,
+    { ...measured, viewportWidth: 732, adopts: false },
+    { ...measured, version: "119.0.6045.193", adopts: false },
+    { ...measured, brand: "Android WebView", adopts: false },
+  ]) {
+    const clock = await fixture(profile)
+    clock.cleanup()
+    clock.flushCommit()
+  }
+})
 
 test("Motion Off cancels stale paused tracks after React applies the disabled DOM", async () => {
   const clock = await fixture()

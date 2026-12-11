@@ -9,7 +9,10 @@ import {
   type DnaSurfaceTiming,
 } from "./dna-surface-painter"
 
-const width = 732
+const measuredProfiles = [
+  { model: "XT1575", version: "119.0.6045.193", width: 732 },
+  { model: "SM-N950U1", version: "119.0.6045.67", width: 846 },
+] as const
 const height = 412
 const dpr = 3.5
 const strandsExpected = 70
@@ -26,20 +29,21 @@ type DeviceHints = {
   }>
 }
 
-async function matchesMeasuredBrowser(): Promise<boolean> {
+/** Pair each verified browser identity with only its measured Clock width. */
+async function getMeasuredViewportWidth(): Promise<number | null> {
   const hints = (navigator as Navigator & { userAgentData?: DeviceHints }).userAgentData
-  if (!hints?.mobile || hints.platform !== "Android") return false
+  if (!hints?.mobile || hints.platform !== "Android") return null
   try {
     const { model, fullVersionList } = await hints.getHighEntropyValues(["model", "fullVersionList"])
-    return model === "XT1575" && fullVersionList?.some(({ brand, version }) =>
-      brand === "Google Chrome" && version === "119.0.6045.193",
-    ) === true
+    return measuredProfiles.find(profile => profile.model === model && fullVersionList?.some(
+      ({ brand, version }) => brand === "Google Chrome" && version === profile.version,
+    ))?.width ?? null
   } catch {
-    return false
+    return null
   }
 }
 
-function matchesMeasuredViewport(root: HTMLElement): boolean {
+function matchesMeasuredViewport(root: HTMLElement, width: number): boolean {
   const viewport = window.visualViewport
   return root.isConnected && !document.hidden && document.fullscreenElement?.contains(root) === true
     && !root.hasAttribute("data-reduce-motion") && !root.hasAttribute("data-strand-rotation-disabled")
@@ -48,7 +52,7 @@ function matchesMeasuredViewport(root: HTMLElement): boolean {
     && viewport.width === width && viewport.height === height
 }
 
-function matchesMeasuredBounds(bounds: DOMRectReadOnly): boolean {
+function matchesMeasuredBounds(bounds: DOMRectReadOnly, width: number): boolean {
   return Math.abs(bounds.left) < boundsTolerance && Math.abs(bounds.top) < boundsTolerance
     && Math.abs(bounds.width - width) < boundsTolerance && Math.abs(bounds.height - height) < boundsTolerance
 }
@@ -269,7 +273,7 @@ type ActiveSurface = {
 }
 
 function startSurface(root: HTMLElement, scene: HTMLElement, composition: HTMLElement,
-  bounds: DOMRectReadOnly, onStop: () => void,
+  bounds: DOMRectReadOnly, viewportWidth: number, onStop: () => void,
 ): ActiveSurface | null {
   const snapshot = captureScene(root, scene, composition, bounds)
   if (!snapshot) return null
@@ -360,7 +364,7 @@ function startSurface(root: HTMLElement, scene: HTMLElement, composition: HTMLEl
 
     const initialPhase = rotation.time
     function frame(timestamp: number): void {
-      if (!matchesMeasuredViewport(root) || !painter.paint(initialPhase + elapsedAt(timestamp))) {
+      if (!matchesMeasuredViewport(root, viewportWidth) || !painter.paint(initialPhase + elapsedAt(timestamp))) {
         stop()
         return
       }
@@ -376,7 +380,7 @@ function startSurface(root: HTMLElement, scene: HTMLElement, composition: HTMLEl
 }
 
 /**
- * Use the Clock's stock no-letter Canvas layer for the exact measured Moto X browser.
+ * Use the Clock's stock no-letter Canvas layer for the measured Moto X and Note 8 browsers.
  * The caller supplies eligibility from the canonical ordinary Clock host and stock DNA options.
  * A settings edit, Motion Off, unsupported viewport, or failed draw exposes authored CSS again.
  */
@@ -390,13 +394,13 @@ export function useStockDnaSurface(compositionRef: RefObject<HTMLElement | null>
     if (!composition || !scene || !root) return
 
     let active: ActiveSurface | null = null
-    let qualified = false
+    let viewportWidth: number | null = null
     let attempted = false
     let disposed = false
 
     function reconcile(): void {
-      if (disposed || !qualified || !root || !composition || !scene) return
-      if (!matchesMeasuredViewport(root)) {
+      if (disposed || viewportWidth === null || !root || !composition || !scene) return
+      if (!matchesMeasuredViewport(root, viewportWidth)) {
         active?.stop()
         attempted = false
         return
@@ -406,11 +410,11 @@ export function useStockDnaSurface(compositionRef: RefObject<HTMLElement | null>
         active.stop()
         return
       }
-      if (attempted || !matchesMeasuredBounds(bounds)) return
+      if (attempted || !matchesMeasuredBounds(bounds, viewportWidth)) return
 
       attempted = true
       try {
-        active = startSurface(root, scene, composition, bounds, () => { active = null })
+        active = startSurface(root, scene, composition, bounds, viewportWidth, () => { active = null })
       } catch {
         // Keep CSS for this visit if geometry could not be reproduced safely.
       }
@@ -431,8 +435,8 @@ export function useStockDnaSurface(compositionRef: RefObject<HTMLElement | null>
     window.addEventListener("pageshow", reconcile)
     viewport?.addEventListener("resize", reconcile)
     viewport?.addEventListener("scroll", reconcile)
-    void matchesMeasuredBrowser().then(result => {
-      qualified = result
+    void getMeasuredViewportWidth().then(width => {
+      viewportWidth = width
       reconcile()
     })
 
