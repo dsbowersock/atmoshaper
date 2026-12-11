@@ -158,12 +158,20 @@ export function createDnaSurfacePainter(
     rows.push({ node, paint, index, left: 0, top: 0, depth: 0, collapse: 1, sprite: undefined })
   }
   let released = false
+  let spriteContextLost = false
+  const onSpriteContextLost = () => {
+    // The backing stays blank after restoration until we rasterize it again.
+    spriteContextLost = true
+  }
 
   function release(): void {
     if (released) return
     released = true
     rows.length = 0
-    for (const { image } of sprites.values()) image.width = 0
+    for (const { image } of sprites.values()) {
+      image.removeEventListener("contextlost", onSpriteContextLost)
+      image.width = 0
+    }
     sprites.clear()
     ctx.resetTransform()
     ctx.clearRect(0, 0, canvas.width, canvas.height)
@@ -203,6 +211,8 @@ export function createDnaSurfacePainter(
       height: image.height / sourceScale,
       padding: spritePadding / sourceScale,
     }
+    if (sourceContext.isContextLost?.()) return null
+    image.addEventListener("contextlost", onSpriteContextLost)
     sprites.set(key, sprite)
     return sprite
   }
@@ -266,7 +276,8 @@ export function createDnaSurfacePainter(
   return {
     paint(elapsedMs) {
       if (released || !Number.isFinite(elapsedMs)) return false
-      if (canvas.width === backingWidth && canvas.height === backingHeight && !ctx.isContextLost?.()) {
+      if (!spriteContextLost && canvas.width === backingWidth && canvas.height === backingHeight
+        && !ctx.isContextLost?.()) {
         try {
           if (render(elapsedMs)) return true
         } catch {

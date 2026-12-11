@@ -31,13 +31,24 @@ export function createConvergenceLayers(primary: Layer) {
   parent.insertBefore(second, canvas.nextSibling)
   let visible = primary
   let prepared: Layer | undefined
+  let alternatePainted = false
+
+  // A restored Canvas context is usable again, but its retained pixels are gone.
+  function invalidateAlternate() {
+    alternatePainted = false
+    if (prepared === alternate) prepared = undefined
+  }
+  second.addEventListener("contextlost", invalidateAlternate)
+  second.addEventListener("contextrestored", invalidateAlternate)
 
   return {
     /** Start painting a new frame without modifying the visible backing. */
     prepare(paint: (context: CanvasRenderingContext2D) => boolean) {
       const target = visible === primary ? alternate : primary
-      prepared = paint(target.context) ? target : undefined
-      return prepared !== undefined
+      const complete = paint(target.context)
+      if (target === alternate) alternatePainted = complete
+      prepared = complete ? target : undefined
+      return complete
     },
     /** Publish the most recent complete preparation, if there is one. */
     present() {
@@ -58,7 +69,7 @@ export function createConvergenceLayers(primary: Layer) {
     dispose(retainFrame: boolean) {
       prepared = undefined
       let copied = false
-      if (retainFrame && visible === alternate && !alternate.context.isContextLost?.()
+      if (retainFrame && visible === alternate && alternatePainted && !alternate.context.isContextLost?.()
         && canvas.width === second.width && canvas.height === second.height) {
         // Leave the last painted image in front while the primary backing recovers.
         if (primary.context.isContextLost?.()) return "retained"
@@ -68,6 +79,8 @@ export function createConvergenceLayers(primary: Layer) {
       visible = primary
       canvas.style.zIndex = originalZIndex
       canvas.style.willChange = originalWillChange
+      second.removeEventListener("contextlost", invalidateAlternate)
+      second.removeEventListener("contextrestored", invalidateAlternate)
       second.remove()
       second.width = 1
       second.height = 1

@@ -4,6 +4,8 @@ import path from "node:path"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
+import { createDnaSurfacePainter } from "../components/backgrounds/effects/dna-surface-painter.ts"
+
 import {
   extractInterfaceBody,
   maskCssComments,
@@ -34,7 +36,7 @@ test("the DNA renderer stays a scoped, non-interactive CSS DOM effect", () => {
   assert.equal(DNA_OPTION_BOUNDS.strandCount.maximum, 81)
   assert.deepEqual(DNA_BASE_ROLE_INDEX, { A: 0, T: 1, G: 2, C: 3 })
   assert.match(componentCode, /const resolvedOptions = sanitizeDnaBackgroundOptions\(massageLabDna\)/)
-  const sanitizedDestructuring = /const \{([\s\S]*?)\} = resolvedOptions/.exec(componentCode)
+  const sanitizedDestructuring = /const\s*\{([^{}]*)\}\s*=\s*resolvedOptions\b/.exec(componentCode)
   assert.notEqual(sanitizedDestructuring, null, "the renderer destructures sanitized DNA options")
   for (const optionName of Object.keys(DEFAULT_DNA_BACKGROUND_OPTIONS).filter((name) => name !== "strandCount")) {
     assert.match(sanitizedDestructuring[1], new RegExp(`\\b${optionName}\\b`), optionName)
@@ -44,7 +46,7 @@ test("the DNA renderer stays a scoped, non-interactive CSS DOM effect", () => {
   assert.match(componentCode, /createDnaStrandAssignments\(renderStrandCount\)/)
   assert.match(componentCode, /const \[previousStrandCount, setPreviousStrandCount\] = useState\(renderStrandCount\)[\s\S]*?if \(previousStrandCount !== renderStrandCount\) \{[\s\S]*?setStrandAssignments\(createDnaStrandAssignments\(renderStrandCount\)\)/)
   assert.doesNotMatch(componentCode, /\buseEffect\b/)
-  assert.match(componentCode, /useStockDnaSurface\(compositionRef, dnaClockCanvas && !reduceMotion[\s\S]*?stockColors && stockGeometry\)/)
+  assert.match(componentCode, /useStockDnaSurface\(\s*compositionRef,\s*dnaClockCanvas\s*&&\s*!reduceMotion\s*&&\s*strandCount\s*===\s*DEFAULT_DNA_BACKGROUND_OPTIONS\.strandCount\s*&&\s*stockColors\s*&&\s*stockGeometry\s*\)/)
   assert.match(componentCode, /data-base=\{strand\.startBase\}/)
   assert.match(componentCode, /data-base=\{strand\.endBase\}/)
   assert.match(componentCode, /showBaseLetters && <span className=\{styles\.nodeLabel\}>/)
@@ -107,4 +109,85 @@ test("DNA options extend the shared background effect contract", () => {
   assert.match(effectProps, /reduceMotion\?: boolean;?/)
   assert.match(effectProps, /compactViewport\?: boolean;?/)
   assert.match(effectProps, /massageLabDna\?: MassageLabDnaHostOptions;?/)
+})
+
+test("a lost sprite releases the DNA surface even after its context restores before the next paint", () => {
+  function mockCanvas(ownerDocument) {
+    const canvas = Object.assign(new EventTarget(), {
+      ownerDocument,
+      contextLost: false,
+      painted: false,
+      draws: [],
+      contextReads: 0,
+      removedLossListeners: 0,
+    })
+    const context = {
+      roundRect() {},
+      resetTransform() {},
+      setTransform() {},
+      beginPath() {},
+      fill() { canvas.painted = true },
+      clearRect() { canvas.draws.length = 0 },
+      drawImage(sprite) { canvas.draws.push(sprite.painted) },
+      isContextLost() {
+        canvas.contextReads++
+        return canvas.contextLost
+      },
+    }
+    canvas.getContext = () => context
+    canvas.removeEventListener = (name, listener) => {
+      if (name === "contextlost") canvas.removedLossListeners++
+      EventTarget.prototype.removeEventListener.call(canvas, name, listener)
+    }
+    return canvas
+  }
+
+  for (const restoreBeforePaint of [false, true]) {
+    const sprites = []
+    const ownerDocument = {
+      createElement() {
+        const canvas = mockCanvas(ownerDocument)
+        sprites.push(canvas)
+        return canvas
+      },
+    }
+    const viewport = { width: 100, height: 100 }
+    const destination = Object.assign(mockCanvas(ownerDocument), viewport)
+    const timing = { delay: 0, duration: 1000, direction: "normal" }
+    const layout = {
+      angle: 0,
+      perspective: { distance: 100, origin: [50, 50] },
+      composition: { origin: [50, 50], timing },
+      scene: { width: 100, scaleX: 1, scaleY: 1, translateX: 0, translateY: 0, transformOrigin: [50, 50] },
+      nodes: [20, 30].map(x => ({
+        kind: "node", side: "start", strandOffset: 0, timing, box: { x, y: 20, width: 10, height: 10 },
+      })),
+    }
+    const paints = ["#ffffff", "#ff0000"].map(fill => ({ fill, border: "#000000", stroke: 0 }))
+    const painter = createDnaSurfacePainter(destination, layout, paints, viewport, 1)
+    assert.ok(painter)
+    assert.equal(painter.paint(0), true)
+    assert.deepEqual(destination.draws, [true, true])
+    assert.equal(sprites.length, 2)
+    const contextReads = sprites.map(sprite => sprite.contextReads)
+    assert.equal(painter.paint(16), true)
+    assert.deepEqual(sprites.map(sprite => sprite.contextReads), contextReads, "steady frames don't poll sprite contexts")
+
+    const [lost] = sprites
+    lost.contextLost = true
+    lost.painted = false
+    lost.dispatchEvent(new Event("contextlost"))
+    if (restoreBeforePaint) {
+      lost.contextLost = false
+      lost.dispatchEvent(new Event("contextrestored"))
+    }
+
+    assert.equal(painter.paint(32), false, "the caller can restore the authored CSS")
+    assert.deepEqual(destination.draws, [], "no blank sprite was presented as a successful paint")
+    assert.deepEqual(sprites.map(sprite => sprite.width), [0, 0])
+    assert.deepEqual(sprites.map(sprite => sprite.removedLossListeners), [1, 1])
+    painter.release()
+    assert.equal(painter.paint(48), false)
+    assert.deepEqual(sprites.map(sprite => sprite.removedLossListeners), [1, 1], "release is idempotent")
+  }
 })
