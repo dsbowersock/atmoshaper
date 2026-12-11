@@ -3,9 +3,11 @@ package com.atmoshaper.app;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowManager;
 import android.view.View;
@@ -54,6 +56,7 @@ public final class MainActivity extends ComponentActivity {
     private static final String ENTRY = "https://appassets.androidplatform.net/assets/core/index.html";
     private static final String OPEN_TIMER = "https://appassets.androidplatform.net/assets/core/open-native-timer";
     private static final String TIMER_HOST_MARKER = " AtmoShaperNativeTimer/1";
+    private static final String S22_KALEIDOSCOPE_MARKER = " AtmoShaperS22Kaleidoscope/1";
     private WebView webView;
     private ClockBackgroundAccessChanges.MutationOwner backgroundAccessOwner;
     private String pendingReceipt;
@@ -331,6 +334,19 @@ public final class MainActivity extends ComponentActivity {
         if (webView != null) webView.post(this::deliverRoute);
     }
 
+    /** Gate the packaged profile with the native model and actual WebView package. */
+    private String measuredKaleidoscopeMarker() {
+        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER) || !"SM-S908U1".equals(Build.MODEL)
+                || Build.VERSION.SDK_INT != Build.VERSION_CODES.BAKLAVA) return "";
+        try {
+            PackageInfo webViewPackage = WebViewCompat.getCurrentWebViewPackage(this);
+            return webViewPackage != null && "158.0.8127.92".equals(webViewPackage.versionName)
+                    ? S22_KALEIDOSCOPE_MARKER : "";
+        } catch (RuntimeException unavailable) {
+            return "";
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled") // Executes the bundled React tools only.
     @Override
     public void onCreate(Bundle state) {
@@ -365,7 +381,7 @@ public final class MainActivity extends ComponentActivity {
         WebSettings settings = webView.getSettings();
         // Timer ownership follows the installed host, even when its WebView
         // cannot run the message listener used for legacy storage transfer.
-        settings.setUserAgentString(settings.getUserAgentString() + TIMER_HOST_MARKER);
+        settings.setUserAgentString(settings.getUserAgentString() + measuredKaleidoscopeMarker() + TIMER_HOST_MARKER);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);

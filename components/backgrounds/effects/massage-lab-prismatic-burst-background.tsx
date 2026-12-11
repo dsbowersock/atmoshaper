@@ -3,6 +3,12 @@
 import { canObserveWebGlBitmap, observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-webgl-trial-frame"
 import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "./s22-ultra-clock-profile"
+import {
+  createDemandingPrismaticPacer,
+  isMeasuredDemandingPrismaticOptions,
+  isMeasuredPackagedPrismaticHost,
+  matchesDemandingPrismaticFullscreen,
+} from "./prismatic-burst-demanding-clock"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -24,15 +30,15 @@ type PrismaticBurstResources = {
   uniforms: {
     resolution: WebGLUniformLocation
     time: WebGLUniformLocation
-    intensity: WebGLUniformLocation
-    speed: WebGLUniformLocation
-    animationType: WebGLUniformLocation
-    mouse: WebGLUniformLocation
+    intensity: WebGLUniformLocation | null
+    speed: WebGLUniformLocation | null
+    animationType: WebGLUniformLocation | null
+    mouse: WebGLUniformLocation | null
     colorCount: WebGLUniformLocation | null
     distort: WebGLUniformLocation | null
     offset: WebGLUniformLocation
     gradient: WebGLUniformLocation | null
-    noiseAmount: WebGLUniformLocation
+    noiseAmount: WebGLUniformLocation | null
     rayCount: WebGLUniformLocation | null
   }
 }
@@ -58,9 +64,28 @@ const vertexShaderSource = `#version 300 es
   }
 `
 
-// Keep all 44 samples and their order. The measured installed gradient only
-// computes its color contribution where the product can yield a nonzero ray.
-const createFragmentShaderSource = (stock: boolean, installedGradient = false) => `#version 300 es
+type PrismaticShader = "authored" | "stock" | "installedGradient" | "installedDemanding"
+
+const rayColorSource = (stock: boolean) => `      vec3 spectralDefault = 1.0 + vec3(
+        cos(marchT * 3.0 + 0.0),
+        cos(marchT * 3.0 + 1.0),
+        cos(marchT * 3.0 + 2.0)
+      );
+      ${stock ? "vec3 spectral = spectralDefault;" : `float saw = fract(marchT * 0.25);
+      float tRay = saw * saw * (3.0 - 2.0 * saw);
+      vec3 userGradient = 2.0 * sampleGradient(tRay);
+      vec3 spectral = (uColorCount > 0) ? userGradient : spectralDefault;`}
+      vec3 base = (0.05 / (0.4 + stepLen)) * smoothstep(5.0, 0.0, rad) * spectral;
+      col += base * rayPattern;`
+
+// Keep all 44 samples and their order. Only the measured profiles skip a zero contribution.
+function createFragmentShaderSource(shader: PrismaticShader) {
+  const stock = shader === "stock"
+  const installedGradient = shader === "installedGradient"
+  const demanding = shader === "installedDemanding"
+  const rayColor = rayColorSource(stock)
+
+  return `#version 300 es
   precision highp float;
   precision highp int;
 
@@ -68,16 +93,16 @@ const createFragmentShaderSource = (stock: boolean, installedGradient = false) =
 
   uniform vec2 uResolution;
   uniform float uTime;
-  uniform float uIntensity;
-  uniform float uSpeed;
-  uniform int uAnimType;
+  ${demanding ? "const float uIntensity = 5.0;" : "uniform float uIntensity;"}
+  ${demanding ? "const float uSpeed = 0.5;" : "uniform float uSpeed;"}
+  ${demanding ? "const int uAnimType = 1;" : "uniform int uAnimType;"}
   uniform vec2 uMouse;
-  ${stock ? "const int uColorCount = 0;" : "uniform int uColorCount;"}
-  ${stock ? "const float uDistort = 0.0;" : "uniform float uDistort;"}
+  ${stock ? "const int uColorCount = 0;" : demanding ? "const int uColorCount = 4;" : "uniform int uColorCount;"}
+  ${stock ? "const float uDistort = 0.0;" : demanding ? "const float uDistort = 50.0;" : "uniform float uDistort;"}
   uniform vec2 uOffset;
   uniform sampler2D uGradient;
-  uniform float uNoiseAmount;
-  ${stock ? "const int uRayCount = 0;" : "uniform int uRayCount;"}
+  ${demanding ? "const float uNoiseAmount = 0.8;" : "uniform float uNoiseAmount;"}
+  ${stock ? "const int uRayCount = 0;" : demanding ? "const int uRayCount = 64;" : "uniform int uRayCount;"}
 
   float hash21(vec2 p) {
     p = floor(p);
@@ -216,22 +241,27 @@ ${installedGradient ? `      float firstFactor = sin(Pb.x + cos(Pb.y) * cos(Pb.z
         sin(Pb.x + cos(Pb.y) * cos(Pb.z)) * sin(Pb.z + sin(Pb.y) * cos(Pb.x + t))
       );
 ${stock ? "" : `      if (uRayCount > 0) {
-        float ang = atan(Pb.y, Pb.x);
-        float comb = 0.5 + 0.5 * cos(float(uRayCount) * ang);
+        ${demanding ? `float angularCos;
+        vec2 squaredXY = Pb.xy * Pb.xy;
+        float radialXY = squaredXY.x + squaredXY.y;
+        if (uRayCount == 64 && radialXY > 1e-8) {
+          // Start at cos(2θ) and double five times to reach cos(64θ).
+          angularCos = (squaredXY.x - squaredXY.y) / radialXY;
+          for (int doubling = 0; doubling < 5; ++doubling) {
+            angularCos = 2.0 * angularCos * angularCos - 1.0;
+          }
+        } else {
+          float ang = atan(Pb.y, Pb.x);
+          angularCos = cos(float(uRayCount) * ang);
+        }
+        float comb = 0.5 + 0.5 * angularCos;` : `float ang = atan(Pb.y, Pb.x);
+        float comb = 0.5 + 0.5 * cos(float(uRayCount) * ang);`}
         comb = pow(comb, 3.0);
         rayPattern *= smoothstep(0.15, 0.95, comb);
       }`}
-      vec3 spectralDefault = 1.0 + vec3(
-        cos(marchT * 3.0 + 0.0),
-        cos(marchT * 3.0 + 1.0),
-        cos(marchT * 3.0 + 2.0)
-      );
-      ${stock ? "vec3 spectral = spectralDefault;" : `float saw = fract(marchT * 0.25);
-      float tRay = saw * saw * (3.0 - 2.0 * saw);
-      vec3 userGradient = 2.0 * sampleGradient(tRay);
-      vec3 spectral = (uColorCount > 0) ? userGradient : spectralDefault;`}
-      vec3 base = (0.05 / (0.4 + stepLen)) * smoothstep(5.0, 0.0, rad) * spectral;
-      col += base * rayPattern;`}
+${demanding ? `      if (rayPattern != 0.0) {
+  ${rayColor.replaceAll("\n", "\n  ")}
+      }` : rayColor}`}
       marchT += stepLen;
     }
 
@@ -240,6 +270,7 @@ ${stock ? "" : `      if (uRayCount > 0) {
     fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
   }
 `
+}
 
 // AtmoShaper Prismatic Burst is a WebGL2/OGL shader. AtmoShaper keeps the
 // shader math and gradient texture model while owning WebGL lifecycle cleanup.
@@ -248,6 +279,7 @@ export default function MassageLabPrismaticBurstBackground({
   onRenderReadyChange,
   reduceMotion = false,
   prismaticBurstClockStockShader = false,
+  prismaticBurstClockDemandingShader = false,
   installedPrismaticBurstFullscreen,
   massageLabPrismaticBurst,
 }: BackgroundEffectProps) {
@@ -283,17 +315,24 @@ export default function MassageLabPrismaticBurstBackground({
       return undefined
     }
 
-    const authored = createPrismaticBurstResources(gl, options.colors, false)
-    if (!authored) {
+    const initialAuthored = createPrismaticBurstResources(gl, options.colors, "authored")
+    if (!initialAuthored) {
       return undefined
     }
+    let authored = initialAuthored
     let resources = authored
     let stock: PrismaticBurstResources | null | undefined
     let installedGradient: PrismaticBurstResources | null | undefined
+    let demanding: PrismaticBurstResources | null | undefined
     let checkedInstalledDraw = false
+    let checkedDemandingDraw = false
+    let contextLost = false
+    const pacer = createDemandingPrismaticPacer()
     let measuredBrowser = false
     const maySpecialize = prismaticBurstClockStockShader && isMeasuredStockOptions(options)
     const maySpecializeInstalled = mayUseInstalled && isMeasuredInstalledOptions(options)
+    const maySpecializeDemanding = prismaticBurstClockDemandingShader && isMeasuredDemandingPrismaticOptions(options)
+      && isMeasuredPackagedPrismaticHost(window.location, navigator.userAgent)
     const visualViewport = maySpecialize ? window.visualViewport : null
     let rendererReady = false
     let awaitingResizedStill = false
@@ -341,6 +380,7 @@ export default function MassageLabPrismaticBurstBackground({
     const willContinue = (animate: boolean) => animate && (options.speed > 1e-6 || options.animationType === "hover")
 
     const resize = () => {
+      const previousResources = resources
       const bounds = canvas.getBoundingClientRect()
       const cssWidth = Math.max(1, Math.floor(bounds.width))
       const cssHeight = Math.max(1, Math.floor(bounds.height))
@@ -349,6 +389,7 @@ export default function MassageLabPrismaticBurstBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
+        pacer.reset()
         // A still only paints once after a resize. Its old verified framebuffer
         // cannot establish readiness for the new blank backing.
         const replaceVerifiedStill = (rendererReady || awaitingResizedStill) && !willContinue(shouldAnimate(false))
@@ -370,16 +411,26 @@ export default function MassageLabPrismaticBurstBackground({
       gl.viewport(0, 0, width, height)
       // Profile checks run on resize/fullscreen notifications. Switching programs
       // leaves the component and its continuous elapsed-time clock in place.
-      if (measuredBrowser && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height)) {
-        if (stock === undefined) stock = createPrismaticBurstResources(gl, options.colors, true)
+      if (maySpecializeDemanding && shouldAnimate() && matchesDemandingPrismaticFullscreen(canvas, bounds, width, height)) {
+        if (demanding === undefined) {
+          try {
+            demanding = createPrismaticBurstResources(gl, options.colors, "installedDemanding")
+          } catch {
+            demanding = null
+          }
+        }
+        resources = demanding ?? authored
+      } else if (measuredBrowser && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height)) {
+        if (stock === undefined) stock = createPrismaticBurstResources(gl, options.colors, "stock")
         resources = stock ?? authored
       } else if (maySpecializeInstalled && installedFullscreen.current && shouldAnimate()
         && matchesInstalledPrismaticBurstViewport(bounds, width, height)) {
-        if (installedGradient === undefined) installedGradient = createPrismaticBurstResources(gl, options.colors, false, true)
+        if (installedGradient === undefined) installedGradient = createPrismaticBurstResources(gl, options.colors, "installedGradient")
         resources = installedGradient ?? authored
       } else {
         resources = authored
       }
+      if (resources !== previousResources) pacer.reset()
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -397,7 +448,7 @@ export default function MassageLabPrismaticBurstBackground({
     }
 
     const draw = (timestamp: number) => {
-      if (disposed) {
+      if (disposed || contextLost) {
         return
       }
 
@@ -419,7 +470,27 @@ export default function MassageLabPrismaticBurstBackground({
       smooth[1] += (target[1] - smooth[1]) * alpha
 
       const time = animate ? elapsedTime : 0
-      renderPrismaticBurst(gl, resources, width, height, time, smooth, options)
+      if (demanding && resources === demanding) {
+        let failed = false
+        try {
+          renderPrismaticBurst(gl, demanding, width, height, time, smooth, options)
+          if (!checkedDemandingDraw) {
+            checkedDemandingDraw = true
+            failed = gl.getError() !== gl.NO_ERROR
+          }
+        } catch {
+          failed = true
+        }
+        if (failed) {
+          disposePrismaticBurstResources(gl, demanding)
+          demanding = null
+          resources = authored
+          pacer.reset()
+          renderPrismaticBurst(gl, authored, width, height, time, smooth, options)
+        }
+      } else {
+        renderPrismaticBurst(gl, resources, width, height, time, smooth, options)
+      }
       if (installedGradient && resources === installedGradient && !checkedInstalledDraw) {
         checkedInstalledDraw = true
         if (gl.getError() !== gl.NO_ERROR) {
@@ -436,15 +507,56 @@ export default function MassageLabPrismaticBurstBackground({
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
       if (shouldContinue) {
-        frame = window.requestAnimationFrame(draw)
+        frame = window.requestAnimationFrame(drawScheduled)
       }
+    }
+
+    const drawScheduled = (timestamp: number) => {
+      if (disposed || contextLost) return
+      // Only the active demanding program is paced. Resize and still draws are immediate.
+      if (demanding && resources === demanding && !pacer.shouldDraw(timestamp)) {
+        frame = window.requestAnimationFrame(drawScheduled)
+        return
+      }
+      draw(timestamp)
     }
 
     const render = () => {
       window.cancelAnimationFrame(frame)
+      if (disposed || contextLost) return
       resize()
       lastFrameTime = performance.now()
       draw(lastFrameTime)
+    }
+
+    const onContextLost = (event: Event) => {
+      event.preventDefault()
+      contextLost = true
+      pacer.reset()
+      window.cancelAnimationFrame(frame)
+      window.cancelAnimationFrame(fallbackFrame)
+      readiness?.release()
+      gpuReadiness?.dispose()
+      readiness = undefined
+      gpuReadiness = undefined
+      reportReady(false)
+    }
+
+    const onContextRestored = () => {
+      // Restoring a WebGL context invalidates the old handles. Rebuild authored
+      // resources and keep the original effect clock, with the candidate disabled.
+      if (disposed || !contextLost) return
+      const restored = createPrismaticBurstResources(gl, options.colors, "authored")
+      if (!restored) return
+      authored = restored
+      resources = restored
+      demanding = null
+      stock = undefined
+      installedGradient = undefined
+      contextLost = false
+      readiness = createBitmapReadiness()
+      if (!readiness) gpuReadiness = createGpuReadiness()
+      render()
     }
 
     const resizeObserver = new ResizeObserver(render)
@@ -455,8 +567,12 @@ export default function MassageLabPrismaticBurstBackground({
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
     if (maySpecializeInstalled) refreshInstalled.current = render
+    if (maySpecialize || maySpecializeDemanding) document.addEventListener("fullscreenchange", render)
+    if (maySpecializeDemanding) {
+      canvas.addEventListener("webglcontextlost", onContextLost)
+      canvas.addEventListener("webglcontextrestored", onContextRestored)
+    }
     if (maySpecialize) {
-      document.addEventListener("fullscreenchange", render)
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
       void isMeasuredS22UltraClockBrowser().then((matches) => {
@@ -480,19 +596,24 @@ export default function MassageLabPrismaticBurstBackground({
       document.removeEventListener("visibilitychange", render)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
+      if (maySpecialize || maySpecializeDemanding) document.removeEventListener("fullscreenchange", render)
+      if (maySpecializeDemanding) {
+        canvas.removeEventListener("webglcontextlost", onContextLost)
+        canvas.removeEventListener("webglcontextrestored", onContextRestored)
+      }
       if (maySpecialize) {
-        document.removeEventListener("fullscreenchange", render)
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
       }
       if (maySpecializeInstalled) refreshInstalled.current = null
       if (installedGradient) disposePrismaticBurstResources(gl, installedGradient)
+      if (demanding) disposePrismaticBurstResources(gl, demanding)
       if (stock) disposePrismaticBurstResources(gl, stock)
       disposePrismaticBurstResources(gl, authored)
       canvas.width = 1
       canvas.height = 1
     }
-  }, [mayUseInstalled, onRenderReadyChange, options, prismaticBurstClockStockShader, reduceMotion])
+  }, [mayUseInstalled, onRenderReadyChange, options, prismaticBurstClockDemandingShader, prismaticBurstClockStockShader, reduceMotion])
 
   const mixBlendMode = options.mixBlendMode === "none" ? undefined : options.mixBlendMode
 
@@ -539,12 +660,15 @@ function matchesInstalledPrismaticBurstViewport(bounds: DOMRectReadOnly, width: 
 function createPrismaticBurstResources(
   gl: WebGL2RenderingContext,
   colors: string[],
-  stock: boolean,
-  installedGradient = false,
+  shader: PrismaticShader,
 ): PrismaticBurstResources | null {
+  const stock = shader === "stock"
+  const demanding = shader === "installedDemanding"
+  const specialized = shader !== "authored"
+  const installed = shader === "installedGradient" || demanding
   const vertexShader = compileShader(gl, gl.VERTEX_SHADER, vertexShaderSource)
   if (!vertexShader) return null
-  const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, createFragmentShaderSource(stock, installedGradient))
+  const fragmentShader = compileShader(gl, gl.FRAGMENT_SHADER, createFragmentShaderSource(shader))
   if (!fragmentShader) {
     gl.deleteShader(vertexShader)
     return null
@@ -592,18 +716,18 @@ function createPrismaticBurstResources(
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
   // A new buffer handle can exist even when its storage allocation failed.
   // Check the stock allocation once without consuming earlier GL errors.
-  if ((stock || installedGradient) && gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== vertices.byteLength) {
+  if (specialized && gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== vertices.byteLength) {
     disposePrismaticBurstResources(gl, handles)
     return null
   }
   try {
     updateGradientTexture(gl, gradientTexture, colors)
-    if (installedGradient && gl.getError() !== gl.NO_ERROR) {
+    if (installed && gl.getError() !== gl.NO_ERROR) {
       disposePrismaticBurstResources(gl, handles)
       return null
     }
     const attributePosition = gl.getAttribLocation(program, "position")
-    if ((stock || installedGradient) && attributePosition < 0) {
+    if (specialized && attributePosition < 0) {
       disposePrismaticBurstResources(gl, handles)
       return null
     }
@@ -613,21 +737,21 @@ function createPrismaticBurstResources(
       uniforms: {
         resolution: getUniformLocation(gl, program, "uResolution"),
         time: getUniformLocation(gl, program, "uTime"),
-        intensity: getUniformLocation(gl, program, "uIntensity"),
-        speed: getUniformLocation(gl, program, "uSpeed"),
-        animationType: getUniformLocation(gl, program, "uAnimType"),
-        mouse: getUniformLocation(gl, program, "uMouse"),
-        colorCount: stock ? null : getUniformLocation(gl, program, "uColorCount"),
-        distort: stock ? null : getUniformLocation(gl, program, "uDistort"),
+        intensity: demanding ? null : getUniformLocation(gl, program, "uIntensity"),
+        speed: demanding ? null : getUniformLocation(gl, program, "uSpeed"),
+        animationType: demanding ? null : getUniformLocation(gl, program, "uAnimType"),
+        mouse: demanding ? null : getUniformLocation(gl, program, "uMouse"),
+        colorCount: stock || demanding ? null : getUniformLocation(gl, program, "uColorCount"),
+        distort: stock || demanding ? null : getUniformLocation(gl, program, "uDistort"),
         offset: getUniformLocation(gl, program, "uOffset"),
         gradient: stock ? null : getUniformLocation(gl, program, "uGradient"),
-        noiseAmount: getUniformLocation(gl, program, "uNoiseAmount"),
-        rayCount: stock ? null : getUniformLocation(gl, program, "uRayCount"),
+        noiseAmount: demanding ? null : getUniformLocation(gl, program, "uNoiseAmount"),
+        rayCount: stock || demanding ? null : getUniformLocation(gl, program, "uRayCount"),
       },
     }
   } catch (error) {
     disposePrismaticBurstResources(gl, handles)
-    if (stock || installedGradient) return null
+    if (specialized) return null
     throw error
   }
 }

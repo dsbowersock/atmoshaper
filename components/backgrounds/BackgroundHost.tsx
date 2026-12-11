@@ -87,7 +87,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "bubblesClockViewportTile" | "descentClockCompositor" | "floatingLinesClockAtlas" | "hexGridClockRaster" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "bubblesClockViewportTile" | "descentClockCompositor" | "floatingLinesClockAtlas" | "hexGridClockRaster" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster" | "prismaticBurstClockDemandingShader"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
@@ -762,6 +762,8 @@ export function BackgroundHost(props: BackgroundHostProps) {
           constellationClockPackedAtlas={websiteClockWebGL && category === "clock"
             && entry.id === "massage-lab-galaxy"}
           prismaticBurstClockStockShader={websiteClockWebGL && category === "clock" && !trialEntry
+            && entry.id === "massage-lab-prismatic-burst"}
+          prismaticBurstClockDemandingShader={category === "clock" && !trialEntry
             && entry.id === "massage-lab-prismatic-burst"}
           bubblesClockViewportTile={websiteClockWebGL && category === "clock" && !trialEntry
             && entry.id === "massage-lab-bubble"}

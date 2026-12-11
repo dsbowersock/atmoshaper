@@ -165,6 +165,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   installedConstellationsScatter?: boolean
   /** Allows the measured stock Kaleidoscope Rays shader in ordinary website fullscreen Clock. */
   prismaticBurstClockStockShader?: boolean
+  /** The ordinary Clock may pace the measured demanding Previous Tools WebView profile. */
+  prismaticBurstClockDemandingShader?: boolean
   /** Present only for the measured installed host and saved palette, including its windowed state. */
   installedPrismaticBurstFullscreen?: boolean
   /** Exact Note 8 native fullscreen profile verified by the Android Clock bridge. */
