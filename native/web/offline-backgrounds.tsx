@@ -75,10 +75,11 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, installedConstellationsFullscreen, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, installedConstellationsFullscreen, installedConvergenceFullscreen = false, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
   clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean; installedPrismaticBurstFullscreen?: boolean
   installedConstellationsFullscreen?: boolean
+  installedConvergenceFullscreen?: boolean
   onFailed?: () => void; onReady?: () => void
 }) {
   const selected = getBackgroundDefinition(selectedId)
@@ -169,6 +170,10 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
       installedConstellationsFullscreen={constellationsInstalledProfile ? installedConstellationsFullscreen && motion && !reduce : undefined}
       installedConstellationsScatter={note8Constellations}
+      installedConvergenceFullscreen={clockRenderer && entry.id === "massage-lab-photon-beam"
+        && installedConvergenceFullscreen && motion && !reduce
+        && /\bSM-N950U1\b/.test(navigator.userAgent)
+        && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       installedConstellationsClock={clockRenderer && entry.id === "massage-lab-galaxy"}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}

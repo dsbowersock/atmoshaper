@@ -37,6 +37,7 @@ private const val skybreakId = "massage-lab-aerial-rays"
 private const val descentId = "massage-lab-hole"
 private const val prismaticBurstId = "massage-lab-prismatic-burst"
 private const val constellationsId = "massage-lab-galaxy"
+private const val convergenceId = "massage-lab-photon-beam"
 
 private fun isMeasuredNote8Android9(): Boolean =
     Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
@@ -86,7 +87,7 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId)) {
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId || id == convergenceId)) {
                     val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
                     when (id) {
                         signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
@@ -99,6 +100,9 @@ internal fun PackagedClockEffect(
                         )
                         constellationsId -> view.updateConstellationsFullscreen(
                             enabled && view.supportsConstellationsAcceleration,
+                        )
+                        convergenceId -> view.updateConvergenceFullscreen(
+                            enabled && view.supportsConvergenceAcceleration,
                         )
                         else -> Unit
                     }
@@ -121,6 +125,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         private set
     var constellationsFullscreen = false
         private set
+    var convergenceFullscreen = false
+        private set
+
+    /** The optional Convergence painter is calibrated to this installed WebView. */
+    val supportsConvergenceAcceleration by lazy {
+        isMeasuredNote8Android9() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "119.0.6045.67"
+    }
+
     /** The native fullscreen signal is provided only to the two measured WebViews. */
     val supportsConstellationsAcceleration by lazy {
         val expectedWebViewVersion = when {
@@ -174,6 +187,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         constellationsFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetConstellationsFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Keep the same signed effect mount through native fullscreen transitions. */
+    fun updateConvergenceFullscreen(enabled: Boolean) {
+        if (released || enabled == convergenceFullscreen) return
+        convergenceFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetConvergenceFullscreen?.($enabled)", null)
         }
     }
 
@@ -268,8 +290,11 @@ private fun configureClockEffectView(
             val constellationsFullscreen = if (id == constellationsId && clock?.supportsConstellationsAcceleration == true) {
                 clock.constellationsFullscreen
             } else null
+            val convergenceFullscreen = if (id == convergenceId && clock?.supportsConvergenceAcceleration == true) {
+                clock.convergenceFullscreen
+            } else null
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen)",
                 null,
             )
         }

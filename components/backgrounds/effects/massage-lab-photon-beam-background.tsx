@@ -5,23 +5,19 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
+import { createConvergenceFrameClock } from "./convergence/deadline-clock"
+import { createConvergenceHeadStamps } from "./convergence/head-stamps"
+import { createConvergenceLayers } from "./convergence/layers"
+import { createOpaqueConvergenceLaneTail } from "./convergence/opaque-lanes"
+import { createConvergencePublishedState } from "./convergence/published-state"
+import { copyConvergenceScene, createConvergenceTimeline, type ConvergencePoint, type ConvergenceScene, type ConvergenceSignal } from "./convergence/timeline"
+import { createConvergenceTrailAtlas, type ConvergenceTrailSegment } from "./convergence/trail-atlas"
 import type { BackgroundEffectProps, MassageLabPhotonBeamOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
 
-type BeamPoint = {
-  x: number
-  y: number
-  z: number
-}
-
-type PhotonSignal = {
-  laneIndex: number
-  speed: number
-  progress: number
-  history: BeamPoint[]
-  color: string
-}
+type BeamPoint = ConvergencePoint
+type PhotonSignal = ConvergenceSignal
 
 type ResolvedPhotonBeamOptions = Required<MassageLabPhotonBeamOptions>
 
@@ -51,6 +47,12 @@ const DEFAULT_MASSAGE_LAB_PHOTON_BEAM: ResolvedPhotonBeamOptions = {
 
 const SEGMENT_COUNT = 150
 const TARGET_FRAME_MS = 1000 / 30
+const installedConvergenceStockGeometry = [
+  "lineCount", "spreadHeight", "spreadDepth", "curveLength", "straightLength", "curvePower",
+  "waveSpeed", "waveHeight", "lineOpacity", "bloomRadius", "bloomStrength", "signalCount",
+  "trailLength", "speedGlobal",
+] as const
+
 
 // AtmoShaper's source renders a Three.js line field with bloom. AtmoShaper keeps
 // the path, lane, signal, wave, and bloom controls in a dependency-free canvas
@@ -60,15 +62,18 @@ export default function MassageLabPhotonBeamBackground({
   massageLabPhotonBeam,
   onRenderReadyChange,
   reduceMotion = false,
+  installedConvergenceFullscreen = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const motionPaused = useRef(reduceMotion)
+  const allowInstalledRenderer = useRef(installedConvergenceFullscreen)
   const reconcileMotion = useRef<(() => void) | null>(null)
   useLayoutEffect(() => {
     motionPaused.current = reduceMotion
+    allowInstalledRenderer.current = installedConvergenceFullscreen
     reconcileMotion.current?.()
-  }, [reduceMotion])
+  }, [installedConvergenceFullscreen, reduceMotion])
   const {
     colorBg,
     colorLine,
@@ -145,13 +150,17 @@ export default function MassageLabPhotonBeamBackground({
   useEffect(() => {
     const container = containerRef.current
     const canvas = canvasRef.current
-    const context = canvas?.getContext("2d", { alpha: false })
+    const mainContext = canvas?.getContext("2d", { alpha: false })
 
-    if (!container || !canvas || !context) {
+    if (!container || !canvas || !mainContext) {
       return undefined
     }
 
-    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
+    const primary = mainContext
+    let context = primary
+    const firstFrame = observeCanvasFirstFrame(mainContext, onRenderReadyChange)
+    let accelerated: ReturnType<typeof startPreparedFrames>
+    let preparedSurfacesUnavailable = false
     let animationFrame = 0
     let resizeRetryFrame = 0
     let shouldRun = false
@@ -224,7 +233,17 @@ export default function MassageLabPhotonBeamBackground({
       context.stroke()
     }
 
-    const drawSignal = (signal: PhotonSignal) => {
+    const drawLanes = (phase: number) => {
+      context.strokeStyle = `rgba(${lineRgb[0]}, ${lineRgb[1]}, ${lineRgb[2]}, ${options.lineOpacity})`
+      context.lineWidth = 0.7
+      context.lineCap = "round"
+      context.lineJoin = "round"
+      context.shadowColor = options.colorLine
+      context.shadowBlur = Math.max(0, options.bloomRadius * 8)
+      for (let index = 0; index < options.lineCount; index += 1) drawLane(index, phase)
+    }
+
+    const drawSignal = (signal: PhotonSignal, headStamps?: ReturnType<typeof createConvergenceHeadStamps>) => {
       if (signal.history.length <= 0) {
         return
       }
@@ -238,7 +257,7 @@ export default function MassageLabPhotonBeamBackground({
       context.shadowBlur = Math.max(0, options.bloomRadius * 36 + options.bloomStrength * 4)
       context.globalCompositeOperation = "lighter"
 
-      for (let index = trailSteps - 1; index > 0; index -= 1) {
+      for (let index = headStamps ? 0 : trailSteps - 1; index > 0; index -= 1) {
         const current = signal.history[signal.history.length - index]
         const next = signal.history[signal.history.length - index - 1]
 
@@ -260,24 +279,39 @@ export default function MassageLabPhotonBeamBackground({
       }
 
       const head = projectPoint(signal.history[signal.history.length - 1])
-      context.shadowBlur = Math.max(8, options.bloomRadius * 48 + options.bloomStrength * 5)
+      const headBlur = Math.max(8, options.bloomRadius * 48 + options.bloomStrength * 5)
+      const alpha = Math.min(1, 0.42 + options.bloomStrength * 0.14)
+      const radius = 1.4 + options.bloomStrength * 0.35
+      const stamped = headStamps?.paint(context, head.x, head.y, signal.color, headBlur, radius, alpha)
+      context.shadowBlur = stamped ? 0 : headBlur
       context.fillStyle = signal.color
-      context.globalAlpha = Math.min(1, 0.42 + options.bloomStrength * 0.14)
+      context.globalAlpha = alpha
       context.beginPath()
-      context.arc(head.x, head.y, 1.4 + options.bloomStrength * 0.35, 0, Math.PI * 2)
+      context.arc(head.x, head.y, radius, 0, Math.PI * 2)
       context.fill()
       context.globalAlpha = 1
       context.shadowBlur = 0
       context.globalCompositeOperation = "source-over"
     }
 
-    const drawFrame = (timestamp: number, animate: boolean) => {
+    const drawFrame = (
+      timestamp: number,
+      animate: boolean,
+      prepared?: {
+        signals: PhotonSignal[]
+        phase: number
+        shadowAtlas: ReturnType<typeof createConvergenceTrailAtlas>
+        laneTail: ReturnType<typeof createOpaqueConvergenceLaneTail>
+        headStamps: ReturnType<typeof createConvergenceHeadStamps>
+      },
+    ) => {
       if (canvas.width <= 1 || canvas.height <= 1) {
         return
       }
 
       // Keep stationary signal history on the lanes it was painted with.
-      const elapsedSeconds = animate ? Math.max(0, (timestamp - startTimestamp) / 1000) : paintedPhase
+      const elapsedSeconds = prepared?.phase
+        ?? (animate ? Math.max(0, (timestamp - startTimestamp) / 1000) : paintedPhase)
 
       context.save()
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -298,20 +332,11 @@ export default function MassageLabPhotonBeamBackground({
       context.fillStyle = backgroundGlow
       context.fillRect(0, 0, viewportWidth, viewportHeight)
 
-      context.strokeStyle = `rgba(${lineRgb[0]}, ${lineRgb[1]}, ${lineRgb[2]}, ${options.lineOpacity})`
-      context.lineWidth = 0.7
-      context.lineCap = "round"
-      context.lineJoin = "round"
-      context.shadowColor = options.colorLine
-      context.shadowBlur = Math.max(0, options.bloomRadius * 8)
-
-      for (let lineIndex = 0; lineIndex < options.lineCount; lineIndex += 1) {
-        drawLane(lineIndex, elapsedSeconds)
-      }
+      if (!prepared?.laneTail?.paint(context, () => drawLanes(elapsedSeconds))) drawLanes(elapsedSeconds)
 
       context.shadowBlur = 0
 
-      if (animate) {
+      if (animate && !prepared) {
         const frameScale = Math.max(0.2, Math.min(2, (timestamp - lastDrawTimestamp) / 16.67 || 1))
         signals.forEach((signal) => {
           signal.progress += signal.speed * 0.005 * options.speedGlobal * frameScale
@@ -329,14 +354,33 @@ export default function MassageLabPhotonBeamBackground({
             signal.history.shift()
           }
         })
-      } else if (signals.every((signal) => signal.history.length === 0)) {
+      } else if (!prepared && signals.every((signal) => signal.history.length === 0)) {
         signals.forEach((signal) => {
           signal.history.push(getPathPoint(signal.progress, signal.laneIndex, elapsedSeconds))
         })
       }
 
-      signals.forEach(drawSignal)
+      const visibleSignals = prepared?.signals ?? signals
+      const trailSegments: ConvergenceTrailSegment[] = []
+      if (prepared?.shadowAtlas) {
+        for (const signal of visibleSignals) {
+          const { history, color } = signal
+          const count = Math.min(history.length, options.trailLength + 1)
+          const intensity = Math.min(1, 0.18 + options.bloomStrength * 0.16)
+          for (let index = count - 1; index > 0; index--) {
+            trailSegments.push({
+              start: projectPoint(history[history.length - index - 1]),
+              end: projectPoint(history[history.length - index]),
+              color,
+              alpha: intensity * Math.max(0.05, (count - index) / count),
+            })
+          }
+        }
+      }
+      const stamped = prepared?.shadowAtlas?.paint(context, trailSegments) ? prepared.headStamps : undefined
+      for (const signal of visibleSignals) drawSignal(signal, stamped)
       context.restore()
+      if (prepared) return
       paintedPhase = elapsedSeconds
       hasPainted = true
       if (animate || motionPaused.current) firstFrame?.painted()
@@ -357,6 +401,8 @@ export default function MassageLabPhotonBeamBackground({
       if (hasPainted && viewportWidth === width && viewportHeight === height && pixelRatio === nextRatio
         && canvas.width === backingWidth && canvas.height === backingHeight) return true
 
+      stopPreparedFrames(false)
+      preparedSurfacesUnavailable = false
       viewportWidth = width
       viewportHeight = height
       pixelRatio = nextRatio
@@ -386,7 +432,122 @@ export default function MassageLabPhotonBeamBackground({
       })
     }
 
+    function startPreparedFrames() {
+      // Both the clipped lane cache and shadow atlas implement the measured
+      // default lane, signal and bloom geometry at exactly 2 backing pixels
+      // per CSS pixel. Other settings keep their authored painter.
+      const matches = !preparedSurfacesUnavailable && allowInstalledRenderer.current && canvas && canvas.width === 1692 && canvas.height === 824
+        && pixelRatio === 2 && options.colorBg === "#F083B7" && options.colorLine === "#79E5FA"
+        && installedConvergenceStockGeometry.every(key => options[key] === DEFAULT_MASSAGE_LAB_PHOTON_BEAM[key])
+      if (!matches || !canvas) return
+      const shadowAtlas = createConvergenceTrailAtlas(canvas)
+      if (!shadowAtlas) {
+        preparedSurfacesUnavailable = true
+        return
+      }
+      const layers = createConvergenceLayers({ canvas, context: primary })
+      if (!layers) {
+        shadowAtlas.release()
+        preparedSurfacesUnavailable = true
+        return
+      }
+      const laneTail = createOpaqueConvergenceLaneTail(canvas, options.curveLength / (options.curveLength + options.straightLength))
+      const headStamps = createConvergenceHeadStamps(canvas.ownerDocument)
+      const prepareScene = (): ConvergenceScene => ({
+        phase: paintedPhase,
+        slot: Math.floor(paintedPhase * 1000 / TARGET_FRAME_MS),
+        seed: random.read(),
+        signals: signals.map(signal => ({ ...signal, history: signal.history.slice() })),
+      })
+      const timeline = createConvergenceTimeline({
+        frameDurationMs: TARGET_FRAME_MS,
+        progressScale: 0.005 * options.speedGlobal,
+        pathPoint: getPathPoint,
+        advanceSignals(scene, time, scale) {
+          const before = random.read()
+          random.resume(scene.seed)
+          for (const signal of scene.signals) {
+            signal.progress += signal.speed * 0.005 * options.speedGlobal * scale
+            if (signal.progress > 1) {
+              signal.progress = 0
+              signal.laneIndex = Math.floor(random() * options.lineCount)
+              signal.history.length = 0
+              signal.color = pickSignalColor(options, random)
+            }
+            signal.history.push(getPathPoint(signal.progress, signal.laneIndex, time))
+            if (signal.history.length > options.trailLength + 1) signal.history.shift()
+          }
+          scene.seed = random.read()
+          random.resume(before)
+        },
+      })
+      const state = createConvergencePublishedState({
+        initial: prepareScene(),
+        spare: prepareScene(),
+        copy: copyConvergenceScene,
+        paint(scene, deadline) {
+          const frames = timeline(scene, deadline - startTimestamp)
+          return layers.prepare(target => {
+            if (target.isContextLost?.()) {
+              preparedSurfacesUnavailable = true
+              return false
+            }
+            context = target
+            try {
+              drawFrame(deadline, true, { signals: frames, phase: scene.phase, shadowAtlas, laneTail, headStamps })
+              return true
+            } finally {
+              context = primary
+            }
+          })
+        },
+        show: layers.present,
+      })
+      const clock = createConvergenceFrameClock({
+        prepare(deadline) {
+          if (!shouldRun || document.hidden) return false
+          const ready = state.prepare(deadline)
+          if (preparedSurfacesUnavailable) {
+            stopPreparedFrames(true)
+            scheduleDraw()
+          }
+          return ready
+        },
+        present() {
+          if (state.publish()) {
+            paintedPhase = state.current().phase
+            hasPainted = true
+            firstFrame?.painted()
+          }
+        },
+      })
+      clock.start()
+      return (retain: boolean) => {
+        clock.stop()
+        state.discard()
+        signals = state.current().signals
+        random.resume(state.current().seed)
+        lastDrawTimestamp = startTimestamp + paintedPhase * 1000
+        layers.dispose(retain)
+        shadowAtlas.release()
+        laneTail?.release()
+        headStamps.release()
+      }
+    }
+
+    function stopPreparedFrames(retain: boolean) {
+      accelerated?.(retain)
+      accelerated = undefined
+    }
+
+    function scheduleDraw() {
+      if (!shouldRun || animationFrame || accelerated) return
+      accelerated = startPreparedFrames()
+      if (!accelerated) animationFrame = window.requestAnimationFrame(draw)
+    }
+
     const draw = (timestamp: number) => {
+      animationFrame = 0
       if (!shouldRun) {
         return
       }
@@ -396,11 +557,12 @@ export default function MassageLabPhotonBeamBackground({
         lastDrawTimestamp = timestamp
       }
 
-      animationFrame = window.requestAnimationFrame(draw)
+      scheduleDraw()
     }
 
     const stopAnimation = () => {
       shouldRun = false
+      stopPreparedFrames(true)
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
         animationFrame = 0
@@ -422,7 +584,7 @@ export default function MassageLabPhotonBeamBackground({
       startTimestamp = now - paintedPhase * 1000
       lastDrawTimestamp = now
       if (!resizeCanvas()) requestResizeRetry()
-      animationFrame = window.requestAnimationFrame(draw)
+      scheduleDraw()
     }
 
     const updateAnimationState = () => {
@@ -435,7 +597,9 @@ export default function MassageLabPhotonBeamBackground({
       })
 
       if (shouldAnimate) {
+        if (!allowInstalledRenderer.current) stopPreparedFrames(true)
         startAnimation()
+        scheduleDraw()
       } else {
         stopAnimation()
         if (!document.hidden && !hasPainted) handleResize()
@@ -443,9 +607,8 @@ export default function MassageLabPhotonBeamBackground({
     }
 
     const handleResize = () => {
-      if (!resizeCanvas()) {
-        requestResizeRetry()
-      }
+      if (!resizeCanvas()) requestResizeRetry()
+      scheduleDraw()
     }
 
     const resizeObserver = new ResizeObserver(handleResize)
@@ -553,8 +716,11 @@ function parseHexColorToRgb(value: string): RgbColor {
 function createSeededRandom(seed: number) {
   let state = seed >>> 0
 
-  return () => {
+  return Object.assign(() => {
     state = (state * 1664525 + 1013904223) >>> 0
     return state / 0x100000000
-  }
+  }, {
+    read: () => state,
+    resume: (seed: number) => { state = seed },
+  })
 }

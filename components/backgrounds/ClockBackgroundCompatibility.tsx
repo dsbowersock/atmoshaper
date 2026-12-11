@@ -44,10 +44,10 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label}’s updated renderer averaged 58 frames per second near the end of separate 20-minute fullscreen landscape tests on the ${NOTE_8_BROWSER}. One test used default settings and the other used 18 px hexes, 1 px joints, and 60% active hexes. Both used the original colors and Motion On. In earlier short tests, the original renderer averaged about 19 and 4 frames per second at those settings.`
   }
   if (id === "massage-lab-dna") {
-    return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${NOTE_8_BROWSER}.`
+    return `${label} showed uneven motion at default settings in short fullscreen landscape tests on the ${NOTE_8_BROWSER}. In a separate 20-minute fullscreen landscape test on the ${MOTO_X_BROWSER}, the default animation averaged about 25 displayed frames per second near the end and showed uneven pacing.`
   }
   if (id === "massage-lab-photon-beam") {
-    return `${label} showed long pauses with alternate colors in fullscreen landscape on the ${NOTE_8_INSTALLED} in the installed Clock.`
+    return `${label} showed long pauses with alternate colors in fullscreen landscape on the ${NOTE_8_INSTALLED} in the installed Clock. With the pink and light blue preset, the updated animation drew 33 distinct background frames per second near the end of a 20-minute fullscreen landscape test in that installed Clock.`
   }
   if (id === "massage-lab-background-lines") {
     return `${label} moved unevenly with long gaps at default settings with the original renderer on the ${MOTO_X_BROWSER}. The updated WebGL path averaged 50 frames per second near the end of a 20-minute fullscreen landscape test at default settings. On the ${S22_ULTRA_INSTALLED}, the original renderer averaged 23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors. The updated renderer averaged 57 frames per second in the same installed profile. With the default colors, the original installed renderer averaged 23 frames per second near the end of a separate 20-minute fullscreen portrait test, and the updated renderer averaged 56.`

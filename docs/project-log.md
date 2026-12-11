@@ -1,5 +1,10 @@
 # AtmoShaper Project Log
 
+
+## 2026-12-11 — Installed Convergence and demanding S22 Ultra profiles
+
+Scoped Convergence's Canvas preparation and cached native readout to the measured Note 8 installed landscape profile. The signed 20-minute candidate held 33 distinct background frames per second with readable Clock digits and the original motion, color and controls. Its final Android presentation gap was 16.74 ms p95. Demanding DNA and Hypercube also passed separate installed Previous Tools tests on the S22 Ultra. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-installed-convergence-and-demanding-s22-ultra-profiles)
+
 ## 2026-12-11 — Note 8 installed Constellations
 
 The installed stock Galaxy Note 8 fullscreen candidate completed its 20-minute hold with about 33 distinct background draws per second, intended-speed motion, four matched physical phases, and a successful fullscreen exit and reentry. The Android compatibility guide and acquisition notices identify the measured WebView profile. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-11-note-8-installed-constellations)

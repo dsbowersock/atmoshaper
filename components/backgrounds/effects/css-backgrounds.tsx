@@ -165,6 +165,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   prismaticBurstClockStockShader?: boolean
   /** Present only for the measured installed host and saved palette, including its windowed state. */
   installedPrismaticBurstFullscreen?: boolean
+  /** Exact Note 8 native fullscreen profile verified by the Android Clock bridge. */
+  installedConvergenceFullscreen?: boolean
   /** Optional Clock-only Descent composition after normal rendering is available. */
   descentClockCompositor?: DescentCompositorMode
   /** Installed Descent must still match these dimensions when it acquires WebGL. */

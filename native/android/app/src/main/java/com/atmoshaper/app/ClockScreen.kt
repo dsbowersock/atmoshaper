@@ -1,6 +1,23 @@
 package com.atmoshaper.app
 
 import android.content.Intent
+import android.content.res.Configuration
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.webkit.WebViewCompat
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlinx.coroutines.channels.Channel
 import android.net.Uri
 import android.os.Build
 import android.view.Window
@@ -104,6 +121,12 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
     var appearanceLoading by remember { mutableStateOf(true) }
     val store = remember(activity) { ClockAppearanceFile(activity) }
     val access = rememberClockBackgroundAccess(activity)
+    val measuredReadoutDevice = remember(activity) {
+        Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+            Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P &&
+            WebViewCompat.getCurrentWebViewPackage(activity)?.versionName == "119.0.6045.67"
+    }
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     LaunchedEffect(store, attempt) {
         appearanceLoading = true
@@ -198,7 +221,14 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (shown != null) {
-                    ClockReadout(shown)
+                    // The clipped bitmap is measured only for this installed moving Clock profile.
+                    val cachedReadout = measuredReadoutDevice && landscape && fullscreen &&
+                        selected?.id == "massage-lab-photon-beam" && packagedStyle?.motion == true &&
+                        packagedStyle.firstColor.equals("#F083B7", ignoreCase = true) &&
+                        packagedStyle.secondColor.equals("#79E5FA", ignoreCase = true) &&
+                        shown.font == ClockTypeface.Digital && shown.glow && shown.shadow &&
+                        !shown.seconds && !shown.rotation && !shown.forwardGlow
+                    ClockReadout(shown, cachedReadout)
                 } else if (!appearanceLoading) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.weight(1f)) { ClockReadout(ClockAppearance.readOnly) }
@@ -403,7 +433,7 @@ private fun reflectionOffset(length: Float) = 0.45f + 0.11f * length
 /** Measure stable hour cells with each selected font. Fit to both axes so
  * digits, leading day period and controls remain visible in short windows. */
 @Composable
-private fun ClockReadout(appearance: ClockAppearance) {
+private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = false) {
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -416,10 +446,16 @@ private fun ClockReadout(appearance: ClockAppearance) {
     val leadingPeriod = digital && !appearance.twentyFourHour
     val pattern = if (appearance.twentyFourHour) "HH:mm" else if (leadingPeriod) "hh:mm" else "h:mm"
     val locale = if (digital) Locale.US else Locale.getDefault()
-    val time = SimpleDateFormat(pattern + if (appearance.seconds) ":ss" else "", locale).format(now)
-    val period = if (appearance.twentyFourHour) "" else {
-        SimpleDateFormat("a", locale).format(now)
-    }
+    val visiblePattern = pattern + if (appearance.seconds) ":ss" else ""
+    fun formatReadout(instant: Date): Pair<String, String> =
+        SimpleDateFormat(visiblePattern, locale).format(instant) to
+            if (appearance.twentyFourHour) "" else SimpleDateFormat("a", locale).format(instant)
+    val (time, period) = if (cachedReadout) {
+        val formatted by remember(visiblePattern, locale, appearance.twentyFourHour) {
+            derivedStateOf { formatReadout(now) }
+        }
+        formatted
+    } else formatReadout(now)
     val spokenTime = if (leadingPeriod) time.removePrefix("0") else time
     val spoken = stringResource(R.string.clock_readout, if (period.isEmpty()) spokenTime else "$spokenTime $period")
     val digits = when (appearance.font) {
@@ -452,8 +488,22 @@ private fun ClockReadout(appearance: ClockAppearance) {
     fun periodStyle(style: TextStyle, fraction: Float): TextStyle = with(density) {
         style.copy(fontSize = (style.fontSize.toPx() * fraction).toSp())
     }
+    var readoutOrigin by remember { mutableStateOf(Offset.Zero) }
+    var glyphBounds by remember { mutableStateOf<Rect?>(null) }
+    val captureBounds = if (cachedReadout) {
+        val margin = with(density) {
+            val glowBlur = if (appearance.glow) 4f * 16f * appearance.glowStrength else 0f
+            val shadow = if (appearance.shadow) appearance.shadowDistance + 4f * appearance.shadowFeather else 0f
+            val stroke = if (appearance.stroke) 4f * appearance.strokeWidth else 0f
+            (maxOf(glowBlur, shadow, stroke) + 24f).dp.toPx()
+        }
+        glyphBounds?.translate(-readoutOrigin)?.inflate(margin)
+    } else null
+    val observeOrigin = if (cachedReadout) Modifier.onGloballyPositioned { readoutOrigin = it.positionInRoot() } else Modifier
+    val capture = if (captureBounds != null) cachedClockGlyphs(time, period, appearance, captureBounds) else Modifier
     BoxWithConstraints(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp).clearAndSetSemantics { contentDescription = spoken },
+        modifier = Modifier.fillMaxSize().then(observeOrigin).then(capture)
+            .padding(horizontal = 8.dp).clearAndSetSemantics { contentDescription = spoken },
         contentAlignment = Alignment.Center,
     ) {
         val sample = measurer.measure(text = time.map { if (it.isDigit()) '0' else it }.joinToString(""), style = style)
@@ -480,7 +530,8 @@ private fun ClockReadout(appearance: ClockAppearance) {
                 label = "Clock yaw",
             )
         } else null
-        val orientation = Modifier.graphicsLayer { rotationY = rotation?.value ?: 0f }
+        val observeGlyphs = if (cachedReadout) Modifier.onGloballyPositioned { glyphBounds = it.boundsInRoot() } else Modifier
+        val orientation = observeGlyphs.graphicsLayer { rotationY = rotation?.value ?: 0f }
         if (leadingPeriod) {
             // DSEG uses fixed Latin digits and AM/PM. Mirror the surrounding
             // controls for RTL, while keeping this segmented readout ordered.
@@ -511,6 +562,54 @@ private fun ClockReadout(appearance: ClockAppearance) {
                     Spacer(Modifier.width(with(density) { (fontSize.toPx() * periodGap).toDp() }))
                     ClockGlyphs(period, periodStyle(fitted, clockTrailingPeriodScale), appearance, outlines, smallGlyph = true)
                 }
+            }
+        }
+    }
+}
+
+/** Capture the existing glyph drawing on appearance, bounds or time changes. While
+ * the replacement bitmap is in flight, keep drawing the original readout. */
+@Composable
+private fun cachedClockGlyphs(time: String, period: String, appearance: ClockAppearance, captureBounds: Rect): Modifier {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val layer = rememberGraphicsLayer()
+    val captures = remember(time, period, appearance, density, direction, captureBounds) { Channel<Size>(Channel.CONFLATED) }
+    var bitmap by remember(captures) { mutableStateOf<Pair<Size, ImageBitmap>?>(null) }
+    LaunchedEffect(captures) {
+        for (captureSize in captures) {
+            val snapshot = try {
+                layer.toImageBitmap()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: IllegalStateException) {
+                continue
+            }
+            bitmap = captureSize to snapshot
+        }
+    }
+    return remember(captures, layer) {
+        var requestedSize: Size? = null
+        Modifier.drawWithContent {
+            val previous = bitmap
+            if (previous?.first == size) {
+                val left = floor(captureBounds.left).toInt().coerceIn(0, previous.second.width)
+                val top = floor(captureBounds.top).toInt().coerceIn(0, previous.second.height)
+                val right = ceil(captureBounds.right).toInt().coerceIn(left, previous.second.width)
+                val bottom = ceil(captureBounds.bottom).toInt().coerceIn(top, previous.second.height)
+                val cropOffset = IntOffset(left, top)
+                val cropSize = IntSize(right - left, bottom - top)
+                if (cropSize.width > 0 && cropSize.height > 0) {
+                    drawImage(previous.second, srcOffset = cropOffset, srcSize = cropSize,
+                        dstOffset = cropOffset, dstSize = cropSize)
+                } else drawImage(previous.second)
+            } else if (requestedSize != size) {
+                requestedSize = size
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
+                captures.trySend(size)
+            } else {
+                drawContent()
             }
         }
     }
