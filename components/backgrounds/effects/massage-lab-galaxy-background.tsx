@@ -258,6 +258,7 @@ export default function MassageLabGalaxyBackground({
   constellationClockPackedAtlas = false,
   installedConstellationsClock = false,
   installedConstellationsFullscreen,
+  installedConstellationsScatter = false,
   reduceMotion = false,
   massageLabGalaxy,
 }: BackgroundEffectProps) {
@@ -268,7 +269,7 @@ export default function MassageLabGalaxyBackground({
     options: ResolvedGalaxyOptions
     visibility?: string
     restoreAttempts: number
-    installedAtlasRecovery?: "painted" | "spent"
+    installedAccelerationRecovery?: "painted" | "spent"
   } | null>(null)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
@@ -358,6 +359,8 @@ export default function MassageLabGalaxyBackground({
   const measuredOptions = isMeasuredGalaxyOptions(options)
   const useMotoContext = mayUseMoto && measuredOptions && measuredMoto === true
   const awaitingMotoDetection = mayUseMoto && measuredOptions && measuredMoto === undefined
+  const useNote8Context = mayUseInstalled && installedConstellationsScatter && measuredOptions
+  const useScatterContext = useMotoContext || useNote8Context
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -373,10 +376,12 @@ export default function MassageLabGalaxyBackground({
     } as const
     // Chromium 119 runs the original shader on this context too, so moving
     // between fullscreen and the authored path keeps a single canvas.
-    const motoContext = useMotoContext
+    const scatterContext = useScatterContext
       ? canvas?.getContext("webgl2", contextOptions) as WebGL2RenderingContext | null | undefined
       : null
-    const gl = motoContext ?? (canvas?.getContext("webgl", contextOptions) as WebGLRenderingContext | null | undefined)
+    const motoContext = useMotoContext ? scatterContext : null
+    const note8Context = useNote8Context ? scatterContext : null
+    const gl = scatterContext ?? (canvas?.getContext("webgl", contextOptions) as WebGLRenderingContext | null | undefined)
 
     if (!canvas || !gl) {
       return undefined
@@ -411,7 +416,8 @@ export default function MassageLabGalaxyBackground({
     if (resources) setBlend()
 
     const mayPackWebsite = constellationClockPackedAtlas && measuredOptions
-    const mayPackInstalled = mayUseInstalled && measuredOptions
+    const mayPackInstalled = mayUseInstalled && !installedConstellationsScatter && measuredOptions
+    const mayAccelerateInstalled = mayPackInstalled || Boolean(note8Context)
     const visualViewport = mayPackWebsite || motoContext ? window.visualViewport : null
     let measuredBrowser = false
     let measuredViewport = false
@@ -423,6 +429,16 @@ export default function MassageLabGalaxyBackground({
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     const startTime = performance.now()
     let frame = 0
+    let timer = 0
+    let nextDrawAt = 0
+    // On the measured installed WebView, warmed BeginFrame delivery drops
+    // below the display rate. Use elapsed time for the same stock phase.
+    const timerInterval = 30
+    const stopTimer = () => {
+      window.clearTimeout(timer)
+      timer = 0
+      nextDrawAt = 0
+    }
     let disposed = false
     let width = 1
     let height = 1
@@ -453,8 +469,11 @@ export default function MassageLabGalaxyBackground({
         (measuredBrowser && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height))
         || (mayPackInstalled && installedFullscreen.current === true && matchesInstalledConstellationsViewport(bounds, width, height))
       )
-      measuredScatterViewport = Boolean(motoContext) && !document.hidden
-        && matchesMotoConstellationsFullscreen(canvas, bounds, visualViewport, width, height)
+      measuredScatterViewport = !document.hidden && (
+        (Boolean(motoContext) && matchesMotoConstellationsFullscreen(canvas, bounds, visualViewport, width, height))
+        || (Boolean(note8Context) && installedFullscreen.current === true
+          && matchesInstalledConstellationsScatterViewport(bounds, width, height))
+      )
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -508,14 +527,22 @@ export default function MassageLabGalaxyBackground({
       let rendered = false
       const idleAnimation = recovery?.visibility === undefined && animate && !savedMotionOff.current
         && Math.fround(mouseActive) === 0
-      if (motoContext && measuredScatterViewport && idleAnimation) {
+      if (scatterContext && measuredScatterViewport && idleAnimation) {
         if (scatter === undefined) {
           recovery ??= { context: gl, options, restoreAttempts: 0 }
           atlasContext.current = recovery
-          scatter = createMeasuredConstellationsScatter(motoContext, resources)
+          if (note8Context) {
+            canvas.dataset.webglContextFallback = "webgl"
+            canvas.dataset.activeRenderer = "webgl"
+          }
+          scatter = createMeasuredConstellationsScatter(scatterContext, resources,
+            note8Context ? "note8-webview" : "moto-browser")
         }
         if (scatter) {
           rendered = scatter.draw(width, height, time, (time * options.starSpeed) / 10)
+          if (rendered && note8Context && recovery && !recovery.installedAccelerationRecovery) {
+            recovery.installedAccelerationRecovery = "painted"
+          }
           if (!rendered) {
             scatter.dispose()
             scatter = null
@@ -539,8 +566,8 @@ export default function MassageLabGalaxyBackground({
         }
         if (atlas) {
           rendered = atlas.draw(width, height, time, (time * options.starSpeed) / 10, options, mouse)
-          if (rendered && mayPackInstalled && recovery && !recovery.installedAtlasRecovery) {
-            recovery.installedAtlasRecovery = "painted"
+          if (rendered && mayPackInstalled && recovery && !recovery.installedAccelerationRecovery) {
+            recovery.installedAccelerationRecovery = "painted"
           }
           if (!rendered) {
             atlas.dispose()
@@ -561,22 +588,31 @@ export default function MassageLabGalaxyBackground({
         if (canvas.dataset.webglContextFallback === "webgl") canvas.dataset.activeRenderer = "webgl"
         // Spend the one native atlas retry at the first successful authored
         // recovery. If eligibility changed during loss, keep the authored path.
-        if (recovery.installedAtlasRecovery === "painted") {
-          recovery.installedAtlasRecovery = "spent"
+        if (recovery.installedAccelerationRecovery === "painted") {
+          recovery.installedAccelerationRecovery = "spent"
           if (mayPackInstalled && measuredViewport && animate && !savedMotionOff.current) atlas = undefined
+          if (note8Context && measuredScatterViewport && animate && !savedMotionOff.current) scatter = undefined
         }
       }
       const shouldContinue = animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      if (shouldContinue) {
-        frame = window.requestAnimationFrame(draw)
+      if (shouldContinue && note8Context && scatter && rendered && measuredScatterViewport && idleAnimation) {
+        const now = performance.now()
+        nextDrawAt = nextDrawAt === 0 || now - nextDrawAt >= timerInterval
+          ? now + timerInterval
+          : nextDrawAt + timerInterval
+        timer = window.setTimeout(() => draw(performance.now()), Math.max(0, nextDrawAt - now))
+      } else {
+        stopTimer()
+        if (shouldContinue) frame = window.requestAnimationFrame(draw)
       }
     }
 
     const render = () => {
       if (disposed) return
       window.cancelAnimationFrame(frame)
+      stopTimer()
       if (!resources) {
         if (recovery?.visibility === undefined || gl.isContextLost()
           || recovery.restoreAttempts >= MAX_AUTHORED_RESTORE_ATTEMPTS) return
@@ -600,6 +636,7 @@ export default function MassageLabGalaxyBackground({
     const suspendForContextLoss = () => {
       if (!recovery) return
       window.cancelAnimationFrame(frame)
+      stopTimer()
       recovery.visibility ??= canvas.style.visibility
       canvas.style.visibility = "hidden"
       if (canvas.dataset.webglContextFallback === "webgl") canvas.dataset.activeRenderer = "webgl-pending"
@@ -621,11 +658,11 @@ export default function MassageLabGalaxyBackground({
     document.addEventListener("visibilitychange", render)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
-    if (mayPackWebsite || mayPackInstalled || motoContext || recovery) {
+    if (mayPackWebsite || mayAccelerateInstalled || motoContext || recovery) {
       canvas.addEventListener("webglcontextlost", handleContextLoss)
       canvas.addEventListener("webglcontextrestored", render)
     }
-    if (mayPackInstalled || installedConstellationsClock) refreshInstalled.current = render
+    if (mayAccelerateInstalled || installedConstellationsClock) refreshInstalled.current = render
     if (mayPackWebsite || motoContext) {
       document.addEventListener("fullscreenchange", render)
       visualViewport?.addEventListener("resize", render)
@@ -646,19 +683,20 @@ export default function MassageLabGalaxyBackground({
       readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
+      stopTimer()
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
       window.removeEventListener("pointermove", handlePointerMove)
       document.removeEventListener("visibilitychange", render)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
-      if (mayPackInstalled || installedConstellationsClock) refreshInstalled.current = null
+      if (mayAccelerateInstalled || installedConstellationsClock) refreshInstalled.current = null
       if (mayPackWebsite || motoContext) {
         document.removeEventListener("fullscreenchange", render)
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
       }
-      if (mayPackWebsite || mayPackInstalled || motoContext || recovery) {
+      if (mayPackWebsite || mayAccelerateInstalled || motoContext || recovery) {
         canvas.removeEventListener("webglcontextlost", handleContextLoss)
         canvas.removeEventListener("webglcontextrestored", render)
       }
@@ -668,13 +706,14 @@ export default function MassageLabGalaxyBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [constellationClockPackedAtlas, awaitingMotoDetection, installedConstellationsClock, mayUseInstalled, mayUseMoto, measuredOptions, onRenderReadyChange, options, useMotoContext])
+  }, [constellationClockPackedAtlas, awaitingMotoDetection, installedConstellationsClock, installedConstellationsScatter, mayUseInstalled,
+    mayUseMoto, measuredOptions, onRenderReadyChange, options, useMotoContext, useNote8Context, useScatterContext])
 
   return (
     <canvas
       // A canvas keeps its initial context type. An option edit outside the
       // measured profile receives the same WebGL context as other hosts.
-      key={useMotoContext ? "webgl2" : "webgl"}
+      key={useScatterContext ? "webgl2" : "webgl"}
       ref={canvasRef}
       aria-hidden="true"
       className={cn(styles.massageLabGalaxyCanvas, className)}
@@ -702,6 +741,13 @@ function matchesInstalledConstellationsViewport(bounds: DOMRectReadOnly, width: 
   return !document.fullscreenElement && window.innerWidth === 823 && window.innerHeight === 384
     && window.devicePixelRatio === 3.75 && Math.floor(bounds.width) === 823 && Math.floor(bounds.height) === 384
     && Math.abs(bounds.left) < 0.1 && Math.abs(bounds.top) < 0.1 && width === 1646 && height === 768
+}
+
+/** Match the measured Note 8 installed Clock landscape backing and canvas origin. */
+function matchesInstalledConstellationsScatterViewport(bounds: DOMRectReadOnly, width: number, height: number) {
+  return !document.fullscreenElement && window.innerWidth === 846 && window.innerHeight === 412
+    && window.devicePixelRatio === 3.5 && Math.floor(bounds.width) === 846 && Math.floor(bounds.height) === 412
+    && Math.abs(bounds.left) < 0.1 && Math.abs(bounds.top) < 0.1 && width === 1692 && height === 824
 }
 
 function createGalaxyResources(gl: WebGLRenderingContext): GalaxyResources | null {

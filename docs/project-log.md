@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-11 — Note 8 installed Constellations
+
+The installed stock Galaxy Note 8 fullscreen candidate completed its 20-minute hold with about 33 distinct background draws per second, intended-speed motion, four matched physical phases, and a successful fullscreen exit and reentry. The Android compatibility guide and acquisition notices identify the measured WebView profile. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-11-note-8-installed-constellations)
+
 ## 2026-12-11 — Moto X Constellations and exact browser catalog
 
 The bounded-star renderer at `2bb786dc` passed the stock Moto X ordinary Chrome hold in fullscreen landscape with a powered USB hub and fan. The exact browser build also passed 84 background checks in portrait and 84 in landscape. The compatibility guide reports the measured profile and preserves the earlier results for the original renderer. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-moto-x-ordinary-clock-constellations)

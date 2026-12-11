@@ -844,6 +844,84 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"], "Galaxy fails once at the visible bridge deadline")
       await expect.poll(galaxyState).toMatchObject({ lost: true, visibility: "hidden" })
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"])
+      // The measured Note 8 uses bounded star geometry on the same WebView
+      // canvas. The native fullscreen update and viewport gate must both hold.
+      await effectPage.setViewportSize({ width: 846, height: 412 })
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
+        Object.defineProperty(navigator, "userAgent", {
+          value: "Mozilla/5.0 (Linux; Android 9; SM-N950U1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36",
+        })
+        const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
+        const prototype = WebGL2RenderingContext.prototype
+        const draw = prototype.drawArrays
+        const drawInstanced = prototype.drawArraysInstanced
+        const bind = prototype.bindFramebuffer
+        const targets = new WeakMap()
+        let clockCanvas, instanced = 0, lastInstanced = 0, renderer
+        prototype.bindFramebuffer = function (target, buffer) {
+          if (target === this.FRAMEBUFFER) targets.set(this, buffer)
+          return bind.call(this, target, buffer)
+        }
+        prototype.drawArraysInstanced = function (...args) {
+          const result = drawInstanced.apply(this, args)
+          if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) instanced++
+          return result
+        }
+        prototype.drawArrays = function (...args) {
+          const result = draw.apply(this, args)
+          if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector) && !targets.get(this)) {
+            clockCanvas ??= this.canvas
+            renderer = instanced === lastInstanced ? "authored" : "scatter"
+            lastInstanced = instanced
+          }
+          return result
+        }
+        window.readNote8Constellations = () => ({
+          renderer, instanced, sameCanvas: document.querySelector(selector) === clockCanvas,
+          backing: clockCanvas && [clockCanvas.width, clockCanvas.height],
+        })
+        return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
+          false, false, false, null, false)
+      })
+      const readNote8Constellations = () => effectPage.evaluate(() => window.readNote8Constellations())
+      await expect.poll(readNote8Constellations, { timeout: 12_000 })
+        .toMatchObject({ renderer: "authored", instanced: 0, sameCanvas: true, backing: [1692, 824] })
+      await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
+      await expect.poll(readNote8Constellations, { timeout: 12_000 })
+        .toMatchObject({ renderer: "scatter", sameCanvas: true, backing: [1692, 824] })
+      await effectPage.setViewportSize({ width: 847, height: 412 })
+      await expect.poll(readNote8Constellations, { timeout: 12_000 })
+        .toMatchObject({ renderer: "authored", sameCanvas: true, backing: [1694, 824] })
+      await effectPage.setViewportSize({ width: 846, height: 412 })
+      await expect.poll(readNote8Constellations, { timeout: 12_000 })
+        .toMatchObject({ renderer: "scatter", sameCanvas: true, backing: [1692, 824] })
+      await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(false))
+      await expect.poll(readNote8Constellations, { timeout: 12_000 })
+        .toMatchObject({ renderer: "authored", sameCanvas: true, backing: [1692, 824] })
+      await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 }).toEqual(["ready"])
+      // Native creates a new effect WebView for a saved palette change. Its
+      // one-shot bridge must select the authored context even in fullscreen.
+      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
+        Object.defineProperty(navigator, "userAgent", {
+          value: "Mozilla/5.0 (Linux; Android 9; SM-N950U1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36",
+        })
+        const getContext = HTMLCanvasElement.prototype.getContext
+        const requested = new Set()
+        HTMLCanvasElement.prototype.getContext = function (type, ...options) {
+          if (this.matches('[data-offline-background="massage-lab-galaxy"] canvas')) requested.add(type)
+          return Reflect.apply(getContext, this, [type, ...options])
+        }
+        window.readAlternateConstellationsContexts = () => [...requested]
+        return window.atmoShowClockEffect("massage-lab-galaxy", "#ff1744", "#ff1744", true,
+          false, false, false, null, true)
+      })
+      await expect.poll(() => effectPage.evaluate(() => window.readAlternateConstellationsContexts()),
+        { timeout: 12_000 }).toEqual(["webgl"])
+      await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 }).toEqual(["ready"])
       await effectPage.setViewportSize(galaxyViewport)
 
       // Descent only enables instancing at the measured installed viewport.

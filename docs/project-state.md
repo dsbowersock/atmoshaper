@@ -2,6 +2,8 @@
 
 ## December 11 Clock renderer acceptance
 
+The installed Galaxy Note 8 Constellations candidate passed the measured default fullscreen landscape profile with Android 9 and WebView 119. It retained 33.10–33.34 background updates per second across 20 minutes at the authored speed. The warm Android layer measured 49.43 presentations per second with a 33.44 ms p95 gap. Four matched phases, readable digits, fullscreen reentry and saved settings passed. Installed Note 8 Kaleidoscope Rays and Convergence, Note 8 Chrome DNA, and Moto X Chrome Hypercube and Kaleidoscope Rays still need sustained acceptance. [Installed Note 8 evidence](audits/2026-12-08-clock-release-gate-audit.md#december-11-note-8-installed-constellations)
+
 Ordinary stock Constellations passed on the Moto X Pure Edition with Android 7, Chrome 119, a powered USB hub and external fan airflow in fullscreen landscape. The exact draft build sustained 33.00–33.29 presentations per second at the authored speed over twenty minutes. Matched captures, Motion Off, fullscreen exit and device restoration passed. The compatibility guide names this specific profile. PR #262 remains draft while other older-device profiles and final review coverage are open. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-moto-x-ordinary-clock-constellations)
 
 ## December 10 Clock renderer acceptance

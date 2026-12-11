@@ -86,6 +86,48 @@ const metadataFragment = `
     outColor = vec4(pad, amplitude, flareSize);
   }
 `
+// The stock Note 8 seed, size, intensity and flare threshold are time-independent.
+const seedFragment = `
+#version 300 es
+precision highp float;
+out highp vec4 pixel;
+float Hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+void main() {
+  vec2 p=floor(gl_FragCoord.xy);
+  float layer=floor(p.x/52.0);
+  vec2 id=p-vec2(layer*52.0,0.0)-26.0+floor(layer*0.25*453.32);
+  float seed=Hash21(id);
+  float size=fract(seed*345.32);
+  float red=smoothstep(0.2,1.0,Hash21(id+1.0))+0.2;
+  float blue=smoothstep(0.2,1.0,Hash21(id+3.0))+0.2;
+  float green=min(red,blue)*seed;
+  float value=max(max(red,green),blue);
+  pixel=vec4(seed,size,value,smoothstep(0.9,1.0,size));
+}
+`
+const cachedSeedMetadataFragment = `
+#version 300 es
+precision highp float;
+uniform highp sampler2D uStarMetadata;
+uniform highp float uTime, uStarSpeed, uSpeed, uTwinkleIntensity;
+out highp vec4 pixel;
+float tri(float x) { return abs(fract(x)*2.0-1.0); }
+float tris(float x) { return 1.0-smoothstep(0.0,1.0,abs(2.0*fract(x)-1.0)); }
+float trisn(float x) { return 2.0*(1.0-smoothstep(0.0,1.0,abs(2.0*fract(x)-1.0)))-1.0; }
+void main() {
+  vec4 data=texelFetch(uStarMetadata,ivec2(gl_FragCoord.xy),0);
+  float seed=data.x;
+  vec2 pad=vec2(tris(seed*34.0+uTime*uSpeed/10.0),tris(seed*38.0+uTime*uSpeed/30.0))-0.5;
+  float gloss=tri(uStarSpeed/(3.0*seed+1.0));
+  float twinkle=mix(1.0,trisn(uTime*uSpeed+seed*6.2831)*0.5+1.0,uTwinkleIntensity);
+  pixel=vec4(pad,twinkle*data.y*data.z,data.w*gloss);
+}
+`
+
 const scatterVertex = `
 #version 300 es
 precision highp float;
@@ -179,7 +221,6 @@ void main() {
 
 const atlasWidth = 208
 const atlasHeight = 52
-const measuredWidth = 1464
 const measuredHeight = 824
 const quadVertices = 6
 
@@ -268,7 +309,13 @@ function frameTarget(gl: WebGL2RenderingContext, width: number, height: number, 
  * Each star contributes only inside its authored radius. The scene's final
  * alpha still comes from total accumulated light, after blending all layers.
  */
-export function createMeasuredConstellationsScatter(gl: WebGL2RenderingContext, geometry: Geometry) {
+export function createMeasuredConstellationsScatter(
+  gl: WebGL2RenderingContext,
+  geometry: Geometry,
+  profile: "moto-browser" | "note8-webview" = "moto-browser",
+) {
+  const cacheSeeds = profile === "note8-webview"
+  const measuredWidth = cacheSeeds ? 1692 : 1464
   if (geometry.attributePosition < 0 || !gl.getExtension("EXT_color_buffer_float")
     || gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT)?.precision !== 23) return null
 
@@ -296,12 +343,27 @@ export function createMeasuredConstellationsScatter(gl: WebGL2RenderingContext, 
   gl.activeTexture(gl.TEXTURE0)
   let bake: Program, scatter: Program, resolve: Program
   let metadata: FrameTarget, light: FrameTarget
+  let seed: FrameTarget | undefined
   try {
-    bake = addProgram(fullscreenVertex, metadataFragment)
+    bake = addProgram(fullscreenVertex, cacheSeeds ? cachedSeedMetadataFragment : metadataFragment)
     scatter = addProgram(scatterVertex, scatterFragment)
     resolve = addProgram(fullscreenVertex, resolveFragment)
     metadata = addTarget(atlasWidth, atlasHeight, "metadata")
     light = addTarget(measuredWidth, measuredHeight, "light")
+    if (cacheSeeds) {
+      seed = addTarget(atlasWidth, atlasHeight, "metadata")
+      const seedProgram = addProgram(fullscreenVertex, seedFragment)
+      gl.bindBuffer(gl.ARRAY_BUFFER, geometry.vertexBuffer)
+      gl.enableVertexAttribArray(geometry.attributePosition)
+      gl.vertexAttribPointer(geometry.attributePosition, 2, gl.FLOAT, false, 0, 0)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, seed.framebuffer)
+      gl.viewport(0, 0, atlasWidth, atlasHeight)
+      gl.disable(gl.BLEND)
+      gl.useProgram(seedProgram.handle)
+      gl.drawArrays(gl.TRIANGLES, 0, quadVertices)
+      gl.enable(gl.BLEND)
+      if (gl.getError() !== gl.NO_ERROR) throw Error("Constellations static seed unavailable")
+    }
   } catch {
     dispose()
     return null
@@ -364,7 +426,7 @@ export function createMeasuredConstellationsScatter(gl: WebGL2RenderingContext, 
         gl.enableVertexAttribArray(geometry.attributePosition)
         gl.vertexAttribPointer(geometry.attributePosition, 2, gl.FLOAT, false, 0, 0)
         gl.activeTexture(gl.TEXTURE0)
-        gl.bindTexture(gl.TEXTURE_2D, null)
+        gl.bindTexture(gl.TEXTURE_2D, seed?.texture ?? null)
         gl.bindFramebuffer(gl.FRAMEBUFFER, metadata.framebuffer)
         gl.viewport(0, 0, atlasWidth, atlasHeight)
         gl.disable(gl.BLEND)

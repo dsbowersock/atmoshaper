@@ -101,10 +101,13 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     && mainColor.toLowerCase() === "#8a5cf6" && orbColor.toLowerCase() === "#ec4899"
   // Keep false distinct from an unverified device so a fullscreen or motion
   // change redraws the existing installed canvas rather than restarting it.
-  const constellationsInstalledProfile = installedConstellationsFullscreen !== undefined
+  const installedConstellationsStock = installedConstellationsFullscreen !== undefined
     && clockRenderer && entry.id === "massage-lab-galaxy"
-    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
     && mainColor.toLowerCase() === "#00ff55" && orbColor.toLowerCase() === "#00ff55"
+  const note8Constellations = installedConstellationsStock && /\bSM-N950U1\b/.test(navigator.userAgent)
+    && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
+  const constellationsInstalledProfile = note8Constellations || (installedConstellationsStock
+    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent))
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
   const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
   const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
@@ -165,6 +168,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
       installedConstellationsFullscreen={constellationsInstalledProfile ? installedConstellationsFullscreen && motion && !reduce : undefined}
+      installedConstellationsScatter={note8Constellations}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
       installedConstellationsClock={clockRenderer && entry.id === "massage-lab-galaxy"}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}

@@ -38,6 +38,10 @@ private const val descentId = "massage-lab-hole"
 private const val prismaticBurstId = "massage-lab-prismatic-burst"
 private const val constellationsId = "massage-lab-galaxy"
 
+private fun isMeasuredNote8Android9(): Boolean =
+    Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+        Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P
+
 private fun isMeasuredS22UltraAndroid16(): Boolean =
     Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
         Build.MODEL == "SM-S908U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA
@@ -94,7 +98,7 @@ internal fun PackagedClockEffect(
                             enabled && isMeasuredS22UltraAndroid16(),
                         )
                         constellationsId -> view.updateConstellationsFullscreen(
-                            enabled && view.supportsConstellationsAtlas,
+                            enabled && view.supportsConstellationsAcceleration,
                         )
                         else -> Unit
                     }
@@ -117,9 +121,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         private set
     var constellationsFullscreen = false
         private set
-    val supportsConstellationsAtlas by lazy {
-        isMeasuredS22UltraAndroid16() &&
-            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "158.0.8127.92"
+    /** The native fullscreen signal is provided only to the two measured WebViews. */
+    val supportsConstellationsAcceleration by lazy {
+        val expectedWebViewVersion = when {
+            isMeasuredS22UltraAndroid16() -> "158.0.8127.92"
+            isMeasuredNote8Android9() -> "119.0.6045.67"
+            else -> null
+        }
+        expectedWebViewVersion != null &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == expectedWebViewVersion
     }
 
     /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
@@ -255,7 +265,7 @@ private fun configureClockEffectView(
             val prismaticBurstFullscreen = if (id == prismaticBurstId && isMeasuredS22UltraAndroid16()) {
                 clock?.prismaticBurstFullscreen == true
             } else null
-            val constellationsFullscreen = if (id == constellationsId && clock?.supportsConstellationsAtlas == true) {
+            val constellationsFullscreen = if (id == constellationsId && clock?.supportsConstellationsAcceleration == true) {
                 clock.constellationsFullscreen
             } else null
             view.evaluateJavascript(

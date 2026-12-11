@@ -159,6 +159,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   installedConstellationsClock?: boolean
   /** Native bridge eligibility for the measured stock Constellations profile. */
   installedConstellationsFullscreen?: boolean
+  /** Allows the measured Note 8 WebView to use bounded star geometry on its shared Clock canvas. */
+  installedConstellationsScatter?: boolean
   /** Allows the measured stock Kaleidoscope Rays shader in ordinary website fullscreen Clock. */
   prismaticBurstClockStockShader?: boolean
   /** Present only for the measured installed host and saved palette, including its windowed state. */
