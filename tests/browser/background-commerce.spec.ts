@@ -3868,6 +3868,186 @@ for (const { id, label } of [
   })
 }
 
+for (const { id, label } of [
+  { id: "massage-lab-deep-space-nebula", label: "Clouded Cosmos" },
+  { id: "massage-lab-light-pillar", label: "Monolight" },
+]) {
+  for (const verifier of ["bitmap", "WebGL 1 readback"] as const) {
+    test(`${label} trial re-verifies its resized still with ${verifier}`, async ({ page }) => {
+      test.setTimeout(90_000)
+      await page.setViewportSize({ width: 350, height: 420 })
+      if (verifier === "bitmap") await installTrialBitmapProbe(page, false, true)
+      await page.addInitScript(({ effectID, usesBitmap }) => {
+        if (!usesBitmap) {
+          // Exercise the real trial dialog fallback so its canvas follows
+          // the controlled browser viewport instead of the monitor size.
+          Object.defineProperty(HTMLElement.prototype, "requestFullscreen", {
+            configurable: true,
+            value: () => Promise.reject(new Error("Use the trial dialog fallback")),
+          })
+        }
+        localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "system" }))
+        localStorage.setItem("massagelab-chimer-settings", JSON.stringify({ backgroundId: "solid-color" }))
+        const state = {
+          openingCanvas: null as HTMLCanvasElement | null,
+          openingBacking: "",
+          firstStillAt: null as number | null,
+          drawCount: 0,
+          blankReplacement: false,
+          draws: [] as { backing: [number, number]; sameCanvas: boolean; blank: boolean }[],
+          reads: [] as { backing: [number, number]; sameCanvas: boolean; hasColor: boolean }[],
+        }
+        Reflect.set(window, "stillResizeProof", state)
+        const getHost = () => document.querySelector(
+          `[data-testid="clock-trial-background"][data-background-id="${effectID}"]`,
+        )
+        const observer = new MutationObserver(() => {
+          const host = getHost()
+          if (host?.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent === "Still preview") {
+            state.firstStillAt = Date.now()
+            observer.disconnect()
+          }
+        })
+        observer.observe(document, { subtree: true, childList: true, characterData: true })
+
+        const prototype = WebGLRenderingContext.prototype
+        const drawArrays = prototype.drawArrays
+        const readPixels = prototype.readPixels
+        prototype.drawArrays = function (...args) {
+          const canvas = this.canvas
+          if (!(canvas instanceof HTMLCanvasElement) || !getHost()?.contains(canvas)) {
+            return Reflect.apply(drawArrays, this, args)
+          }
+          state.drawCount += 1
+          const sameCanvas = canvas === state.openingCanvas
+          const backing: [number, number] = [canvas.width, canvas.height]
+          const blank = state.blankReplacement && backing.join() !== state.openingBacking
+          if (blank) {
+            const clear = this.getParameter(this.COLOR_CLEAR_VALUE) as Float32Array
+            this.clearColor(0, 0, 0, 0)
+            this.clear(this.COLOR_BUFFER_BIT)
+            this.clearColor(clear[0], clear[1], clear[2], clear[3])
+          } else {
+            Reflect.apply(drawArrays, this, args)
+          }
+          if (state.openingCanvas) state.draws.push({ backing, sameCanvas, blank })
+        }
+        prototype.readPixels = function (...args: Parameters<WebGLRenderingContext["readPixels"]>) {
+          Reflect.apply(readPixels, this, args)
+          const pixels = args[6]
+          const canvas = this.canvas
+          if (state.openingCanvas && canvas instanceof HTMLCanvasElement && getHost()?.contains(canvas)
+            && pixels instanceof Uint8Array) {
+            let hasColor = false
+            for (let index = 0; index < pixels.length; index += 4) {
+              if (pixels[index + 3] > 0 && Math.max(pixels[index], pixels[index + 1], pixels[index + 2]) > 0) {
+                hasColor = true
+                break
+              }
+            }
+            state.reads.push({ backing: [canvas.width, canvas.height], sameCanvas: canvas === state.openingCanvas, hasColor })
+          }
+        }
+      }, { effectID: id, usesBitmap: verifier === "bitmap" })
+
+      const readSavedSettings = () => page.evaluate(() => localStorage.getItem("massagelab-chimer-settings"))
+      let previousSettings: string | null = null
+      const preview = await openControlledClockTrial(page, id, label, async () => {
+        await page.emulateMedia({ reducedMotion: "reduce" })
+        await page.evaluate(() => document.body.classList.add("chimer-running"))
+        previousSettings = await readSavedSettings()
+        expect(JSON.parse(previousSettings ?? "{}").backgroundId).toBe("solid-color")
+        if (verifier === "WebGL 1 readback") {
+          await page.evaluate(() =>
+            Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined }))
+        }
+      }, async (owner, backgroundId) => {
+        const slide = owner.getByRole("region", { name: "Background carousel", exact: true })
+          .locator(`[data-carousel-item-id="${backgroundId}"]:not([data-carousel-loop-clone="true"])`)
+        await slide.dispatchEvent("click")
+        await expect(slide).toHaveAttribute("data-centered", "true")
+      })
+      const status = preview.getByRole("status")
+      const timer = preview.getByRole("timer", { name: "Current time" })
+      const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+      await expect(timer).toBeVisible()
+      const firstStillAt = await page.evaluate(() => Reflect.get(window, "stillResizeProof").firstStillAt as number)
+      expect(Number.isFinite(firstStillAt)).toBe(true)
+      const baselineBitmapID = verifier === "bitmap" ? (await trialBitmapProof(page)).nextId : 0
+      if (verifier === "bitmap") {
+        expect((await trialBitmapProof(page)).replies.some(reply => reply.visible)).toBe(true)
+      }
+      // Verify the renderer is paused even while the route owns ambient motion.
+      await expect(page.locator("body")).toHaveClass(/\bchimer-running\b/)
+      const drawCount = () => page.evaluate(() => Reflect.get(window, "stillResizeProof").drawCount as number)
+      const initialDrawCount = await drawCount()
+      await page.clock.runFor(500)
+      expect(await drawCount() - initialDrawCount).toBeLessThanOrEqual(1)
+      await page.clock.fastForward(19_500)
+
+      const openingWidth = await canvas.evaluate((element: HTMLCanvasElement) => {
+        const state = Reflect.get(window, "stillResizeProof")
+        state.openingCanvas = element
+        state.openingBacking = [element.width, element.height].join()
+        state.blankReplacement = true
+        return element.width
+      })
+      await page.setViewportSize({ width: 320, height: 420 })
+      const readBacking = () => canvas.evaluate((element: HTMLCanvasElement) => [element.width, element.height] as const)
+      await pollTrialWithClock(page, async () => (await readBacking())[0]).toBeLessThan(openingWidth)
+      const replacementBacking = await readBacking()
+      const [replacementWidth] = replacementBacking
+      const proof = () => page.evaluate(() => {
+        const { draws, reads } = Reflect.get(window, "stillResizeProof")
+        return { draws, reads } as {
+          draws: { backing: [number, number]; sameCanvas: boolean; blank: boolean }[]
+          reads: { backing: [number, number]; sameCanvas: boolean; hasColor: boolean }[]
+        }
+      })
+      const blankDraw = { backing: replacementBacking, sameCanvas: true, blank: true }
+      await pollTrialWithClock(page, async () => (await proof()).draws).toContainEqual(blankDraw)
+      await expect(status).toHaveText("Recovering preview…")
+      await expect(timer).toBeVisible()
+      if (verifier === "bitmap") {
+        await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).replies.some(reply =>
+          reply.id > baselineBitmapID && reply.width === replacementWidth && !reply.visible,
+        )).toBe(true)
+      } else {
+        await pollTrialWithClock(page, async () => (await proof()).reads)
+          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: false })
+      }
+      await expect(status).toHaveText("Recovering preview…")
+
+      // Release only the draw gate. Recovery must verify the same backing
+      // without a visibility event, new resize, or a fresh trial.
+      await page.evaluate(() => { Reflect.get(window, "stillResizeProof").blankReplacement = false })
+      await pollTrialWithClock(page, async () => (await proof()).draws)
+        .toContainEqual({ backing: replacementBacking, sameCanvas: true, blank: false })
+      if (verifier === "bitmap") {
+        await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).replies.some(reply =>
+          reply.id > baselineBitmapID && reply.width === replacementWidth && reply.visible,
+        )).toBe(true)
+      } else {
+        await pollTrialWithClock(page, async () => (await proof()).reads)
+          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: true })
+      }
+      await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+      await expect(timer).toBeVisible()
+      expect(await readBacking()).toEqual(replacementBacking)
+
+      const untilBeforeExpiry = await page.evaluate(start => start + 29_750 - Date.now(), firstStillAt)
+      expect(untilBeforeExpiry).toBeGreaterThan(0)
+      await page.clock.fastForward(untilBeforeExpiry)
+      await expect(status).toHaveText("Still preview")
+      await page.clock.fastForward(500)
+      await expect(preview).toHaveCount(0)
+      expect(await readSavedSettings()).toBe(previousSettings)
+      await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "solid-color")
+    })
+  }
+}
+
 for (const { verifier, moving, readyStatus } of [
   { verifier: "bitmap", moving: false, readyStatus: "Still preview" },
   { verifier: "WebGL 2", moving: false, readyStatus: "Still preview" },

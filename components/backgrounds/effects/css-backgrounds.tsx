@@ -130,6 +130,8 @@ export type MassageLabTwistedCubesHostOptions = Omit<
  */
 export interface BackgroundRendererLifecycleProps {
   onRenderReadyChange?: (ready: boolean) => void
+  /** A fullscreen trial follows OS reduced motion even when the Clock owns ambient motion. */
+  respectSystemReducedMotionInTrial?: boolean
   /** Narrow development-only failure seam supplied by guarded review fixtures. */
   forceContextFailureForReview?: boolean
   /** Clock hosts opt the shared Roaming Sweep effect into the measured Canvas renderer. */

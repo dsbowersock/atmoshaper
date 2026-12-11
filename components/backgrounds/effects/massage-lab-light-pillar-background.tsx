@@ -112,6 +112,7 @@ const vertexShaderSource = `
 export default function MassageLabLightPillarBackground({
   className,
   onRenderReadyChange,
+  respectSystemReducedMotionInTrial,
   massageLabLightPillar,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -201,9 +202,10 @@ export default function MassageLabLightPillarBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
-    const readiness = onRenderReadyChange
+    const observeReadiness = () => onRenderReadyChange
       ? observeWebGlFirstDraw(context, onRenderReadyChange, { allowWebGL1Readback: true })
       : undefined
+    let readiness = observeReadiness()
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -315,8 +317,15 @@ export default function MassageLabLightPillarBackground({
       viewportHeight = height
       const highQualityDpr = Math.min(window.devicePixelRatio || 1, 2)
       const pixelRatio = effectiveQuality === "high" ? highQualityDpr : qualitySettings.pixelRatio
-      canvas.width = Math.max(1, Math.floor(width * pixelRatio))
-      canvas.height = Math.max(1, Math.floor(height * pixelRatio))
+      const backingWidth = Math.max(1, Math.floor(width * pixelRatio))
+      const backingHeight = Math.max(1, Math.floor(height * pixelRatio))
+      if (canvas.width !== backingWidth || canvas.height !== backingHeight) {
+        // Retire readiness before clearing the old frame during resize.
+        readiness?.release()
+        canvas.width = backingWidth
+        canvas.height = backingHeight
+        readiness = observeReadiness()
+      }
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       resolution[0] = width
@@ -394,6 +403,7 @@ export default function MassageLabLightPillarBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        respectSystemReducedMotion: respectSystemReducedMotionInTrial,
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -467,7 +477,7 @@ export default function MassageLabLightPillarBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, bottomRgb, options, topRgb])
+  }, [onRenderReadyChange, bottomRgb, options, topRgb, respectSystemReducedMotionInTrial])
 
   return (
     <div

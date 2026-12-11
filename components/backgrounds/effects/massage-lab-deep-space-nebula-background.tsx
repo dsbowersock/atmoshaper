@@ -119,6 +119,7 @@ const fragmentShaderSource = `
 export default function MassageLabDeepSpaceNebulaBackground({
   className,
   onRenderReadyChange,
+  respectSystemReducedMotionInTrial,
   massageLabDeepSpaceNebula,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -168,9 +169,10 @@ export default function MassageLabDeepSpaceNebulaBackground({
     }
 
     let animationFrame = 0
-    const readiness = onRenderReadyChange
+    const observeReadiness = () => onRenderReadyChange
       ? observeWebGlFirstDraw(context, onRenderReadyChange, { allowWebGL1Readback: true })
       : undefined
+    let readiness = observeReadiness()
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -256,8 +258,14 @@ export default function MassageLabDeepSpaceNebulaBackground({
 
       viewportWidth = width
       viewportHeight = height
-      canvas.width = width
-      canvas.height = height
+      if (canvas.width !== width || canvas.height !== height) {
+        // A verified draw belongs to the outgoing backing. The new buffer
+        // starts clear and needs its own visible frame before playback resumes.
+        readiness?.release()
+        canvas.width = width
+        canvas.height = height
+        readiness = observeReadiness()
+      }
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       if (canvas.width <= 1 || canvas.height <= 1) {
@@ -332,6 +340,7 @@ export default function MassageLabDeepSpaceNebulaBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        respectSystemReducedMotion: respectSystemReducedMotionInTrial,
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -376,7 +385,7 @@ export default function MassageLabDeepSpaceNebulaBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [onRenderReadyChange, options, palette])
+  }, [onRenderReadyChange, options, palette, respectSystemReducedMotionInTrial])
 
   return (
     <div

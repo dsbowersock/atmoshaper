@@ -70,6 +70,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
   "massage-lab-aurora",
   "massage-lab-background-lines",
   "massage-lab-collision-beams",
+  "massage-lab-deep-space-nebula",
   "massage-lab-faulty-terminal",
   "massage-lab-glowing-stars",
   "massage-lab-gradient",
@@ -78,6 +79,7 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
   "massage-lab-grid-distortion",
   "massage-lab-grid-motion",
   "massage-lab-lamp-effect",
+  "massage-lab-light-pillar",
   "massage-lab-meteors",
   "massage-lab-pixel-liquid",
   "massage-lab-pixel-snow",
@@ -782,6 +784,7 @@ export function BackgroundHost(props: BackgroundHostProps) {
           {...(requiresRendererReadiness
             ? {
                 onRenderReadyChange: handleRenderReadyChange,
+                respectSystemReducedMotionInTrial: Boolean(trialEntry),
                 forceContextFailureForReview: forceRendererContextFailure,
               }
             : {})}
