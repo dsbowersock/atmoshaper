@@ -499,7 +499,9 @@ For each setting, three matched physical frames differed from the authored paint
 
 ### Moto X ordinary Clock DNA Motion Off
 
-On the Moto X Pure Edition with Chrome 119.0.6045.193, the explicit Clock switch saved Motion Off and removed the Canvas, but the browser kept 211 old CSS animation tracks running. With the scoped handoff correction in the physical fixture, Motion Off canceled those tracks and showed the authored still. Motion On returned to the Canvas, fullscreen exit resumed the authored CSS animation, and the saved background and other settings were preserved. Device cleanup returned the original tab, display, orientation and radio state. Startup pacing is still open for this profile.
+On the Moto X Pure Edition with Chrome 119.0.6045.193, the explicit Clock switch saved Motion Off and removed the Canvas, but the browser kept 211 old CSS animation tracks running. With the scoped handoff correction in the physical fixture, Motion Off canceled those tracks and showed the authored still. Motion On returned to the Canvas, fullscreen exit resumed the authored CSS animation, and the saved background and other settings were preserved. Device cleanup returned the original tab, display, orientation and radio state.
+
+The exact hosted `df401e5f` Android 7 Chrome 119.0.6045.193 ordinary fullscreen landscape Clock measured 36.76 presentations per second with a 49.70 ms p95 gap in the stock DNA opening. The final sample reached 59.75 presentations per second with a 16.80 ms p95 gap after twenty minutes. The fullscreen Canvas used the measured 732 × 412 CSS viewport at DPR 3.5. The phone used powered USB with external airflow. Startup pacing remains open for this profile. The short control retest used the same painter and verified the Motion Off correction separately.
 
 ### S22 Ultra installed demanding Kaleidoscope Rays
 
