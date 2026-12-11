@@ -270,13 +270,24 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     expect(Number(await page.locator("html").getAttribute("data-tile-width"))).toBeLessThanOrEqual(4096)
     await expect(clock).toBeVisible()
 
-    // A CSS transform can change the origin without emitting a size change.
-    await effect.evaluate(element => element.style.transform = "translateX(12px)")
+    // A CSS transform can move a paused GPU frame without a resize or another draw.
+    await effect.evaluate(async element => {
+      const animations = element.getAnimations({ subtree: true })
+      for (const animation of animations) animation.pause()
+      await Promise.all(animations.map(animation => animation.ready))
+      await new Promise<void>(resolve => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+      element.style.transform = "translateX(12px)"
+    })
     await assertCss()
     await expect.poll(() => effect.evaluate(element => element.getBoundingClientRect().left)).toBe(12)
     await effect.evaluate(element => element.style.removeProperty("transform"))
     await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
     await expect(host.locator("canvas")).toBeVisible()
+    await effect.evaluate(element => {
+      for (const animation of element.getAnimations({ subtree: true })) animation.play()
+    })
 
     // Fullscreen exit can retain the same CSS dimensions in headless Chrome.
     await page.evaluate(() => document.exitFullscreen())
@@ -296,7 +307,22 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     ["wrong model", "SM-N960U1", measuredVersion],
     ["wrong version", measuredModel, "119.0.6045.193"],
   ]) {
-    testWebGL(`keeps the ${label} on CSS with the exact fullscreen geometry`, async ({ page, baseURL }) => {
+    test(`keeps the ${label} on CSS with the exact fullscreen geometry`, async ({ page, baseURL }) => {
+      // The device gate should reject the candidate before requesting WebGL.
+      // Count requests independently of available GPU support.
+      await page.addInitScript(() => {
+        const getContext = HTMLCanvasElement.prototype.getContext
+        Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+          configurable: true,
+          value(this: HTMLCanvasElement, ...args: Parameters<HTMLCanvasElement["getContext"]>) {
+            const root = document.documentElement
+            if (args[0] === "webgl" && root.dataset.bubblesBrowserChecked === "true") {
+              root.dataset.bubblesWebglRequests = String(Number(root.dataset.bubblesWebglRequests ?? "0") + 1)
+            }
+            return Reflect.apply(getContext, this, args)
+          },
+        })
+      })
       await seedPremiumClock(page, baseURL!, preset)
       await page.emulateMedia({ reducedMotion: "no-preference" })
       await seedBrowserHints(page, model, version)
@@ -320,6 +346,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
       await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "0.6")
       await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "visible")
       await expect(page.getByTestId("running-current-time")).toBeVisible()
+      expect(await page.locator("html").getAttribute("data-bubbles-webgl-requests")).toBeNull()
     })
   }
 })

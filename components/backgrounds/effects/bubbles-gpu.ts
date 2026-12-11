@@ -559,25 +559,25 @@ function observeBubblesTileViewport(
   let eligible = false
   let checkingBrowser = false
   let measuredBrowser: boolean | undefined
-  let originRecovery: MutationObserver | null = null
+  let originObserver: MutationObserver | null = null
 
-  function stopOriginRecovery() {
-    if (!originRecovery) return
-    originRecovery.disconnect()
-    originRecovery = null
+  function stopWatchingOrigin() {
+    if (!originObserver) return
+    originObserver.disconnect()
+    originObserver = null
     document.removeEventListener("transitionend", reconcile, true)
     document.removeEventListener("animationend", reconcile, true)
     document.removeEventListener("scroll", reconcile, true)
   }
 
-  // Origin-only layout changes leave ResizeObserver silent. Listen for the
-  // next layout signal only while a known fullscreen browser has left the tile.
-  function watchOriginRecovery() {
+  // Origin-only changes don't wake ResizeObserver. Watch the candidate's
+  // layout while fullscreen so even a paused GPU frame exits an invalid tile.
+  function watchOrigin() {
     const fullscreen = document.fullscreenElement
-    if (originRecovery || measuredBrowser !== true || !fullscreen?.contains(effect)) return
-    originRecovery = new MutationObserver(reconcile)
+    if (originObserver || measuredBrowser !== true || !fullscreen?.contains(effect)) return
+    originObserver = new MutationObserver(reconcile)
     for (let node: Element | null = effect; node; node = node.parentElement) {
-      originRecovery.observe(node, { attributes: true, attributeFilter: ["class", "style"] })
+      originObserver.observe(node, { attributes: true, attributeFilter: ["class", "style"] })
     }
     document.addEventListener("transitionend", reconcile, true)
     document.addEventListener("animationend", reconcile, true)
@@ -591,11 +591,10 @@ function observeBubblesTileViewport(
       eligible = false
       dispose?.()
       dispose = null
-      if (document.fullscreenElement?.contains(effect)) watchOriginRecovery()
-      else stopOriginRecovery()
+      if (document.fullscreenElement?.contains(effect)) watchOrigin()
+      else stopWatchingOrigin()
       return
     }
-    stopOriginRecovery()
     if (eligible || checkingBrowser || measuredBrowser === false) return
     if (measuredBrowser === undefined) {
       checkingBrowser = true
@@ -606,13 +605,14 @@ function observeBubblesTileViewport(
       })
       return
     }
+    watchOrigin()
     eligible = true
     dispose = mountBubblesGpu(effect, options, reason => {
       dispose = null
       report("css")
       if (reason === "outside-viewport") {
         eligible = false
-        watchOriginRecovery()
+        watchOrigin()
       }
     })
     report(dispose ? "webgl" : "css")
@@ -628,7 +628,7 @@ function observeBubblesTileViewport(
   reconcile()
   return () => {
     active = false
-    stopOriginRecovery()
+    stopWatchingOrigin()
     resize.disconnect()
     viewport?.removeEventListener("resize", reconcile)
     viewport?.removeEventListener("scroll", reconcile)
