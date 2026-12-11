@@ -53,6 +53,24 @@ export function observeWebGLTrialFrame(
   let hiddenSince = document.visibilityState === "visible" ? undefined : start
   let stopped = false
   let ready = false
+  let retryTimer: number | undefined
+  let redrawStill: (() => void) | undefined
+
+  function cancelStillRetry() {
+    if (retryTimer === undefined) return
+    window.clearTimeout(retryTimer)
+    retryTimer = undefined
+  }
+
+  function scheduleStillRetry(now: number) {
+    if (!redrawStill || retryTimer !== undefined || attempts >= MAX_ATTEMPTS || Math.max(now, nextSampleAt) >= deadline) return
+    // The still has no animation callback to replenish a blank sample.
+    retryTimer = window.setTimeout(() => {
+      retryTimer = undefined
+      const deliveredAt = performance.now()
+      if (deliveredAt < deadline && updateVisibility(deliveredAt) && !gl.isContextLost()) redrawStill?.()
+    }, Math.ceil(Math.max(0, nextSampleAt - now)))
+  }
 
   function releaseSample() {
     if (!pending) return
@@ -63,6 +81,7 @@ export function observeWebGLTrialFrame(
 
   function stop() {
     stopped = true
+    cancelStillRetry()
     cancelAnimationFrame(frame)
     releaseSample()
   }
@@ -70,6 +89,7 @@ export function observeWebGLTrialFrame(
   function updateVisibility(now: number) {
     if (document.visibilityState !== "visible") {
       hiddenSince ??= now
+      cancelStillRetry()
       if (pending) {
         cancelAnimationFrame(frame)
         releaseSample()
@@ -150,19 +170,27 @@ export function observeWebGLTrialFrame(
       stop()
       ready = true
       onReadyChange(true)
+    } else {
+      scheduleStillRetry(performance.now())
     }
   }
 
   /** Optional focus is in normalized bottom-left framebuffer coordinates. */
-  function sample(focus?: SampleFocus) {
+  function sample(focus?: SampleFocus, redraw?: () => void) {
     if (stopped) return
+    redrawStill = redraw
+    if (!redraw) cancelStillRetry()
     const now = performance.now()
     if (!updateVisibility(now) || pending || gl.isContextLost()) return
     if (now >= deadline || attempts >= MAX_ATTEMPTS) {
       stop()
       return
     }
-    if (now < nextSampleAt) return
+    if (now < nextSampleAt) {
+      scheduleStillRetry(now)
+      return
+    }
+    cancelStillRetry()
 
     const width = Math.min(gl.drawingBufferWidth, STRIP_WIDTH)
     const height = Math.min(gl.drawingBufferHeight, STRIP_HEIGHT)

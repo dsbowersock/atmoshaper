@@ -1,4 +1,7 @@
+import { hasVisibleWebGLTrialPixels } from "./observe-webgl-trial-frame.ts"
+
 const MAX_SAMPLE_EDGE = 64
+const WEBGL1_SAMPLE_POSITIONS = [.25, .5, .75]
 const SAMPLE_INTERVAL_MS = 180
 const MAX_SAMPLES = 4
 const SAMPLE_WINDOW_MS = 11_000
@@ -14,7 +17,7 @@ export function canObserveWebGlBitmap() {
 export function observeWebGlFirstDraw(
   context: WebGLRenderingContext,
   onReady: (ready: boolean) => void,
-  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure, fallbackOnResize = false, fallbackOnDrawError = false }: {
+  { minimumChannel = 1, minimumAlpha = 1, minimumPixels = 1, onBitmapFailure, fallbackOnResize = false, fallbackOnDrawError = false, allowWebGL1Readback = false }: {
     minimumChannel?: number
     minimumAlpha?: number
     minimumPixels?: number
@@ -22,6 +25,8 @@ export function observeWebGlFirstDraw(
     fallbackOnResize?: boolean
     /** Allow the renderer to sample a fresh frame after an isolated draw error. */
     fallbackOnDrawError?: boolean
+    /** Opt in only for trials whose WebGL 1 renderer has no alternate verification path. */
+    allowWebGL1Readback?: boolean
   } = {},
 ) {
   const start = performance.now()
@@ -30,6 +35,7 @@ export function observeWebGlFirstDraw(
   let nextSampleAt = 0
   let samples = 0
   let pending = false
+  let useReadback = false
   let awaitingVisibleSample = false
   let stopped = false
   let ready = false
@@ -73,6 +79,18 @@ export function observeWebGlFirstDraw(
 
   function failBitmap() {
     if (stopped) return
+    if (allowWebGL1Readback && !useReadback && !context.isContextLost() && performance.now() < deadline) {
+      // The bitmap can fail after the draw. Read pixels only on a fresh draw
+      // while its default framebuffer is valid.
+      useReadback = true
+      if (pending) samples -= 1
+      pending = false
+      awaitingVisibleSample = false
+      reader?.terminate()
+      reader = undefined
+      scheduleStillRetry(performance.now())
+      return
+    }
     stop()
     if (!context.isContextLost()) onBitmapFailure?.()
   }
@@ -173,6 +191,27 @@ export function observeWebGlFirstDraw(
     scheduleStillRetry(now)
   }
 
+  function readWebGL1Sample(width: number, height: number) {
+    // Small strips from nine regions cover both the central subject and
+    // peripheral artwork without reading a full framebuffer on WebGL 1.
+    const stripHeight = Math.min(3, height)
+    const pixels = new Uint8Array(width * stripHeight * 4 * WEBGL1_SAMPLE_POSITIONS.length ** 2)
+    let byteOffset = 0
+    const { drawingBufferWidth, drawingBufferHeight } = context
+    for (const row of WEBGL1_SAMPLE_POSITIONS) {
+      for (const column of WEBGL1_SAMPLE_POSITIONS) {
+        const x = Math.floor((drawingBufferWidth - width) * column)
+        const y = Math.floor((drawingBufferHeight - stripHeight) * row)
+        const nextOffset = byteOffset + width * stripHeight * 4
+        context.readPixels(x, y, width, stripHeight, context.RGBA, context.UNSIGNED_BYTE, pixels.subarray(byteOffset, nextOffset))
+        byteOffset = nextOffset
+      }
+    }
+    return context.getError() === context.NO_ERROR
+      && hasVisibleWebGLTrialPixels(pixels, { minimumAlpha, minimumChannel, minimumPixels })
+      && pixels.some((channel, index) => channel !== pixels[index % 4])
+  }
+
   return {
     drawn(redraw?: () => void) {
       if (stopped) return
@@ -197,9 +236,12 @@ export function observeWebGlFirstDraw(
 
       const { drawingBufferWidth, drawingBufferHeight } = context
       if (drawingBufferWidth < 2 || drawingBufferHeight < 2) return
-      if (!canObserveWebGlBitmap()) {
-        failBitmap()
-        return
+      if (!useReadback && !canObserveWebGlBitmap()) {
+        if (!allowWebGL1Readback) {
+          failBitmap()
+          return
+        }
+        useReadback = true
       }
       if (context.isContextLost()) {
         stop()
@@ -217,6 +259,17 @@ export function observeWebGlFirstDraw(
         && !context.isContextLost() && observeFramebuffer() === revision
       nextSampleAt = now + SAMPLE_INTERVAL_MS
       samples += 1
+      if (useReadback) {
+        if (readWebGL1Sample(width, height) && isCurrent()) {
+          stop()
+          ready = true
+          onReady(true)
+        } else {
+          scheduleStillRetry(performance.now())
+        }
+        return
+      }
+
       pending = true
       awaitingVisibleSample = false
 

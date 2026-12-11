@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import { runInNewContext } from "node:vm"
+import ts from "typescript"
+import { shouldAnimateAmbientBackground } from "../lib/motion-preferences.js"
 import {
   ACTIVE_BACKGROUND_IDS,
   BACKGROUND_STORAGE_KEYS,
@@ -1175,14 +1178,6 @@ describe("premium background registry", () => {
     assert.match(effectSource, /uSpeed/)
     assert.match(effectSource, /getContext\("webgl"/)
     assert.match(effectSource, /fragmentShaderSource/)
-    assert.match(effectSource, /const drawInterval = 33\b/)
-    assert.match(effectSource, /const timerInterval = 30\b/)
-    assert.match(effectSource, /SM-N950U1/)
-    assert.match(effectSource, /\/assets\/core\/clock-effect\.html/)
-    assert.match(effectSource, /window\.setTimeout/)
-    assert.match(effectSource, /window\.clearTimeout/)
-    assert.match(effectSource, /requestAnimationFrame/)
-    assert.match(effectSource, /cancelAnimationFrame/)
     assert.match(effectSource, /ResizeObserver/)
     assert.match(effectSource, /shouldAnimateAmbientBackground/)
     assert.match(stylesSource, /massageLabDeepSpaceNebula/)
@@ -1205,6 +1200,130 @@ describe("premium background registry", () => {
     ]) {
       assert.match(setupSource, new RegExp(settingKey))
       assert.match(runningSource, new RegExp(settingKey))
+    }
+  })
+
+  it("schedules Deep Space Nebula with the measured Note 8 timer and cancels the active scheduler", () => {
+    const file = new URL("../components/backgrounds/effects/massage-lab-deep-space-nebula-background.tsx", import.meta.url)
+    const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    })
+    const renderer = (width) => {
+      let id = 0
+      let now = 100
+      let phase
+      const timers = new Map()
+      const frames = new Map()
+      const cancellations = []
+      const draws = []
+      const motion = Object.assign(new EventTarget(), { matches: false })
+      const location = new URL("https://appassets.androidplatform.net/assets/core/clock-effect.html")
+      const window = Object.assign(new EventTarget(), {
+        innerWidth: width, innerHeight: 412, devicePixelRatio: 3.5,
+        matchMedia: query => query.includes("prefers-reduced-motion") ? motion : new EventTarget(),
+        requestAnimationFrame(callback) {
+          frames.set(++id, callback)
+          return id
+        },
+        cancelAnimationFrame(handle) {
+          cancellations.push(["frame", handle])
+          frames.delete(handle)
+        },
+        setTimeout(callback, delay) {
+          timers.set(++id, { callback, deadline: now + delay })
+          return id
+        },
+        clearTimeout(handle) {
+          cancellations.push(["timer", handle])
+          timers.delete(handle)
+        },
+      })
+      // Draw submission is the observable boundary. The test needs no GPU or shader output.
+      const context = new Proxy({
+        createShader: () => ({}), createProgram: () => ({}), createBuffer: () => ({}),
+        getShaderParameter: () => true, getProgramParameter: () => true,
+        getAttribLocation: () => 0, getUniformLocation: (_, name) => name,
+        uniform1f(name, value) {
+          if (name === "uTime") phase = value
+        },
+        drawArrays() {
+          draws.push(phase)
+        },
+      }, { get: (methods, name) => methods[name] ?? (() => {}) })
+      const canvas = {
+        style: {}, getContext: () => context,
+        closest: selector => selector === '[data-offline-background="massage-lab-deep-space-nebula"]' ? {} : null,
+      }
+      const refs = [{ getBoundingClientRect: () => ({ width, height: 412 }) }, canvas]
+      const exports = {}
+      let effect
+      runInNewContext(outputText, {
+        window, location, exports, document: Object.assign(new EventTarget(), { hidden: false }),
+        navigator: { userAgent: "Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1.180610.011; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" },
+        performance: { now: () => now },
+        ResizeObserver: class { observe() {} disconnect() {} },
+        require(name) {
+          const modules = {
+            react: { useMemo: setup => setup(), useRef: () => ({ current: refs.shift() }), useEffect: setup => { effect = setup } },
+            "react/jsx-runtime": { jsx: () => null },
+            "@/lib/motion-preferences": { shouldAnimateAmbientBackground },
+            "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY },
+            "@/lib/utils": { cn: () => "" },
+            "@/components/backgrounds/BackgroundHost.module.css": { default: {} },
+            "./observe-webgl-first-draw": {},
+          }
+          assert.ok(Object.hasOwn(modules, name), name)
+          return modules[name]
+        },
+      })
+      exports.default({ massageLabDeepSpaceNebula: { color1: "#5EFFF4", color2: "#763B65", color3: "#FB7185", speed: 2 } })
+      const cleanup = effect()
+      return {
+        timers, frames, cancellations, draws, cleanup,
+        deliver(queue, time) {
+          const [handle, next] = queue.entries().next().value
+          queue.delete(handle)
+          now = time
+          if (queue === timers) next.callback()
+          else next(time)
+        },
+        stop() {
+          motion.matches = true
+          motion.dispatchEvent(new Event("change"))
+        },
+      }
+    }
+
+    const measured = renderer(846)
+    try {
+      assert.equal(measured.frames.size, 0)
+      assert.equal(measured.timers.size, 1)
+      assert.equal([...measured.timers.values()][0].deadline, 130)
+      measured.deliver(measured.timers, 164)
+      assert.deepEqual(measured.draws, [0, 0.064])
+      const [[timer, scheduled]] = measured.timers
+      assert.equal(scheduled.deadline, 190, "A late wake keeps the original timer deadlines")
+      measured.stop()
+      assert.deepEqual(measured.cancellations, [["timer", timer]])
+      assert.equal(measured.timers.size + measured.frames.size, 0)
+      assert.deepEqual(measured.draws, [0, 0.064, 0])
+    } finally {
+      measured.cleanup()
+    }
+
+    const nearby = renderer(845)
+    try {
+      assert.equal(nearby.timers.size, 0)
+      assert.equal(nearby.frames.size, 1)
+      nearby.deliver(nearby.frames, 133)
+      assert.deepEqual(nearby.draws, [0, 0.033])
+      const [frame] = nearby.frames.keys()
+      nearby.stop()
+      assert.deepEqual(nearby.cancellations, [["frame", frame]])
+      assert.equal(nearby.timers.size + nearby.frames.size, 0)
+      assert.deepEqual(nearby.draws, [0, 0.033, 0])
+    } finally {
+      nearby.cleanup()
     }
   })
 

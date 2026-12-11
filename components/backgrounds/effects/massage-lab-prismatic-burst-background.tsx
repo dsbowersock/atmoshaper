@@ -366,10 +366,10 @@ export default function MassageLabPrismaticBurstBackground({
       && isMeasuredPackagedPrismaticHost(window.location, navigator.userAgent)
     const visualViewport = maySpecialize ? window.visualViewport : null
     let rendererReady = false
-    let awaitingResizedStill = false
+    let awaitingResizedFrame = false
     const reportReady = (ready: boolean) => {
       rendererReady = ready
-      if (ready) awaitingResizedStill = false
+      if (ready) awaitingResizedFrame = false
       onRenderReadyChange?.(ready)
     }
     const createGpuReadiness = () => onRenderReadyChange
@@ -423,19 +423,19 @@ export default function MassageLabPrismaticBurstBackground({
 
       if (canvas.width !== width || canvas.height !== height) {
         pacer.reset()
-        // A still only paints once after a resize. Its old verified framebuffer
-        // cannot establish readiness for the new blank backing.
-        const replaceVerifiedStill = (rendererReady || awaitingResizedStill) && !willContinue(shouldAnimate(false))
-        const replaceGpuSample = gpuReadiness && (replaceVerifiedStill || gpuReadiness.isPending())
-        if (replaceVerifiedStill) {
-          awaitingResizedStill = true
+        // A verified frame cannot establish readiness for a different backing,
+        // including when the animation keeps running through the resize.
+        const verifyReplacement = rendererReady || awaitingResizedFrame
+        const replaceGpuSample = gpuReadiness && (verifyReplacement || gpuReadiness.isPending())
+        if (verifyReplacement) {
+          awaitingResizedFrame = true
           readiness?.release()
         }
         if (replaceGpuSample) gpuReadiness?.dispose()
         canvas.width = width
         canvas.height = height
         if (replaceGpuSample) gpuReadiness = createGpuReadiness()
-        if (replaceVerifiedStill) {
+        if (verifyReplacement) {
           readiness = gpuReadiness ? undefined : createBitmapReadiness()
           if (!readiness && !gpuReadiness) gpuReadiness = createGpuReadiness()
         }
@@ -536,8 +536,9 @@ export default function MassageLabPrismaticBurstBackground({
       const shouldContinue = willContinue(animate)
       // Bitmap verification can install the GPU observer after a failed draw.
       // The new observer must wait for a separate frame.
-      gpuReadiness?.sample()
-      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
+      const redrawStill = shouldContinue || document.hidden ? undefined : render
+      gpuReadiness?.sample(undefined, redrawStill)
+      readiness?.drawn(redrawStill)
 
       if (shouldContinue) {
         frame = window.requestAnimationFrame(drawScheduled)

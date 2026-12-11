@@ -763,6 +763,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toBeVisible()
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated WebGL renderer averaged 51–52 frames per second")
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
+  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("After WebGL context loss, the updated installed Canvas fallback averaged 35–36 displayed frames per second near the end of separate 20-minute fullscreen landscape tests with those same two palettes")
+  await expect(guideLimitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("60 displayed frames per second near the end of a separate 20-minute fullscreen landscape test at default settings")
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("the power and temperature safeguard stopped an earlier fullscreen landscape test before fifteen minutes")
   await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
@@ -3600,6 +3602,7 @@ test("Clock reviews the exact permanent background collection before requesting 
     { id: BUBBLES_ID, label: BUBBLES_NAME },
     { id: DOTTED_GLOW_ID, label: DOTTED_GLOW_NAME },
     { id: "massage-lab-floating-lines", label: "Arc Currant" },
+    { id: "massage-lab-hole", label: "Descent" },
     { id: "massage-lab-twisted-cubes", label: "Hypercube" },
     { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
     { id: "massage-lab-galaxy", label: "Constellations" },
@@ -3648,6 +3651,8 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
+  await expect(limitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("60 displayed frames per second near the end of a separate 20-minute fullscreen landscape test at default settings")
+  await expect(limitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated installed Canvas fallback averaged 35–36 displayed frames per second")
   await expect(limitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("23–25 displayed frames per second")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119), it averaged about 8 frames per second")
@@ -3809,9 +3814,55 @@ test("Kaleidoscope Rays Clock trial verifies a fresh draw after an isolated WebG
   await expect(preview).toHaveCount(0)
 })
 
-for (const verifier of ["bitmap", "WebGL 2"]) {
-  test(`Kaleidoscope Rays trial verifies its resized compact still with ${verifier}`, async ({ page }) => {
-    await page.setViewportSize({ width: 350, height: 420 })
+for (const { id, label } of [
+  { id: "massage-lab-deep-space-nebula", label: "Deep Space Nebula" },
+  { id: "massage-lab-light-pillar", label: "Light Pillar" },
+]) {
+  test(`${label} verifies a real WebGL 1 trial frame without bitmap support`, async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 742 })
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
+      const draw = WebGLRenderingContext.prototype.drawArrays
+      const read = WebGLRenderingContext.prototype.readPixels
+      const inTrial = (gl: WebGLRenderingContext) => gl.canvas instanceof HTMLCanvasElement
+        && gl.canvas.closest('[data-testid="clock-trial-background"]') !== null
+      const state = { blank: true, samples: 0 }
+      Object.assign(window, { trialWebGL1Sample: state })
+      WebGLRenderingContext.prototype.drawArrays = function (...args) {
+        if (inTrial(this) && state.blank) {
+          this.clearColor(0, 0, 0, 0)
+          this.clear(this.COLOR_BUFFER_BIT)
+          return
+        }
+        Reflect.apply(draw, this, args)
+      }
+      WebGLRenderingContext.prototype.readPixels = function (...args) {
+        if (inTrial(this)) state.samples += 1
+        Reflect.apply(read, this, args)
+      }
+    })
+
+    const preview = await openControlledClockTrial(page, id, label)
+    const status = preview.getByRole("status")
+    await pollTrialWithClock(page, () => page.evaluate(() => Reflect.get(window, "trialWebGL1Sample").samples)).toBeGreaterThan(0)
+    await expect(status).toHaveText("Loading preview…")
+    await page.evaluate(() => { Reflect.get(window, "trialWebGL1Sample").blank = false })
+    await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+    await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+    await preview.getByRole("button", { name: "End preview", exact: true }).click()
+    await expect(preview).toHaveCount(0)
+  })
+}
+
+for (const { verifier, moving, readyStatus } of [
+  { verifier: "bitmap", moving: false, readyStatus: "Still preview" },
+  { verifier: "WebGL 2", moving: false, readyStatus: "Still preview" },
+  { verifier: "bitmap", moving: true, readyStatus: "Preview playing" },
+]) {
+  test(`Kaleidoscope Rays trial verifies its resized ${moving ? "animation" : "compact still"} with ${verifier}`, async ({ page }) => {
+    test.setTimeout(90_000)
+    await page.setViewportSize(moving ? { width: 900, height: 640 } : { width: 350, height: 420 })
+    if (verifier === "bitmap") await installTrialBitmapProbe(page)
     await page.addInitScript(disableBitmap => {
       if (disableBitmap) Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
       const draw = WebGL2RenderingContext.prototype.drawArrays
@@ -3833,31 +3884,35 @@ for (const verifier of ["bitmap", "WebGL 2"]) {
     const status = preview.getByRole("status")
     const canvas = preview.locator("canvas")
     const draws = () => page.locator("html").getAttribute("data-prismatic-resize-draws")
-    await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+    await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
     const firstDraws = await draws()
     expect(Number(firstDraws)).toBeGreaterThan(0)
-    await page.clock.runFor(100)
-    expect(await draws()).toBe(firstDraws)
+    if (!moving) {
+      await page.clock.runFor(100)
+      expect(await draws()).toBe(firstDraws)
+    }
     await page.clock.fastForward(20_000)
 
-    // Change the owned canvas layout while keeping native Chromium fullscreen.
-    const resizeBacking = async () => {
-      const before = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
-      await canvas.evaluate((element: HTMLCanvasElement) => {
-        element.style.width = `${element.getBoundingClientRect().width - 10}px`
-      })
-      await pollTrialWithClock(page, () => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeLessThan(before)
-    }
-
+    const openingWidth = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
     await page.evaluate(() => { document.documentElement.dataset.blankPrismaticResize = "true" })
-    await resizeBacking()
+    await canvas.evaluate((element: HTMLCanvasElement) => {
+      element.style.width = `${element.getBoundingClientRect().width - 10}px`
+    })
+    await pollTrialWithClock(page, () => canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBeLessThan(openingWidth)
+    const replacementWidth = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
     await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-prismatic-resize-cleared")).toBe("true")
     await expect(status).toHaveText("Recovering preview…")
     await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
 
+    // The next painted frame must recover without an external resize or a new trial.
     await page.evaluate(() => { delete document.documentElement.dataset.blankPrismaticResize })
-    await resizeBacking()
-    await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+    if (verifier === "bitmap") {
+      await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).replies.some(
+        reply => reply.width === replacementWidth && reply.visible,
+      )).toBe(true)
+    }
+    await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
+    expect(await canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBe(replacementWidth)
     await page.clock.fastForward(11_000)
     await expect(preview).toHaveCount(0)
   })

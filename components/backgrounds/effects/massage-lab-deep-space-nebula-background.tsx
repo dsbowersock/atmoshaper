@@ -169,7 +169,7 @@ export default function MassageLabDeepSpaceNebulaBackground({
 
     let animationFrame = 0
     const readiness = onRenderReadyChange
-      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      ? observeWebGlFirstDraw(context, onRenderReadyChange, { allowWebGL1Readback: true })
       : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
@@ -242,7 +242,7 @@ export default function MassageLabDeepSpaceNebulaBackground({
       context.uniform3f(resources.uniforms.color3, palette[2][0], palette[2][1], palette[2][2])
       context.uniform1f(resources.uniforms.speed, options.speed)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
-      readiness?.drawn()
+      readiness?.drawn(animate ? undefined : () => drawFrame(performance.now(), false))
     }
 
     const resizeCanvas = () => {

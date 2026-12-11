@@ -217,9 +217,9 @@ On the S22 Ultra, the installed Home Clock in fullscreen portrait used the 1440 
 A separate Note 8 Shimmer correction test used the actual installed fullscreen Clock. Saved Motion Off kept the authored dots visible and frozen under emulated system reduced motion. A real WebGL context loss during a simulated hidden-page interval recovered the authored Canvas after visibility returned. These tests changed only the isolated development fixture.
 
 
-### Remaining compatibility observations
+### Earlier compatibility observations
 
-The guide and affected purchase review disclose these additional Note 8 profiles. In Android 9 with Chrome 119, default fullscreen landscape DNA averaged 39.35 and 40.18 compositor presentations per second across two short windows. The p95 intervals were about 50 ms, and both samples showed repeated pauses. In the installed Clock with WebView 119, fullscreen landscape Convergence with alternate colors averaged 10.21 presentations per second in the two-minute sample, with a 104 ms p95 interval. Installed fullscreen landscape Skybreak with alternate colors fell from 36.10 to 24.59 presentations per second after 1,271 seconds. Its ending p95 interval was 55.07 ms, and its seven animated tracks ran at the intended speed. These measurements describe the tested profiles. The notice retains checkout continuation and the trial option wherever it is available.
+The original renderer tests established these Note 8 baselines. In Android 9 with Chrome 119, default fullscreen landscape DNA averaged 39.35 and 40.18 compositor presentations per second across two short windows. The p95 intervals were about 50 ms, and both samples showed repeated pauses. In the installed Clock with WebView 119, fullscreen landscape Convergence with alternate colors averaged 10.21 presentations per second in the two-minute sample, with a 104 ms p95 interval. Installed fullscreen landscape Skybreak with alternate colors fell from 36.10 to 24.59 presentations per second after 1,271 seconds. Its ending p95 interval was 55.07 ms, and its seven animated tracks ran at the intended speed. The guide pairs those results with the later scoped [DNA](#note-8-stock-dna-in-the-ordinary-browser-clock), [Convergence](#december-11-installed-convergence-and-demanding-s22-ultra-profiles), and [Skybreak](#note-8-skybreak-blur-experiments) retests. The notice retains checkout continuation and the trial option wherever it is available.
 
 ### Note 8 Skybreak blur experiments
 
@@ -409,7 +409,7 @@ The Galaxy Note 8 installed Clock on Android 9 and WebView 119 sustained the sto
 
 The exact 03b8121e signed installed Clock on the same Note 8 verified Starlight with the cyan saved palette and Motion On. The short sample reached 49.90 presentations per second with a 23.82 ms p95 gap. In a separate Motion Off launch, the final GPU draw count and the bounded pixel readback were identical across more than eight seconds while the native clock advanced. The installed stock Kaleidoscope selected the authored shader and advanced at 0.995 times elapsed. It missed the floor at 8.15 presentations per second and 229.36 ms p95 in its short sample. These measurements apply to the stated installed profiles.
 
-Current measured performance gaps still include that installed Note 8 Kaleidoscope profile, the Note 8 Convergence and DNA profiles, and Moto X stock fullscreen Hypercube, Kaleidoscope Rays, and Constellations. The catalog, physical cadence, and installed-host results remain separate release evidence. Keep broader compatibility tied to the measured browser, device, settings, and renderer.
+At this checkpoint, the installed Note 8 Kaleidoscope and Convergence profiles, ordinary Note 8 DNA, and Moto X stock fullscreen Hypercube, Kaleidoscope Rays, and Constellations had missed the sustained requirement. Later sections record passing retests for the measured Note 8 Convergence and DNA profiles and Moto X stock Constellations. The catalog, physical cadence, and installed-host results remain separate release evidence. Keep broader compatibility tied to the measured browser, device, settings, and renderer.
 
 In exact ordinary Note 8 Chrome 119, the authored DNA control measured 42.62 and 43.69 presentations per second around the 30 Hz common timeline experiment. Both controls had a 50.14 ms p95 gap. The candidate dropped to 8.15 presentations and renderer submissions per second at 167.12 ms p95. The test restored the original browser and device state. The candidate is excluded and the authored cadence still needs a passing result or an approved limitation.
 
@@ -558,7 +558,7 @@ The same candidate APK mounted and reached the ready notification for all 81 pac
 
 The S22 Ultra installed Previous Tools demanding DNA and Hypercube profiles both passed 20 minutes on Android 16 and WebView 158.0.8127.92. DNA's 81-rung lettered profile reached 60.04 Viz presentations per second at minute 20 with a 21.64 ms p95 gap. Hypercube's 30-layer profile reached 42.69 presentations per second with a 37.09 ms p95 gap. The demanding settings, intended speed, visible Clock digits, reopen and device restoration passed for both profiles.
 
-PR #262 remains draft. The measured Moto X stock DNA and Hypercube, and Note 8 installed and Moto X Chrome Kaleidoscope Rays profiles still need qualifying sustained evidence. Final CI and source and snapshot review coverage also remain open.
+PR #262 remains draft. The [Moto X stock DNA opening](#moto-x-ordinary-clock-dna-motion-off) still showed uneven pacing after the renderer update. Its 20-minute window passed. Moto X stock Hypercube, Note 8 installed Kaleidoscope Rays, and Moto X Chrome Kaleidoscope Rays still need qualifying sustained evidence. Final CI and source and snapshot review coverage also remain open.
 
 ### Demanding S22 Ultra fallback profiles
 

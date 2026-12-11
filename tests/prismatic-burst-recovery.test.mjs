@@ -99,8 +99,8 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     setTimeout(fn, delay) { timers.set(++timerId, { at: now + delay, fn }); return timerId },
     clearTimeout(id) { timers.delete(id) },
   })
-  const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false,
-    fullscreenElement: { contains: node => node === canvas } })
+  const fullscreenElement = { contains: node => node === canvas }
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false, fullscreenElement })
   const globals = { window, document, performance: { now: () => now },
     navigator: { userAgent: "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
     ResizeObserver: class { observe() {} disconnect() {} } }
@@ -144,7 +144,11 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   const readiness = []
   const report = ready => readiness.push(ready)
   return {
-    draws, readiness, window, document,
+    draws, readiness,
+    setFullscreen(fullscreen) {
+      document.fullscreenElement = fullscreen ? fullscreenElement : null
+      document.dispatchEvent(new Event("fullscreenchange"))
+    },
     get attempts() { return attempts },
     deny(count) { denials = count },
     denyStorage(count) { storageDenials = count },
@@ -214,13 +218,22 @@ test("a transient authored allocation denial retries then preserves the elapsed 
   effect.contextRestore()
   assert.equal(effect.readiness.at(-1), false)
   assert.equal(effect.draws.at(-1), prior)
-  effect.advance(2_000)
-  assert.equal(effect.draws.at(-1).kind, "authored", "The restored context recovers without visibility or size changes")
-  assert.ok(effect.draws.at(-1).uniforms.uTime > prior.uniforms.uTime)
-  assert.equal(effect.draws.at(-1).uniforms.uSpeed, 0.5)
+  const beforeRetry = effect.draws.length
+  effect.advance(99)
+  assert.equal(effect.draws.length, beforeRetry, "The denied allocation waits for the first retry")
+  effect.advance(1)
+  assert.ok(effect.draws.length > beforeRetry, "The restored context recovers without visibility or size changes")
+  const recovered = effect.draws[beforeRetry]
+  assert.equal(recovered.kind, "authored")
+  assert.ok(Math.abs(recovered.uniforms.uTime - 0.140) < 1e-6, "Recovery preserves the original shader clock")
+  assert.equal(recovered.uniforms.uSpeed, 0.5)
   assert.equal(effect.readiness.at(-1), true)
-  effect.document.dispatchEvent(new Event("fullscreenchange"))
-  assert.equal(effect.draws.at(-1).kind, "authored")
+  for (const fullscreen of [false, true]) {
+    const beforeTransition = effect.draws.length
+    effect.setFullscreen(fullscreen)
+    assert.ok(effect.draws.length > beforeTransition, fullscreen ? "Fullscreen re-entry draws again" : "Fullscreen exit draws again")
+    assert.ok(effect.draws.slice(beforeTransition).every(draw => draw.kind === "authored"))
+  }
 })
 
 test("a restored authored buffer without storage is retried before readiness", () => {

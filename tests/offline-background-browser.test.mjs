@@ -21,7 +21,7 @@ const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css
 /** Give Ember Iris one transient zero measurement after its real WebGL canvas mounts. */
 function installEmberColdBoundsProbe() {
   const id = "massage-lab-evil-eye"
-  const probe = window.emberColdBounds = { usableBounds: null, phases: [] }
+  const probe = window.emberColdBounds = { usableBounds: null, draws: 0, phases: [] }
   const getContext = HTMLCanvasElement.prototype.getContext
   HTMLCanvasElement.prototype.getContext = function (type, ...args) {
     const gl = getContext.call(this, type, ...args)
@@ -48,9 +48,11 @@ function installEmberColdBoundsProbe() {
     const drawArrays = gl.drawArrays
     gl.drawArrays = function (...args) {
       drawArrays.apply(this, args)
-      if (!probe.usableBounds || !timeUniform || probe.phases.length >= 4
-        || canvas.width <= 1 || canvas.height <= 1 || !canvas.isConnected
+      if (!probe.usableBounds || canvas.width <= 1 || canvas.height <= 1 || !canvas.isConnected
         || this.getParameter(this.FRAMEBUFFER_BINDING)) return
+      // Count display draws even when the shader repeats its paused phase.
+      probe.draws++
+      if (!timeUniform || probe.phases.length >= 4) return
       const time = this.getUniform(this.getParameter(this.CURRENT_PROGRAM), timeUniform)
       // ResizeObserver can paint between RAFs with a newer clock reading.
       if (Number.isFinite(time) && (probe.phases.length === 0 || time > probe.phases.at(-1))) {
@@ -935,12 +937,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(galaxyDraw).toMatchObject({ packed: false, sameCanvas: true, backing: [1648, 768] })
       await effectPage.setViewportSize({ width: 823, height: 384 })
       await effectPage.evaluate(() => window.atmoSetConstellationsFullscreen(true))
-      await expect.poll(async () => (await galaxyDraw()).ownedDraws, { timeout: 6_000 })
-        .toBeGreaterThan(secondRecovery.ownedDraws + 12)
-      await expect.poll(galaxyDraw).toMatchObject({
+      const reentryProfile = {
         packed: false, timelineRewound: false, sameCanvas: true, backing: [1646, 768],
         packedDraws: secondRecovery.packedDraws, packedProgramAttempts: secondRecovery.packedProgramAttempts,
-      })
+      }
+      await expect.poll(galaxyDraw).toMatchObject(reentryProfile)
+      const reentryBaseline = await galaxyDraw()
+      await expect.poll(async () => {
+        const draw = await galaxyDraw()
+        return { ...draw, continued: draw.ownedDraws > reentryBaseline.ownedDraws + 12 }
+      }, { timeout: 6_000 }).toMatchObject({ ...reentryProfile, continued: true })
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
 
       // Exercise an independent ready WebView with a genuine loss held past
@@ -1192,8 +1198,34 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await setDescentViewport(846)
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
         assert.equal(await effectPage.evaluate(() => performance.timeOrigin), descentEpoch)
+        // Keep a reference to the authored wire raster when it is copied into
+        // the visible fallback. Particle tiles are copied without this scale.
+        await authoredDescent.evaluate(canvas => {
+          const context = canvas.getContext("2d")
+          const drawImage = context.drawImage
+          context.drawImage = function (source, ...args) {
+            const scale = this.getTransform().a
+            drawImage.call(this, source, ...args)
+            if (source instanceof HTMLCanvasElement && !source.isConnected
+              && args.length === 2 && args[0] === 0 && args[1] === 0 && scale > 1
+              && canvas.width === Math.ceil(source.width * scale)
+              && canvas.height === Math.ceil(source.height * scale)) {
+              window.clockDescentFallbackWires = source
+              this.drawImage = drawImage
+            }
+          }
+        })
         await descentGpu.evaluate(canvas => canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext())
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
+        await expect(authoredDescent).toBeVisible()
+        await expect.poll(() => authoredDescent.evaluate(canvas => {
+          const wireRaster = window.clockDescentFallbackWires
+          if (!wireRaster) return false
+          const wirePixels = wireRaster.getContext("2d").getImageData(0, 0, wireRaster.width, wireRaster.height).data
+          const drawnPixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+          const hasPaint = pixels => pixels.some((value, index) => index % 4 === 3 && value > 0)
+          return hasPaint(wirePixels) && hasPaint(drawnPixels)
+        })).toBe(true)
         const descentStatuses = await readClockStatusesAfterTimers()
         assert.deepEqual(descentStatuses, ["ready"])
 
@@ -1353,6 +1385,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const colors = edited ? ["#F083B7", "#79E5FA"] : ["#020617", "#1A1A2E"]
         await effectPage.goto(new URL("clock-effect.html", entry).href)
         await effectPage.evaluate(colors => window.atmoShowClockEffect("massage-lab-3d-globe", ...colors, true), colors)
+        const globe = effectPage.locator('[data-offline-background="massage-lab-3d-globe"]')
+        // Packaged Globe uses the realistic renderer with the marker disabled.
+        await expect(globe.locator("canvas")).toHaveCount(1)
         await expect.poll(() => effectPage.evaluate(() => window.clockGlobeColors)).toMatchObject({
           u_backgroundColor: edited ? [240, 131, 183] : [2, 6, 23],
           u_globeColor: edited ? [121, 229, 250] : [26, 26, 46],
@@ -1613,13 +1648,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
       await shimmerGpu.evaluate(canvas => {
         const fallback = canvas.previousElementSibling.getContext("2d")
         Object.defineProperty(fallback, "isContextLost", { value: () => true })
         canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext()
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
-      await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.at(-1)?.status)).toBe("failed")
+      await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
 
       await effectPage.goto(new URL("clock-effect.html", entry).href)
       await effectPage.evaluate(() => {
@@ -1752,6 +1788,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               timeout: 8_000,
               message: "Ember Iris must paint after one zero measurement and follow its saved motion setting",
             }).toBe(true)
+            if (!motion) {
+              const continuedDraws = await effectPage.evaluate(async () => {
+                const before = window.emberColdBounds.draws
+                await new Promise(resolve => window.setTimeout(resolve, 200))
+                return window.emberColdBounds.draws - before
+              })
+              assert.equal(continuedDraws, 0, "Ember Iris must stop drawing after its recovered Motion Off frame")
+            }
           }
           if (id === "massage-lab-bubble") {
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))

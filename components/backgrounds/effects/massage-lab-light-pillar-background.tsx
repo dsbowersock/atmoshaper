@@ -202,7 +202,7 @@ export default function MassageLabLightPillarBackground({
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
     const readiness = onRenderReadyChange
-      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      ? observeWebGlFirstDraw(context, onRenderReadyChange, { allowWebGL1Readback: true })
       : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
@@ -296,9 +296,10 @@ export default function MassageLabLightPillarBackground({
       context.uniform1f(resources.uniforms.rotationCos, rotationCos)
       context.uniform1f(resources.uniforms.rotationSin, rotationSin)
       context.drawArrays(context.TRIANGLES, 0, 3)
-      readiness?.drawn()
+      const shouldContinue = animate && (options.rotationSpeed > 1e-6 || options.interactive)
+      readiness?.drawn(shouldContinue ? undefined : () => drawFrame(performance.now(), false))
 
-      return animate && (options.rotationSpeed > 1e-6 || options.interactive)
+      return shouldContinue
     }
 
     const resizeCanvas = () => {

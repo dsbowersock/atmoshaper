@@ -1,6 +1,6 @@
 # Clock background compatibility and purchase preview
 
-**Status** Proposed pending implementation and physical verification.
+**Status** Implemented for the measured profiles. Broader physical verification remains open.
 
 Treatment-room clocks may run for hours on older Android phones, and customers may buy a background on a different device. Review each enabled background and publish verified compatibility in Android version tiers with separate browser guidance. Offer an optional fullscreen test before acquisition, including a 20–30 second guest trial. A known limitation should be visible before payment while purchase remains available for use on another device.
 
