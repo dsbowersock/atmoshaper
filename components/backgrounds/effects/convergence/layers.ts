@@ -57,11 +57,13 @@ export function createConvergenceLayers(primary: Layer) {
     /** Preserve the last displayed phase on pause. Resize and unmount can discard it. */
     dispose(retainFrame: boolean) {
       prepared = undefined
+      let copied = false
       if (retainFrame && visible === alternate && !alternate.context.isContextLost?.()
         && canvas.width === second.width && canvas.height === second.height) {
         // Leave the last painted image in front while the primary backing recovers.
-        if (primary.context.isContextLost?.()) return false
+        if (primary.context.isContextLost?.()) return "retained"
         primary.context.drawImage(second, 0, 0)
+        copied = true
       }
       visible = primary
       canvas.style.zIndex = originalZIndex
@@ -69,7 +71,7 @@ export function createConvergenceLayers(primary: Layer) {
       second.remove()
       second.width = 1
       second.height = 1
-      return true
+      return copied ? "copied" : "released"
     },
   }
 }

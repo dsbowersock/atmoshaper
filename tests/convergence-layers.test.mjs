@@ -54,13 +54,13 @@ test("Convergence keeps the alternate visible until the primary context recovers
   assert.equal(layers.present(), true)
   primary.context.lost = true
 
-  assert.equal(layers.dispose(true), false)
+  assert.equal(layers.dispose(true), "retained")
   assert.equal(alternate.canvas.isConnected, true)
   assert.equal(alternate.canvas.style.zIndex, "1")
   assert.deepEqual(draws, [])
 
   primary.context.lost = false
-  assert.equal(layers.dispose(true), true)
+  assert.equal(layers.dispose(true), "copied")
   assert.deepEqual(draws, [[alternate.canvas, 0, 0]])
   assert.equal(primary.canvas.style.zIndex, "")
   assert.equal(alternate.canvas.isConnected, false)
@@ -72,9 +72,23 @@ test("Convergence can discard the paused alternate before the primary context re
   assert.equal(layers.present(), true)
   primary.context.lost = true
 
-  assert.equal(layers.dispose(true), false)
-  assert.equal(layers.dispose(false), true)
+  assert.equal(layers.dispose(true), "retained")
+  assert.equal(layers.dispose(false), "released")
   assert.equal(alternate.canvas.isConnected, false)
   assert.equal(alternate.canvas.width, 1)
+  assert.deepEqual(draws, [])
+})
+
+test("Convergence reports an empty release when neither backing can supply the paused image", () => {
+  const { layers, primary, alternate, draws } = layerPair()
+  assert.equal(layers.prepare(context => context === alternate.context), true)
+  assert.equal(layers.present(), true)
+  primary.context.lost = true
+  assert.equal(layers.dispose(true), "retained")
+
+  alternate.context.lost = true
+  primary.context.lost = false
+  assert.equal(layers.dispose(true), "released")
+  assert.equal(alternate.canvas.isConnected, false)
   assert.deepEqual(draws, [])
 })
