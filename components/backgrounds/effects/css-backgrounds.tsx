@@ -153,6 +153,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   bubblesClockViewportTile?: boolean
   /** Allows the measured split Hex Grid cache in ordinary website fullscreen Clock. */
   hexGridClockRaster?: boolean
+  /** Allows the measured stock DNA Canvas in the ordinary website fullscreen Clock. */
+  dnaClockCanvas?: boolean
   /** Allows the measured stock Constellations atlas in the ordinary website Clock. */
   constellationClockPackedAtlas?: boolean
   /** Native Home Clock passes its saved Motion Off preference to Constellations. */

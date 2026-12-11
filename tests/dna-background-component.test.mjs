@@ -33,7 +33,8 @@ test("the DNA renderer stays a scoped, non-interactive CSS DOM effect", () => {
 
   assert.equal(DNA_OPTION_BOUNDS.strandCount.maximum, 81)
   assert.deepEqual(DNA_BASE_ROLE_INDEX, { A: 0, T: 1, G: 2, C: 3 })
-  const sanitizedDestructuring = /const \{([\s\S]*?)\} = sanitizeDnaBackgroundOptions\(massageLabDna\)/.exec(componentCode)
+  assert.match(componentCode, /const resolvedOptions = sanitizeDnaBackgroundOptions\(massageLabDna\)/)
+  const sanitizedDestructuring = /const \{([\s\S]*?)\} = resolvedOptions/.exec(componentCode)
   assert.notEqual(sanitizedDestructuring, null, "the renderer destructures sanitized DNA options")
   for (const optionName of Object.keys(DEFAULT_DNA_BACKGROUND_OPTIONS).filter((name) => name !== "strandCount")) {
     assert.match(sanitizedDestructuring[1], new RegExp(`\\b${optionName}\\b`), optionName)
@@ -42,7 +43,8 @@ test("the DNA renderer stays a scoped, non-interactive CSS DOM effect", () => {
   assert.match(componentCode, /const renderStrandCount = resolveRenderCount\([\s\S]*?strandCount,[\s\S]*?DNA_OPTION_BOUNDS\.strandCount\.maximum,[\s\S]*?\)/)
   assert.match(componentCode, /createDnaStrandAssignments\(renderStrandCount\)/)
   assert.match(componentCode, /const \[previousStrandCount, setPreviousStrandCount\] = useState\(renderStrandCount\)[\s\S]*?if \(previousStrandCount !== renderStrandCount\) \{[\s\S]*?setStrandAssignments\(createDnaStrandAssignments\(renderStrandCount\)\)/)
-  assert.doesNotMatch(componentCode, /\buse(?:Effect|Ref)\b/)
+  assert.doesNotMatch(componentCode, /\buseEffect\b/)
+  assert.match(componentCode, /useStockDnaSurface\(compositionRef, dnaClockCanvas && !reduceMotion[\s\S]*?stockColors && stockGeometry\)/)
   assert.match(componentCode, /data-base=\{strand\.startBase\}/)
   assert.match(componentCode, /data-base=\{strand\.endBase\}/)
   assert.match(componentCode, /showBaseLetters && <span className=\{styles\.nodeLabel\}>/)
