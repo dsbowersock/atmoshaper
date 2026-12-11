@@ -18,8 +18,12 @@ const entry = "https://appassets.androidplatform.net/assets/core/index.html"
 const evidence = process.env.ATMOSHAPER_OFFLINE_EVIDENCE_DIR
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" }
 
-// Two bundle builds and the signed catalog walk share this budget. Individual browser assertions retain their timeouts.
-test("signed access unlocks all bundled renderers offline; expiry, revocation and replay fail closed", { timeout: 360_000 }, async () => {
+// The hosted builds and legacy catalog checks have taken up to 111 seconds.
+// Allow room for the installed checks, which took 258 seconds on a passing run.
+// Individual browser assertions retain their own deadlines.
+test("signed access unlocks all bundled renderers offline; expiry, revocation and replay fail closed", { timeout: 420_000 }, async () => {
+  const suiteStarted = performance.now()
+  const stage = name => console.log("[Offline Clock +" + Math.round(performance.now() - suiteStarted) + "ms] " + name)
   // Ephemeral authority exists only in this acceptance bundle. The final normal
   // Android build is rebuilt without it and its manifest proves that boundary.
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "prime256v1" })
@@ -210,6 +214,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     // Previous Tools uses the shared Chimer picker under an anonymous website
     // shell. Exercising a single SKU here prevents a subscription grant from
     // masking lost receipt ownership in the guest commerce snapshot.
+    stage("Previous Tools single-SKU Clock start")
     const ownedClock = await browser.newContext({
       viewport: { width: 844, height: 390 }, reducedMotion: "reduce", serviceWorkers: "block",
     })
@@ -264,10 +269,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await clockPage.getByRole("button", { name: "Close Background panel", exact: true }).click()
       await expect(clockPage.locator(`[data-native-shared-clock] [data-background-id="${id}"][data-background-effect-mounted="true"]`)).toBeVisible()
     } finally { await ownedClock.close() }
+    stage("Previous Tools single-SKU Clock passed")
     const bundle = JSON.parse(await readFile(path.join(core, "..", "bundle-proof.json"), "utf8"))
     const packagedFonts = new Set(bundle.files
       .filter(({ path }) => /^core\/fonts\/(?:dseg|inter)\/[^/]+\.woff2$/.test(path))
       .map(({ path }) => new URL("/assets/" + path, entry).href))
+    stage("Decorative Clock WebView checks start")
     const effectPage = await context.newPage()
     effectPage.on("pageerror", error => errors.push(error.message))
     effectPage.on("console", value => {
@@ -501,6 +508,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(rasterSky.locator('[style*="--ml-light-rays-left"]').first()).not.toHaveCSS("animation-name", "none")
       await effectPage.setViewportSize(rasterViewport)
 
+      stage("Installed Kaleidoscope checks start")
       // Native fullscreen switches the installed gradient program on the same
       // timeline. A separate custom palette keeps the authored renderer.
       const prismViewport = effectPage.viewportSize()
@@ -642,6 +650,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
       await effectPage.setViewportSize(prismViewport)
 
+      stage("Installed Constellations checks start")
       // Exercise the packaged WebView bridge and inspect only draws the renderer submits.
       const galaxyViewport = effectPage.viewportSize()
       await effectPage.setViewportSize({ width: 823, height: 384 })
@@ -1059,6 +1068,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 }).toEqual(["ready"])
       await effectPage.setViewportSize(galaxyViewport)
 
+      stage("Installed Descent checks start")
       // Descent only enables instancing at the measured installed viewport.
       // Use Chromium's device metrics so the CSS resolution query sees the DPR.
       const metrics = await context.newCDPSession(effectPage)
@@ -1197,6 +1207,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           color: "--ml-glowing-stars-star-color", backdropSource: /gradient/, foregroundOnly: true,
         },
       ]
+      stage("Decorative Clock color and catalog checks start")
       for (const row of roleCases) {
         await effectPage.goto(new URL("clock-effect.html", entry).href)
         const host = effectPage.locator('[data-offline-background="' + row.id + '"] > *')
@@ -1659,6 +1670,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.deepEqual(frozenDots, { hasDots: true, unchanged: true })
       await effectPage.setViewportSize(originalViewport)
 
+      stage("Decorative Clock saved motion checks start")
       // Exercise the saved native toggle independently of the OS media query.
       // CSS keyframes and GPU frame loops use different mechanisms.
       await effectPage.emulateMedia({ reducedMotion: "no-preference" })
@@ -1788,7 +1800,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
       throw error
     } finally {
+      stage("Closing decorative Clock page")
       await effectPage.close()
+      stage("Decorative Clock page closed")
     }
   } catch (error) {
     // A crashed or unresponsive page must not replace the test's failure.
