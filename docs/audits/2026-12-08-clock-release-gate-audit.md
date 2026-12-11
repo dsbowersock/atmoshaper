@@ -505,7 +505,19 @@ On the Moto X Pure Edition with Chrome 119.0.6045.193, the explicit Clock switch
 
 The Galaxy S22 Ultra ran the signed product candidate in the Android 16 Previous Tools Clock with WebView 158.0.8127.92. The renderer used 796 × 384 CSS pixels at DPR 3.75 with a 1592 × 768 backing, Motion On, 64 rays, distortion 50, intensity 5, Rotate 3D and speed 0.5. The four resolved colors were orange, blue, pink and navy. The specialized program applies only to that measured device, engine, geometry and saved profile.
 
-The opening and four warmed samples recorded 31.20–31.41 distinct updates per second. The p95 compositor gaps were 35.07–36.55 ms, the shader clock advanced at the intended speed, and the Clock digits stayed readable. At each of four held phases the signed product output differed from the authored control by at most one RGB level. Fullscreen exit restored the authored renderer, reopening preserved the selected background and the three demanding controls, and fixture cleanup restored the original phone state.
+The December 11, 2026 physical run started at 15:39:59 UTC. Its signed APK had SHA-256 `9e15c479cbdbb6f9e3875b2d39a3245eea5e0032e27df21a85d5345b5bb63acc`. It used base revision `df401e5f` plus the five candidate application source files. Their hashes match the renderer and native integration published in [7c1fd5db](https://github.com/dsbowersock/atmoshaper/commit/7c1fd5db7457dc4fb57a82f5fdee557cc8dea1ad). The synthetic fixture had a separate package and test access. The retained DAKS run is `s22-demanding-kaleidoscope-integrated.MiK4hFCU/runs/s22-df401e5f-s22-demand-integrated-hold-1797003599868`. The SHA-256 of its `sustained-windows.json` is `b3843f9a1063a4ec027ea1f22c201afabb2086d0a9e5b1b3b779a753d6664ec9`.
+
+The final trace started at least 1,200 seconds after the warmed hold began. Each row reports timed shader draw counts independently from the browser compositor's `Display::FrameDisplayed` events.
+
+| Checkpoint | Distinct draws/s | Displayed frames/s | Presentation p95 |
+| --- | ---: | ---: | ---: |
+| Opening | 31.23 | 39.06 | 36.55 ms |
+| 5 min | 31.22 | 31.29 | 35.65 ms |
+| 10 min | 31.30 | 31.28 | 36.12 ms |
+| 15 min | 31.41 | 31.25 | 35.73 ms |
+| 20 min | 31.20 | 31.27 | 35.07 ms |
+
+The shader clock advanced at the intended speed and the Clock digits stayed readable. At each of four held phases the signed product output differed from the authored control by at most one RGB level. Fullscreen exit restored the authored renderer, reopening preserved the selected background and the three demanding controls, and fixture cleanup restored the original phone state.
 
 ### S22 Ultra installed Endless Perspective
 

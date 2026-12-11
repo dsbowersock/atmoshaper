@@ -286,6 +286,11 @@ export default function MassageLabPrismaticBurstBackground({
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const pointerTargetRef = useRef<[number, number]>([0.5, 0.5])
   const pointerSmoothRef = useRef<[number, number]>([0.5, 0.5])
+  const contextRecovery = useRef<{
+    status: "healthy" | "lost" | "restoring"
+    attempts: number
+    active?: { lost: () => void; restored: () => void }
+  }>({ status: "healthy", attempts: 0 })
   const options = useMemo(
     () => resolvePrismaticBurstOptions(massageLabPrismaticBurst),
     [massageLabPrismaticBurst],
@@ -298,6 +303,30 @@ export default function MassageLabPrismaticBurstBackground({
     installedFullscreen.current = installedPrismaticBurstFullscreen
     refreshInstalled.current?.()
   }, [installedPrismaticBurstFullscreen])
+
+  // The same canvas can outlive an options effect while its context is lost.
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const recovery = contextRecovery.current
+    const lost = (event: Event) => {
+      event.preventDefault()
+      recovery.status = "lost"
+      recovery.attempts = 0
+      recovery.active?.lost()
+    }
+    const restored = () => {
+      if (recovery.status !== "lost") return
+      recovery.status = "restoring"
+      recovery.active?.restored()
+    }
+    canvas.addEventListener("webglcontextlost", lost)
+    canvas.addEventListener("webglcontextrestored", restored)
+    return () => {
+      canvas.removeEventListener("webglcontextlost", lost)
+      canvas.removeEventListener("webglcontextrestored", restored)
+    }
+  }, [])
 
   useEffect(() => {
     const canvas = canvasRef.current
@@ -315,18 +344,16 @@ export default function MassageLabPrismaticBurstBackground({
       return undefined
     }
 
-    const initialAuthored = createPrismaticBurstResources(gl, options.colors, "authored")
-    if (!initialAuthored) {
-      return undefined
-    }
-    let authored = initialAuthored
+    const recovery = contextRecovery.current
+    if (gl.isContextLost()) recovery.status = "lost"
+    let authored = recovery.status === "healthy" ? createPrismaticBurstResources(gl, options.colors, "authored") : null
+    if (!authored && recovery.status === "healthy") return undefined
     let resources = authored
     let stock: PrismaticBurstResources | null | undefined
     let installedGradient: PrismaticBurstResources | null | undefined
     let demanding: PrismaticBurstResources | null | undefined
     let checkedInstalledDraw = false
     let checkedDemandingDraw = false
-    let contextLost = false
     const pacer = createDemandingPrismaticPacer()
     let measuredBrowser = false
     const maySpecialize = prismaticBurstClockStockShader && isMeasuredStockOptions(options)
@@ -358,8 +385,8 @@ export default function MassageLabPrismaticBurstBackground({
         },
       })
       : undefined
-    let readiness = createBitmapReadiness()
-    if (!readiness) gpuReadiness = createGpuReadiness()
+    let readiness = authored ? createBitmapReadiness() : undefined
+    if (authored && !readiness) gpuReadiness = createGpuReadiness()
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
@@ -367,6 +394,7 @@ export default function MassageLabPrismaticBurstBackground({
     let lastFrameTime = startTime
     let elapsedTime = 0
     let frame = 0
+    let recoveryTimer = 0
     let disposed = false
     let width = 1
     let height = 1
@@ -380,6 +408,7 @@ export default function MassageLabPrismaticBurstBackground({
     const willContinue = (animate: boolean) => animate && (options.speed > 1e-6 || options.animationType === "hover")
 
     const resize = () => {
+      if (!authored) return
       const previousResources = resources
       const bounds = canvas.getBoundingClientRect()
       const cssWidth = Math.max(1, Math.floor(bounds.width))
@@ -448,7 +477,7 @@ export default function MassageLabPrismaticBurstBackground({
     }
 
     const draw = (timestamp: number) => {
-      if (disposed || contextLost) {
+      if (disposed || !authored || !resources) {
         return
       }
 
@@ -512,7 +541,7 @@ export default function MassageLabPrismaticBurstBackground({
     }
 
     const drawScheduled = (timestamp: number) => {
-      if (disposed || contextLost) return
+      if (disposed || !resources) return
       // Only the active demanding program is paced. Resize and still draws are immediate.
       if (demanding && resources === demanding && !pacer.shouldDraw(timestamp)) {
         frame = window.requestAnimationFrame(drawScheduled)
@@ -523,15 +552,19 @@ export default function MassageLabPrismaticBurstBackground({
 
     const render = () => {
       window.cancelAnimationFrame(frame)
-      if (disposed || contextLost) return
+      if (disposed || !resources) return
       resize()
       lastFrameTime = performance.now()
       draw(lastFrameTime)
     }
 
-    const onContextLost = (event: Event) => {
-      event.preventDefault()
-      contextLost = true
+    const clearRecoveryTimer = () => {
+      window.clearTimeout(recoveryTimer)
+      recoveryTimer = 0
+    }
+
+    const onContextLost = () => {
+      clearRecoveryTimer()
       pacer.reset()
       window.cancelAnimationFrame(frame)
       window.cancelAnimationFrame(fallbackFrame)
@@ -539,25 +572,44 @@ export default function MassageLabPrismaticBurstBackground({
       gpuReadiness?.dispose()
       readiness = undefined
       gpuReadiness = undefined
+      // All GL handles belong to the lost context.
+      authored = resources = null
+      demanding = stock = installedGradient = undefined
       reportReady(false)
     }
 
-    const onContextRestored = () => {
-      // Restoring a WebGL context invalidates the old handles. Rebuild authored
-      // resources and keep the original effect clock, with the candidate disabled.
-      if (disposed || !contextLost) return
-      const restored = createPrismaticBurstResources(gl, options.colors, "authored")
-      if (!restored) return
+    const retryDelays = [100, 250, 500]
+    const restore = () => {
+      recoveryTimer = 0
+      if (disposed || recovery.status !== "restoring" || gl.isContextLost() || recovery.attempts > retryDelays.length) return
+      const retryDelay = retryDelays[recovery.attempts++]
+      let restored
+      try {
+        restored = createPrismaticBurstResources(gl, options.colors, "authored")
+      } catch {
+        restored = null
+      }
+      if (gl.isContextLost()) return
+      if (!restored) {
+        if (retryDelay !== undefined) recoveryTimer = window.setTimeout(restore, retryDelay)
+        return
+      }
+
+      // Retain the existing effect clock. Demanding remains disabled for this
+      // restored renderer, as in the immediate authored fallback.
       authored = restored
       resources = restored
       demanding = null
       stock = undefined
       installedGradient = undefined
-      contextLost = false
+      checkedInstalledDraw = false
+      checkedDemandingDraw = false
+      recovery.status = "healthy"
       readiness = createBitmapReadiness()
       if (!readiness) gpuReadiness = createGpuReadiness()
       render()
     }
+    recovery.active = { lost: onContextLost, restored: restore }
 
     const resizeObserver = new ResizeObserver(render)
     resizeObserver.observe(canvas)
@@ -568,10 +620,6 @@ export default function MassageLabPrismaticBurstBackground({
     compactViewportQuery.addEventListener("change", render)
     if (maySpecializeInstalled) refreshInstalled.current = render
     if (maySpecialize || maySpecializeDemanding) document.addEventListener("fullscreenchange", render)
-    if (maySpecializeDemanding) {
-      canvas.addEventListener("webglcontextlost", onContextLost)
-      canvas.addEventListener("webglcontextrestored", onContextRestored)
-    }
     if (maySpecialize) {
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
@@ -582,9 +630,12 @@ export default function MassageLabPrismaticBurstBackground({
         }
       })
     }
-    render()
+    if (recovery.status === "restoring") restore()
+    else render()
 
     return () => {
+      recovery.active = undefined
+      clearRecoveryTimer()
       readiness?.release()
       gpuReadiness?.dispose()
       disposed = true
@@ -597,10 +648,6 @@ export default function MassageLabPrismaticBurstBackground({
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
       if (maySpecialize || maySpecializeDemanding) document.removeEventListener("fullscreenchange", render)
-      if (maySpecializeDemanding) {
-        canvas.removeEventListener("webglcontextlost", onContextLost)
-        canvas.removeEventListener("webglcontextrestored", onContextRestored)
-      }
       if (maySpecialize) {
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
@@ -609,7 +656,7 @@ export default function MassageLabPrismaticBurstBackground({
       if (installedGradient) disposePrismaticBurstResources(gl, installedGradient)
       if (demanding) disposePrismaticBurstResources(gl, demanding)
       if (stock) disposePrismaticBurstResources(gl, stock)
-      disposePrismaticBurstResources(gl, authored)
+      if (authored) disposePrismaticBurstResources(gl, authored)
       canvas.width = 1
       canvas.height = 1
     }

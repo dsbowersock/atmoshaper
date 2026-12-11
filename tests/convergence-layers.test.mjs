@@ -82,7 +82,7 @@ test("Convergence can discard the paused alternate before the primary context re
   assert.deepEqual(draws, [])
 })
 
-test("Convergence reports an empty release when neither backing can supply the paused image", () => {
+test("Convergence requests a repaint when neither backing can supply the paused image", () => {
   const { layers, primary, alternate, draws } = layerPair()
   assert.equal(layers.prepare(context => context === alternate.context), true)
   assert.equal(layers.present(), true)
@@ -91,7 +91,7 @@ test("Convergence reports an empty release when neither backing can supply the p
 
   alternate.context.lost = true
   primary.context.lost = false
-  assert.equal(layers.dispose(true), "released")
+  assert.equal(layers.dispose(true), "repaint")
   assert.equal(alternate.canvas.isConnected, false)
   assert.deepEqual(draws, [])
 })
@@ -114,7 +114,23 @@ test("Convergence releases a blank alternate that restored before the primary", 
   alternate.canvas.dispatchEvent(new Event("contextrestored"))
   primary.context.lost = false
 
-  assert.equal(layers.dispose(true), "released")
+  assert.equal(layers.dispose(true), "repaint")
+  assert.equal(alternate.canvas.isConnected, false)
+  assert.deepEqual(draws, [])
+})
+
+test("Convergence requests the current phase when the visible alternate is lost before pause", () => {
+  const { layers, primary, alternate, draws } = layerPair()
+  primary.canvas.frame = 40
+  assert.equal(layers.prepare(context => {
+    context.canvas.frame = 41
+    return true
+  }), true)
+  assert.equal(layers.present(), true)
+
+  alternate.context.lost = true
+  assert.equal(layers.dispose(true), "repaint")
+  assert.equal(primary.canvas.frame, 40)
   assert.equal(alternate.canvas.isConnected, false)
   assert.deepEqual(draws, [])
 })

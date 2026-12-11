@@ -71,6 +71,7 @@ async function fixture() {
   let cleanup
   let released = 0
   let frameId = 0
+  let painterDelays
   let tracks = [makeTrack(120), makeTrack(170), makeTrack(215)]
   const exports = {}
   runInNewContext(javascript, {
@@ -78,8 +79,11 @@ async function fixture() {
     matchesMeasuredBrowser: async () => true,
     getMeasuredViewportWidth: async () => 732,
     captureScene: () => ({ layout: { nodes: [{ timing: { delay: 0 } }, { timing: { delay: 0 } }] },
-      animations: tracks.map(animation => ({ animation })), paints: [] }),
-    createDnaSurfacePainter: () => ({ paint: () => true, release() { released++ } }),
+      animations: tracks.map(animation => ({ animation, time: animation.currentTime })), paints: [] }),
+    createDnaSurfacePainter: (_canvas, layout) => {
+      painterDelays = Array.from(layout.nodes, node => node.timing.delay)
+      return { paint: () => true, release() { released++ } }
+    },
     performance: { now: () => now },
     requestAnimationFrame: callback => { frames.set(++frameId, callback); return frameId },
     cancelAnimationFrame: id => frames.delete(id),
@@ -101,6 +105,7 @@ async function fixture() {
     assert(tracks.every(track => track.playState === "paused"))
   }
   await mount()
+  assert.deepEqual(painterDelays, [-50, -95])
   const verifyLayerReleased = () => {
     assert.equal(attachedCanvases.size, 0)
     assert.equal(scene.visibility, "visible")

@@ -529,27 +529,31 @@ export default function MassageLabPhotonBeamBackground({
         signals = state.current().signals
         random.resume(state.current().seed)
         lastDrawTimestamp = startTimestamp + paintedPhase * 1000
-        if (layers.dispose(retain) === "retained") retainedLayers = layers
+        const result = layers.dispose(retain)
+        if (result === "retained") retainedLayers = layers
         shadowAtlas.release()
         laneTail?.release()
         headStamps.release()
+        return result
       }
     }
 
     function stopPreparedFrames(retain: boolean) {
-      accelerated?.(retain)
+      const result = accelerated?.(retain)
       accelerated = undefined
-      releaseRetainedLayers(retain)
+      if ((result ?? releaseRetainedLayers(retain)) === "repaint" && !primary.isContextLost?.()) {
+        drawFrame(performance.now(), false)
+      }
     }
 
     function releaseRetainedLayers(retain: boolean) {
       const result = retainedLayers?.dispose(retain)
       if (result !== "retained") retainedLayers = undefined
-      return result === "copied"
+      return result
     }
 
     function recoverPrimaryCanvas() {
-      const restoredImage = releaseRetainedLayers(true)
+      const restoredImage = releaseRetainedLayers(true) === "copied"
       // The browser can clear the primary backing while the background is paused.
       // Repaint its stored phase if no alternate survived to supply the image.
       if (!shouldRun && !restoredImage && !retainedLayers && !primary.isContextLost?.()) {

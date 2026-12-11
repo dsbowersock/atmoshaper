@@ -1,0 +1,250 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import test from "node:test"
+import { runInNewContext } from "node:vm"
+import ts from "typescript"
+
+const effectDirectory = new URL("../components/backgrounds/effects/", import.meta.url)
+const measured = {
+  intensity: 5, speed: 0.5, animationType: "rotate3d", colors: ["#ff8c2a", "#4169e1", "#fb7185", "#0f172a"],
+  distort: 50, offsetX: 0, offsetY: 0, hoverDampness: 0, rayCount: 64, mixBlendMode: "lighten",
+}
+
+function compile(file, globals, require) {
+  const source = readFileSync(new URL(file, effectDirectory), "utf8")
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  })
+  const exports = {}
+  runInNewContext(outputText, { exports, require, ...globals }, { filename: file })
+  return exports
+}
+
+/** Drive the public canvas and render callback with controlled animation,
+ * WebGL allocation, and React effect commit boundaries. */
+function fixture({ hasContext = true, initialFailure = false } = {}) {
+  const canvas = new EventTarget()
+  const bounds = { width: 796, height: 384, left: 0, top: 0 }
+  canvas.getBoundingClientRect = () => bounds
+  let lost = false
+  let attempts = 0
+  let denials = initialFailure ? 1 : 0
+  let currentShader
+  let gradient
+  let uniforms = {}
+  const draws = []
+  const gl = new Proxy({
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, NO_ERROR: 0,
+    isContextLost: () => lost,
+    createShader(type) {
+      if (lost) return null
+      if (type === 1) {
+        attempts++
+        if (denials > 0) {
+          denials--
+          return null
+        }
+      }
+      return { type }
+    },
+    shaderSource(shader, source) { shader.source = source },
+    getShaderParameter: () => true,
+    createProgram: () => ({}),
+    attachShader(program, shader) { if (shader.type === 2) program.fragment = shader.source },
+    getProgramParameter: () => true,
+    createBuffer: () => ({}),
+    createTexture: () => ({}),
+    getBufferParameter: () => 48,
+    getAttribLocation: () => 0,
+    getUniformLocation: (_, name) => name,
+    getError: () => 0,
+    texImage2D(...args) { gradient = [...args.at(-1)] },
+    useProgram(program) { currentShader = program.fragment; uniforms = {} },
+    uniform1f(key, value) { uniforms[key] = value },
+    uniform1i(key, value) { uniforms[key] = value },
+    drawArrays() {
+      assert.equal(lost, false, "A lost canvas must not be drawn")
+      draws.push({ kind: currentShader.includes("const float uDistort = 50.0") ? "demanding" : "authored",
+        gradient, uniforms })
+    },
+  }, { get(target, key) { return target[key] ?? (() => {}) } })
+  canvas.getContext = () => hasContext ? gl : null
+
+  let timerId = 0
+  let rafId = 0
+  let now = 0
+  const timers = new Map()
+  const frames = new Map()
+  const window = Object.assign(new EventTarget(), {
+    innerWidth: 796, innerHeight: 384, devicePixelRatio: 3.75,
+    location: new URL("https://appassets.androidplatform.net/assets/core/index.html"),
+    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+    requestAnimationFrame(fn) { frames.set(++rafId, fn); return rafId },
+    cancelAnimationFrame(id) { frames.delete(id) },
+    setTimeout(fn, delay) { timers.set(++timerId, { at: now + delay, fn }); return timerId },
+    clearTimeout(id) { timers.delete(id) },
+  })
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false,
+    fullscreenElement: { contains: node => node === canvas } })
+  const globals = { window, document, performance: { now: () => now },
+    navigator: { userAgent: "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
+    ResizeObserver: class { observe() {} disconnect() {} } }
+
+  const hooks = []
+  let index = 0
+  let commits = []
+  const same = (previous, next) => previous?.length === next.length && next.every((value, i) => value === previous[i])
+  const react = {
+    useRef(initial) { const id = index++; return hooks[id] ??= { current: initial } },
+    useMemo(compute, deps) {
+      const id = index++
+      if (!same(hooks[id]?.deps, deps)) hooks[id] = { deps, value: compute() }
+      return hooks[id].value
+    },
+    useEffect(setup, deps) {
+      const id = index++
+      if (!same(hooks[id]?.deps, deps)) commits.push({ id, deps, setup })
+    },
+  }
+  const demanding = compile("prismatic-burst-demanding-clock.ts", globals)
+  const stubs = {
+    react,
+    "react/jsx-runtime": { jsx(_tag, { ref }) { ref.current = canvas } },
+    "./observe-webgl-first-draw": { canObserveWebGlBitmap: () => false },
+    "./observe-webgl-trial-frame": { hasVisibleWebGLTrialPixels: () => true,
+      observeWebGLTrialFrame: (_context, _validate, report) => ({
+        isPending: () => false, dispose() {}, sample() { report(true) },
+      }) },
+    "./s22-ultra-clock-profile": {},
+    "./prismatic-burst-demanding-clock": demanding,
+    "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY: { name: "AtmoShaper" } },
+    "@/lib/motion-preferences": { shouldAnimateAmbientBackground: state => !state.documentHidden && state.ambientMotionMode !== "reduced" },
+    "@/lib/utils": { cn() {} },
+    "@/components/backgrounds/BackgroundHost.module.css": { default: {} },
+  }
+  const component = compile("massage-lab-prismatic-burst-background.tsx", globals, id => {
+    assert.ok(Object.hasOwn(stubs, id), id)
+    return stubs[id]
+  }).default
+  const readiness = []
+  const report = ready => readiness.push(ready)
+  return {
+    draws, readiness, window, document,
+    get attempts() { return attempts },
+    deny(count) { denials = count },
+    render(options = measured) {
+      index = 0
+      commits = []
+      component({ massageLabPrismaticBurst: options, prismaticBurstClockDemandingShader: true, onRenderReadyChange: report })
+      for (const { id } of commits) hooks[id]?.cleanup?.()
+      for (const { id, deps, setup } of commits) hooks[id] = { deps, cleanup: setup() }
+    },
+    contextLoss() {
+      lost = true
+      const event = new Event("webglcontextlost", { cancelable: true })
+      canvas.dispatchEvent(event)
+      return event.defaultPrevented
+    },
+    contextRestore() {
+      lost = false
+      canvas.dispatchEvent(new Event("webglcontextrestored"))
+    },
+    advance(ms) {
+      const end = now + ms
+      for (;;) {
+        const next = [...timers].filter(([, item]) => item.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+        if (!next) break
+        timers.delete(next[0])
+        now = next[1].at
+        next[1].fn()
+      }
+      now = end
+    },
+    advanceFrame(ms) {
+      now += ms
+      const pending = [...frames.values()]
+      frames.clear()
+      for (const draw of pending) draw(now)
+    },
+    unmount() { for (const hook of hooks) hook.cleanup?.() },
+  }
+}
+
+test("edits on the same lost canvas are used for the first verified authored recovery draw", () => {
+  const effect = fixture()
+  effect.render()
+  assert.equal(effect.draws.at(-1).kind, "demanding")
+  assert.equal(effect.contextLoss(), true)
+  assert.equal(effect.readiness.at(-1), false)
+  const drawCount = effect.draws.length
+  effect.render({ ...measured, speed: 0.9, colors: ["#123456", "#654321"], distort: 37 })
+  assert.equal(effect.draws.length, drawCount)
+  effect.contextRestore()
+  assert.ok(effect.draws.length > drawCount, "The same canvas draws after restoration without another control edit")
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uSpeed, 0.9)
+  assert.equal(effect.draws.at(-1).uniforms.uDistort, 37)
+  assert.deepEqual(effect.draws.at(-1).gradient.slice(0, 4), [18, 52, 86, 255])
+  assert.equal(effect.readiness.at(-1), true)
+})
+
+test("a transient authored allocation denial retries then preserves the elapsed clock and authored switchback", () => {
+  const effect = fixture()
+  effect.render()
+  effect.advanceFrame(40)
+  const prior = effect.draws.at(-1)
+  effect.contextLoss()
+  effect.deny(1)
+  effect.contextRestore()
+  assert.equal(effect.readiness.at(-1), false)
+  assert.equal(effect.draws.at(-1), prior)
+  effect.advance(2_000)
+  assert.equal(effect.draws.at(-1).kind, "authored", "The restored context recovers without visibility or size changes")
+  assert.ok(effect.draws.at(-1).uniforms.uTime > prior.uniforms.uTime)
+  assert.equal(effect.draws.at(-1).uniforms.uSpeed, 0.5)
+  assert.equal(effect.readiness.at(-1), true)
+  effect.document.dispatchEvent(new Event("fullscreenchange"))
+  assert.equal(effect.draws.at(-1).kind, "authored")
+})
+
+test("retry exhaustion, subsequent context loss and unmount never draw or retry stale setup", () => {
+  const effect = fixture()
+  effect.render()
+  const count = effect.draws.length
+  effect.contextLoss()
+  effect.deny(100)
+  const before = effect.attempts
+  effect.contextRestore()
+  effect.advance(5_000)
+  assert.ok(effect.attempts > before + 1 && effect.attempts <= before + 5)
+  assert.equal(effect.draws.length, count)
+  assert.equal(effect.readiness.at(-1), false)
+
+  effect.contextLoss()
+  effect.deny(1)
+  effect.contextRestore()
+  effect.contextLoss()
+  const lostAttempts = effect.attempts
+  effect.advance(5_000)
+  assert.equal(effect.attempts, lostAttempts)
+  effect.deny(1)
+  effect.contextRestore()
+  effect.unmount()
+  const unmountedAttempts = effect.attempts
+  effect.advance(5_000)
+  assert.equal(effect.attempts, unmountedAttempts)
+  assert.equal(effect.draws.length, count)
+})
+
+test("no context or healthy initial allocation failure does not schedule recovery or claim ready", () => {
+  for (const options of [{ hasContext: false }, { initialFailure: true }]) {
+    const effect = fixture(options)
+    effect.render()
+    const attempts = effect.attempts
+    effect.advance(5_000)
+    assert.equal(effect.attempts, attempts)
+    assert.deepEqual(effect.draws, [])
+    assert.deepEqual(effect.readiness, [])
+    effect.unmount()
+  }
+})
