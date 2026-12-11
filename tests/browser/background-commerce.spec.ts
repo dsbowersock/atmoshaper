@@ -1801,13 +1801,19 @@ function setTrialBitmapHold(page: Page, hold: boolean) {
   }, hold)
 }
 
-async function openControlledClockTrial(page: Page, id: string, label: string, beforeLaunch?: () => Promise<void>) {
+async function openControlledClockTrial(
+  page: Page,
+  id: string,
+  label: string,
+  beforeLaunch?: () => Promise<void>,
+  selectBackground: (page: Page, id: string) => Promise<unknown> = centerPremium,
+) {
   await page.emulateMedia({ reducedMotion: "no-preference" })
   const pauseClock = await installControlledTrialClock(page)
   await installGuestFixture(page)
   await openClockBackground(page)
   const panel = page.getByRole("dialog", { name: "Background", exact: true })
-  await centerPremium(page, id)
+  await selectBackground(page, id)
   await panel.getByRole("button", { name: "Unlock " + label + " background" }).click()
   const acquisition = page.getByRole("dialog", { name: "Unlock " + label, exact: true })
   await pauseClock()
@@ -3815,13 +3821,12 @@ test("Kaleidoscope Rays Clock trial verifies a fresh draw after an isolated WebG
 })
 
 for (const { id, label } of [
-  { id: "massage-lab-deep-space-nebula", label: "Deep Space Nebula" },
-  { id: "massage-lab-light-pillar", label: "Light Pillar" },
+  { id: "massage-lab-deep-space-nebula", label: "Clouded Cosmos" },
+  { id: "massage-lab-light-pillar", label: "Monolight" },
 ]) {
   test(`${label} verifies a real WebGL 1 trial frame without bitmap support`, async ({ page }) => {
-    await page.setViewportSize({ width: 412, height: 742 })
+    await page.setViewportSize({ width: 390, height: 560 })
     await page.addInitScript(() => {
-      Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
       const draw = WebGLRenderingContext.prototype.drawArrays
       const read = WebGLRenderingContext.prototype.readPixels
       const inTrial = (gl: WebGLRenderingContext) => gl.canvas instanceof HTMLCanvasElement
@@ -3842,7 +3847,16 @@ for (const { id, label } of [
       }
     })
 
-    const preview = await openControlledClockTrial(page, id, label)
+    const preview = await openControlledClockTrial(page, id, label, () => page.evaluate(() => {
+      Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
+    }), async (owner, backgroundId) => {
+      // The trial test needs the selected card. The carousel's separate tests
+      // already check geometry across multiple near-frame samples.
+      const slide = owner.getByRole("region", { name: "Background carousel", exact: true })
+        .locator(`[data-carousel-item-id="${backgroundId}"]:not([data-carousel-loop-clone="true"])`)
+      await slide.dispatchEvent("click")
+      await expect(slide).toHaveAttribute("data-centered", "true")
+    })
     const status = preview.getByRole("status")
     await pollTrialWithClock(page, () => page.evaluate(() => Reflect.get(window, "trialWebGL1Sample").samples)).toBeGreaterThan(0)
     await expect(status).toHaveText("Loading preview…")
@@ -3861,7 +3875,9 @@ for (const { verifier, moving, readyStatus } of [
 ]) {
   test(`Kaleidoscope Rays trial verifies its resized ${moving ? "animation" : "compact still"} with ${verifier}`, async ({ page }) => {
     test.setTimeout(90_000)
-    await page.setViewportSize(moving ? { width: 900, height: 640 } : { width: 350, height: 420 })
+    // Keep the moving arm above the compact cutoff after the resize without
+    // asking the software renderer to paint a desktop-sized canvas.
+    await page.setViewportSize(moving ? { width: 412, height: 520 } : { width: 350, height: 420 })
     if (verifier === "bitmap") await installTrialBitmapProbe(page)
     await page.addInitScript(disableBitmap => {
       if (disableBitmap) Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })

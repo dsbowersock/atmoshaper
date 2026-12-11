@@ -943,10 +943,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
       await expect.poll(galaxyDraw).toMatchObject(reentryProfile)
       const reentryBaseline = await galaxyDraw()
+      const reentryStarted = performance.now()
+      // Software WebGL on the hosted runner can render this authored profile
+      // slowly. This verifies liveness and switchback; cadence is measured on devices.
       await expect.poll(async () => {
         const draw = await galaxyDraw()
-        return { ...draw, continued: draw.ownedDraws > reentryBaseline.ownedDraws + 12 }
-      }, { timeout: 6_000 }).toMatchObject({ ...reentryProfile, continued: true })
+        const drawsSinceReentry = draw.ownedDraws - reentryBaseline.ownedDraws
+        return { ...draw, drawsSinceReentry, continued: drawsSinceReentry >= 12 }
+      }, { timeout: 18_000 }).toMatchObject({ ...reentryProfile, continued: true })
+      stage("Authored Constellations re-entry completed twelve draws in " + Math.round(performance.now() - reentryStarted) + "ms")
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"])
 
       // Exercise an independent ready WebView with a genuine loss held past
