@@ -22,7 +22,7 @@ function compile(file, globals, require) {
 
 /** Drive the public canvas and render callback with controlled animation,
  * WebGL allocation, and React effect commit boundaries. */
-function fixture({ hasContext = true, initialFailure = false } = {}) {
+function fixture({ hasContext = true, initialFailure = false, initialLoss = false } = {}) {
   const canvas = new EventTarget()
   const bounds = { width: 796, height: 384, left: 0, top: 0 }
   canvas.getBoundingClientRect = () => bounds
@@ -40,6 +40,10 @@ function fixture({ hasContext = true, initialFailure = false } = {}) {
       if (lost) return null
       if (type === 1) {
         attempts++
+        if (initialLoss && attempts === 1) {
+          lost = true
+          return null
+        }
         if (denials > 0) {
           denials--
           return null
@@ -234,6 +238,38 @@ test("retry exhaustion, subsequent context loss and unmount never draw or retry 
   effect.advance(5_000)
   assert.equal(effect.attempts, unmountedAttempts)
   assert.equal(effect.draws.length, count)
+})
+
+test("a control edit can recover after the restored context exhausted its automatic retries", () => {
+  const effect = fixture()
+  effect.render()
+  const prior = effect.draws.at(-1)
+  effect.contextLoss()
+  effect.deny(100)
+  effect.contextRestore()
+  effect.advance(5_000)
+  assert.equal(effect.draws.at(-1), prior)
+  assert.equal(effect.readiness.at(-1), false)
+  const exhaustedAttempts = effect.attempts
+  effect.advance(5_000)
+  assert.equal(effect.attempts, exhaustedAttempts)
+
+  effect.deny(0)
+  effect.render({ ...measured, distort: 37 })
+  assert.equal(effect.attempts, exhaustedAttempts + 1)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uDistort, 37)
+  assert.equal(effect.readiness.at(-1), true)
+})
+
+test("context loss during initial allocation retains the same canvas recovery callback", () => {
+  const effect = fixture({ initialLoss: true })
+  effect.render()
+  assert.deepEqual(effect.draws, [])
+  assert.equal(effect.contextLoss(), true)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1)?.kind, "authored")
+  assert.equal(effect.readiness.at(-1), true)
 })
 
 test("no context or healthy initial allocation failure does not schedule recovery or claim ready", () => {

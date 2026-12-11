@@ -288,9 +288,8 @@ export default function MassageLabPrismaticBurstBackground({
   const pointerSmoothRef = useRef<[number, number]>([0.5, 0.5])
   const contextRecovery = useRef<{
     status: "healthy" | "lost" | "restoring"
-    attempts: number
     active?: { lost: () => void; restored: () => void }
-  }>({ status: "healthy", attempts: 0 })
+  }>({ status: "healthy" })
   const options = useMemo(
     () => resolvePrismaticBurstOptions(massageLabPrismaticBurst),
     [massageLabPrismaticBurst],
@@ -312,7 +311,6 @@ export default function MassageLabPrismaticBurstBackground({
     const lost = (event: Event) => {
       event.preventDefault()
       recovery.status = "lost"
-      recovery.attempts = 0
       recovery.active?.lost()
     }
     const restored = () => {
@@ -347,6 +345,12 @@ export default function MassageLabPrismaticBurstBackground({
     const recovery = contextRecovery.current
     if (gl.isContextLost()) recovery.status = "lost"
     let authored = recovery.status === "healthy" ? createPrismaticBurstResources(gl, options.colors, "authored") : null
+    // Initial shader allocation can itself lose the context. Keep the canvas
+    // subscribed so the subsequent restore event can rebuild the resources.
+    if (gl.isContextLost()) {
+      authored = null
+      recovery.status = "lost"
+    }
     if (!authored && recovery.status === "healthy") return undefined
     let resources = authored
     let stock: PrismaticBurstResources | null | undefined
@@ -563,8 +567,12 @@ export default function MassageLabPrismaticBurstBackground({
       recoveryTimer = 0
     }
 
+    // Each settings generation has a bounded retry budget. A later control
+    // change can give a healthy context another opportunity to allocate.
+    let recoveryAttempts = 0
     const onContextLost = () => {
       clearRecoveryTimer()
+      recoveryAttempts = 0
       pacer.reset()
       window.cancelAnimationFrame(frame)
       window.cancelAnimationFrame(fallbackFrame)
@@ -581,8 +589,8 @@ export default function MassageLabPrismaticBurstBackground({
     const retryDelays = [100, 250, 500]
     const restore = () => {
       recoveryTimer = 0
-      if (disposed || recovery.status !== "restoring" || gl.isContextLost() || recovery.attempts > retryDelays.length) return
-      const retryDelay = retryDelays[recovery.attempts++]
+      if (disposed || recovery.status !== "restoring" || gl.isContextLost() || recoveryAttempts > retryDelays.length) return
+      const retryDelay = retryDelays[recoveryAttempts++]
       let restored
       try {
         restored = createPrismaticBurstResources(gl, options.colors, "authored")
