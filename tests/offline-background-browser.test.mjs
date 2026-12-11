@@ -262,7 +262,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(tray.getByRole("button", { name: "Selected Kaleidoscope Rays background", exact: true })).toBeEnabled()
       await expect(tray.locator("[data-background-access-label]")).toHaveText("Owned")
       await clockPage.getByRole("button", { name: "Close Background panel", exact: true }).click()
-      await expect(clockPage.locator(`[data-native-shared-clock] [data-background-id="${id}"]`)).toBeVisible()
+      await expect(clockPage.locator(`[data-native-shared-clock] [data-background-id="${id}"][data-background-effect-mounted="true"]`)).toBeVisible()
     } finally { await ownedClock.close() }
     const bundle = JSON.parse(await readFile(path.join(core, "..", "bundle-proof.json"), "utf8"))
     const packagedFonts = new Set(bundle.files

@@ -769,9 +769,9 @@ function createPrismaticBurstResources(
 
   gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer)
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
-  // A new buffer handle can exist even when its storage allocation failed.
-  // Check the stock allocation once without consuming earlier GL errors.
-  if (specialized && gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== vertices.byteLength) {
+  // A new buffer handle can exist without storage. Verify it before any
+  // renderer, including an authored context recovery, reports readiness.
+  if (gl.getBufferParameter(gl.ARRAY_BUFFER, gl.BUFFER_SIZE) !== vertices.byteLength) {
     disposePrismaticBurstResources(gl, handles)
     return null
   }

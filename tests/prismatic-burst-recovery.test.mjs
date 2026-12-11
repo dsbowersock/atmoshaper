@@ -29,6 +29,8 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   let lost = false
   let attempts = 0
   let denials = initialFailure ? 1 : 0
+  let storageDenials = 0
+  let boundBuffer
   let currentShader
   let gradient
   let uniforms = {}
@@ -58,7 +60,15 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     getProgramParameter: () => true,
     createBuffer: () => ({}),
     createTexture: () => ({}),
-    getBufferParameter: () => 48,
+    bindBuffer(_target, buffer) { boundBuffer = buffer },
+    bufferData(_target, vertices) {
+      if (storageDenials > 0) {
+        storageDenials--
+        return
+      }
+      boundBuffer.size = vertices.byteLength
+    },
+    getBufferParameter: () => boundBuffer?.size ?? 0,
     getAttribLocation: () => 0,
     getUniformLocation: (_, name) => name,
     getError: () => 0,
@@ -68,6 +78,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     uniform1i(key, value) { uniforms[key] = value },
     drawArrays() {
       assert.equal(lost, false, "A lost canvas must not be drawn")
+      if (!boundBuffer?.size) return
       draws.push({ kind: currentShader.includes("const float uDistort = 50.0") ? "demanding" : "authored",
         gradient, uniforms })
     },
@@ -136,6 +147,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     draws, readiness, window, document,
     get attempts() { return attempts },
     deny(count) { denials = count },
+    denyStorage(count) { storageDenials = count },
     render(options = measured) {
       index = 0
       commits = []
@@ -209,6 +221,20 @@ test("a transient authored allocation denial retries then preserves the elapsed 
   assert.equal(effect.readiness.at(-1), true)
   effect.document.dispatchEvent(new Event("fullscreenchange"))
   assert.equal(effect.draws.at(-1).kind, "authored")
+})
+
+test("a restored authored buffer without storage is retried before readiness", () => {
+  const effect = fixture()
+  effect.render()
+  const previous = effect.draws.at(-1)
+  effect.contextLoss()
+  effect.denyStorage(1)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1), previous)
+  assert.equal(effect.readiness.at(-1), false)
+  effect.advance(2_000)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.readiness.at(-1), true)
 })
 
 test("retry exhaustion, subsequent context loss and unmount never draw or retry stale setup", () => {
