@@ -66,7 +66,11 @@ if (root && channel) {
     if (!failed && root.querySelector("[data-offline-background] > *")) channel.postMessage("ready")
     else reportFailure()
   }
-  window.addEventListener("webglcontextcreationerror", reportFailure, true)
+  window.addEventListener("webglcontextcreationerror", event => {
+    const canvas = event.target
+    if (canvas instanceof HTMLCanvasElement && canvas.hasAttribute("data-clock-optional-webgl2")) return
+    reportFailure()
+  }, true)
   window.addEventListener("webglcontextlost", (event) => {
     const canvas = event.target
     if (!(canvas instanceof HTMLCanvasElement)) return reportFailure()

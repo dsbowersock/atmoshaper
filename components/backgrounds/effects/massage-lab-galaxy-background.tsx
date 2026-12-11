@@ -376,9 +376,17 @@ export default function MassageLabGalaxyBackground({
     } as const
     // Chromium 119 runs the original shader on this context too, so moving
     // between fullscreen and the authored path keeps a single canvas.
-    const scatterContext = useScatterContext
-      ? canvas?.getContext("webgl2", contextOptions) as WebGL2RenderingContext | null | undefined
-      : null
+    let scatterContext: WebGL2RenderingContext | null = null
+    if (canvas && useScatterContext) {
+      // Android may report an unsupported optional context synchronously,
+      // before the authored WebGL fallback gets a chance to start.
+      if (useNote8Context) canvas.dataset.clockOptionalWebgl2 = ""
+      try {
+        scatterContext = canvas.getContext("webgl2", contextOptions) as WebGL2RenderingContext | null
+      } finally {
+        if (useNote8Context) delete canvas.dataset.clockOptionalWebgl2
+      }
+    }
     const motoContext = useMotoContext ? scatterContext : null
     const note8Context = useNote8Context ? scatterContext : null
     const gl = scatterContext ?? (canvas?.getContext("webgl", contextOptions) as WebGLRenderingContext | null | undefined)

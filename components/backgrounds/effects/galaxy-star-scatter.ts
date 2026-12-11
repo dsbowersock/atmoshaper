@@ -344,6 +344,7 @@ export function createMeasuredConstellationsScatter(
   let bake: Program, scatter: Program, resolve: Program
   let metadata: FrameTarget, light: FrameTarget
   let seed: FrameTarget | undefined
+  let authoredViewport: Int32Array | undefined
   try {
     bake = addProgram(fullscreenVertex, cacheSeeds ? cachedSeedMetadataFragment : metadataFragment)
     scatter = addProgram(scatterVertex, scatterFragment)
@@ -357,6 +358,7 @@ export function createMeasuredConstellationsScatter(
       gl.enableVertexAttribArray(geometry.attributePosition)
       gl.vertexAttribPointer(geometry.attributePosition, 2, gl.FLOAT, false, 0, 0)
       gl.bindFramebuffer(gl.FRAMEBUFFER, seed.framebuffer)
+      authoredViewport = gl.getParameter(gl.VIEWPORT) as Int32Array
       gl.viewport(0, 0, atlasWidth, atlasHeight)
       gl.disable(gl.BLEND)
       gl.useProgram(seedProgram.handle)
@@ -370,6 +372,8 @@ export function createMeasuredConstellationsScatter(
   } finally {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.bindTexture(gl.TEXTURE_2D, null)
+    // A failed seed pass can return directly to the authored draw.
+    if (authoredViewport) gl.viewport(authoredViewport[0], authoredViewport[1], authoredViewport[2], authoredViewport[3])
   }
 
   let firstDraw = true

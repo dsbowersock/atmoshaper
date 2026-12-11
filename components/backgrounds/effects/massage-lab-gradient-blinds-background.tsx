@@ -297,6 +297,23 @@ export default function MassageLabGradientBlindsBackground({
       return Math.max(1, Math.min(options.blindCount, maxByMinWidth))
     }
 
+    // Bitmap verification can retry a paused frame without advancing its light.
+    const paint = () => {
+      if (disposed) return
+      renderGradientBlinds(
+        gl,
+        resources,
+        colors,
+        options,
+        width,
+        height,
+        getEffectiveBlindCount(),
+        mouseRef.current.x,
+        mouseRef.current.y,
+      )
+      readiness?.drawn(shouldAnimate || document.hidden ? undefined : paint)
+    }
+
     const draw = (now: number) => {
       if (disposed) {
         return
@@ -325,18 +342,7 @@ export default function MassageLabGradientBlindsBackground({
         mouseRef.current.y = mouseRef.current.targetY
       }
 
-      renderGradientBlinds(
-        gl,
-        resources,
-        colors,
-        options,
-        width,
-        height,
-        getEffectiveBlindCount(),
-        mouseRef.current.x,
-        mouseRef.current.y,
-      )
-      readiness?.drawn(shouldAnimate || document.hidden ? undefined : drawStatic)
+      paint()
 
       if (shouldAnimate) {
         frame = window.requestAnimationFrame(draw)
