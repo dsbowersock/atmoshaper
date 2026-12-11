@@ -3993,11 +3993,17 @@ for (const { id, label } of [
         state.blankReplacement = true
         return element.width
       })
-      await page.setViewportSize({ width: 320, height: 420 })
+      const replacementViewport = { width: 320, height: 420 }
+      await page.setViewportSize(replacementViewport)
       const readBacking = () => canvas.evaluate((element: HTMLCanvasElement) => [element.width, element.height] as const)
-      await pollTrialWithClock(page, async () => (await readBacking())[0]).toBeLessThan(openingWidth)
+      // The dialog can scale through intermediate sizes. Reject and then recheck
+      // the settled backing after the renderer writes its final CSS dimensions.
+      await pollTrialWithClock(page, () => canvas.evaluate((element: HTMLCanvasElement) =>
+        [element.style.width, element.style.height],
+      )).toEqual([`${replacementViewport.width}px`, `${replacementViewport.height}px`])
       const replacementBacking = await readBacking()
       const [replacementWidth] = replacementBacking
+      expect(replacementWidth).toBeLessThan(openingWidth)
       const proof = () => page.evaluate(() => {
         const { draws, reads } = Reflect.get(window, "stillResizeProof")
         return { draws, reads } as {
