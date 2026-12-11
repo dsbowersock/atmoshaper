@@ -497,6 +497,10 @@ At zero, five, ten, fifteen, and twenty minutes, the default profile presented 5
 
 For each setting, three matched physical frames differed from the authored painter by at most two RGB levels and had identical alpha. A separate live fit of the cell opacities measured fade progression at 0.99975× and 1.00145× elapsed time. In the lifecycle check, fullscreen exit selected the authored renderer and reentry restored the cache. Motion Off stopped it, turning motion back on restored it, and saving an unmeasured hex size selected the authored renderer. Saving the measured size again selected the cache. Reopening the ordinary Clock preserved the selected effect, motion setting, and measured controls. Each run removed its temporary tab and restored the original browser and phone state.
 
+### Moto X ordinary Clock DNA Motion Off
+
+On the Moto X Pure Edition with Chrome 119.0.6045.193, the explicit Clock switch saved Motion Off and removed the Canvas, but the browser kept 211 old CSS animation tracks running. With the scoped handoff correction in the physical fixture, Motion Off canceled those tracks and showed the authored still. Motion On returned to the Canvas, fullscreen exit resumed the authored CSS animation, and the saved background and other settings were preserved. Device cleanup returned the original tab, display, orientation and radio state. Startup pacing is still open for this profile.
+
 ### S22 Ultra installed demanding Kaleidoscope Rays
 
 The Galaxy S22 Ultra ran the signed product candidate in the Android 16 Previous Tools Clock with WebView 158.0.8127.92. The renderer used 796 × 384 CSS pixels at DPR 3.75 with a 1592 × 768 backing, Motion On, 64 rays, distortion 50, intensity 5, Rotate 3D and speed 0.5. The four resolved colors were orange, blue, pink and navy. The specialized program applies only to that measured device, engine, geometry and saved profile.

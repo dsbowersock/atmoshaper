@@ -265,7 +265,7 @@ function captureScene(
 
 type ActiveSurface = {
   bounds: DOMRectReadOnly
-  stop(): void
+  stop(afterReactCommit?: boolean): void
 }
 
 function startSurface(root: HTMLElement, scene: HTMLElement, composition: HTMLElement,
@@ -300,26 +300,38 @@ function startSurface(root: HTMLElement, scene: HTMLElement, composition: HTMLEl
   let stopped = false
   const elapsedAt = (timestamp: number) => Math.max(0, timestamp - start)
 
-  function stop(): void {
+  function restoreCssAnimations(): void {
+    const motionAllowed = root.isConnected && root.contains(composition) && !root.hasAttribute("data-reduce-motion")
+    const rotationDisabled = root.hasAttribute("data-strand-rotation-disabled")
+    const elapsed = elapsedAt(performance.now())
+    for (const { animation, time } of frozen) {
+      try {
+        if (animation.playState !== "paused") continue
+        if (!motionAllowed || (rotationDisabled && animation === rotationClock.animation)) {
+          animation.cancel()
+        } else {
+          animation.currentTime = time + elapsed
+          animation.play()
+        }
+      } catch {
+        // A superseded CSS track can disappear during handback.
+      }
+    }
+  }
+
+  function stop(afterReactCommit = false): void {
     if (stopped) return
     stopped = true
     cancelAnimationFrame(frameId)
-    const elapsed = elapsedAt(performance.now())
     canvas.remove()
     try {
       painter.release()
     } finally {
       restoreVisibility?.()
-      // Motion Off and renderer changes can cancel these CSS animations during the same commit.
-      const resumable = frozen.filter(({ animation }) => animation.playState === "paused")
-      for (const { animation, time } of resumable) {
-        try {
-          animation.currentTime = time + elapsed
-          animation.play()
-        } catch {
-          // A canceled animation belongs to CSS again and cannot be resumed here.
-        }
-      }
+      // React cleanup can precede the final DOM mutation. In Chrome 119, playing
+      // these old tracks before Motion Off's CSS takes effect keeps them running.
+      if (afterReactCommit) queueMicrotask(restoreCssAnimations)
+      else restoreCssAnimations()
       onStop()
     }
   }
@@ -434,7 +446,7 @@ export function useStockDnaSurface(compositionRef: RefObject<HTMLElement | null>
       window.removeEventListener("pageshow", reconcile)
       viewport?.removeEventListener("resize", reconcile)
       viewport?.removeEventListener("scroll", reconcile)
-      clearVisit()
+      active?.stop(true)
     }
   }, [compositionRef, enabled])
 }
