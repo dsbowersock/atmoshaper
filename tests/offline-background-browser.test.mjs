@@ -61,10 +61,9 @@ function installEmberColdBoundsProbe() {
   }
 }
 
-// The hosted builds and legacy catalog checks have taken up to 111 seconds.
-// Allow room for the installed checks, which took 258 seconds on a passing run.
-// Individual browser assertions retain their own deadlines.
-test("signed access unlocks all bundled renderers offline; expiry, revocation and replay fail closed", { timeout: 420_000 }, async () => {
+// Two builds and both catalog phases took 463 seconds on a slower hosted runner.
+// The enclosing budget covers that variability. Browser assertions keep their own deadlines.
+test("signed access unlocks all bundled renderers offline; expiry, revocation and replay fail closed", { timeout: 600_000 }, async () => {
   const suiteStarted = performance.now()
   const stage = name => console.log("[Offline Clock +" + Math.round(performance.now() - suiteStarted) + "ms] " + name)
   // Ephemeral authority exists only in this acceptance bundle. The final normal
@@ -1893,6 +1892,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), id + " stays ready during the motion check")
         }
       }
+      stage("Decorative Clock saved motion checks passed")
       assert.deepEqual(foreign, [])
       assert.deepEqual(errors, [])
     } catch (error) {

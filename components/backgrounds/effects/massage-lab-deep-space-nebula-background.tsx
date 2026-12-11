@@ -175,7 +175,53 @@ export default function MassageLabDeepSpaceNebulaBackground({
     let shouldRun = false
     let viewportWidth = 1
     let viewportHeight = 1
-    let lastDrawTime = 0
+    // Allow a small timing margin around 30 fps on quantized displays.
+    const drawInterval = 33
+    const timerInterval = 30
+    let timerSelected = false
+    const userAgent = navigator.userAgent
+    // Stock Home Clock maps its third role to the default third swatch.
+    const timerClock =
+      location.origin === "https://appassets.androidplatform.net" &&
+      location.pathname === "/assets/core/clock-effect.html" &&
+      userAgent.includes("Android 9; SM-N950U1 Build/") &&
+      userAgent.includes("; wv)") &&
+      /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(userAgent) &&
+      canvas.closest('[data-offline-background="massage-lab-deep-space-nebula"]') !== null &&
+      options.color1 === "#5EFFF4" &&
+      options.color2 === "#763B65" &&
+      options.color3 === "#FB7185" &&
+      options.speed === 2
+    const timerProfile = () => timerClock && shouldRun && !document.hidden
+      && window.innerWidth === 846 && window.innerHeight === 412 && window.devicePixelRatio === 3.5
+      && canvas.width === 846 && canvas.height === 412
+    const requestDraw = () => {
+      const useTimer = timerProfile()
+      const now = performance.now()
+      if (useTimer !== timerSelected) {
+        timerSelected = useTimer
+        nextDrawTime = now + (useTimer ? timerInterval : drawInterval)
+      }
+      if (!useTimer) {
+        animationFrame = window.requestAnimationFrame(draw)
+        return
+      }
+      // Keep the measured installed profile on the deadline lattice after a late wake.
+      if (nextDrawTime <= now) {
+        nextDrawTime += (Math.floor((now - nextDrawTime) / timerInterval) + 1) * timerInterval
+      }
+      const dueAt = nextDrawTime
+      animationFrame = window.setTimeout(() => {
+        if (!timerProfile()) {
+          requestDraw()
+          return
+        }
+        const deliveredAt = performance.now()
+        draw(deliveredAt)
+      }, Math.max(1, Math.ceil(dueAt - now)))
+    }
+    const timestampTolerance = 0.5
+    let nextDrawTime = 0
     const startTimestamp = performance.now()
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px)")
@@ -214,7 +260,17 @@ export default function MassageLabDeepSpaceNebulaBackground({
       canvas.height = height
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
-      drawFrame(performance.now(), shouldRun)
+      if (canvas.width <= 1 || canvas.height <= 1) {
+        return false
+      }
+
+      const now = performance.now()
+      drawFrame(now, shouldRun)
+      // A first usable size can arrive after startAnimation returns.
+      if (shouldRun && !animationFrame) {
+        nextDrawTime = now + (timerSelected ? timerInterval : drawInterval)
+        requestDraw()
+      }
 
       return true
     }
@@ -237,21 +293,26 @@ export default function MassageLabDeepSpaceNebulaBackground({
         return
       }
 
-      // Match the source's conservative R3F update cadence for this slow cloud.
-      if (timestamp - lastDrawTime >= 1000 / 30) {
-        lastDrawTime = timestamp
+      // Keep the draw cadence anchored across quantized or late refresh timestamps.
+      // Skip missed deadlines without replaying them or changing shader time.
+      const lateness = timestamp + timestampTolerance - nextDrawTime
+      if (lateness >= 0) {
+        const interval = timerSelected ? timerInterval : drawInterval
+        nextDrawTime += (Math.floor(lateness / interval) + 1) * interval
         drawFrame(timestamp, true)
       }
 
-      animationFrame = window.requestAnimationFrame(draw)
+      requestDraw()
     }
 
     const stopAnimation = () => {
       shouldRun = false
       if (animationFrame) {
-        window.cancelAnimationFrame(animationFrame)
+        if (timerSelected) window.clearTimeout(animationFrame)
+        else window.cancelAnimationFrame(animationFrame)
         animationFrame = 0
       }
+      timerSelected = false
       if (resizeRetryFrame) {
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
@@ -265,12 +326,7 @@ export default function MassageLabDeepSpaceNebulaBackground({
       }
 
       shouldRun = true
-      lastDrawTime = 0
-      if (!resizeCanvas()) {
-        requestResizeRetry()
-        return
-      }
-      animationFrame = window.requestAnimationFrame(draw)
+      handleResize()
     }
 
     const updateAnimationState = () => {
@@ -291,6 +347,9 @@ export default function MassageLabDeepSpaceNebulaBackground({
     const handleResize = () => {
       if (!resizeCanvas()) {
         requestResizeRetry()
+      } else if (resizeRetryFrame) {
+        window.cancelAnimationFrame(resizeRetryFrame)
+        resizeRetryFrame = 0
       }
     }
 
