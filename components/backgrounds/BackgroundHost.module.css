@@ -2909,6 +2909,41 @@
   }
 }
 
+/* The saved Clock switch must reveal the still artwork before holding motion. */
+:global(html[data-packaged-clock-motion-off]) :is(
+  .massageLabSpotlightNew,
+  .spotlightNewGroup,
+  .massageLabLampEffect,
+  .lampBeam,
+  .lampWideGlow,
+  .lampCoreGlow,
+  .lampLine
+) {
+  animation: none;
+}
+
+:global(html[data-packaged-clock-motion-off]) :is(.massageLabSpotlightNew, .massageLabLampEffect, .lampBeam, .lampLine) {
+  opacity: 1;
+}
+
+:global(html[data-packaged-clock-motion-off]) :is(.lampBeam, .lampLine) {
+  clip-path: none;
+}
+
+:global(html[data-packaged-clock-motion-off]) .lampLine {
+  transform: translateX(-50%) scaleX(1);
+}
+
+/* Freeze the existing falling and impact keyframes at the same authored instant. */
+:global(html[data-packaged-clock-motion-off]) :is(.collisionBeam, .collisionExplosion, .collisionParticle) {
+  animation-delay: calc(var(--ml-collision-beam-delay) - var(--ml-collision-still-time));
+}
+
+/* Hold the selected stars after their glow has appeared. */
+:global(html[data-packaged-clock-motion-off]) :is(.glowingStarsStarActive, .glowingStarsGlow) {
+  animation-delay: calc(var(--ml-glowing-star-delay, 0s) - var(--ml-glowing-stars-cycle, 2s) * 0.9);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .massageLabSpotlightNew {
     opacity: 1;
@@ -2927,12 +2962,7 @@
   .massageLabGradient,
   .starsLayer,
   .holeGlow,
-  .collisionBeam,
-  .collisionExplosion,
-  .collisionParticle,
   .backgroundLinePath,
-  .glowingStarsStarActive,
-  .glowingStarsGlow,
   .meteor,
   .shootingStarsBackgroundStar,
   .massageLabSpotlightNew,
@@ -2944,6 +2974,13 @@
   .massageLabLampEffect,
   .vortexCanvas,
   .sparkle {
+    animation: none;
+  }
+
+  /* The dedicated Clock holds these layers at a visible phase itself. */
+  :global(html:not([data-packaged-clock-motion-off])) :is(
+    .collisionBeam, .collisionExplosion, .collisionParticle, .glowingStarsStarActive, .glowingStarsGlow
+  ) {
     animation: none;
   }
 

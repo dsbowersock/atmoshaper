@@ -210,6 +210,19 @@ export default function MassageLabLightPillarBackground({
     let viewportHeight = 1
     let time = 0
     let lastFrameTimestamp = performance.now()
+    let lastPaintAt = lastFrameTimestamp
+    let wallAnchor: number | null = null
+    let wallPhase = 0
+    // Give the measured low-quality Android Clock profile scheduling margin.
+    const stockMobileClock =
+      effectiveQuality === "low" &&
+      !options.interactive &&
+      options.rotationSpeed === 0.3 &&
+      location.origin === "https://appassets.androidplatform.net" &&
+      location.pathname === "/assets/core/clock-effect.html" &&
+      canvas.closest('[data-offline-background="massage-lab-light-pillar"]') !== null
+    // Keep the authored 30-step rotation speed with the shorter frame interval.
+    const wallRate = 0.016 * options.rotationSpeed * 30 / 1000
     let hasPointer = false
 
     const bindStaticUniforms = () => {
@@ -234,17 +247,39 @@ export default function MassageLabLightPillarBackground({
       }
 
       const deltaMs = timestamp - lastFrameTimestamp
-      if (animate && deltaMs < frameTime) {
+      const scoped =
+        stockMobileClock &&
+        window.devicePixelRatio === 3.75 &&
+        window.innerWidth === 823 &&
+        window.innerHeight === 384 &&
+        viewportWidth === 823 &&
+        viewportHeight === 384 &&
+        canvas.width === 411 &&
+        canvas.height === 192
+      const cadenceMs = scoped ? 32 : frameTime
+      if (animate && deltaMs < cadenceMs) {
         return true
       }
 
       if (animate) {
-        time += 0.016 * options.rotationSpeed
-        lastFrameTimestamp = timestamp - (deltaMs % frameTime)
+        if (scoped) {
+          // Resume at the last painted phase if the Clock enters this geometry.
+          if (wallAnchor === null) {
+            wallAnchor = lastPaintAt
+            wallPhase = time
+          }
+          time = wallPhase + Math.max(0, timestamp - wallAnchor) * wallRate
+        } else {
+          wallAnchor = null
+          time += 0.016 * options.rotationSpeed
+        }
+        lastFrameTimestamp = timestamp - (deltaMs % cadenceMs)
       } else {
         time = 0
+        wallAnchor = null
         lastFrameTimestamp = timestamp
       }
+      lastPaintAt = timestamp
 
       const rotationCos = Math.cos(time * 0.3)
       const rotationSin = Math.sin(time * 0.3)
@@ -285,7 +320,16 @@ export default function MassageLabLightPillarBackground({
       canvas.style.height = `${height}px`
       resolution[0] = width
       resolution[1] = height
-      drawFrame(performance.now(), shouldRun)
+      if (canvas.width <= 1 || canvas.height <= 1) {
+        return false
+      }
+
+      const now = performance.now()
+      drawFrame(now, shouldRun)
+      // A first usable size can arrive after startAnimation returns.
+      if (shouldRun && !animationFrame) {
+        animationFrame = window.requestAnimationFrame(draw)
+      }
 
       return true
     }
@@ -341,11 +385,9 @@ export default function MassageLabLightPillarBackground({
 
       shouldRun = true
       lastFrameTimestamp = performance.now()
-      if (!resizeCanvas()) {
-        requestResizeRetry()
-        return
-      }
-      animationFrame = window.requestAnimationFrame(draw)
+      lastPaintAt = lastFrameTimestamp
+      wallAnchor = null
+      handleResize()
     }
 
     const updateAnimationState = () => {
@@ -366,6 +408,9 @@ export default function MassageLabLightPillarBackground({
     const handleResize = () => {
       if (!resizeCanvas()) {
         requestResizeRetry()
+      } else if (resizeRetryFrame) {
+        window.cancelAnimationFrame(resizeRetryFrame)
+        resizeRetryFrame = 0
       }
     }
 

@@ -1721,6 +1721,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         "massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning",
         "massage-lab-faulty-terminal", "massage-lab-liquid-ether", "massage-lab-pixel-liquid",
         "massage-lab-prismatic-burst", "massage-lab-evil-eye",
+        "massage-lab-spotlight", "massage-lab-lamp-effect",
+        "massage-lab-collision-beams", "massage-lab-glowing-stars",
       ]) {
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -1755,6 +1757,64 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           if (id === "massage-lab-bubble") {
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
             assert.deepEqual(animations, Array(5).fill(motion ? "running" : "paused"), "Bubbles keyframes follow native motion")
+          } else if (id === "massage-lab-spotlight" || id === "massage-lab-lamp-effect") {
+            const artwork = surface.locator(":scope > *")
+            // A mounted wrapper and its fallback gradient can hide an unrevealed effect.
+            await expect(artwork).toHaveCSS("opacity", "1")
+            const animations = await artwork.evaluate(element =>
+              element.getAnimations({ subtree: true }).map(animation => animation.playState))
+            assert.equal(animations.includes("running"), motion, `${id} follows the saved motion switch`)
+            if (!motion && id === "massage-lab-lamp-effect") {
+              const reveal = await artwork.evaluate(element => {
+                const layers = [...element.firstElementChild.children]
+                return [layers[0], layers[1], layers.at(-1)].map(layer => {
+                  const { opacity, clipPath } = getComputedStyle(layer)
+                  return { opacity, clipPath }
+                })
+              })
+              assert.deepEqual(reveal, Array(3).fill({ opacity: "1", clipPath: "none" }),
+                "Paused Lamp Glow retains both beams and its illuminated line")
+            }
+          } else if (id === "massage-lab-collision-beams" || id === "massage-lab-glowing-stars") {
+            const artwork = surface.locator(":scope > *")
+            await expect.poll(() => artwork.evaluate(element => element.getAnimations({ subtree: true }).length))
+              .toBeGreaterThan(0)
+            const readArtwork = waitForSelection => artwork.evaluate(async (element, { id, motion, waitForSelection }) => {
+              const animations = () => element.getAnimations({ subtree: true })
+              const visible = selector => [...element.querySelectorAll(selector)]
+                .some(layer => Number(getComputedStyle(layer).opacity) > 0)
+              if (id === "massage-lab-collision-beams") {
+                return {
+                  paused: animations().every(animation => animation.playState === "paused"),
+                  hasAnimations: animations().length > 0,
+                  visibleArt: motion || (visible("[style*='--ml-collision-beam-height']")
+                    && [...element.querySelectorAll("[style*='--ml-collision-particle-x']")].some(layer =>
+                      Number(getComputedStyle(layer).opacity) > 0
+                      && Number(getComputedStyle(layer.parentElement).opacity) > 0)),
+                }
+              }
+              const glows = () => [...element.querySelectorAll("div > span > span + span")].filter(layer =>
+                layer.getAnimations().some(animation => animation.effect?.target === layer))
+              const selected = glows()
+              if (waitForSelection) await new Promise(resolve => setTimeout(resolve, 3_250))
+              const later = glows()
+              return {
+                paused: animations().every(animation => ["paused", "finished"].includes(animation.playState)),
+                hasAnimations: animations().length > 0,
+                visibleArt: motion || (selected.length > 0 && selected.length === later.length
+                  && selected.every((layer, index) => layer === later[index]
+                    && Number(getComputedStyle(layer).opacity) > 0)),
+              }
+            }, { id, motion, waitForSelection })
+            const expected = { paused: !motion, hasAnimations: true, visibleArt: true }
+            assert.deepEqual(await readArtwork(!motion), expected,
+              `${id} keeps its authored artwork visible and follows saved motion`)
+            if (!motion) {
+              await effectPage.emulateMedia({ reducedMotion: "reduce" })
+              assert.deepEqual(await readArtwork(false), expected,
+                `${id} keeps the same static artwork with system reduced motion`)
+              await effectPage.emulateMedia({ reducedMotion: "no-preference" })
+            }
           } else if (id === "massage-lab-pixel-liquid") {
             const canvas = surface.locator("canvas")
             await expect(canvas).toBeVisible()

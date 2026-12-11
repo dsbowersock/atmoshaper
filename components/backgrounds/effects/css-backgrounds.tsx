@@ -2694,6 +2694,7 @@ export function MassageLabBackgroundBeamsWithCollision({
     "--ml-collision-intensity": resolved.intensity,
     "--ml-collision-beam-width": `${resolved.beamWidth}px`,
     "--ml-collision-burst-scale": resolved.burstSize,
+    "--ml-collision-still-time": `${8 / resolved.speed}s`,
   } as CSSProperties
 
   return (
@@ -2875,6 +2876,8 @@ export function MassageLabGlowingStarsBackground({
     }
 
     selectGlowingStars()
+    // The dedicated Clock remounts its document when saved motion changes.
+    if (document.documentElement.hasAttribute("data-packaged-clock-motion-off")) return
     const interval = window.setInterval(selectGlowingStars, 3000 / resolved.speed)
     return () => window.clearInterval(interval)
   }, [resolved.activeStars, resolved.speed])
