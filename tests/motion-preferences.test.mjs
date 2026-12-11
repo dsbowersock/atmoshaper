@@ -78,6 +78,27 @@ test("app low-motion setting still wins over explicit route-owned motion", () =>
   }), false)
 })
 
+test("the installed Clock's saved Motion Off wins over a renderer's motion opt-in", () => {
+  const previousDocument = globalThis.document
+
+  try {
+    globalThis.document = {
+      documentElement: {
+        hasAttribute: (name) => name === "data-packaged-clock-motion-off",
+      },
+    }
+    assert.equal(shouldAnimateAmbientBackground({
+      prefersReducedMotion: false,
+      compactViewport: false,
+      documentHidden: false,
+      forceMotion: true,
+    }), false)
+  } finally {
+    if (previousDocument === undefined) delete globalThis.document
+    else globalThis.document = previousDocument
+  }
+})
+
 for (const routeClass of ["chimer-running", "chimer-alerting", "chimer-preview-capture"]) {
   test(`${routeClass} keeps the default route-owned override but allows scoped system reduction`, () => {
     const previousDocument = globalThis.document

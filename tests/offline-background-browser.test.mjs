@@ -18,6 +18,49 @@ const entry = "https://appassets.androidplatform.net/assets/core/index.html"
 const evidence = process.env.ATMOSHAPER_OFFLINE_EVIDENCE_DIR
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" }
 
+/** Give Ember Iris one transient zero measurement after its real WebGL canvas mounts. */
+function installEmberColdBoundsProbe() {
+  const id = "massage-lab-evil-eye"
+  const probe = window.emberColdBounds = { usableBounds: null, phases: [] }
+  const getContext = HTMLCanvasElement.prototype.getContext
+  HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+    const gl = getContext.call(this, type, ...args)
+    if (!gl || type !== "webgl" || this.closest("[data-offline-background]")?.dataset.offlineBackground !== id) return gl
+    HTMLCanvasElement.prototype.getContext = getContext
+    const canvas = gl.canvas
+    const owner = canvas.parentElement
+    const getBounds = Element.prototype.getBoundingClientRect
+    Element.prototype.getBoundingClientRect = function () {
+      const bounds = getBounds.call(this)
+      if (this !== owner || bounds.width <= 1 || bounds.height <= 1) return bounds
+      Element.prototype.getBoundingClientRect = getBounds
+      probe.usableBounds = [bounds.width, bounds.height]
+      window.clockCheckStillId = id
+      return new DOMRect(bounds.x, bounds.y, 0, 0)
+    }
+    const getUniformLocation = gl.getUniformLocation
+    let timeUniform
+    gl.getUniformLocation = function (program, name) {
+      const location = getUniformLocation.call(this, program, name)
+      if (name === "uTime") timeUniform = location
+      return location
+    }
+    const drawArrays = gl.drawArrays
+    gl.drawArrays = function (...args) {
+      drawArrays.apply(this, args)
+      if (!probe.usableBounds || !timeUniform || probe.phases.length >= 4
+        || canvas.width <= 1 || canvas.height <= 1 || !canvas.isConnected
+        || this.getParameter(this.FRAMEBUFFER_BINDING)) return
+      const time = this.getUniform(this.getParameter(this.CURRENT_PROGRAM), timeUniform)
+      // ResizeObserver can paint between RAFs with a newer clock reading.
+      if (Number.isFinite(time) && (probe.phases.length === 0 || time > probe.phases.at(-1))) {
+        probe.phases.push(time)
+      }
+    }
+    return gl
+  }
+}
+
 // The hosted builds and legacy catalog checks have taken up to 111 seconds.
 // Allow room for the installed checks, which took 258 seconds on a passing run.
 // Individual browser assertions retain their own deadlines.
@@ -1677,15 +1720,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       for (const id of [
         "massage-lab-bubble", "massage-lab-floating-lines", "massage-lab-lightning",
         "massage-lab-faulty-terminal", "massage-lab-liquid-ether", "massage-lab-pixel-liquid",
-        "massage-lab-prismatic-burst",
+        "massage-lab-prismatic-burst", "massage-lab-evil-eye",
       ]) {
         for (const motion of [true, false]) {
           await effectPage.goto(new URL("clock-effect.html", entry).href)
+          if (id === "massage-lab-evil-eye") await effectPage.evaluate(installEmberColdBoundsProbe)
           await effectPage.evaluate(({ id, motion }) => {
             if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether", "massage-lab-faulty-terminal"].includes(id)) {
               document.body.classList.add("chimer-running")
               if (["massage-lab-lightning", "massage-lab-liquid-ether"].includes(id)) window.clockCheckStillId = id
             }
+            if (id === "massage-lab-evil-eye") return window.atmoShowClockEffect(id, "#ff6f37", "#000000", motion)
             return window.atmoShowClockEffect(id, "#D194C6", "#729EF4", motion)
           }, { id, motion })
           await expect.poll(() => effectPage.evaluate(() => window.clockEffectStatuses.map(receipt => receipt.status)), {
@@ -1694,6 +1739,19 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             timeout: 8_000,
           }).toContain("ready")
           const surface = effectPage.locator('[data-offline-background="' + id + '"]')
+          if (id === "massage-lab-evil-eye") {
+            await expect(surface.locator("canvas")).toBeVisible({ timeout: 8_000 })
+            await expect.poll(() => effectPage.evaluate(motion => {
+              const { usableBounds, phases } = window.emberColdBounds
+              const validPhases = motion
+                ? phases.length === 4 && phases.every((time, index) => index === 0 || time > phases[index - 1])
+                : phases.length > 0 && phases.every(time => time === 0)
+              return Boolean(usableBounds && window.clockHasStillFrame && validPhases)
+            }, motion), {
+              timeout: 8_000,
+              message: "Ember Iris must paint after one zero measurement and follow its saved motion setting",
+            }).toBe(true)
+          }
           if (id === "massage-lab-bubble") {
             const animations = await surface.evaluate(element => element.getAnimations({ subtree: true }).map(animation => animation.playState))
             assert.deepEqual(animations, Array(5).fill(motion ? "running" : "paused"), "Bubbles keyframes follow native motion")

@@ -151,6 +151,7 @@ if (root && channel) {
       ownedBackgroundIds: projection.ownedIds,
     }
     if (!userCanUseBackground(selected, access)) return reportFailure()
+    document.documentElement.toggleAttribute("data-packaged-clock-motion-off", !motion)
     const clockRoot = createRoot(root)
     renderEffect = () => clockRoot.render(<OfflineBackgroundSurface selectedId={id} access={access}
       mainColor={primary} orbColor={secondary} motion={motion} clockRenderer

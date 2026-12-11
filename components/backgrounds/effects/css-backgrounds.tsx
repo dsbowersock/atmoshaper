@@ -3114,6 +3114,7 @@ export function MassageLabGradientBackground({
 export function MassageLabStarsBackground({
   className,
   massageLabStars,
+  reduceMotion,
 }: BackgroundEffectProps) {
   const resolved = resolveMassageLabStarsOptions(massageLabStars)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -3146,7 +3147,7 @@ export function MassageLabStarsBackground({
   useEffect(() => {
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-    if (reducedMotionQuery.matches || resolved.factor <= 0) {
+    if (reduceMotion || reducedMotionQuery.matches || resolved.factor <= 0) {
       setOffset({ x: 0, y: 0 })
       return
     }
@@ -3180,7 +3181,7 @@ export function MassageLabStarsBackground({
         window.cancelAnimationFrame(animationFrame)
       }
     }
-  }, [resolved.factor])
+  }, [reduceMotion, resolved.factor])
 
   return (
     <div
