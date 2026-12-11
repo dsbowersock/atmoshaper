@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-11 — Moto X Constellations and exact browser catalog
+
+The bounded-star renderer at `2bb786dc` passed the stock Moto X ordinary Chrome hold in fullscreen landscape with a powered USB hub and fan. The exact browser build also passed 84 background checks in portrait and 84 in landscape. The compatibility guide reports the measured profile and preserves the earlier results for the original renderer. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-moto-x-ordinary-clock-constellations)
+
 ## 2026-12-10 — Note 8 Hex grid and installed Canvas acceptance
 
 The Note 8 Chrome 119 Hex grid cache held about 58 presentations per second near the end of both measured 20-minute landscape runs. Matched optics, live fade timing, fullscreen reentry, Motion Off, unsupported settings, and reopening the saved preset passed. The compatibility guide and purchase notice now identify the two measured profiles and retain the original short-run results as historical evidence. The installed S22 Ultra completed separate 20-minute Currents and Code Confetti holds with readable native digits and the intended motion. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#note-8-ordinary-hex-grid-sustained-retest)

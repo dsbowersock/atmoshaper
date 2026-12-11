@@ -1,5 +1,9 @@
 # AtmoShaper Project State
 
+## December 11 Clock renderer acceptance
+
+Ordinary stock Constellations passed on the Moto X Pure Edition with Android 7, Chrome 119, a powered USB hub and external fan airflow in fullscreen landscape. The exact draft build sustained 33.00–33.29 presentations per second at the authored speed over twenty minutes. Matched captures, Motion Off, fullscreen exit and device restoration passed. The compatibility guide names this specific profile. PR #262 remains draft while other older-device profiles and final review coverage are open. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-moto-x-ordinary-clock-constellations)
+
 ## December 10 Clock renderer acceptance
 
 The updated ordinary Hex grid on the Galaxy Note 8 passed separate 20-minute fullscreen Chrome 119 holds at default settings and with 18 px hexes, 1 px joints, and 60% active hexes. Ending samples measured 57.85 and 57.54 presentations per second, with matched frames, authored fade speed, readable digits, and saved settings. This retest covers the two measured profiles. PR #262 remains draft while older-device failures and final review coverage are open. [Hex grid physical retest](audits/2026-12-08-clock-release-gate-audit.md#note-8-ordinary-hex-grid-sustained-retest)

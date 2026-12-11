@@ -136,7 +136,7 @@ const fragmentShaderSource = `
     uv *= MAT45;
     rays = smoothstep(0.0, 1.0, 1.0 - abs(uv.x * uv.y * 1000.0));
     m += rays * 0.3 * flare * uGlowIntensity;
-    m *= smoothstep(1.0, 0.2, d);
+    m *= smoothstep(0.0, 1.0, (1.0 - d) / (1.0 - 0.2));
     return m;
   }
 
@@ -213,7 +213,7 @@ const fragmentShaderSource = `
     for (float i = 0.0; i < 1.0; i += 1.0 / NUM_LAYER) {
       float depth = fract(i + uStarSpeed * uSpeed);
       float scale = mix(20.0 * uDensity, 0.5 * uDensity, depth);
-      float fade = depth * smoothstep(1.0, 0.9, depth);
+      float fade = depth * smoothstep(0.0, 1.0, (1.0 - depth) / (1.0 - 0.9));
       col += StarLayer(uv * scale + i * 453.32) * fade;
     }
 
@@ -357,10 +357,11 @@ export default function MassageLabGalaxyBackground({
 
   const measuredOptions = isMeasuredGalaxyOptions(options)
   const useMotoContext = mayUseMoto && measuredOptions && measuredMoto === true
+  const awaitingMotoDetection = mayUseMoto && measuredOptions && measuredMoto === undefined
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (mayUseMoto && measuredOptions && measuredMoto === undefined) return undefined
+    if (awaitingMotoDetection) return undefined
     const contextOptions = {
       alpha: options.transparent,
       antialias: false,
@@ -667,7 +668,7 @@ export default function MassageLabGalaxyBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [constellationClockPackedAtlas, installedConstellationsClock, mayUseInstalled, mayUseMoto, measuredMoto, measuredOptions, onRenderReadyChange, options, useMotoContext])
+  }, [constellationClockPackedAtlas, awaitingMotoDetection, installedConstellationsClock, mayUseInstalled, mayUseMoto, measuredOptions, onRenderReadyChange, options, useMotoContext])
 
   return (
     <canvas

@@ -112,7 +112,8 @@ void main() {
   layerIndex=i;
   float depth=fract(i+uStarSpeed*uSpeed);
   float scale=mix(20.0*uDensity,0.5*uDensity,depth);
-  float fade=depth*smoothstep(1.0,0.9,depth);
+  // Normalize the descending input before applying the Hermite curve.
+  float fade=depth*smoothstep(0.0, 1.0, (1.0 - depth) / (1.0 - 0.9));
   cell=texelFetch(uStarMetadata,atlasPoint+ivec2(layer*52,0),0);
   vec2 center=vec2(atlasPoint) + floor(i*453.32) - 25.5;
   // Each pad stays inside its cell. A radius-one footprint cannot reach
@@ -159,7 +160,7 @@ void main() {
     rays=smoothstep(0.0,1.0,1.0-abs(delta.x*delta.y*1000.0));
     m+=rays*0.3*cell.a*uGlowIntensity;
   }
-  m*=smoothstep(1.0,0.2,d);
+  m*=smoothstep(0.0, 1.0, (1.0 - d) / (1.0 - 0.2));
   outColor=vec4(m*cell.z*mapping.w,0.0,0.0,0.0);
 }
 `
