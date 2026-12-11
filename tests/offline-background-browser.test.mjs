@@ -535,7 +535,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }, { firstColor, fullscreen, failCompile, motion, ua })
       }
       const prismState = () => effectPage.evaluate(() => window.readPrismState())
-      const requirePrismBridgeReady = () => expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
+      const requirePrismBridgeReady = () => expect.poll(readClockStatusesAfterTimers, {
+        message: "Installed Prismatic Burst reports a verified paint",
+        timeout: 12_000,
+      }).toEqual(["ready"])
       await showPrism("#8a5cf6", false)
       await expect(prismCanvas).toBeVisible({ timeout: 12_000 })
       await expect.poll(prismState, { timeout: 12_000 })
