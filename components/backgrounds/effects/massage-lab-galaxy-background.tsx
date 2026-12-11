@@ -2,12 +2,13 @@
 
 import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabGalaxyOptions } from "./css-backgrounds"
 import { createGalaxyPackedAtlas, isMeasuredGalaxyOptions } from "./galaxy-packed-atlas"
+import { createMeasuredConstellationsScatter } from "./galaxy-star-scatter"
 import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "./s22-ultra-clock-profile"
 
 type ResolvedGalaxyOptions = Required<MassageLabGalaxyOptions>
@@ -227,6 +228,28 @@ const fragmentShaderSource = `
   }
 `
 
+type MotoBrowserHints = {
+  mobile: boolean
+  platform: string
+  getHighEntropyValues(hints: string[]): Promise<{
+    model?: string
+    fullVersionList?: readonly { brand: string; version: string }[]
+  }>
+}
+
+async function isMeasuredMotoClockBrowser() {
+  const hints = (navigator as Navigator & { userAgentData?: MotoBrowserHints }).userAgentData
+  if (!hints?.mobile || hints.platform !== "Android") return false
+  try {
+    const { model, fullVersionList } = await hints.getHighEntropyValues(["model", "fullVersionList"])
+    return model === "XT1575" && Boolean(fullVersionList?.some(
+      ({ brand, version }) => brand === "Google Chrome" && version === "119.0.6045.193",
+    ))
+  } catch {
+    return false
+  }
+}
+
 // AtmoShaper Galaxy is an OGL shader. AtmoShaper keeps the star-layer,
 // hue-shift, twinkle, rotation, and cursor-repulsion uniforms with owned WebGL cleanup.
 export default function MassageLabGalaxyBackground({
@@ -258,6 +281,19 @@ export default function MassageLabGalaxyBackground({
   const installedFullscreen = useRef(installedConstellationsFullscreen)
   const refreshInstalled = useRef<(() => void) | null>(null)
   const mayUseInstalled = installedConstellationsFullscreen !== undefined
+  const [measuredMoto, setMeasuredMoto] = useState<boolean>()
+  // Choose the context type once per canvas. Keep the usual synchronous
+  // WebGL path on other engines, and await model hints only on mobile 119.
+  const mayUseMoto = constellationClockPackedAtlas && typeof navigator !== "undefined"
+    && /Android.*Chrome\/119\./.test(navigator.userAgent) && !/Version\/4\.0/.test(navigator.userAgent)
+  useEffect(() => {
+    if (!mayUseMoto) return
+    let disposed = false
+    void isMeasuredMotoClockBrowser().then(matches => {
+      if (!disposed) setMeasuredMoto(matches)
+    })
+    return () => { disposed = true }
+  }, [mayUseMoto])
   useEffect(() => {
     savedMotionOff.current = reduceMotion
     installedFullscreen.current = installedConstellationsFullscreen
@@ -319,9 +355,13 @@ export default function MassageLabGalaxyBackground({
     ],
   )
 
+  const measuredOptions = isMeasuredGalaxyOptions(options)
+  const useMotoContext = mayUseMoto && measuredOptions && measuredMoto === true
+
   useEffect(() => {
     const canvas = canvasRef.current
-    const gl = canvas?.getContext("webgl", {
+    if (mayUseMoto && measuredOptions && measuredMoto === undefined) return undefined
+    const contextOptions = {
       alpha: options.transparent,
       antialias: false,
       depth: false,
@@ -329,7 +369,13 @@ export default function MassageLabGalaxyBackground({
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       stencil: false,
-    })
+    } as const
+    // Chromium 119 runs the original shader on this context too, so moving
+    // between fullscreen and the authored path keeps a single canvas.
+    const motoContext = useMotoContext
+      ? canvas?.getContext("webgl2", contextOptions) as WebGL2RenderingContext | null | undefined
+      : null
+    const gl = motoContext ?? (canvas?.getContext("webgl", contextOptions) as WebGLRenderingContext | null | undefined)
 
     if (!canvas || !gl) {
       return undefined
@@ -363,12 +409,13 @@ export default function MassageLabGalaxyBackground({
     }
     if (resources) setBlend()
 
-    const measuredOptions = isMeasuredGalaxyOptions(options)
     const mayPackWebsite = constellationClockPackedAtlas && measuredOptions
     const mayPackInstalled = mayUseInstalled && measuredOptions
-    const visualViewport = mayPackWebsite ? window.visualViewport : null
+    const visualViewport = mayPackWebsite || motoContext ? window.visualViewport : null
     let measuredBrowser = false
     let measuredViewport = false
+    let measuredScatterViewport = false
+    let scatter: ReturnType<typeof createMeasuredConstellationsScatter> | undefined
     let atlas: ReturnType<typeof createGalaxyPackedAtlas> | undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -405,6 +452,8 @@ export default function MassageLabGalaxyBackground({
         (measuredBrowser && matchesS22UltraClockFullscreen(canvas, bounds, visualViewport, width, height))
         || (mayPackInstalled && installedFullscreen.current === true && matchesInstalledConstellationsViewport(bounds, width, height))
       )
+      measuredScatterViewport = Boolean(motoContext) && !document.hidden
+        && matchesMotoConstellationsFullscreen(canvas, bounds, visualViewport, width, height)
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -456,9 +505,25 @@ export default function MassageLabGalaxyBackground({
 
       const mouseActive = options.mouseInteraction ? smoothActiveRef.current : 0
       let rendered = false
+      const idleAnimation = recovery?.visibility === undefined && animate && !savedMotionOff.current
+        && Math.fround(mouseActive) === 0
+      if (motoContext && measuredScatterViewport && idleAnimation) {
+        if (scatter === undefined) {
+          recovery ??= { context: gl, options, restoreAttempts: 0 }
+          atlasContext.current = recovery
+          scatter = createMeasuredConstellationsScatter(motoContext, resources)
+        }
+        if (scatter) {
+          rendered = scatter.draw(width, height, time, (time * options.starSpeed) / 10)
+          if (!rendered) {
+            scatter.dispose()
+            scatter = null
+          }
+        }
+      }
       // The last pointer position has no effect once the shader's float
       // repulsion factor reaches zero. Retain the authored decay until then.
-      if (measuredViewport && recovery?.visibility === undefined && animate && !savedMotionOff.current && Math.fround(mouseActive) === 0) {
+      if (!rendered && measuredViewport && idleAnimation) {
         if (atlas === undefined) {
           // Atlas allocation or its first draw can lose the shared context.
           recovery ??= { context: gl, options, restoreAttempts: 0 }
@@ -538,6 +603,7 @@ export default function MassageLabGalaxyBackground({
       canvas.style.visibility = "hidden"
       if (canvas.dataset.webglContextFallback === "webgl") canvas.dataset.activeRenderer = "webgl-pending"
       atlas = null
+      scatter = null
       resources = null
     }
     const handleContextLoss = (event: Event) => {
@@ -554,15 +620,17 @@ export default function MassageLabGalaxyBackground({
     document.addEventListener("visibilitychange", render)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
-    if (mayPackWebsite || mayPackInstalled || recovery) {
+    if (mayPackWebsite || mayPackInstalled || motoContext || recovery) {
       canvas.addEventListener("webglcontextlost", handleContextLoss)
       canvas.addEventListener("webglcontextrestored", render)
     }
     if (mayPackInstalled || installedConstellationsClock) refreshInstalled.current = render
-    if (mayPackWebsite) {
+    if (mayPackWebsite || motoContext) {
       document.addEventListener("fullscreenchange", render)
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
+    }
+    if (mayPackWebsite && !motoContext) {
       void isMeasuredS22UltraClockBrowser().then(matches => {
         if (disposed || !matches) return
         measuredBrowser = true
@@ -584,29 +652,48 @@ export default function MassageLabGalaxyBackground({
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
       if (mayPackInstalled || installedConstellationsClock) refreshInstalled.current = null
-      if (mayPackWebsite) {
+      if (mayPackWebsite || motoContext) {
         document.removeEventListener("fullscreenchange", render)
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
       }
-      if (mayPackWebsite || mayPackInstalled || recovery) {
+      if (mayPackWebsite || mayPackInstalled || motoContext || recovery) {
         canvas.removeEventListener("webglcontextlost", handleContextLoss)
         canvas.removeEventListener("webglcontextrestored", render)
       }
       atlas?.dispose()
+      scatter?.dispose()
       if (resources) disposeGalaxyResources(gl, resources)
       canvas.width = 1
       canvas.height = 1
     }
-  }, [constellationClockPackedAtlas, installedConstellationsClock, mayUseInstalled, onRenderReadyChange, options])
+  }, [constellationClockPackedAtlas, installedConstellationsClock, mayUseInstalled, mayUseMoto, measuredMoto, measuredOptions, onRenderReadyChange, options, useMotoContext])
 
   return (
     <canvas
+      // A canvas keeps its initial context type. An option edit outside the
+      // measured profile receives the same WebGL context as other hosts.
+      key={useMotoContext ? "webgl2" : "webgl"}
       ref={canvasRef}
       aria-hidden="true"
       className={cn(styles.massageLabGalaxyCanvas, className)}
     />
   )
+}
+
+/** Limit the ordinary Clock scatter path to the measured Chrome fullscreen backing. */
+function matchesMotoConstellationsFullscreen(
+  canvas: HTMLCanvasElement,
+  bounds: DOMRectReadOnly,
+  viewport: VisualViewport | null,
+  width: number,
+  height: number,
+) {
+  return document.fullscreenElement?.contains(canvas) === true && viewport?.scale === 1
+    && viewport.offsetLeft === 0 && viewport.offsetTop === 0
+    && window.innerWidth === 732 && window.innerHeight === 412 && window.devicePixelRatio === 3.5
+    && viewport.width === 732 && viewport.height === 412 && Math.abs(bounds.left) < .1 && Math.abs(bounds.top) < .1
+    && width === 1464 && height === 824
 }
 
 /** Match the backing and origin used by the signed installed phase comparison. */
