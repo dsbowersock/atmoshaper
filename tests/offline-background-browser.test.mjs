@@ -540,8 +540,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(prismCanvas).toBeVisible({ timeout: 12_000 })
       await expect.poll(prismState, { timeout: 12_000 })
         .toMatchObject({ specialized: false, gradientColors: 4 })
-      await expect.poll(async () => (await prismState()).time).toBeGreaterThan(0.1)
       await requirePrismBridgeReady()
+      // A software GPU may spend several seconds on the first queued frame.
+      // Measure continuing motion only after the native bridge verifies a draw.
+      const initialPrismTime = (await prismState()).time
+      await expect.poll(async () => (await prismState()).time, {
+        message: "Installed Prismatic Burst advances after the first verified paint",
+        timeout: 12_000,
+      }).toBeGreaterThan(initialPrismTime + 0.1)
       let previousPrismTime = await effectPage.evaluate(() => window.readPrismState(true).time)
       for (const fullscreen of [true, false, true]) {
         await effectPage.evaluate(enabled => window.atmoSetPrismaticBurstFullscreen(enabled), fullscreen)
