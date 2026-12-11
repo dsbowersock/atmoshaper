@@ -1806,6 +1806,38 @@ async function openControlledClockTrial(page: Page, id: string, label: string, b
   return page.getByRole("dialog", { name: "Preview " + label, exact: true })
 }
 
+test("Gradient Blinds Clock still trial verifies a replacement bitmap after resize", async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 900, height: 640 })
+  await installTrialBitmapProbe(page, true, true)
+  await page.addInitScript(() => {
+    localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "system" }))
+  })
+  const preview = await openControlledClockTrial(page, "massage-lab-gradient-blinds", "Slats",
+    () => page.emulateMedia({ reducedMotion: "reduce" }))
+  const status = preview.getByRole("status")
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  const proof = () => trialBitmapProof(page)
+  await pollTrialWithClock(page, async () => (await proof()).held).toBeGreaterThan(0)
+  const first = (await proof()).held
+  const firstWidth = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
+  const originalCanvas = await canvas.elementHandle()
+
+  await page.setViewportSize({ width: 1060, height: 720 })
+  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).not.toBe(firstWidth)
+  await expect(status).toHaveText("Loading preview…")
+  await setTrialBitmapHold(page, false)
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+
+  const samples = await proof()
+  const replacement = samples.replies.find(sample => sample.id > first && sample.visible)
+  expect(replacement?.width).not.toBe(firstWidth)
+  expect(replacement?.width).toBe(await canvas.evaluate((element: HTMLCanvasElement) => element.width))
+  expect(await canvas.evaluate((element, original) => element === original, originalCanvas)).toBe(true)
+  await preview.getByRole("button", { name: "End preview" }).click()
+  await expect(preview).toHaveCount(0)
+})
+
 function openScanlineTrial(page: Page) {
   return openControlledClockTrial(page, "massage-lab-faulty-terminal", "Scanline")
 }

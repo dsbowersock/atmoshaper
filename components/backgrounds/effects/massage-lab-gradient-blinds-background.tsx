@@ -336,7 +336,7 @@ export default function MassageLabGradientBlindsBackground({
         mouseRef.current.x,
         mouseRef.current.y,
       )
-      readiness?.drawn()
+      readiness?.drawn(shouldAnimate || document.hidden ? undefined : drawStatic)
 
       if (shouldAnimate) {
         frame = window.requestAnimationFrame(draw)
