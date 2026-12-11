@@ -8,6 +8,8 @@ import { chromium, expect } from "@playwright/test"
 import sharp from "sharp"
 import { buildOfflineCore } from "../scripts/build-offline-core.mjs"
 import { backgroundRegistry } from "../components/backgrounds/backgroundRegistry.ts"
+import { DEFAULT_CHIMER_SETTINGS } from "../lib/chimer-timer.js"
+import { OFFLINE_ACCESS_DB, randomOfflineAccessId } from "../lib/offline-background-access.js"
 import { signOfflineBackgroundReceipt } from "../lib/server/offline-background-receipt.ts"
 import { settlesWithin } from "./helpers/async-control.mjs"
 
@@ -205,6 +207,63 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     await context.unrouteAll({ behavior: "wait" })
     await buildOfflineCore({ testPublicKeysPath: publicKeysPath, outputName: "offline-acceptance-backgrounds" })
     await context.route("**/*", serveAcceptanceAsset)
+    // Previous Tools uses the shared Chimer picker under an anonymous website
+    // shell. Exercising a single SKU here prevents a subscription grant from
+    // masking lost receipt ownership in the guest commerce snapshot.
+    const ownedClock = await browser.newContext({
+      viewport: { width: 844, height: 390 }, reducedMotion: "reduce", serviceWorkers: "block",
+    })
+    try {
+      await ownedClock.setOffline(true)
+      await ownedClock.route("**/*", serveAcceptanceAsset)
+      const seedUrl = new URL("single-sku-seed.html", entry).href
+      await ownedClock.route(seedUrl, route => route.fulfill({ contentType: "text/html", body: "Synthetic offline Clock seed" }))
+      const clockPage = await ownedClock.newPage()
+      clockPage.on("pageerror", error => errors.push(error.message))
+      await clockPage.addInitScript(() => {
+        Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " AtmoShaperNativeTimer/1" })
+      })
+      const id = "massage-lab-prismatic-burst"
+      const device = randomOfflineAccessId()
+      const issuedAt = Date.now()
+      const receipt = signOfflineBackgroundReceipt({
+        device, challenge: randomOfflineAccessId(), userId: "synthetic-single-sku-owner",
+        now: issuedAt, premiumUntil: null, owned: [id],
+      }, environment)
+      await clockPage.goto(seedUrl)
+      await clockPage.evaluate(async stores => {
+        for (const [dbName, storeName, key, value] of stores) {
+          await new Promise((resolve, reject) => {
+            const open = indexedDB.open(dbName, 1)
+            open.onupgradeneeded = () => open.result.createObjectStore(storeName)
+            open.onerror = () => reject(open.error)
+            open.onsuccess = () => {
+              const db = open.result
+              const tx = db.transaction(storeName, "readwrite")
+              tx.objectStore(storeName).put(value, key)
+              tx.oncomplete = () => { db.close(); resolve() }
+              tx.onabort = () => { db.close(); reject(tx.error) }
+            }
+          })
+        }
+      }, [
+        [OFFLINE_ACCESS_DB, "access", "state", { device, receipt, lastIssuedAt: issuedAt, lastSeen: issuedAt }],
+        ["atmoshaper.android.chimer-runtime.v1", "clock", "visualizer-settings", {
+          version: 1,
+          settings: { ...DEFAULT_CHIMER_SETTINGS, backgroundId: id, movingBackgroundEnabled: true },
+        }],
+      ])
+      await clockPage.goto(entry)
+      await expect(clockPage.getByTestId("home-launcher")).toBeVisible()
+      await clockPage.evaluate(() => window.dispatchEvent(new CustomEvent("atmoshaper:native-navigation", {
+        detail: "/clock?panel=background",
+      })))
+      const tray = clockPage.getByTestId("background-carousel-controls")
+      await expect(tray.getByRole("button", { name: "Selected Kaleidoscope Rays background", exact: true })).toBeEnabled()
+      await expect(tray.locator("[data-background-access-label]")).toHaveText("Owned")
+      await clockPage.getByRole("button", { name: "Close Background panel", exact: true }).click()
+      await expect(clockPage.locator(`[data-native-shared-clock] [data-background-id="${id}"]`)).toBeVisible()
+    } finally { await ownedClock.close() }
     const bundle = JSON.parse(await readFile(path.join(core, "..", "bundle-proof.json"), "utf8"))
     const packagedFonts = new Set(bundle.files
       .filter(({ path }) => /^core\/fonts\/(?:dseg|inter)\/[^/]+\.woff2$/.test(path))
