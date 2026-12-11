@@ -26,19 +26,37 @@ const rgbaLittleEndian = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1
  */
 export function createConvergenceTrailAtlas(canvas: HTMLCanvasElement) {
   if (!rgbaLittleEndian || canvas.width !== 1692 || canvas.height !== 824) return
+  const canvases: HTMLCanvasElement[] = []
   const allocate = (width: number, height: number, willReadFrequently = false) => {
     const layer = canvas.ownerDocument.createElement("canvas")
+    canvases.push(layer)
     layer.width = width
     layer.height = height
     return layer.getContext("2d", { alpha: true, willReadFrequently })
   }
+  function releaseCanvases() {
+    for (const layer of canvases) {
+      layer.width = 1
+      layer.height = 1
+    }
+  }
+
   const core = allocate(canvas.width, canvas.height)
   const source = allocate(trailTileWidth * columns, trailTileHeight * rows, true)
   const shadow = allocate(compactTrailTileSize * columns, compactTrailTileSize * rows, true)
-  if (!core || !source || !shadow) return
+  if (!core || !source || !shadow) {
+    releaseCanvases()
+    return
+  }
 
   const layers = [core, source, shadow]
-  const image = shadow.createImageData(shadow.canvas.width, shadow.canvas.height)
+  let image: ImageData
+  try {
+    image = shadow.createImageData(shadow.canvas.width, shadow.canvas.height)
+  } catch {
+    releaseCanvases()
+    return
+  }
   const packed = new Uint32Array(image.data.buffer, image.data.byteOffset, image.data.byteLength / 4)
   const filter = createConvergenceTrailStencil()
   const colors = new Map<string, number>()
@@ -98,7 +116,13 @@ export function createConvergenceTrailAtlas(canvas: HTMLCanvasElement) {
         stroke(core, entry.segment, 0, 0)
         stroke(source, entry.segment, entry.sourceLeft - entry.left, entry.sourceTop - entry.top)
       }
-      const sourceAlpha = source.getImageData(0, 0, source.canvas.width, source.canvas.height)
+      let sourceAlpha: ImageData
+      try {
+        sourceAlpha = source.getImageData(0, 0, source.canvas.width, source.canvas.height)
+      } catch {
+        // Nothing has touched the destination. The caller can draw the authored trails.
+        return false
+      }
       packed.fill(0)
       const bodies = []
       for (const entry of work) {
@@ -129,10 +153,7 @@ export function createConvergenceTrailAtlas(canvas: HTMLCanvasElement) {
       return true
     },
     release() {
-      for (const layer of layers) {
-        layer.canvas.width = 1
-        layer.canvas.height = 1
-      }
+      releaseCanvases()
       colors.clear()
     },
   }

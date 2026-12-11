@@ -10,7 +10,7 @@ import { createConvergenceHeadStamps } from "./convergence/head-stamps"
 import { createConvergenceLayers } from "./convergence/layers"
 import { createOpaqueConvergenceLaneTail } from "./convergence/opaque-lanes"
 import { createConvergencePublishedState } from "./convergence/published-state"
-import { copyConvergenceScene, createConvergenceTimeline, type ConvergencePoint, type ConvergenceScene, type ConvergenceSignal } from "./convergence/timeline"
+import { convergenceFrameSlot, copyConvergenceScene, createConvergenceTimeline, type ConvergencePoint, type ConvergenceScene, type ConvergenceSignal } from "./convergence/timeline"
 import { createConvergenceTrailAtlas, type ConvergenceTrailSegment } from "./convergence/trail-atlas"
 import type { BackgroundEffectProps, MassageLabPhotonBeamOptions } from "./css-backgrounds"
 
@@ -160,6 +160,7 @@ export default function MassageLabPhotonBeamBackground({
     let context = primary
     const firstFrame = observeCanvasFirstFrame(mainContext, onRenderReadyChange)
     let accelerated: ReturnType<typeof startPreparedFrames>
+    let retainedLayers: ReturnType<typeof createConvergenceLayers>
     let preparedSurfacesUnavailable = false
     let animationFrame = 0
     let resizeRetryFrame = 0
@@ -455,7 +456,7 @@ export default function MassageLabPhotonBeamBackground({
       const headStamps = createConvergenceHeadStamps(canvas.ownerDocument)
       const prepareScene = (): ConvergenceScene => ({
         phase: paintedPhase,
-        slot: Math.floor(paintedPhase * 1000 / TARGET_FRAME_MS),
+        slot: convergenceFrameSlot(paintedPhase * 1000, TARGET_FRAME_MS),
         seed: random.read(),
         signals: signals.map(signal => ({ ...signal, history: signal.history.slice() })),
       })
@@ -528,7 +529,7 @@ export default function MassageLabPhotonBeamBackground({
         signals = state.current().signals
         random.resume(state.current().seed)
         lastDrawTimestamp = startTimestamp + paintedPhase * 1000
-        layers.dispose(retain)
+        if (!layers.dispose(retain)) retainedLayers = layers
         shadowAtlas.release()
         laneTail?.release()
         headStamps.release()
@@ -538,10 +539,20 @@ export default function MassageLabPhotonBeamBackground({
     function stopPreparedFrames(retain: boolean) {
       accelerated?.(retain)
       accelerated = undefined
+      releaseRetainedLayers(retain)
+    }
+
+    function releaseRetainedLayers(retain: boolean) {
+      if (retainedLayers?.dispose(retain)) retainedLayers = undefined
+    }
+
+    function recoverPrimaryCanvas() {
+      releaseRetainedLayers(true)
+      scheduleDraw()
     }
 
     function scheduleDraw() {
-      if (!shouldRun || animationFrame || accelerated) return
+      if (!shouldRun || animationFrame || accelerated || retainedLayers) return
       accelerated = startPreparedFrames()
       if (!accelerated) animationFrame = window.requestAnimationFrame(draw)
     }
@@ -617,18 +628,21 @@ export default function MassageLabPhotonBeamBackground({
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    canvas.addEventListener("contextrestored", recoverPrimaryCanvas)
     reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
       reconcileMotion.current = null
       stopAnimation()
+      releaseRetainedLayers(false)
       firstFrame?.reset()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
+      canvas.removeEventListener("contextrestored", recoverPrimaryCanvas)
       context.clearRect(0, 0, viewportWidth, viewportHeight)
       canvas.width = 1
       canvas.height = 1

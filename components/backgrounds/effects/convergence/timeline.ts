@@ -21,6 +21,11 @@ type FrameOptions = {
   advanceSignals: (scene: ConvergenceScene, phase: number, stepScale: number) => void
 }
 
+/** Use the same floating-point boundary when advancing and restarting a scene. */
+export function convergenceFrameSlot(timeMs: number, frameDurationMs: number) {
+  return Math.floor((timeMs + 1e-7) / frameDurationMs)
+}
+
 /** Copy only mutable values. Published path points are immutable. */
 export function copyConvergenceScene(target: ConvergenceScene, source: ConvergenceScene) {
   target.phase = source.phase
@@ -58,7 +63,7 @@ export function createConvergenceTimeline({
   }
 
   return (scene: ConvergenceScene, timeMs: number) => {
-    const slot = Math.max(scene.slot, Math.floor((timeMs + 1e-7) / frameDurationMs))
+    const slot = Math.max(scene.slot, convergenceFrameSlot(timeMs, frameDurationMs))
     const due = slot - scene.slot
     const logicalTimeMs = slot * frameDurationMs
 
