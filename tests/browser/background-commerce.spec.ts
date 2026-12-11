@@ -3894,8 +3894,9 @@ for (const { id, label } of [
           firstStillAt: null as number | null,
           drawCount: 0,
           blankReplacement: false,
+          holdVisibleReadback: false,
           draws: [] as { backing: [number, number]; sameCanvas: boolean; blank: boolean }[],
-          reads: [] as { backing: [number, number]; sameCanvas: boolean; hasColor: boolean }[],
+          reads: [] as { backing: [number, number]; sameCanvas: boolean; hasColor: boolean; withheld: boolean }[],
         }
         Reflect.set(window, "stillResizeProof", state)
         const getHost = () => document.querySelector(
@@ -3945,7 +3946,14 @@ for (const { id, label } of [
                 break
               }
             }
-            state.reads.push({ backing: [canvas.width, canvas.height], sameCanvas: canvas === state.openingCanvas, hasColor })
+            const withheld = hasColor && state.holdVisibleReadback
+            if (withheld) pixels.fill(0)
+            state.reads.push({
+              backing: [canvas.width, canvas.height],
+              sameCanvas: canvas === state.openingCanvas,
+              hasColor: hasColor && !withheld,
+              withheld,
+            })
           }
         }
       }, { effectID: id, usesBitmap: verifier === "bitmap" })
@@ -4008,7 +4016,7 @@ for (const { id, label } of [
         const { draws, reads } = Reflect.get(window, "stillResizeProof")
         return { draws, reads } as {
           draws: { backing: [number, number]; sameCanvas: boolean; blank: boolean }[]
-          reads: { backing: [number, number]; sameCanvas: boolean; hasColor: boolean }[]
+          reads: { backing: [number, number]; sameCanvas: boolean; hasColor: boolean; withheld: boolean }[]
         }
       })
       const blankDraw = { backing: replacementBacking, sameCanvas: true, blank: true }
@@ -4021,22 +4029,40 @@ for (const { id, label } of [
         )).toBe(true)
       } else {
         await pollTrialWithClock(page, async () => (await proof()).reads)
-          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: false })
+          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: false, withheld: false })
       }
       await expect(status).toHaveText("Recovering preview…")
 
-      // Release only the draw gate. Recovery must verify the same backing
-      // without a visibility event, new resize, or a fresh trial.
-      await page.evaluate(() => { Reflect.get(window, "stillResizeProof").blankReplacement = false })
+      // Let the same backing draw again while withholding its visible proof.
+      // A draw alone must not end recovery on either verification path.
+      if (verifier === "bitmap") await setTrialBitmapHold(page, true)
+      await page.evaluate(holdReadback => {
+        const state = Reflect.get(window, "stillResizeProof")
+        state.holdVisibleReadback = holdReadback
+        state.blankReplacement = false
+      }, verifier === "WebGL 1 readback")
       await pollTrialWithClock(page, async () => (await proof()).draws)
         .toContainEqual({ backing: replacementBacking, sameCanvas: true, blank: false })
       if (verifier === "bitmap") {
+        await pollTrialWithClock(page, async () => {
+          const { held, posted } = await trialBitmapProof(page)
+          return posted.some(sample => sample.id === held && sample.id > baselineBitmapID && sample.width === replacementWidth)
+        }).toBe(true)
+      } else {
+        await pollTrialWithClock(page, async () => (await proof()).reads)
+          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: false, withheld: true })
+      }
+      await expect(status).toHaveText("Recovering preview…")
+
+      if (verifier === "bitmap") {
+        await setTrialBitmapHold(page, false)
         await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).replies.some(reply =>
           reply.id > baselineBitmapID && reply.width === replacementWidth && reply.visible,
         )).toBe(true)
       } else {
+        await page.evaluate(() => { Reflect.get(window, "stillResizeProof").holdVisibleReadback = false })
         await pollTrialWithClock(page, async () => (await proof()).reads)
-          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: true })
+          .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: true, withheld: false })
       }
       await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
       await expect(timer).toBeVisible()
