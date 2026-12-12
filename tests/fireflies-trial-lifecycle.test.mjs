@@ -285,7 +285,17 @@ it("applies the measured Fireflies cap only while the owned Canvas is visible at
   const page = Object.assign(new EventTarget(), { hidden: false })
   const element = { isConnected: true, offsetWidth: 823, offsetHeight: 384 }
   const backing = { width: 300, height: 150 }
-  const container = { canvas: { domElement: element, renderCanvas: backing }, destroyed: false, fpsLimit: clockCap.stockFirefliesFpsLimit }
+  let engineResizeHooks = []
+  const container = {
+    canvas: {
+      domElement: element,
+      renderCanvas: backing,
+      initPlugins() { engineResizeHooks = container.plugins.map(plugin => plugin.resize).filter(Boolean) },
+    },
+    plugins: [],
+    destroyed: false,
+    fpsLimit: clockCap.stockFirefliesFpsLimit,
+  }
   let observeResize
   let disconnected = false
   class ResizeObserver {
@@ -303,8 +313,12 @@ it("applies the measured Fireflies cap only while the owned Canvas is visible at
   }
   const cleanup = clockCap.attachMeasuredFirefliesCap(container)
   assert.equal(container.fpsLimit, 45, "an uncommitted backing keeps the stock cap")
-  Object.assign(backing, { width: 3086, height: 1440 })
+  browser.dispatchEvent(new Event("resize"))
   observeResize()
+  assert.equal(container.fpsLimit, 45, "CSS geometry settles before the engine changes the backing")
+  Object.assign(backing, { width: 3086, height: 1440 })
+  assert.equal(engineResizeHooks.length, 1)
+  engineResizeHooks[0]()
   assert.equal(container.fpsLimit, 62)
   page.hidden = true
   page.dispatchEvent(new Event("visibilitychange"))
@@ -320,7 +334,10 @@ it("applies the measured Fireflies cap only while the owned Canvas is visible at
   assert.equal(container.fpsLimit, 62)
   cleanup()
   assert.equal(disconnected, true)
+  assert.deepEqual(engineResizeHooks, [])
+  assert.deepEqual(container.plugins, [])
   assert.equal(container.fpsLimit, 45)
+  observeResize()
   browser.dispatchEvent(new Event("resize"))
   page.dispatchEvent(new Event("visibilitychange"))
   assert.equal(container.fpsLimit, 45, "former listeners cannot reapply the cap after unmount")
