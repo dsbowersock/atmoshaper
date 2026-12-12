@@ -1686,8 +1686,8 @@ async function installTrialBitmapProbe(
       })
     }
     const state = {
-      hold, held: 0, nextId: 0, discarded: [] as number[],
-      posted: [] as {id: number; width: number; minimumChannel: number}[],
+      hold, held: 0, nextId: 0, lastStartedCapture: 0, holdAfterCapture: 0, discarded: [] as number[],
+      posted: [] as {id: number; captureId: number; width: number; minimumChannel: number}[],
       replies: [] as (TrialBitmapProof & {id: number; visible: boolean})[],
       firstPlayingAt: null as number | null,
       release: () => {},
@@ -1706,16 +1706,17 @@ async function installTrialBitmapProbe(
     const capture = window.createImageBitmap
     const post = Worker.prototype.postMessage
     const terminate = Worker.prototype.terminate
-    const captures = new WeakMap<ImageBitmap, TrialBitmapProof>()
+    const captures = new WeakMap<ImageBitmap, TrialBitmapProof & { captureId: number }>()
     const pending = new Map<Worker, {id: number; bitmap: ImageBitmap; send: () => void}>()
     window.createImageBitmap = function (this: Window, source: ImageBitmapSource, ...args: unknown[]) {
       const result = Reflect.apply(capture, this, [source, ...args]) as Promise<ImageBitmap>
       if (!(source instanceof HTMLCanvasElement) || !source.closest('[data-testid="clock-trial-background"]')) return result
       const width = source.width
+      const captureId = ++state.lastStartedCapture
       const measureArc = measureArcStockColor && source.closest('[data-background-id="massage-lab-floating-lines"]')
       const measureScanline = measureScanlineColor && source.closest('[data-background-id="massage-lab-faulty-terminal"]')
       return result.then(bitmap => {
-        const proof: TrialBitmapProof = {width}
+        const proof: TrialBitmapProof & { captureId: number } = {width, captureId}
         if (measureArc || measureScanline) {
           // Read the existing small bitmap before transferring ownership. The
           // real worker still receives the original bitmap and decides readiness.
@@ -1751,7 +1752,7 @@ async function installTrialBitmapProbe(
       const proof = bitmap instanceof ImageBitmap ? captures.get(bitmap) : undefined
       if (!proof) return Reflect.apply(post, this, [message, transfer])
       const id = ++state.nextId
-      state.posted.push({id, width: proof.width, minimumChannel: message.minimumChannel})
+      state.posted.push({id, captureId: proof.captureId, width: proof.width, minimumChannel: message.minimumChannel})
       const send = () => {
         pending.delete(this)
         this.addEventListener("message", event => {
@@ -1759,7 +1760,7 @@ async function installTrialBitmapProbe(
         }, {once: true})
         Reflect.apply(post, this, [message, transfer])
       }
-      if (state.hold) {
+      if (state.hold && proof.captureId > state.holdAfterCapture) {
         state.held = id
         pending.set(this, {id, bitmap, send})
       } else {
@@ -1787,7 +1788,7 @@ function trialBitmapProof(page: Page) {
     const {hold, held, nextId, discarded, posted, replies, firstPlayingAt} = Reflect.get(window, "trialBitmapProbe")
     return {hold, held, nextId, discarded, posted, replies, firstPlayingAt} as {
       hold: boolean; held: number; nextId: number; discarded: number[]; firstPlayingAt: number | null
-      posted: {id: number; width: number; minimumChannel: number}[]
+      posted: {id: number; captureId: number; width: number; minimumChannel: number}[]
       replies: (TrialBitmapProof & {id: number; visible: boolean})[]
     }
   })
@@ -4035,18 +4036,24 @@ for (const { id, label } of [
 
       // Let the same backing draw again while withholding its visible proof.
       // A draw alone must not end recovery on either verification path.
-      if (verifier === "bitmap") await setTrialBitmapHold(page, true)
-      await page.evaluate(holdReadback => {
+      const lastBlankCapture = await page.evaluate(verifier => {
         const state = Reflect.get(window, "stillResizeProof")
-        state.holdVisibleReadback = holdReadback
+        state.holdVisibleReadback = verifier === "WebGL 1 readback"
         state.blankReplacement = false
-      }, verifier === "WebGL 1 readback")
+        if (verifier !== "bitmap") return 0
+        const probe = Reflect.get(window, "trialBitmapProbe")
+        // A blank retry may still be in flight. Let it reach the real verifier.
+        probe.holdAfterCapture = probe.lastStartedCapture
+        probe.hold = true
+        return probe.holdAfterCapture as number
+      }, verifier)
       await pollTrialWithClock(page, async () => (await proof()).draws)
         .toContainEqual({ backing: replacementBacking, sameCanvas: true, blank: false })
       if (verifier === "bitmap") {
         await pollTrialWithClock(page, async () => {
           const { held, posted } = await trialBitmapProof(page)
-          return posted.some(sample => sample.id === held && sample.id > baselineBitmapID && sample.width === replacementWidth)
+          return posted.some(sample => sample.id === held && sample.id > baselineBitmapID &&
+            sample.captureId > lastBlankCapture && sample.width === replacementWidth)
         }).toBe(true)
       } else {
         await pollTrialWithClock(page, async () => (await proof()).reads)
