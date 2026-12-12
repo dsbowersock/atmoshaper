@@ -10,6 +10,8 @@ const measured = {
   distort: 50, offsetX: 0, offsetY: 0, hoverDampness: 0, rayCount: 64, mixBlendMode: "lighten",
 }
 
+const installedStock = { colors: ["#8a5cf6", "#ec4899", "#fb7185", "#0f172a"] }
+
 function compile(file, globals, require) {
   const source = readFileSync(new URL(file, effectDirectory), "utf8")
   const { outputText } = ts.transpileModule(source, {
@@ -22,9 +24,12 @@ function compile(file, globals, require) {
 
 /** Drive the public canvas and render callback with controlled animation,
  * WebGL allocation, and React effect commit boundaries. */
-function fixture({ hasContext = true, initialFailure = false, initialLoss = false } = {}) {
+function fixture({ hasContext = true, initialFailure = false, initialLoss = false, note8 = false } = {}) {
   const canvas = new EventTarget()
-  const bounds = { width: 796, height: 384, left: 0, top: 0 }
+  const bounds = { width: note8 ? 846 : 796, height: note8 ? 412 : 384, left: 0, top: 0 }
+  let note8Allocations = 0
+  let note8Disposals = 0
+  let note8FrameError = false
   canvas.getBoundingClientRect = () => bounds
   let lost = false
   let attempts = 0
@@ -91,8 +96,9 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   const timers = new Map()
   const frames = new Map()
   const window = Object.assign(new EventTarget(), {
-    innerWidth: 796, innerHeight: 384, devicePixelRatio: 3.75,
-    location: new URL("https://appassets.androidplatform.net/assets/core/index.html"),
+    innerWidth: bounds.width, innerHeight: bounds.height, devicePixelRatio: note8 ? 3.5 : 3.75,
+    location: new URL(note8 ? "https://appassets.androidplatform.net/assets/core/clock-effect.html"
+      : "https://appassets.androidplatform.net/assets/core/index.html"),
     matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
     requestAnimationFrame(fn) { frames.set(++rafId, fn); return rafId },
     cancelAnimationFrame(id) { frames.delete(id) },
@@ -100,9 +106,11 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     clearTimeout(id) { timers.delete(id) },
   })
   const fullscreenElement = { contains: node => node === canvas }
-  const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false, fullscreenElement })
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false,
+    fullscreenElement: note8 ? null : fullscreenElement })
   const globals = { window, document, performance: { now: () => now },
-    navigator: { userAgent: "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
+    navigator: { userAgent: note8 ? "Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36"
+      : "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
     ResizeObserver: class { observe() {} disconnect() {} } }
 
   const hooks = []
@@ -132,6 +140,17 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
       }) },
     "./s22-ultra-clock-profile": {},
     "./prismatic-burst-demanding-clock": demanding,
+    "./prismatic-burst-note8-r8": { createNote8PrismaticBurstRenderer() {
+      note8Allocations++
+      return {
+        draw(time) {
+          if (note8FrameError) throw Error("Measured GPU path unavailable")
+          assert.equal(lost, false)
+          draws.push({ kind: "note8", uniforms: { uTime: time } })
+        },
+        dispose() { note8Disposals++ },
+      }
+    } },
     "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY: { name: "AtmoShaper" } },
     "@/lib/motion-preferences": { shouldAnimateAmbientBackground: state => !state.documentHidden && state.ambientMotionMode !== "reduced" },
     "@/lib/utils": { cn() {} },
@@ -150,12 +169,16 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
       document.dispatchEvent(new Event("fullscreenchange"))
     },
     get attempts() { return attempts },
+    get note8Allocations() { return note8Allocations },
+    get note8Disposals() { return note8Disposals },
+    failNote8Frame() { note8FrameError = true },
     deny(count) { denials = count },
     denyStorage(count) { storageDenials = count },
-    render(options = measured) {
+    render(options = note8 ? installedStock : measured, installedPrismaticBurstFullscreen, reduceMotion = false) {
       index = 0
       commits = []
-      component({ massageLabPrismaticBurst: options, prismaticBurstClockDemandingShader: true, onRenderReadyChange: report })
+      component({ massageLabPrismaticBurst: options, prismaticBurstClockDemandingShader: true, onRenderReadyChange: report,
+        installedPrismaticBurstFullscreen, reduceMotion })
       for (const { id } of commits) hooks[id]?.cleanup?.()
       for (const { id, deps, setup } of commits) hooks[id] = { deps, cleanup: setup() }
     },
@@ -322,4 +345,64 @@ test("no context or healthy initial allocation failure does not schedule recover
     assert.deepEqual(effect.readiness, [])
     effect.unmount()
   }
+})
+
+
+test("the Note 8 cube uses native fullscreen, preserves the timeline, and paces scheduled draws", () => {
+  const effect = fixture({ note8: true })
+  effect.render(undefined, false)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.note8Allocations, 0)
+  effect.advance(100)
+  effect.render(undefined, true)
+  assert.equal(effect.draws.at(-1).kind, "note8")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .1)
+  effect.advanceFrame(16.7)
+  const firstScheduled = effect.draws.length
+  effect.advanceFrame(16.7)
+  assert.equal(effect.draws.length, firstScheduled)
+  effect.advanceFrame(16.7)
+  assert.equal(effect.draws.length, firstScheduled + 1)
+  effect.render(undefined, false)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  effect.render(undefined, true)
+  assert.equal(effect.draws.at(-1).kind, "note8")
+  assert.ok(effect.draws.at(-1).uniforms.uTime >= .15)
+  assert.equal(effect.note8Allocations, 1)
+  effect.render({ ...installedStock, intensity: 3 }, true)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.note8Disposals, 1)
+  effect.render(undefined, true, true)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.note8Allocations, 1)
+  effect.unmount()
+})
+
+test("a Note 8 cube draw error restores the authored path on the same frame", () => {
+  const effect = fixture({ note8: true })
+  effect.render(undefined, true)
+  effect.failNote8Frame()
+  effect.advanceFrame(17)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .017)
+  assert.equal(effect.note8Disposals, 1)
+  effect.render(undefined, false)
+  effect.render(undefined, true)
+  assert.equal(effect.note8Allocations, 1)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  effect.unmount()
+})
+
+test("a lost Note 8 cube is not reused after authored recovery", () => {
+  const effect = fixture({ note8: true })
+  effect.render(undefined, true)
+  effect.advanceFrame(17)
+  assert.equal(effect.contextLoss(), true)
+  effect.advance(200)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .217)
+  assert.equal(effect.note8Allocations, 1)
+  assert.equal(effect.note8Disposals, 0, "Context loss already invalidated the cube handles")
+  effect.unmount()
 })

@@ -3,6 +3,7 @@ import { backgroundRegistry, getBackgroundDefinition, userCanUseBackground, type
 import { resolveBackgroundEffectProps } from "@/components/backgrounds/resolveBackgroundEffectProps"
 import { backgroundPaletteRegistry } from "@/components/backgrounds/backgroundPaletteRegistry"
 import { resolveBackgroundRoleColors } from "@/lib/background-palette"
+import { isMeasuredNote8PrismaticHost } from "@/components/backgrounds/effects/prismatic-burst-demanding-clock"
 import { PATTERNED_ACTIVE_RENDERER_IDS } from "@/components/backgrounds/backgroundUnderlayPolicy"
 import type { BackgroundEffectProps } from "@/components/backgrounds/effects/css-backgrounds"
 import { useAmbientReducedMotion } from "@/components/backgrounds/use-ambient-reduced-motion"
@@ -98,7 +99,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     && (descentColors === "#737373:#FFFFFF" || descentColors === "#F083B7:#79E5FA")
     ? "instanced" : undefined
   const prismaticBurstInstalledProfile = installedPrismaticBurstFullscreen !== undefined && clockRenderer && entry.id === "massage-lab-prismatic-burst" && motion && !reduce
-    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
+    && (/Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
+      || isMeasuredNote8PrismaticHost(window.location, navigator.userAgent))
     && mainColor.toLowerCase() === "#8a5cf6" && orbColor.toLowerCase() === "#ec4899"
   // Keep false distinct from an unverified device so a fullscreen or motion
   // change redraws the existing installed canvas rather than restarting it.

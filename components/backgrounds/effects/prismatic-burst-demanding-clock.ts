@@ -33,6 +33,13 @@ export function isMeasuredPackagedPrismaticHost(
     && userAgent.endsWith(" AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1")
 }
 
+/** The installed Clock additionally admits this exact device and WebView package in native code. */
+export function isMeasuredNote8PrismaticHost(location: Pick<Location, "origin" | "pathname">, userAgent: string): boolean {
+  return location.origin === "https://appassets.androidplatform.net" && location.pathname === "/assets/core/clock-effect.html"
+    && /\bAndroid 9; SM-N950U1\b/.test(userAgent)
+    && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(userAgent)
+}
+
 /** Keep the measured drawing buffer without resizing or reading geometry per frame. */
 export function matchesDemandingPrismaticFullscreen(
   canvas: HTMLCanvasElement, bounds: DOMRectReadOnly, width: number, height: number,
@@ -41,6 +48,13 @@ export function matchesDemandingPrismaticFullscreen(
     && window.innerWidth === 796 && window.innerHeight === 384 && window.devicePixelRatio === 3.75
     && Math.floor(bounds.width) === 796 && Math.floor(bounds.height) === 384
     && width === 1592 && height === 768
+}
+
+/** Only the installed Note 8 landscape backing was measured for the paired R8 renderer. */
+export function matchesNote8PrismaticViewport(bounds: Pick<DOMRectReadOnly, "width" | "height">, width: number, height: number): boolean {
+  return window.innerWidth === 846 && window.innerHeight === 412 && window.devicePixelRatio === 3.5
+    && Math.floor(bounds.width) === 846 && Math.floor(bounds.height) === 412
+    && width === 1692 && height === 824
 }
 
 /** Admit at most one native callback per anchored slot and skip missed slots. */

@@ -6,9 +6,12 @@ import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "
 import {
   createDemandingPrismaticPacer,
   isMeasuredDemandingPrismaticOptions,
+  isMeasuredNote8PrismaticHost,
   isMeasuredPackagedPrismaticHost,
   matchesDemandingPrismaticFullscreen,
+  matchesNote8PrismaticViewport,
 } from "./prismatic-burst-demanding-clock"
+import { createNote8PrismaticBurstRenderer, type Note8PrismaticBurstRenderer } from "./prismatic-burst-note8-r8"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -356,12 +359,15 @@ export default function MassageLabPrismaticBurstBackground({
     let stock: PrismaticBurstResources | null | undefined
     let installedGradient: PrismaticBurstResources | null | undefined
     let demanding: PrismaticBurstResources | null | undefined
+    let note8: Note8PrismaticBurstRenderer | null | undefined
+    let note8Active = false
     let checkedInstalledDraw = false
     let checkedDemandingDraw = false
     const pacer = createDemandingPrismaticPacer()
     let measuredBrowser = false
     const maySpecialize = prismaticBurstClockStockShader && isMeasuredStockOptions(options)
     const maySpecializeInstalled = mayUseInstalled && isMeasuredInstalledOptions(options)
+    const mayUseNote8 = maySpecializeInstalled && isMeasuredNote8PrismaticHost(window.location, navigator.userAgent)
     const maySpecializeDemanding = prismaticBurstClockDemandingShader && isMeasuredDemandingPrismaticOptions(options)
       && isMeasuredPackagedPrismaticHost(window.location, navigator.userAgent)
     const visualViewport = maySpecialize ? window.visualViewport : null
@@ -414,6 +420,7 @@ export default function MassageLabPrismaticBurstBackground({
     const resize = () => {
       if (!authored) return
       const previousResources = resources
+      const previousNote8Active = note8Active
       const bounds = canvas.getBoundingClientRect()
       const cssWidth = Math.max(1, Math.floor(bounds.width))
       const cssHeight = Math.max(1, Math.floor(bounds.height))
@@ -444,7 +451,12 @@ export default function MassageLabPrismaticBurstBackground({
       gl.viewport(0, 0, width, height)
       // Profile checks run on resize/fullscreen notifications. Switching programs
       // leaves the component and its continuous elapsed-time clock in place.
-      if (maySpecializeDemanding && shouldAnimate() && matchesDemandingPrismaticFullscreen(canvas, bounds, width, height)) {
+      note8Active = false
+      if (mayUseNote8 && installedFullscreen.current && shouldAnimate() && matchesNote8PrismaticViewport(bounds, width, height)) {
+        if (note8 === undefined) note8 = createNote8PrismaticBurstRenderer(gl)
+        note8Active = note8 !== null
+        resources = authored
+      } else if (maySpecializeDemanding && shouldAnimate() && matchesDemandingPrismaticFullscreen(canvas, bounds, width, height)) {
         if (demanding === undefined) {
           try {
             demanding = createPrismaticBurstResources(gl, options.colors, "installedDemanding")
@@ -463,7 +475,7 @@ export default function MassageLabPrismaticBurstBackground({
       } else {
         resources = authored
       }
-      if (resources !== previousResources) pacer.reset()
+      if (resources !== previousResources || note8Active !== previousNote8Active) pacer.reset()
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -503,7 +515,18 @@ export default function MassageLabPrismaticBurstBackground({
       smooth[1] += (target[1] - smooth[1]) * alpha
 
       const time = animate ? elapsedTime : 0
-      if (demanding && resources === demanding) {
+      if (note8Active && note8) {
+        try {
+          note8.draw(time)
+        } catch {
+          note8.dispose()
+          note8 = null
+          note8Active = false
+          pacer.reset()
+          if (gl.isContextLost()) return
+          renderPrismaticBurst(gl, authored, width, height, time, smooth, options)
+        }
+      } else if (demanding && resources === demanding) {
         let failed = false
         try {
           renderPrismaticBurst(gl, demanding, width, height, time, smooth, options)
@@ -547,8 +570,8 @@ export default function MassageLabPrismaticBurstBackground({
 
     const drawScheduled = (timestamp: number) => {
       if (disposed || !resources) return
-      // Only the active demanding program is paced. Resize and still draws are immediate.
-      if (demanding && resources === demanding && !pacer.shouldDraw(timestamp)) {
+      // Pace only a measured moving renderer. Resize and still draws are immediate.
+      if ((note8Active || (demanding && resources === demanding)) && !pacer.shouldDraw(timestamp)) {
         frame = window.requestAnimationFrame(drawScheduled)
         return
       }
@@ -584,6 +607,8 @@ export default function MassageLabPrismaticBurstBackground({
       // All GL handles belong to the lost context.
       authored = resources = null
       demanding = stock = installedGradient = undefined
+      note8 = null
+      note8Active = false
       reportReady(false)
     }
 
@@ -604,11 +629,13 @@ export default function MassageLabPrismaticBurstBackground({
         return
       }
 
-      // Retain the existing effect clock. Demanding remains disabled for this
+      // Retain the existing effect clock. Paced variants remain disabled for this
       // restored renderer, as in the immediate authored fallback.
       authored = restored
       resources = restored
       demanding = null
+      note8 = null
+      note8Active = false
       stock = undefined
       installedGradient = undefined
       checkedInstalledDraw = false
@@ -664,6 +691,7 @@ export default function MassageLabPrismaticBurstBackground({
       if (maySpecializeInstalled) refreshInstalled.current = null
       if (installedGradient) disposePrismaticBurstResources(gl, installedGradient)
       if (demanding) disposePrismaticBurstResources(gl, demanding)
+      note8?.dispose()
       if (stock) disposePrismaticBurstResources(gl, stock)
       if (authored) disposePrismaticBurstResources(gl, authored)
       canvas.width = 1

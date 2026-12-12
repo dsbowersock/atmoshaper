@@ -178,9 +178,14 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
         val packagedStyle = if (shown?.background == ClockBackground.Packaged) {
             shown.backgroundStyle.copy(motion = systemMotionEnabled() && shown.motion)
         } else null
+        val note8StockKaleidoscope = measuredReadoutDevice && landscape && fullscreen &&
+            selected?.id == "massage-lab-prismatic-burst" && packagedStyle?.motion == true &&
+            packagedStyle.firstColor.equals("#8A5CF6", ignoreCase = true) &&
+            packagedStyle.secondColor.equals("#EC4899", ignoreCase = true) &&
+            shown?.hasStockKaleidoscopeReadout() == true
         val rendererStatus = remember(selected?.id, packagedStyle) { mutableStateOf(ClockEffectStatus.Starting) }
         if (packagedStyle != null && selected != null) {
-            PackagedClockEffect(selected.id, packagedStyle, rendererStatus, fullscreen, onStatus = {
+            PackagedClockEffect(selected.id, packagedStyle, rendererStatus, fullscreen, note8StockKaleidoscope, onStatus = {
                 if (rendererStatus.value != ClockEffectStatus.Failed) rendererStatus.value = it
             })
         } else if (shown != null) ClockBackdrop(shown)
@@ -221,14 +226,14 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
             }
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 if (shown != null) {
-                    // The clipped bitmap is measured only for this installed moving Clock profile.
-                    val cachedReadout = measuredReadoutDevice && landscape && fullscreen &&
+                    // Reuse the same attested stock profile for the Note 8 renderer and native glyphs.
+                    val cachedConvergence = measuredReadoutDevice && landscape && fullscreen &&
                         selected?.id == "massage-lab-photon-beam" && packagedStyle?.motion == true &&
                         packagedStyle.firstColor.equals("#F083B7", ignoreCase = true) &&
                         packagedStyle.secondColor.equals("#79E5FA", ignoreCase = true) &&
                         shown.font == ClockTypeface.Digital && shown.glow && shown.shadow &&
                         !shown.seconds && !shown.rotation && !shown.forwardGlow
-                    ClockReadout(shown, cachedReadout)
+                    ClockReadout(shown, note8StockKaleidoscope || cachedConvergence)
                 } else if (!appearanceLoading) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.weight(1f)) { ClockReadout(ClockAppearance.readOnly) }
@@ -429,6 +434,15 @@ internal fun clockGlyphStrokeWidth(requested: Float, fontSize: Float, smallGlyph
 private const val clockTrailingPeriodScale = 0.22f
 private fun reflectionScale(length: Float) = 0.2f + 0.12f * length
 private fun reflectionOffset(length: Float) = 0.45f + 0.11f * length
+
+/** Check the active glyph styling from the measured Note 8 Clock without treating
+ * inactive saved effects or unrelated controls as changes to the readout. */
+internal fun ClockAppearance.hasStockKaleidoscopeReadout(): Boolean =
+    !twentyFourHour && !seconds && font == ClockTypeface.Digital && color.equals("#FFFFFF", ignoreCase = true) &&
+        glow && glowColor.equals("#FF7A1A", ignoreCase = true) && glowStrength == 0.72f &&
+        shadow && shadowColor.equals("#000000", ignoreCase = true) && shadowStrength == 0.42f &&
+        shadowDirection == 45f && shadowDistance == 10f && shadowFeather == 8f &&
+        !stroke && !rotation && !forwardGlow
 
 /** Measure stable hour cells with each selected font. Fit to both axes so
  * digits, leading day period and controls remain visible in short windows. */

@@ -55,6 +55,7 @@ internal fun PackagedClockEffect(
     style: ClockBackgroundStyle,
     status: State<ClockEffectStatus>,
     fullscreen: Boolean,
+    note8StockKaleidoscope: Boolean,
     onStatus: (ClockEffectStatus) -> Unit,
 ) {
     LaunchedEffect(id, style) {
@@ -96,7 +97,8 @@ internal fun PackagedClockEffect(
                             enabled && Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P,
                         )
                         prismaticBurstId -> view.updatePrismaticBurstFullscreen(
-                            enabled && isMeasuredS22UltraAndroid16(),
+                            enabled && view.supportsPrismaticBurstAcceleration &&
+                                (isMeasuredS22UltraAndroid16() || note8StockKaleidoscope),
                         )
                         constellationsId -> view.updateConstellationsFullscreen(
                             enabled && view.supportsConstellationsAcceleration,
@@ -132,6 +134,12 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     val supportsConvergenceAcceleration by lazy {
         isMeasuredNote8Android9() &&
             WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "119.0.6045.67"
+    }
+
+    /** The Note 8 cube renderer was measured on this exact native WebView package. */
+    val supportsPrismaticBurstAcceleration by lazy {
+        isMeasuredS22UltraAndroid16() || (isMeasuredNote8Android9() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "119.0.6045.67")
     }
 
     /** The native fullscreen signal is provided only to the two measured WebViews. */
@@ -284,8 +292,8 @@ private fun configureClockEffectView(
             val signalCometsFullscreen = clock?.signalCometsFullscreen == true
             val skybreakFullscreen = clock?.skybreakFullscreen == true
             val descentFullscreen = clock?.descentFullscreen == true
-            val prismaticBurstFullscreen = if (id == prismaticBurstId && isMeasuredS22UltraAndroid16()) {
-                clock?.prismaticBurstFullscreen == true
+            val prismaticBurstFullscreen = if (id == prismaticBurstId && clock?.supportsPrismaticBurstAcceleration == true) {
+                clock.prismaticBurstFullscreen
             } else null
             val constellationsFullscreen = if (id == constellationsId && clock?.supportsConstellationsAcceleration == true) {
                 clock.constellationsFullscreen
