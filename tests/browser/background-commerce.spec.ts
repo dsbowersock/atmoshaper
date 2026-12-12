@@ -797,7 +797,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("with 64 lines, 64 signals, bloom strength 6, and bloom radius 1.5")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock)")
-  await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("57 frames per second in the same installed profile")
+  await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("57 compositor presentations per second in the same installed profile")
   await guide.click()
   await centerPremium(page, AURORA_ID)
   await panel.getByRole("button", { name: `Unlock ${AURORA_NAME} background` }).click()
@@ -1837,7 +1837,7 @@ test("Gradient Blinds Clock still trial verifies a replacement bitmap after resi
     const getUniform = prototype.getUniformLocation
     const uniform2f = prototype.uniform2f
     const spotlightLocations = new WeakSet<WebGLUniformLocation>()
-    const paints: { width: number; position: [number, number] }[] = []
+    const paints: { width: number; height: number; position: [number, number] }[] = []
     prototype.getUniformLocation = function (program, name) {
       const location = getUniform.call(this, program, name)
       if (location && name === "iMouse") spotlightLocations.add(location)
@@ -1846,7 +1846,7 @@ test("Gradient Blinds Clock still trial verifies a replacement bitmap after resi
     prototype.uniform2f = function (location, x, y) {
       if (location && spotlightLocations.has(location) && this.canvas instanceof HTMLCanvasElement
         && this.canvas.closest('[data-testid="clock-trial-background"]')) {
-        paints.push({ width: this.canvas.width, position: [x, y] })
+        paints.push({ width: this.canvas.width, height: this.canvas.height, position: [x, y] })
       }
       uniform2f.call(this, location, x, y)
     }
@@ -1862,26 +1862,33 @@ test("Gradient Blinds Clock still trial verifies a replacement bitmap after resi
   const firstWidth = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
   const originalCanvas = await canvas.elementHandle()
 
-  await page.setViewportSize({ width: 1060, height: 720 })
-  await expect.poll(() => canvas.evaluate((element: HTMLCanvasElement) => element.width)).not.toBe(firstWidth)
+  const resizedViewport = { width: 1060, height: 720 }
+  await page.setViewportSize(resizedViewport)
   const readPaints = () => page.evaluate(() =>
-    Reflect.get(window, "gradientBlindsStillPaints") as { width: number; position: [number, number] }[])
-  const resizedWidth = await canvas.evaluate((element: HTMLCanvasElement) => element.width)
-  await pollTrialWithClock(page, async () => (await readPaints()).at(-1)?.width).toBe(resizedWidth)
-  const pausedPaints = await readPaints()
-  await expect(status).toHaveText("Loading preview…")
+    Reflect.get(window, "gradientBlindsStillPaints") as {
+      width: number; height: number; position: [number, number]
+    }[])
+  // The fallback dialog can paint intermediate sizes. Keep the original
+  // bitmap held until the final viewport has actually been drawn.
+  await pollTrialWithClock(page, async () => (await readPaints()).at(-1)).toMatchObject(resizedViewport)
   await page.clock.runFor(250)
+  const pausedPaints = await readPaints()
+  const pausedFrame = pausedPaints.at(-1)
+  expect(pausedFrame).toMatchObject(resizedViewport)
+  expect((await proof()).held).toBe(first)
+  await expect(status).toHaveText("Loading preview…")
   await setTrialBitmapHold(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
   const retryPaints = (await readPaints()).slice(pausedPaints.length)
   expect(retryPaints.length).toBeGreaterThan(0)
-  expect(retryPaints.every(paint => paint.width === resizedWidth
-    && paint.position.every((value, index) => value === pausedPaints.at(-1)?.position[index]))).toBe(true)
+  for (const retry of retryPaints) expect(retry).toEqual(pausedFrame)
 
   const samples = await proof()
   const replacement = samples.replies.find(sample => sample.id > first && sample.visible)
   expect(replacement?.width).not.toBe(firstWidth)
-  expect(replacement?.width).toBe(await canvas.evaluate((element: HTMLCanvasElement) => element.width))
+  expect(replacement?.width).toBe(resizedViewport.width)
+  expect(await canvas.evaluate((element: HTMLCanvasElement) =>
+    ({ width: element.width, height: element.height }))).toEqual(resizedViewport)
   expect(await canvas.evaluate((element, original) => element === original, originalCanvas)).toBe(true)
   await preview.getByRole("button", { name: "End preview" }).click()
   await expect(preview).toHaveCount(0)

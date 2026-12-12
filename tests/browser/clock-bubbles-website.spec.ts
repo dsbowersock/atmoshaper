@@ -390,7 +390,7 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
       }
     })
     await page.goto("/clock")
-    const host = page.getByTestId("chimer-premium-background")
+    const host = page.getByRole("region", { name: "Chimer clock", exact: true }).getByTestId("chimer-premium-background")
       .and(page.locator('[data-background-fallback-only="false"]'))
     const canvas = host.locator('canvas[class*="hexGridCanvas"]')
     const clock = page.getByTestId("running-current-time")
