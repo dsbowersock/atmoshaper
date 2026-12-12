@@ -346,6 +346,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     const ownedClock = await browser.newContext({
       viewport: { width: 844, height: 390 }, reducedMotion: "reduce", serviceWorkers: "block",
     })
+    let ownedClockFailed = false
     try {
       await ownedClock.setOffline(true)
       await ownedClock.route("**/*", serveAcceptanceAsset)
@@ -396,7 +397,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(tray.locator("[data-background-access-label]")).toHaveText("Owned")
       await clockPage.getByRole("button", { name: "Close Background panel", exact: true }).click()
       await expect(clockPage.locator(`[data-native-shared-clock] [data-background-id="${id}"][data-background-effect-mounted="true"]`)).toBeVisible()
-    } finally { await ownedClock.close() }
+    } catch (error) {
+      ownedClockFailed = true
+      throw error
+    } finally {
+      await closeOfflineFixture(ownedClock, "Previous Tools single-SKU Clock context", ownedClockFailed)
+    }
     stage("Previous Tools single-SKU Clock passed")
     const bundle = JSON.parse(await readFile(path.join(core, "..", "bundle-proof.json"), "utf8"))
     const packagedFonts = new Set(bundle.files
@@ -681,6 +687,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           let compiled = 0
           let latestDraw
           let originalCanvas
+          let timelineRewound = false
           prototype.shaderSource = function (shader, source) {
             if (source.includes("float layeredNoise(vec2 fragPx)") && source.includes("float rayPattern")) {
               shaderRoles.set(shader, source.includes("if (product > 0.5)"))
@@ -722,6 +729,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             const result = native.drawArrays.apply(this, args)
             const program = activePrograms.get(this)
             if (program && this.canvas instanceof HTMLCanvasElement && this.canvas.matches(selector)) {
+              // A later draw can catch up before the polling assertion reads the phase.
+              if (latestDraw && program.time < latestDraw.time) timelineRewound = true
               latestDraw = { ...program, canvas: this.canvas }
             }
             return result
@@ -732,7 +741,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             return {
               specialized: latestDraw?.specialized, gradientColors: latestDraw?.gradientColors,
               time: latestDraw?.time, sameCanvas: Boolean(latestDraw && latestDraw.canvas === originalCanvas),
-              canvasMounted: Boolean(canvas), compiled, backing: canvas && [canvas.width, canvas.height],
+              timelineRewound, canvasMounted: Boolean(canvas), compiled, backing: canvas && [canvas.width, canvas.height],
               bridgeStatuses: window.clockEffectStatuses,
             }
           }
@@ -771,12 +780,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       for (const fullscreen of [true, false, true]) {
         await effectPage.evaluate(enabled => window.atmoSetPrismaticBurstFullscreen(enabled), fullscreen)
         await expect.poll(async () => (await prismState())?.specialized).toBe(fullscreen)
+        await requirePrismBridgeReady()
         const state = await prismState()
         assert.equal(state.sameCanvas, true)
         assert.equal(state.gradientColors, 4)
+        assert.equal(state.timelineRewound, false, "Fullscreen switches retain Prismatic Burst shader time on every submitted draw")
         assert.ok(state.time >= previousPrismTime)
         previousPrismTime = state.time
-        await requirePrismBridgeReady()
       }
       await effectPage.setViewportSize({ width: 824, height: 384 })
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
@@ -784,6 +794,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.setViewportSize({ width: 823, height: 384 })
       await expect.poll(async () => (await prismState())?.specialized).toBe(true)
       await requirePrismBridgeReady()
+      assert.equal((await prismState()).timelineRewound, false, "Prismatic Burst resize switches retain shader time")
       await showPrism("#125fa0", true)
       await expect.poll(async () => (await prismState())?.specialized).toBe(false)
       await showPrism("#8a5cf6", true)
@@ -1277,6 +1288,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const hasPaint = pixels => pixels.some((value, index) => index % 4 === 3 && value > 0)
         return hasPaint(wirePixels) && hasPaint(visiblePixels)
       })).toBe(true)
+      let descentFailed = false
       try {
         await setDescentViewport(846)
         await showDescent("#737373", "#FFFFFF", true, false)
@@ -1348,10 +1360,25 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.ok(delayedAcquisitions.includes(846), "The held gate started from an eligible viewport")
         assert.ok(!delayedAcquisitions.includes(847), "A stale installed gate cannot acquire WebGL at 847 px")
         await expectAuthoredDescent()
+      } catch (error) {
+        descentFailed = true
+        throw error
       } finally {
-        await metrics.send("Emulation.clearDeviceMetricsOverride")
-        await metrics.detach()
-        await effectPage.setViewportSize(rasterViewport)
+        // Keep the render assertion and try each restore step independently.
+        let cleanupFailure
+        for (const [label, cleanup] of [
+          ["Clear Descent device metrics", () => metrics.send("Emulation.clearDeviceMetricsOverride")],
+          ["Detach Descent metrics session", () => metrics.detach()],
+          ["Restore Descent viewport", () => effectPage.setViewportSize(rasterViewport)],
+        ]) {
+          try {
+            await settlesWithin(cleanup(), 5_000, label + " timed out")
+          } catch (error) {
+            if (descentFailed || cleanupFailure) console.warn(label + " cleanup unavailable", error.message)
+            else cleanupFailure = error
+          }
+        }
+        if (cleanupFailure) throw cleanupFailure
       }
 
       const roleCases = [
@@ -1685,6 +1712,24 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               })
               assert.deepEqual(recovery, { erased: true, sameStill: true, sameScale: true, idle: true },
                 id + " restores the original still without restarting paused motion")
+            }
+            if (id === "massage-lab-vortex") {
+              const restoredAfterHiding = await canvas.evaluate(element => {
+                const still = element.toDataURL()
+                Object.defineProperty(document, "hidden", { configurable: true, value: true })
+                let erasedWhileHidden = false
+                try {
+                  document.dispatchEvent(new Event("visibilitychange"))
+                  element.width = element.width
+                  element.dispatchEvent(new Event("contextrestored"))
+                  erasedWhileHidden = element.hidden && element.toDataURL() !== still
+                } finally {
+                  delete document.hidden
+                  document.dispatchEvent(new Event("visibilitychange"))
+                }
+                return erasedWhileHidden && !element.hidden && element.toDataURL() === still
+              })
+              assert.equal(restoredAfterHiding, true, "Vortex retains its still when the context restores while hidden")
             }
           }
           assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), id + " stays ready during the motion check")

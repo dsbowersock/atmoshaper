@@ -747,7 +747,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(page.getByText(/Chrome 111 and later/)).toBeVisible()
   await expect(page.getByText(/Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119/)).toBeVisible()
   await expect(page.getByText(/Other setups below Android 9 still need testing/)).toBeVisible()
-  await expect(page.getByText(/the updated Arc Currant renderer averaged 60 frames per second/)).toBeVisible()
+  await expect(page.getByText(/The updated Arc Currant renderer averaged about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests/)).toBeVisible()
   await expect(page.getByText("Android 9 browser tests", { exact: true })).toBeVisible()
   await expect(page.getByText(/Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second/)).toBeVisible()
   await expect(page.getByText("Android 16 app tests", { exact: true })).toBeVisible()
@@ -764,7 +764,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated WebGL renderer averaged 51–52 frames per second")
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("After WebGL context loss, the updated installed Canvas fallback averaged 35–36 displayed frames per second near the end of separate 20-minute fullscreen landscape tests with those same two palettes")
-  await expect(guideLimitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("60 displayed frames per second near the end of a separate 20-minute fullscreen landscape test at default settings")
+  await expect(guideLimitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings")
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("the power and temperature safeguard stopped an earlier fullscreen landscape test before fifteen minutes")
   await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
@@ -3663,7 +3663,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
-  await expect(limitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("60 displayed frames per second near the end of a separate 20-minute fullscreen landscape test at default settings")
+  await expect(limitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings")
   await expect(limitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated installed Canvas fallback averaged 35–36 displayed frames per second")
   await expect(limitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("23–25 displayed frames per second")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
@@ -3775,6 +3775,8 @@ for (const { id, label, readyStatus } of [
     await pollTrialWithClock(page, () => page.evaluate(() =>
       Reflect.get(window, "trialFenceProbe").pendingPolls,
     )).toBeGreaterThan(0)
+    // Keep verification pending through the host's two presentation frames.
+    await page.clock.runFor(50)
     await expect(status).toHaveText("Loading preview…")
     await page.evaluate(() => Reflect.get(window, "trialFenceProbe").release())
     await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)

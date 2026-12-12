@@ -23,7 +23,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label}’s fallback animation showed gaps in short fullscreen tests of the effect alone on the ${NOTE_8_BROWSER}.`
   }
   if (id === "massage-lab-floating-lines") {
-    return `${label} averaged about 10 frames per second at its default settings with the original renderer in fullscreen landscape on the ${MOTO_X_BROWSER}. The updated renderer averaged about 60 displayed frames per second near the end of a separate 20-minute fullscreen landscape test at default settings.`
+    return `${label} averaged about 10 frames per second at its default settings with the original renderer in fullscreen landscape on the ${MOTO_X_BROWSER}. The updated renderer averaged about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings.`
   }
   if (id === "massage-lab-bubble") {
     return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}. With WebGL at default settings on that Moto X, the power and temperature safeguard stopped an earlier fullscreen landscape test before fifteen minutes. In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, ${label} averaged about 54 displayed frames per second near the end.`
@@ -99,7 +99,7 @@ export function ClockAndroidCompatibilityGuide() {
             <dt className="font-medium">Below Android 9</dt>
             <dd>Open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</dd>
             <dd>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</dd>
-            <dd>Near the end of a 20-minute fullscreen test on that Moto X, the updated Arc Currant renderer averaged 60 frames per second at default settings.</dd>
+            <dd>The updated Arc Currant renderer averaged about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings on that Moto X.</dd>
             <dd>Descent’s updated Canvas fallback averaged 41 frames per second in fullscreen landscape Chrome on that Moto X with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
           </div>
         </dl>

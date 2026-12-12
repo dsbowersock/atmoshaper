@@ -253,6 +253,12 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     const paintPausedFrame = () => {
       if (context.isContextLost?.()) return
       if (!hasFrame) {
+        if (pausedFrame) {
+          context.putImageData(pausedFrame, 0, 0)
+          hasFrame = true
+          firstFrame?.painted()
+          return
+        }
         // Run the transparent starting tick without painting it. The still
         // frame uses the same visible particles as the next authored frame.
         if (tick === 0) {
@@ -276,13 +282,8 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
 
     const handleContextRestored = () => {
       if (!motionPaused.current || document.hidden || canvas.hidden) return
-      if (pausedFrame) {
-        context.putImageData(pausedFrame, 0, 0)
-        firstFrame?.painted()
-      } else {
-        hasFrame = false
-        paintPausedFrame()
-      }
+      hasFrame = false
+      paintPausedFrame()
     }
 
     const render = () => {
@@ -308,11 +309,11 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       }
     }
 
-    const hideCanvas = () => {
+    const hideCanvas = (preservePausedFrame = false) => {
       cancelAnimation()
       firstFrame?.reset()
       hasFrame = false
-      pausedFrame = undefined
+      if (!preservePausedFrame) pausedFrame = undefined
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -347,7 +348,9 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       } else if (shouldAnimate) {
         startAnimation()
       } else {
-        hideCanvas()
+        // A paused Clock returns to the same still after backgrounding, even
+        // if its Canvas context was restored while the document was hidden.
+        hideCanvas(motionPaused.current && document.hidden)
       }
     }
 
