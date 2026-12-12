@@ -14,6 +14,7 @@ import { settlesWithin } from "./helpers/async-control.mjs"
 const loadCompiledModule = createCompiledModuleLoader(import.meta.url)
 
 const reviewPath = new URL("../components/backgrounds/BackgroundCheckoutReview.tsx", import.meta.url)
+const compatibilityPath = new URL("../components/backgrounds/ClockBackgroundCompatibility.tsx", import.meta.url)
 const cartPath = new URL("../components/backgrounds/BackgroundCommerceCart.tsx", import.meta.url)
 const returnPath = new URL("../components/backgrounds/BackgroundCheckoutReturnStatus.tsx", import.meta.url)
 const chimerPagePath = new URL("../app/chimer/chimer-screen.tsx", import.meta.url)
@@ -97,6 +98,30 @@ describe("background checkout review", () => {
     }
   })
 
+  it("keeps compatibility and the Clock trial visible when paid checkout is unavailable", async () => {
+    for (const backgroundPurchasesAvailable of [true, false]) {
+      const harness = await loadCheckoutReviewHarness({
+        backgroundPurchasesAvailable,
+        background: { id: "massage-lab-aurora-bars", label: "Equalizer" },
+      })
+      try {
+        const review = harness.render()
+        const notice = findElement(review, (element) => element.type === "section"
+          && element.props["aria-label"] === "Observed Android limitations")
+        assert.ok(notice)
+        assert.match(elementText(notice), /Equalizer’s fallback animation repeatedly stalled/)
+        assert.equal(elementText(notice).includes("You can still buy for another device."), backgroundPurchasesAvailable)
+        assert.match(elementText(review), /try a fullscreen preview in your browser/)
+        assert.ok(findElement(review, (element) => element.type === "button"
+          && /Try fullscreen preview/.test(elementText(element))))
+        assert.equal(harness.checkoutCalls.length, 0)
+      } finally {
+        harness.resolveCheckout()
+        harness.cleanup()
+      }
+    }
+  })
+
   it("keeps lawful exceptions and account cart recovery visible", async () => {
     const source = await readFile(reviewPath, "utf8")
     for (const copy of [
@@ -129,7 +154,10 @@ function checkoutSubmit(tree) {
 }
 
 /** Renders the real checkout review with stateful hooks and deterministic commerce dependencies. */
-async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { backgroundPurchasesAvailable: true }) {
+async function loadCheckoutReviewHarness({
+  backgroundPurchasesAvailable,
+  background = { id: "background-one", label: "Background One" },
+} = { backgroundPurchasesAvailable: true }) {
   const source = await readFile(reviewPath, "utf8")
   const checkoutCalls = []
   const storageWrites = []
@@ -138,13 +166,20 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
   const pendingCheckout = new Promise((resolve) => { resolveCheckout = resolve })
   const hooks = createHookHarness()
   const Div = passThroughElement("div")
+  const jsxRuntime = {
+    Fragment: Symbol.for("background-checkout-test.fragment"),
+    jsx: createElement,
+    jsxs: createElement,
+  }
+  const compatibility = loadCompiledModule(
+    await readFile(compatibilityPath, "utf8"), "ClockBackgroundCompatibility.behavior.test.tsx", {
+      "react/jsx-runtime": jsxRuntime,
+      "@/components/backgrounds/backgroundRegistry": { backgroundRegistry: [background] },
+    },
+  )
   const review = loadCompiledModule(source, "BackgroundCheckoutReview.behavior.test.tsx", {
     react: hooks.react,
-    "react/jsx-runtime": {
-      Fragment: Symbol.for("background-checkout-test.fragment"),
-      jsx: createElement,
-      jsxs: createElement,
-    },
+    "react/jsx-runtime": jsxRuntime,
     "next/link": { __esModule: true, default: passThroughElement("a") },
     "next/navigation": {
       usePathname: () => "/clock",
@@ -158,8 +193,8 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
               currency: "usd",
               items: [{
                 currency: "usd",
-                displayName: "Background One",
-                productKey: "background-one",
+                displayName: background.label,
+                productKey: background.id,
                 unitAmount: 100,
               }],
               subtotalAmount: 100,
@@ -174,13 +209,15 @@ async function loadCheckoutReviewHarness({ backgroundPurchasesAvailable } = { ba
         },
       }),
     },
-    "@/components/backgrounds/backgroundRegistry": { getClockTrialBackground: () => undefined },
+    "@/components/backgrounds/backgroundRegistry": {
+      getClockTrialBackground: (id) => id === "massage-lab-aurora-bars" ? background : undefined,
+    },
     "@/components/backgrounds/use-clock-background-trial": {
       useClockBackgroundTrial: () => ({ background: null }),
     },
-    "@/components/backgrounds/ClockBackgroundTrialFace": { useClockBackgroundTrialFaceAvailable: () => false },
+    "@/components/backgrounds/ClockBackgroundTrialFace": { useClockBackgroundTrialFaceAvailable: () => true },
     "@/components/backgrounds/ClockBackgroundTrialScene": { ClockBackgroundTrialScene: Div },
-    "@/components/backgrounds/ClockBackgroundCompatibility": { ClockBackgroundPurchaseNotice: Div },
+    "@/components/backgrounds/ClockBackgroundCompatibility": compatibility,
     "@/components/ui/button": { Button: passThroughElement("button") },
     "@/components/ui/dialog": {
       Dialog: Div,

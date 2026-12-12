@@ -154,7 +154,7 @@ export function BackgroundCheckoutReview({
         <ClockBackgroundPurchaseNotice
           backgrounds={reviewedBackgrounds}
           canTry={clockTrialAvailable && reviewedBackgrounds.some(({ id }) => Boolean(getClockTrialBackground(id)))}
-          continuation="You can still buy for another device."
+          continuation={purchasesAvailable ? "You can still buy for another device." : undefined}
         />
 
         <ul className="grid gap-2" aria-label="Backgrounds in checkout">

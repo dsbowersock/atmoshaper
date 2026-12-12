@@ -749,21 +749,21 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(page.getByText(/Other setups below Android 9 still need testing/)).toBeVisible()
   await expect(page.getByText(/The updated Arc Currant renderer averaged about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests/)).toBeVisible()
   await expect(page.getByText("Android 9 browser tests", { exact: true })).toBeVisible()
-  await expect(page.getByText(/Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second/)).toBeVisible()
+  await expect(page.getByText(/Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 compositor presentations per second/)).toContainText("near the end of a 20-minute fullscreen landscape test")
   await expect(page.getByText("Android 16 app tests", { exact: true })).toBeVisible()
-  await expect(page.getByText(/Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 frames per second/)).toContainText("Bubbles with alternate colors averaged 58 frames per second")
+  await expect(page.getByText(/Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 compositor presentations per second/)).toContainText("Bubbles with alternate colors averaged 58. Both averages come from the end of separate 20-minute tests in the installed Clock.")
   await expect(page.getByText(/For other devices, Android versions, or settings, try a fullscreen preview in your browser/)).toContainText("The installed Clock can behave differently.")
-  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 60 frames per second/)).toContainText("with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.")
-  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 41 frames per second/)).toContainText("with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.")
+  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 60 compositor presentations per second/)).toContainText("near the end of a 20-minute fullscreen landscape test in Chrome on the Galaxy Note 8 with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.")
+  await expect(page.getByText(/Descent’s updated Canvas fallback averaged 41 compositor presentations per second/)).toContainText("near the end of a 20-minute fullscreen landscape test in Chrome on that Moto X with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.")
   await guide.focus()
   await page.keyboard.press("Tab")
   const guideDetails = panel.getByRole("region", { name: "Android compatibility details" })
   await expect(guideDetails).toBeFocused()
   const guideLimitations = guideDetails.getByRole("list", { name: "Observed Android limitations" })
   await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toBeVisible()
-  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated WebGL renderer averaged 51–52 frames per second")
-  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
-  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("After WebGL context loss, the updated installed Canvas fallback averaged 35–36 displayed frames per second near the end of separate 20-minute fullscreen landscape tests with those same two palettes")
+  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated WebGL renderer averaged 51–52 compositor presentations per second")
+  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 compositor presentations per second")
+  await expect(guideLimitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("After WebGL context loss, the updated installed Canvas fallback averaged 35–36 compositor presentations per second near the end of separate 20-minute fullscreen landscape tests with those same two palettes")
   await expect(guideLimitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings")
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("the power and temperature safeguard stopped an earlier fullscreen landscape test before fifteen minutes")
@@ -780,8 +780,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("With WebView 119.0.6045.67 and an 846 × 412 Clock viewport, the updated renderer drew 33 distinct background frames per second near the end of a 20-minute fullscreen landscape test with the same settings.")
   await expect(guideLimitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock) with WebView 158.0.8127.92, the updated renderer averaged 52 frames per second")
   await expect(guideLimitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("can return to the original renderer if graphics rendering is interrupted again after recovery")
-  await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
-  await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
+  await expect(guideLimitations.getByText(/Skybreak averaged about 25 compositor presentations per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
+  await expect(guideLimitations.getByText(/Skybreak averaged about 25 compositor presentations per second/)).toContainText("43 compositor presentations per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(guideLimitations.getByText(/Pale Blue Dot showed a dark globe at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("in repeated fullscreen landscape web Clock tests on the Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Nomad showed no visible motion at default settings/)).toContainText("The time remained readable.")
@@ -1244,7 +1244,7 @@ webglTrial.describe("Descent website trial recovery", () => {
     const acquisition = page.getByRole("dialog", { name: "Unlock Descent", exact: true })
     await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("fell below the smooth-motion target in earlier sustained tests on the Moto X Pure Edition")
     await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("WebGL disabled, the original colors, 96 lines, and 96 discs")
-    await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 frames per second")
+    await expect(acquisition.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("The original installed Canvas renderer averaged 20–24 compositor presentations per second")
     await pauseClock()
     await acquisition.getByRole("button", { name: "Try fullscreen preview" }).click()
 
@@ -3681,7 +3681,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings")
-  await expect(limitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated installed Canvas fallback averaged 35–36 displayed frames per second")
+  await expect(limitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated installed Canvas fallback averaged 35–36 compositor presentations per second")
   await expect(limitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("23–25 displayed frames per second")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119), it averaged about 8 frames per second")
@@ -3693,8 +3693,8 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("With WebView 119.0.6045.67 and an 846 × 412 Clock viewport, the updated renderer drew 33 distinct background frames per second near the end of a 20-minute fullscreen landscape test with the same settings.")
   await expect(limitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock) with WebView 158.0.8127.92, the updated renderer averaged 52 frames per second")
   await expect(limitations.getByText(/Constellations averaged about 6 frames per second/)).toContainText("can return to the original renderer if graphics rendering is interrupted again after recovery")
-  await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
-  await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
+  await expect(limitations.getByText(/Skybreak averaged about 25 compositor presentations per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
+  await expect(limitations.getByText(/Skybreak averaged about 25 compositor presentations per second/)).toContainText("43 compositor presentations per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(limitations.getByText(/Pale Blue Dot showed a dark globe at default settings/)).toContainText("The time remained readable.")
   await expect(limitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("The cause is still unknown.")
   await expect(limitations.getByText(/Nomad showed no visible motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
@@ -4094,6 +4094,7 @@ for (const { id, label } of [
         await pollTrialWithClock(page, async () => (await proof()).reads)
           .toContainEqual({ backing: replacementBacking, sameCanvas: true, hasColor: false, withheld: true })
       }
+      await page.clock.runFor(50)
       await expect(status).toHaveText("Recovering preview…")
 
       if (verifier === "bitmap") {
@@ -4133,7 +4134,17 @@ for (const { verifier, moving, readyStatus } of [
     // asking the software renderer to paint a desktop-sized canvas.
     await page.setViewportSize(moving ? { width: 412, height: 520 } : { width: 350, height: 420 })
     if (verifier === "bitmap") await installTrialBitmapProbe(page)
-    await page.addInitScript(disableBitmap => {
+    await page.addInitScript(({ disableBitmap, readyStatus }) => {
+      const observer = new MutationObserver(() => {
+        const host = document.querySelector('[data-testid="clock-trial-background"]')
+        const status = host?.closest('[role="dialog"]')?.querySelector('[role="status"]')
+        if (status?.textContent === readyStatus) {
+          document.documentElement.dataset.prismaticFirstReadyAt = String(Date.now())
+          observer.disconnect()
+        }
+      })
+      observer.observe(document, { subtree: true, childList: true, characterData: true })
+
       if (disableBitmap) Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
       const { prototype } = WebGL2RenderingContext
       const draw = prototype.drawArrays
@@ -4176,13 +4187,15 @@ for (const { verifier, moving, readyStatus } of [
           return Reflect.apply(wait, this, args)
         }
       }
-    }, verifier === "WebGL 2")
+    }, { disableBitmap: verifier === "WebGL 2", readyStatus })
 
     const preview = await openControlledClockTrial(page, "massage-lab-prismatic-burst", "Kaleidoscope Rays")
     const status = preview.getByRole("status")
     const canvas = preview.locator("canvas")
     const draws = () => page.locator("html").getAttribute("data-prismatic-resize-draws")
     await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
+    const firstReadyAt = Number(await page.locator("html").getAttribute("data-prismatic-first-ready-at"))
+    expect(firstReadyAt).toBeGreaterThan(0)
     const firstDraws = await draws()
     expect(Number(firstDraws)).toBeGreaterThan(0)
     if (!moving) {
@@ -4238,7 +4251,11 @@ for (const { verifier, moving, readyStatus } of [
     }
     await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
     expect(await canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBe(replacementWidth)
-    await page.clock.fastForward(11_000)
+    const untilBeforeExpiry = await page.evaluate(start => start + 29_750 - Date.now(), firstReadyAt)
+    expect(untilBeforeExpiry).toBeGreaterThan(0)
+    await page.clock.fastForward(untilBeforeExpiry)
+    await expect(status).toHaveText(readyStatus)
+    await page.clock.fastForward(500)
     await expect(preview).toHaveCount(0)
   })
 }

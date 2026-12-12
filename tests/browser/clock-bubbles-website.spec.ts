@@ -380,13 +380,31 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
         }
         return isContextLost.call(this)
       }
+      const sourceIds = new WeakMap<HTMLCanvasElement, number>()
+      let previousSource: number | undefined
+      let nextSourceId = 1
       const draw = CanvasRenderingContext2D.prototype.drawImage
       CanvasRenderingContext2D.prototype.drawImage = function (...args: [CanvasImageSource, ...number[]]) {
-        if (this.canvas instanceof HTMLCanvasElement && this.canvas.matches('canvas[class*="hexGridCanvas"]')
-          && document.documentElement.dataset.testRejectHexCache === "true") {
+        const visibleHex = this.canvas instanceof HTMLCanvasElement && this.canvas.matches('canvas[class*="hexGridCanvas"]')
+        if (visibleHex && document.documentElement.dataset.testRejectHexCache === "true") {
           throw new DOMException("Test cache blit failure", "InvalidStateError")
         }
         Reflect.apply(draw, this, args)
+        const [source, x, y] = args
+        if (!visibleHex || !(source instanceof HTMLCanvasElement) || source.isConnected
+          || args.length !== 3 || x !== 0 || y !== 0
+          || source.width !== this.canvas.width || source.height !== this.canvas.height) return
+        let id = sourceIds.get(source)
+        if (id === undefined) {
+          id = nextSourceId++
+          sourceIds.set(source, id)
+        }
+        if (previousSource !== undefined && previousSource !== id) {
+          document.documentElement.dataset.testHexCacheSources = `${previousSource},${id}`
+          previousSource = undefined
+        } else {
+          previousSource = id
+        }
       }
     })
     await page.goto("/clock")
@@ -427,16 +445,24 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
 
     // Only the visible drawing surface is lost. The cache should survive a
     // scheduled frame before the unchanged-size restore can use it again.
-    await canvas.evaluate((element: HTMLCanvasElement) => {
-      document.documentElement.dataset.testLoseHexContext = "true"
+    const root = page.locator("html")
+    await expect(root).toHaveAttribute("data-test-hex-cache-sources", /^\d+,\d+$/)
+    const cacheSources = await canvas.evaluate((element: HTMLCanvasElement) => {
+      const flags = document.documentElement.dataset
+      flags.testLoseHexContext = "true"
+      const sources = flags.testHexCacheSources ?? ""
+      delete flags.testHexCacheSources
       element.getContext("2d")!.reset()
+      return sources
     })
+    expect(cacheSources).toMatch(/^\d+,\d+$/)
     await expect(page.locator("html")).toHaveAttribute("data-test-observed-hex-loss", "true")
     await canvas.evaluate((element: HTMLCanvasElement) => {
       delete document.documentElement.dataset.testLoseHexContext
       element.dispatchEvent(new Event("contextrestored"))
     })
     await expect(canvas).toHaveAttribute("data-hex-grid-renderer", "split-canvas")
+    await expect(root).toHaveAttribute("data-test-hex-cache-sources", cacheSources)
     await expect.poll(readPattern).toEqual({ joints: true, tiles: true })
 
     await page.evaluate(() => { document.documentElement.dataset.testRejectHexCache = "true" })

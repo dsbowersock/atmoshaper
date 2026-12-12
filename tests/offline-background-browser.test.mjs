@@ -76,19 +76,29 @@ function installFirefliesCommitProbe(){
   }
 }
 
-/** Record a visible authored copy of the detached Descent wire raster. */
+/** Witness the wire blit before discs or particles can mask a transparent copy. */
 function installDescentWireWitness() {
   const original = CanvasRenderingContext2D.prototype.drawImage
   CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
-    original.call(this, source, ...args)
-    if (!this.canvas.hasAttribute("data-descent-authored-surface")) return
     const scale = this.getTransform().a
-    if (source instanceof HTMLCanvasElement && !source.isConnected
-      && args.length === 2 && args[0] === 0 && args[1] === 0 && scale > 1
-      && this.canvas.width === Math.ceil(source.width * scale)) {
-      window.clockDescentWireRaster = source
-      CanvasRenderingContext2D.prototype.drawImage = original
+    if (!this.canvas.hasAttribute("data-descent-authored-surface") || !(source instanceof HTMLCanvasElement)
+      || source.isConnected || args.length !== 2 || args[0] !== 0 || args[1] !== 0 || scale <= 1
+      || this.canvas.width !== Math.ceil(source.width * scale) || this.canvas.height !== Math.ceil(source.height * scale)) {
+      return original.call(this, source, ...args)
     }
+
+    // Read the central wire region at source resolution and its corresponding
+    // visible backing pixels. Nothing else paints during the synchronous blit.
+    const sourceRegion = [Math.floor(source.width / 4), Math.floor(source.height / 4),
+      Math.floor(source.width / 2), Math.floor(source.height / 2)]
+    const wirePixels = source.getContext("2d").getImageData(...sourceRegion).data
+    const visibleRegion = sourceRegion.map(value => Math.floor(value * scale))
+    const before = this.getImageData(...visibleRegion).data
+    original.call(this, source, ...args)
+    const after = this.getImageData(...visibleRegion).data
+    const containsWires = wirePixels.some((value, index) => index % 4 === 3 && value > 0)
+    window.clockDescentWireBlit = { canvas: this.canvas, changed: containsWires && after.some((value, index) => value !== before[index]) }
+    CanvasRenderingContext2D.prototype.drawImage = original
   }
 }
 
@@ -1296,12 +1306,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect(descentGpu).toHaveCount(0)
       }
       const expectPaintedDescentWires = () => expect.poll(() => authoredDescent.evaluate(canvas => {
-        const wireRaster = window.clockDescentWireRaster
-        if (!wireRaster) return false
-        const wirePixels = wireRaster.getContext("2d").getImageData(0, 0, wireRaster.width, wireRaster.height).data
-        const visiblePixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
-        const hasPaint = pixels => pixels.some((value, index) => index % 4 === 3 && value > 0)
-        return hasPaint(wirePixels) && hasPaint(visiblePixels)
+        const blit = window.clockDescentWireBlit
+        return blit?.canvas === canvas && blit.changed
       })).toBe(true)
       let descentFailed = false
       try {

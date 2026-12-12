@@ -41,7 +41,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} averaged about 6 frames per second at default settings with the original renderer in short fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}. With the updated renderer, default settings, a fan and a powered USB hub, ${label} averaged about 33 frames per second near the end of a 20-minute fullscreen landscape test on that Moto X. In a separate short fullscreen landscape test on the ${NOTE_8_INSTALLED}, the original renderer averaged about 12 frames per second with default settings and Motion On. With WebView 119.0.6045.67 and an 846 × 412 Clock viewport, the updated renderer drew 33 distinct background frames per second near the end of a 20-minute fullscreen landscape test with the same settings. On the ${S22_ULTRA_INSTALLED} with WebView 158.0.8127.92, the updated renderer averaged 52 frames per second near the end of a 20-minute fullscreen landscape test at an 823 × 384 Clock viewport with default settings and Motion On. The original renderer averaged about 29 frames per second and moved unevenly in the same profile. The installed Clock can return to the original renderer if graphics rendering is interrupted again after recovery.`
   }
   if (id === "massage-lab-aerial-rays") {
-    return `${label} averaged about 25 frames per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
+    return `${label} averaged about 25 compositor presentations per second with its original renderer near the end of a 20-minute fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}. The updated renderer averaged 43 compositor presentations per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA).`
   }
   if (id === "massage-lab-hex-grid") {
     return `${label}’s updated renderer averaged 58 frames per second near the end of separate 20-minute fullscreen landscape tests on the ${NOTE_8_BROWSER}. One test used default settings and the other used 18 px hexes, 1 px joints, and 60% active hexes. Both used the original colors and Motion On. In earlier short tests, the original renderer averaged about 19 and 4 frames per second at those settings.`
@@ -65,7 +65,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} moved unevenly with long gaps at default settings with the original renderer on the ${MOTO_X_BROWSER}. The updated WebGL path averaged 50 compositor presentations per second near the end of a 20-minute fullscreen landscape test at default settings. On the ${S22_ULTRA_INSTALLED}, the original renderer averaged 23 compositor presentations per second near the end of a 20-minute fullscreen portrait test with alternate colors. The updated renderer averaged 57 compositor presentations per second in the same installed profile. With the default colors, the original installed renderer averaged 23 compositor presentations per second near the end of a separate 20-minute fullscreen portrait test, and the updated renderer averaged 56 compositor presentations per second.`
   }
   if (id === "massage-lab-hole") {
-    return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback met the target on both phones in fullscreen landscape on Chrome 119 with WebGL disabled, the original colors, 96 lines, and 96 discs. In the installed Clock on the ${NOTE_8_INSTALLED}, the updated WebGL renderer averaged 51–52 frames per second near the end of 20-minute fullscreen landscape tests with the default colors or the saved pink and light blue pair. The original installed Canvas renderer averaged 20–24 frames per second in two-minute landscape tests with those settings. After WebGL context loss, the updated installed Canvas fallback averaged 35–36 displayed frames per second near the end of separate 20-minute fullscreen landscape tests with those same two palettes.`
+    return `${label}’s Canvas fallback showed gaps in earlier fullscreen tests on the ${NOTE_8_BROWSER} and fell below the smooth-motion target in earlier sustained tests on the ${MOTO_X_BROWSER}. The updated fallback averaged 60 compositor presentations per second on the Note 8 and 41 on the Moto X near the end of separate 20-minute fullscreen landscape tests on Chrome 119 with WebGL disabled, the original colors, 96 lines, and 96 discs. In the installed Clock on the ${NOTE_8_INSTALLED}, the updated WebGL renderer averaged 51–52 compositor presentations per second near the end of 20-minute fullscreen landscape tests with the default colors or the saved pink and light blue pair. The original installed Canvas renderer averaged 20–24 compositor presentations per second in two-minute landscape tests with those settings. After WebGL context loss, the updated installed Canvas fallback averaged 35–36 compositor presentations per second near the end of separate 20-minute fullscreen landscape tests with those same two palettes.`
   }
   return null
 }
@@ -94,19 +94,19 @@ export function ClockAndroidCompatibilityGuide() {
           </div>
           <div>
             <dt className="font-medium">Android 9 browser tests</dt>
-            <dd>On a Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 frames per second near the end of a 20-minute fullscreen landscape test.</dd>
-            <dd>Descent’s updated Canvas fallback averaged 60 frames per second in fullscreen landscape Chrome on the Galaxy Note 8 with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
+            <dd>On a Galaxy Note 8 with Chrome 119, default Bubbles using WebGL averaged 59 compositor presentations per second near the end of a 20-minute fullscreen landscape test.</dd>
+            <dd>Descent’s updated Canvas fallback averaged 60 compositor presentations per second near the end of a 20-minute fullscreen landscape test in Chrome on the Galaxy Note 8 with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
           </div>
           <div>
             <dt className="font-medium">Android 16 app tests</dt>
-            <dd>On a Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 frames per second in the installed Clock. Bubbles with alternate colors averaged 58 frames per second near the end of a 20-minute test in the installed Clock.</dd>
+            <dd>On a Galaxy S22 Ultra, Roaming Sweep with alternate colors averaged 60 compositor presentations per second and Bubbles with alternate colors averaged 58. Both averages come from the end of separate 20-minute tests in the installed Clock.</dd>
           </div>
           <div>
             <dt className="font-medium">Below Android 9</dt>
             <dd>Open Clock in your browser and check that it loads and the controls respond. The web app targets Chrome 111 and later.</dd>
             <dd>Basic Clock controls and fullscreen worked on a Moto X Pure Edition with Android 7 and Chrome 119. Other setups below Android 9 still need testing.</dd>
             <dd>The updated Arc Currant renderer averaged about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings on that Moto X.</dd>
-            <dd>Descent’s updated Canvas fallback averaged 41 frames per second in fullscreen landscape Chrome on that Moto X with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
+            <dd>Descent’s updated Canvas fallback averaged 41 compositor presentations per second near the end of a 20-minute fullscreen landscape test in Chrome on that Moto X with the original colors, 96 lines, 96 discs, and WebGL disabled for the test.</dd>
           </div>
         </dl>
         <p>Background settings, Battery Saver, and heat can affect performance. For other devices, Android versions, or settings, try a fullscreen preview in your browser when available. The installed Clock can behave differently.</p>
@@ -126,7 +126,7 @@ export function ClockBackgroundPurchaseNotice({
 }: {
   backgrounds: readonly ReviewedBackground[]
   canTry: boolean
-  continuation: string
+  continuation?: string
 }) {
   const limitations = backgrounds.flatMap((background) => {
     const text = getObservedLimitation(background)
@@ -143,7 +143,7 @@ export function ClockBackgroundPurchaseNotice({
         <section aria-label="Observed Android limitations" className="grid gap-1 rounded-md border border-border p-3">
           <p className="font-medium">Observed Android limitations</p>
           {limitations.map(({ id, text }) => <p key={id}>{text}</p>)}
-          <p>{continuation}</p>
+          {continuation ? <p>{continuation}</p> : null}
         </section>
       )}
       {canTry && (
