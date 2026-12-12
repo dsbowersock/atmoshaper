@@ -188,6 +188,38 @@ describe("background checkout review", () => {
     }
   })
 
+  it("discloses the measured Orbits backdrop limitation before accepting Clock checkout", async () => {
+    const background = { id: "massage-lab-vortex", label: "Orbits" }
+    const harness = await loadCheckoutReviewHarness({ backgroundPurchasesAvailable: true, background })
+    try {
+      const review = harness.render()
+      const notice = findElement(review, (element) => element.type === "section"
+        && element.props["aria-label"] === "Observed Android limitations")
+      assert.ok(notice)
+      const warning = elementText(notice)
+      assert.match(warning, /Orbits appeared as an unchanging white field/)
+      assert.match(warning, /bright pink backdrop \(#F083B7\) and Motion On/)
+      assert.match(warning, /fullscreen landscape.*installed Clock.*Galaxy Note 8 \(Android 9, WebView 119\)/)
+      assert.match(warning, /You can still buy for another device/)
+      assert.equal(checkoutSubmit(review).props.disabled, true)
+      assert.equal(harness.checkoutCalls.length, 0)
+
+      checkoutConsent(review).props.onChange({ target: { checked: true } })
+      const accepted = harness.render()
+      assert.equal(checkoutSubmit(accepted).props.disabled, false)
+      checkoutSubmit(accepted).props.onClick()
+      assert.equal(harness.checkoutCalls.length, 1)
+      assert.equal(harness.checkoutCalls[0].reviewedCartScope, reviewedBackgroundCartScope({
+        currency: "usd",
+        subtotalAmount: 100,
+        items: [{ productKey: background.id, unitAmount: 100, currency: "usd" }],
+      }))
+    } finally {
+      harness.resolveCheckout()
+      harness.cleanup()
+    }
+  })
+
   it("keeps the warning and eligible preview for a stale collection without offering checkout", async () => {
     const background = { id: "massage-lab-aurora-bars", label: "Equalizer" }
     const collectionOffer = { revision: "reviewed", unitAmount: 1250, currency: "usd", backgrounds: [background] }

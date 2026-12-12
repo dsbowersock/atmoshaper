@@ -31,6 +31,9 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
   if (id === "massage-lab-sparkles") {
     return `${label} ran below the smooth-motion target at default settings with Motion On in fullscreen landscape in the installed Clock. It averaged 29.5 background updates per second on the ${NOTE_8_INSTALLED} and 29.9 on the ${S22_ULTRA_INSTALLED} with WebView 158.0.8127.92.`
   }
+  if (id === "massage-lab-vortex") {
+    return `With the saved bright pink backdrop (#F083B7) and Motion On, ${label} appeared as an unchanging white field in a fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}.`
+  }
   if (id === "massage-lab-twisted-cubes") {
     return `${label} showed uneven motion at default settings in a 20-minute fullscreen landscape test on the ${MOTO_X_BROWSER}, averaging about 23–25 displayed frames per second.`
   }
