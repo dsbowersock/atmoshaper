@@ -25,6 +25,7 @@ const initSparklesParticles = async (engine: Engine) => {
 export default function MassageLabSparklesBackground({
   className,
   onRenderReadyChange,
+  reduceMotion = false,
   sparkles,
 }: BackgroundEffectProps) {
   const generatedId = useId()
@@ -49,6 +50,7 @@ export default function MassageLabSparklesBackground({
   ])
   const particleId = `ml-sparkles-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const options = useMemo<ISourceOptions>(() => ({
+    autoPlay: !reduceMotion,
     background: {
       color: {
         value: "transparent",
@@ -84,7 +86,7 @@ export default function MassageLabSparklesBackground({
       },
       move: {
         direction: "none",
-        enable: true,
+        enable: !reduceMotion,
         outModes: {
           default: "out",
         },
@@ -113,7 +115,7 @@ export default function MassageLabSparklesBackground({
           decay: 0,
           delay: 0,
           destroy: "none",
-          enable: true,
+          enable: !reduceMotion,
           mode: "auto",
           speed: resolved.speed,
           startValue: "random",
@@ -138,12 +140,20 @@ export default function MassageLabSparklesBackground({
       },
     },
     pauseOnBlur: true,
-    pauseOnOutsideViewport: true,
-  }), [resolved])
+    // The intersection plugin otherwise calls play after initialization.
+    pauseOnOutsideViewport: !reduceMotion,
+  }), [reduceMotion, resolved])
 
   const handleParticlesLoaded = useCallback(async (container?: Container) => {
     setHasLoaded(Boolean(container))
-  }, [])
+    if (!reduceMotion || !container) return
+
+    // Autoplay remains off. Paint the initialized particle field once, and
+    // redraw after the engine resizes the backing canvas and updates density.
+    container.plugins.push({ resize: () => container.draw(true) })
+    container.canvas.initPlugins()
+    container.draw(true)
+  }, [reduceMotion])
 
   return (
     <div

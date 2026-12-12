@@ -336,6 +336,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         window.clockHasStillFrame = false
         window.clockGlobeColors = {}
         window.clockPaintedBackdrops = {}
+        window.clockWaveStrokeColors = new Set()
         const uniformNames = new WeakMap()
         const getUniformLocation = WebGLRenderingContext.prototype.getUniformLocation
         WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
@@ -366,6 +367,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         function recordClockDraw(context) {
           const id = context.canvas.closest("[data-offline-background]")?.dataset.offlineBackground
           if (id && id === window.clockDrawTarget) window.clockTargetDraws += 1
+        }
+        const stroke = CanvasRenderingContext2D.prototype.stroke
+        CanvasRenderingContext2D.prototype.stroke = function (...args) {
+          const result = stroke.apply(this, args)
+          if (this.canvas.closest('[data-offline-background="massage-lab-wavy-background"]')) {
+            recordClockDraw(this)
+            window.clockWaveStrokeColors.add(this.strokeStyle)
+          }
+          return result
         }
         const clearRect = CanvasRenderingContext2D.prototype.clearRect
         CanvasRenderingContext2D.prototype.clearRect = function (...args) {
@@ -1436,6 +1446,48 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.equal((await palette()).glow, "rgba(121,229,250,0.12)")
       }
 
+      // Fireflies' entrance fade can finish after the native ready signal.
+      // Once the fade settles, saved Motion Off keeps a nonblank particle still.
+      // Resizing paints the field at the new size without restarting animation.
+      const firefliesViewport = effectPage.viewportSize()
+      const firefliesId = "massage-lab-sparkles"
+      for (const motion of [false, true]) {
+        await effectPage.setViewportSize({ width: 400, height: 195 })
+        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await effectPage.evaluate(({ id, motion }) =>
+          window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", motion), { id: firefliesId, motion })
+        const layer = effectPage.locator(`[data-offline-background="${firefliesId}"] > div`).first()
+        const canvas = layer.locator("canvas")
+        await expect(layer).toHaveCSS("opacity", "0.86")
+        // tsParticles can transfer the displayed Canvas to an OffscreenCanvas.
+        // Copy its bitmap instead of requesting its potentially detached context.
+        const frame = () => canvas.evaluate(element => {
+          const { width, height } = element
+          const snapshot = document.createElement("canvas")
+          snapshot.width = width
+          snapshot.height = height
+          const context = snapshot.getContext("2d")
+          context.drawImage(element, 0, 0)
+          const pixels = context.getImageData(0, 0, width, height).data
+          return { bitmap: snapshot.toDataURL(), hasParticles: pixels.some((value, index) => index % 4 === 3 && value > 0) }
+        })
+        await expect.poll(async () => (await frame()).hasParticles).toBe(true)
+        const firstFrame = await frame()
+        if (motion) {
+          await expect.poll(async () => (await frame()).bitmap).not.toBe(firstFrame.bitmap)
+        } else {
+          await new Promise(resolve => setTimeout(resolve, 350))
+          assert.deepEqual(await frame(), firstFrame)
+          await effectPage.setViewportSize({ width: 430, height: 210 })
+          await expect.poll(() => canvas.evaluate(element => element.width)).toBe(430)
+          await expect.poll(async () => (await frame()).hasParticles).toBe(true)
+          const resized = await frame()
+          await new Promise(resolve => setTimeout(resolve, 350))
+          assert.deepEqual(await frame(), resized)
+        }
+      }
+      await effectPage.setViewportSize(firefliesViewport)
+
       // Orbits stores one color. The duplicated slot carries no second role.
       for (const color of ["#000000", "#F083B7"]) {
         await effectPage.goto(new URL("clock-effect.html", entry).href)
@@ -1449,7 +1501,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.setViewportSize({ width: 846, height: 412 })
       for (const id of [
         "massage-lab-vortex", "massage-lab-dotted-glow", "massage-lab-photon-beam",
-        "massage-lab-wave-current", "massage-lab-color-bends", "massage-lab-lightfall",
+        "massage-lab-wavy-background", "massage-lab-wave-current", "massage-lab-color-bends", "massage-lab-lightfall",
         "massage-lab-3d-globe", "massage-lab-galaxy",
       ]) {
         for (const motion of [true, false]) {
@@ -1463,8 +1515,25 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             message: id + " reaches native Clock readiness",
             timeout: 8_000,
           }).toContain("ready")
-          await expect(effectPage.locator('[data-offline-background="' + id + '"] canvas').first()).toBeVisible()
+          const canvas = effectPage.locator('[data-offline-background="' + id + '"] canvas').first()
+          await expect(canvas).toBeVisible()
           await expect.poll(() => effectPage.evaluate(() => window.clockTargetDraws)).toBeGreaterThan(0)
+          if (id === "massage-lab-wavy-background") {
+            // A clear or a backdrop fill cannot satisfy the authored wave check.
+            await expect.poll(() => effectPage.evaluate(() => [...window.clockWaveStrokeColors])).toContain("#79e5fa")
+            assert.ok(await canvas.evaluate(element => {
+              if (element.hidden || element.width <= 1 || element.height <= 1) return false
+              const context = element.getContext("2d")
+              const backdrop = context.getImageData(0, 0, 1, 1).data
+              const row = context.getImageData(0, Math.floor(element.height / 2), element.width, 1).data
+              for (let offset = 0; offset < row.length; offset += 4) {
+                if (row[offset + 3] && [0, 1, 2].some(channel => Math.abs(row[offset + channel] - backdrop[channel]) > 12)) {
+                  return true
+                }
+              }
+              return false
+            }), "Custom Wave flow paints visible authored strokes")
+          }
           if (motion) {
             await expect.poll(() => effectPage.evaluate(async () => {
               const initial = window.clockTargetDraws

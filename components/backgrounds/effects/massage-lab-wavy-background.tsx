@@ -81,6 +81,10 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
     let pixelRatio = 1
     let noiseTime = 0
     let shouldRun = false
+    let hasFrame = false
+
+    const showPausedClockFrame = () => !document.hidden
+      && document.documentElement.hasAttribute("data-packaged-clock-motion-off")
 
     const measureCanvasArea = () => {
       const containerRect = container.getBoundingClientRect()
@@ -107,12 +111,12 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
       canvas.width = Math.floor(width * pixelRatio)
       canvas.height = Math.floor(height * pixelRatio)
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      hasFrame = false
     }
 
     const getSpeedStep = () => (resolved.speed === "fast" ? 0.002 : 0.001)
 
     const drawWave = () => {
-      noiseTime += getSpeedStep()
 
       for (let waveIndex = 0; waveIndex < WAVE_COUNT; waveIndex += 1) {
         context.beginPath()
@@ -129,18 +133,30 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
       }
     }
 
-    const render = () => {
-      if (!shouldRun) {
-        return
-      }
-
-      resizeCanvas()
+    const paintFrame = () => {
       context.fillStyle = resolved.backgroundFill
       context.globalAlpha = resolved.waveOpacity
       context.fillRect(0, 0, canvasWidth, canvasHeight)
       drawWave()
       context.globalAlpha = 1
+      hasFrame = true
       firstFrame?.painted()
+    }
+
+    const paintPausedFrame = () => {
+      if (hasFrame) return
+      // Start at the same first visible phase as animation. Resizing
+      // clears the backing store, so paint again without advancing time.
+      if (noiseTime === 0) noiseTime = getSpeedStep()
+      paintFrame()
+    }
+
+    const render = () => {
+      if (!shouldRun) return
+
+      resizeCanvas()
+      noiseTime += getSpeedStep()
+      paintFrame()
       animationFrame = window.requestAnimationFrame(render)
     }
 
@@ -155,8 +171,12 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
         window.cancelAnimationFrame(resizeFrame)
         resizeFrame = 0
       }
+    }
 
+    const hideCanvas = () => {
+      stopAnimation()
       firstFrame?.reset()
+      hasFrame = false
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -180,21 +200,29 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
         documentHidden: document.hidden,
       })
 
-      if (shouldAnimate) {
+      if (showPausedClockFrame()) {
+        // The saved Android Clock switch stops animation but keeps the
+        // selected artwork visible. Other reduced-motion modes use the fallback.
+        stopAnimation()
+        canvas.hidden = false
+        resizeCanvas()
+        paintPausedFrame()
+      } else if (shouldAnimate) {
         startAnimation()
       } else {
-        stopAnimation()
+        hideCanvas()
       }
     }
 
     const handleResize = () => {
-      if (!shouldRun || resizeFrame) {
+      if (canvas.hidden || resizeFrame) {
         return
       }
 
       resizeFrame = window.requestAnimationFrame(() => {
         resizeFrame = 0
         resizeCanvas()
+        if (showPausedClockFrame()) paintPausedFrame()
       })
     }
 
@@ -207,7 +235,7 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      hideCanvas()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
