@@ -2312,6 +2312,20 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return window.clockWebGlDraws - start
             }, motion), 12_000, `${id} WebGL motion ${motion ? "on" : "off"} frames did not settle`)
             assert.equal(laterDraws > 0, motion, `Only keep drawing ${id} when native motion is on`)
+            if (motion) {
+              const continuingStatuses = await settlesWithin(effectPage.evaluate(async watchContext => {
+                // Give the native bridge a separate observation after the draw.
+                // Faulty Terminal can report context loss on a later frame.
+                if (watchContext) {
+                  for (let frame = 0; frame < 8; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
+                } else {
+                  await new Promise(resolve => window.setTimeout(resolve, 300))
+                }
+                return window.clockEffectStatuses.map(({ status }) => status)
+              }, id === "massage-lab-faulty-terminal"), 12_000, `${id} native readiness observation did not settle`)
+              assert.ok(continuingStatuses.includes("ready") && !continuingStatuses.includes("failed"),
+                id + " stays ready after the first continuing draw")
+            }
             if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether"].includes(id)) {
               assert.equal(await effectPage.evaluate(() => window.clockHasStillFrame), true,
                 `Paused ${id} keeps a visible frame`)

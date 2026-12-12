@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test"
+import { expect, test, type Locator, type Page, type Request } from "@playwright/test"
 import { centerCarouselItem } from "./carousel-test-helpers"
 import { installSignedInSessionCookie } from "./signed-in-session-cookie"
 import { settlesWithin } from "../helpers/async-control.mjs"
@@ -112,14 +112,25 @@ testWebGL("website Clock runs authored-default Bubbles on GPU and commits custom
   await expect(effect).toHaveAttribute("data-active-renderer", "css")
   await expectCss(host, 62)
   expect(await savedSettings(page)).toMatchObject({ backgroundId: bubblesId, massageLabBubbleBlur: 40 })
-  const accountSaved = page.waitForResponse(response =>
-    new URL(response.url()).pathname === "/api/account/preferences" && response.request().method() === "PUT"
-      && response.ok() && response.request().postDataJSON()?.chimerSettings?.massageLabBubbleBlur === 62,
-  )
-  await visual.getByRole("button", { name: "Apply", exact: true }).click()
+  const isBlurSave = (request: Request) =>
+    new URL(request.url()).pathname === "/api/account/preferences" && request.method() === "PUT"
+      && request.postDataJSON()?.chimerSettings?.massageLabBubbleBlur === 62
+  const { promise: holdAccountSave, resolve: releaseAccountSave } = Promise.withResolvers<void>()
+  await page.route("**/api/account/preferences", async route => {
+    if (isBlurSave(route.request())) await holdAccountSave
+    await route.fallback()
+  })
+  const accountSaved = page.waitForResponse(response => response.ok() && isBlurSave(response.request()))
+  try {
+    await visual.getByRole("button", { name: "Apply", exact: true }).click()
+    await expect(visual.getByText("Applied on this device. Syncing account…", { exact: true })).toBeVisible()
+  } finally {
+    releaseAccountSave()
+  }
   expect(await (await accountSaved).json()).toMatchObject({
     chimerSettings: { backgroundId: bubblesId, massageLabBubbleBlur: 62 },
   })
+  await expect(visual.getByText("Saved", { exact: true })).toBeVisible()
   await expect.poll(() => savedSettings(page)).toMatchObject({ backgroundId: bubblesId, massageLabBubbleBlur: 62 })
   await page.reload()
   await expectCss(host, 62)
