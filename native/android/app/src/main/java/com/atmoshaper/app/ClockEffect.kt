@@ -2,6 +2,7 @@ package com.atmoshaper.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
 import android.view.MotionEvent
@@ -25,6 +26,7 @@ import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import kotlin.math.abs
 
 internal enum class ClockEffectStatus { Starting, Ready, Failed }
 
@@ -38,6 +40,7 @@ private const val descentId = "massage-lab-hole"
 private const val prismaticBurstId = "massage-lab-prismatic-burst"
 private const val constellationsId = "massage-lab-galaxy"
 private const val convergenceId = "massage-lab-photon-beam"
+private const val firefliesId = "massage-lab-sparkles"
 
 private fun isMeasuredNote8Android9(): Boolean =
     Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
@@ -88,7 +91,7 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId || id == convergenceId)) {
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId || id == convergenceId || id == firefliesId)) {
                     val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
                     when (id) {
                         signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
@@ -105,6 +108,9 @@ internal fun PackagedClockEffect(
                         )
                         convergenceId -> view.updateConvergenceFullscreen(
                             enabled && view.supportsConvergenceAcceleration,
+                        )
+                        firefliesId -> view.updateFirefliesFullRefresh(
+                            enabled && view.supportsFirefliesFullRefresh,
                         )
                         else -> Unit
                     }
@@ -129,6 +135,25 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         private set
     var convergenceFullscreen = false
         private set
+
+    var firefliesFullRefresh = false
+        private set
+
+    private var firefliesFullRefreshRequested = false
+    private var firefliesDisplayManager: DisplayManager? = null
+    private val firefliesDisplayListener by lazy {
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) = refreshFirefliesDisplayEligibility()
+            override fun onDisplayRemoved(displayId: Int) = refreshFirefliesDisplayEligibility()
+        }
+    }
+
+    /** The 62 fps limit was sustained only on this packaged S22 WebView. */
+    val supportsFirefliesFullRefresh by lazy {
+        isMeasuredS22UltraAndroid16() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "158.0.8127.92"
+    }
 
     /** The optional Convergence painter is calibrated to this installed WebView. */
     val supportsConvergenceAcceleration by lazy {
@@ -207,11 +232,74 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         }
     }
 
+    fun updateFirefliesFullRefresh(enabled: Boolean) {
+        if (released || enabled == firefliesFullRefreshRequested) return
+        firefliesFullRefreshRequested = enabled
+        watchFirefliesDisplay()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        watchFirefliesDisplay()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopWatchingFirefliesDisplay()
+        setFirefliesFullRefresh(false)
+        super.onDetachedFromWindow()
+    }
+
+    /** Observe only this fullscreen effect and retire the cap whenever its attached display leaves 60 Hz. */
+    private fun watchFirefliesDisplay() {
+        if (released || !firefliesFullRefreshRequested || !isAttachedToWindow ||
+            Build.VERSION.SDK_INT != Build.VERSION_CODES.BAKLAVA
+        ) {
+            stopWatchingFirefliesDisplay()
+            setFirefliesFullRefresh(false)
+            return
+        }
+        if (firefliesDisplayManager == null) {
+            val manager = context.getSystemService(DisplayManager::class.java) ?: return
+            manager.registerDisplayListener(
+                context.mainExecutor,
+                DisplayManager.EVENT_TYPE_DISPLAY_CHANGED or DisplayManager.EVENT_TYPE_DISPLAY_REFRESH_RATE or
+                    DisplayManager.EVENT_TYPE_DISPLAY_REMOVED,
+                firefliesDisplayListener,
+            )
+            firefliesDisplayManager = manager
+        }
+        refreshFirefliesDisplayEligibility()
+    }
+
+    private fun stopWatchingFirefliesDisplay() {
+        val manager = firefliesDisplayManager ?: return
+        firefliesDisplayManager = null
+        manager.unregisterDisplayListener(firefliesDisplayListener)
+    }
+
+    private fun refreshFirefliesDisplayEligibility() {
+        if (firefliesDisplayManager == null) return
+        val current = display
+        // The mode's nominal rate and this app's reported render rate can differ.
+        val measuredMode = current != null && current.isValid &&
+            abs(current.mode.refreshRate - 60f) < 0.01f && abs(current.refreshRate - 60f) < 0.01f
+        setFirefliesFullRefresh(measuredMode)
+    }
+
+    private fun setFirefliesFullRefresh(enabled: Boolean) {
+        if (released || enabled == firefliesFullRefresh) return
+        firefliesFullRefresh = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetFirefliesFullRefresh?.($enabled)", null)
+        }
+    }
+
     @SuppressLint("ClickableViewAccessibility") // Clock supplies the complete accessible UI.
     override fun onTouchEvent(event: MotionEvent): Boolean = false
 
     override fun destroy() {
         released = true
+        stopWatchingFirefliesDisplay()
         super.destroy()
     }
 }
@@ -301,8 +389,9 @@ private fun configureClockEffectView(
             val convergenceFullscreen = if (id == convergenceId && clock?.supportsConvergenceAcceleration == true) {
                 clock.convergenceFullscreen
             } else null
+            val firefliesFullRefresh = id == firefliesId && clock?.firefliesFullRefresh == true
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh)",
                 null,
             )
         }

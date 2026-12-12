@@ -29,7 +29,7 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `On the ${NOTE_8_BROWSER}, ${label} showed gaps when using CSS for customized settings or as the WebGL fallback. An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the ${MOTO_X_BROWSER}. With WebGL at default settings on that Moto X, the power and temperature safeguard stopped an earlier fullscreen landscape test before fifteen minutes. In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, ${label} averaged about 54 compositor presentations per second in the ending sample.`
   }
   if (id === "massage-lab-sparkles") {
-    return `${label} ran below the smooth-motion target at default settings with Motion On in fullscreen landscape in the installed Clock. It averaged 29.5 background updates per second on the ${NOTE_8_INSTALLED} and 29.9 on the ${S22_ULTRA_INSTALLED} with WebView 158.0.8127.92.`
+    return `${label} ran below the smooth-motion target at default settings with Motion On in fullscreen landscape in the installed Clock. It averaged 29.5 background updates per second on the ${NOTE_8_INSTALLED}. In the installed Clock on the ${S22_ULTRA_INSTALLED} with WebView 158.0.8127.92, the updated stock renderer averaged about 59 compositor presentations per second at all five checkpoints in a 20-minute fullscreen landscape test at 60 Hz. Motion On ran at the intended speed and the time remained readable.`
   }
   if (id === "massage-lab-vortex") {
     return `With the saved bright pink backdrop (#F083B7) and Motion On, ${label} appeared as an unchanging white field in a fullscreen landscape test in the installed Clock on the ${NOTE_8_INSTALLED}.`

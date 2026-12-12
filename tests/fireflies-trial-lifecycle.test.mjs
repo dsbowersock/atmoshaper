@@ -8,6 +8,11 @@ const source = readFileSync(new URL(
   "../components/backgrounds/effects/massage-lab-sparkles.tsx",
   import.meta.url,
 ), "utf8")
+const clockCapSource = readFileSync(new URL(
+  "../components/backgrounds/effects/fireflies-clock-cap.ts",
+  import.meta.url,
+), "utf8")
+const clockCap = load(clockCapSource, "fireflies-clock-cap.ts")
 
 function trialHarness(t) {
   // Keep the layout recovery timer under this test's control so ownership
@@ -79,7 +84,7 @@ function trialHarness(t) {
       useId: () => ":fireflies:",
       useMemo: callback => callback(),
       useRef: () => ({ current: host }),
-      useState: () => [false, value => loaded.push(value)],
+      useState: initial => [initial, value => loaded.push(value)],
     },
     "@tsparticles/react": { default: "Particles", ParticlesProvider: "ParticlesProvider", useParticlesProvider: () => ({ loaded: true }) },
     "@tsparticles/engine": {
@@ -126,6 +131,7 @@ function trialHarness(t) {
     "@tsparticles/slim": { loadSlim: async () => {} },
     "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
     "@/components/backgrounds/BackgroundHost.module.css": { massageLabSparklesCanvas: "sparkles-canvas" },
+    "./fireflies-clock-cap": clockCap,
     "./observe-fireflies-trial-frame": {
       observeFirefliesTrialFrame(container, observedLayer, onReady) {
         assert.equal(observedLayer, layer)
@@ -176,7 +182,7 @@ it("keeps the current Fireflies canvas visible when a previous palette load reso
   assert.equal(current.container.canvas.domElement.isConnected, true, "stale cleanup removed the active canvas")
   assert.equal(stale.element.isConnected, false)
   assert.equal(current.color, "#FF6622")
-  assert.deepEqual(loaded, [true])
+  assert.deepEqual(loaded, [current.container])
   assert.deepEqual(readiness, [true])
   assert.equal(recoveries.size, 1)
 
@@ -201,7 +207,7 @@ it("removes a rejected Fireflies attempt and lets a later palette load start", a
   current.resolve(current.container)
   await current.promise
   assert.equal(current.container.canvas.domElement.isConnected, true)
-  assert.deepEqual(loaded, [true])
+  assert.deepEqual(loaded, [current.container])
   assert.deepEqual(readiness, [true])
 
   current.cleanup()
@@ -226,7 +232,7 @@ it("keeps the replacement Fireflies canvas connected when a cancelled load rejec
   assert.equal(cancelled.element.isConnected, false)
   assert.equal(current.container.canvas.domElement.isConnected, true)
   assert.deepEqual(items, [current.container])
-  assert.deepEqual(loaded, [true])
+  assert.deepEqual(loaded, [current.container])
   assert.deepEqual(readiness, [true])
 
   current.cleanup()
@@ -272,4 +278,50 @@ it("removes the hidden Fireflies recovery listener when the trial closes", async
   setHidden(false)
   assert.equal(recoveries.size, 0)
   assert.equal(trial.container.backingResets, 0)
+})
+
+it("applies the measured Fireflies cap only while the owned Canvas is visible at the tested geometry", t => {
+  const browser = Object.assign(new EventTarget(), { innerWidth: 823, innerHeight: 384, devicePixelRatio: 3.75 })
+  const page = Object.assign(new EventTarget(), { hidden: false })
+  const element = { isConnected: true, offsetWidth: 823, offsetHeight: 384 }
+  const backing = { width: 300, height: 150 }
+  const container = { canvas: { domElement: element, renderCanvas: backing }, destroyed: false, fpsLimit: clockCap.stockFirefliesFpsLimit }
+  let observeResize
+  let disconnected = false
+  class ResizeObserver {
+    constructor(callback) { observeResize = callback }
+    observe(target) { assert.equal(target, element) }
+    disconnect() { disconnected = true }
+  }
+  for (const [name, value] of Object.entries({ window: browser, document: page, ResizeObserver })) {
+    const original = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+    t.after(() => {
+      if (original) Object.defineProperty(globalThis, name, original)
+      else delete globalThis[name]
+    })
+  }
+  const cleanup = clockCap.attachMeasuredFirefliesCap(container)
+  assert.equal(container.fpsLimit, 45, "an uncommitted backing keeps the stock cap")
+  Object.assign(backing, { width: 3086, height: 1440 })
+  observeResize()
+  assert.equal(container.fpsLimit, 62)
+  page.hidden = true
+  page.dispatchEvent(new Event("visibilitychange"))
+  assert.equal(container.fpsLimit, 45)
+  page.hidden = false
+  page.dispatchEvent(new Event("visibilitychange"))
+  assert.equal(container.fpsLimit, 62)
+  browser.innerWidth = 822
+  browser.dispatchEvent(new Event("resize"))
+  assert.equal(container.fpsLimit, 45)
+  browser.innerWidth = 823
+  browser.dispatchEvent(new Event("resize"))
+  assert.equal(container.fpsLimit, 62)
+  cleanup()
+  assert.equal(disconnected, true)
+  assert.equal(container.fpsLimit, 45)
+  browser.dispatchEvent(new Event("resize"))
+  page.dispatchEvent(new Event("visibilitychange"))
+  assert.equal(container.fpsLimit, 45, "former listeners cannot reapply the cap after unmount")
 })

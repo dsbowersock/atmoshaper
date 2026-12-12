@@ -7,6 +7,7 @@ import { loadSlim } from "@tsparticles/slim"
 import { cn } from "@/lib/utils"
 import type { BackgroundEffectProps, SparklesBackgroundOptions } from "./css-backgrounds"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { attachMeasuredFirefliesCap, stockFirefliesFpsLimit } from "./fireflies-clock-cap"
 import { observeFirefliesTrialFrame } from "./observe-fireflies-trial-frame"
 
 const DEFAULT_SPARKLES: Required<SparklesBackgroundOptions> = {
@@ -27,9 +28,10 @@ export default function MassageLabSparklesBackground({
   onRenderReadyChange,
   reduceMotion = false,
   sparkles,
+  installedFirefliesFullRefresh = false,
 }: BackgroundEffectProps) {
   const generatedId = useId()
-  const [hasLoaded, setHasLoaded] = useState(false)
+  const [container, setContainer] = useState<Container>()
   const sparklesMaxSize = sparkles?.maxSize
   const sparklesMinSize = sparkles?.minSize
   const sparklesParticleColor = sparkles?.particleColor
@@ -57,7 +59,7 @@ export default function MassageLabSparklesBackground({
       },
     },
     detectRetina: true,
-    fpsLimit: 45,
+    fpsLimit: stockFirefliesFpsLimit,
     fullScreen: {
       enable: false,
       zIndex: 0,
@@ -145,13 +147,21 @@ export default function MassageLabSparklesBackground({
   }), [reduceMotion, resolved])
 
   const handleParticlesLoaded = useCallback(async (container?: Container) => {
-    setHasLoaded(Boolean(container))
+    setContainer(container)
     if (container) watchParticleFieldCommit(container, reduceMotion)
   }, [reduceMotion])
 
+  useEffect(() => {
+    if (!installedFirefliesFullRefresh || onRenderReadyChange || reduceMotion || !container
+      || resolved.maxSize !== DEFAULT_SPARKLES.maxSize || resolved.minSize !== DEFAULT_SPARKLES.minSize
+      || resolved.particleDensity !== DEFAULT_SPARKLES.particleDensity || resolved.speed !== DEFAULT_SPARKLES.speed
+      || resolved.particleColor.toUpperCase() !== DEFAULT_SPARKLES.particleColor) return
+    return attachMeasuredFirefliesCap(container)
+  }, [container, installedFirefliesFullRefresh, onRenderReadyChange, reduceMotion, resolved])
+
   return (
     <div
-      className={cn(styles.effectLayer, styles.massageLabSparklesLayer, hasLoaded && styles.massageLabSparklesLoaded, className)}
+      className={cn(styles.effectLayer, styles.massageLabSparklesLayer, container && styles.massageLabSparklesLoaded, className)}
       aria-hidden="true"
     >
       <ParticlesProvider init={initSparklesParticles}>

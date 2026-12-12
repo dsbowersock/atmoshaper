@@ -196,6 +196,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   className?: string
   mainColor?: string
   orbColor?: string
+  /** Only the measured packaged decorative Clock can enable the stock Fireflies cap. */
+  installedFirefliesFullRefresh?: boolean
   sparkles?: SparklesBackgroundOptions
   gradientAnimation?: GradientAnimationOptions
   massageLabGradient?: MassageLabGradientOptions
