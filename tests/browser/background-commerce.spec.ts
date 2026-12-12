@@ -23,6 +23,12 @@ const expectedSignedInCartTriggerName = isBrowserQaDatabaseTargetAuthorized(proc
   ? "Open account cart with 1 item"
   : "Open AtmoShaper cart with 1 item"
 
+/** Keep the picker and pre-purchase checks tied to the same measured Note 8 profile. */
+async function expectStockNote8KaleidoscopeGuidance(observation: Locator) {
+  await expect(observation).toContainText("about 31 distinct background updates per second at five checkpoints during a 20-minute fullscreen landscape test at stock background settings with Motion On")
+  await expect(observation).toContainText("the stock Clock readout appearance, including its default glow, 12-hour digital digits and seconds hidden, at an 846 × 412 CSS-pixel viewport at DPR 3.5")
+}
+
 type CartItem = {
   productType: "background"
   productKey: string
@@ -777,7 +783,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("23–25 displayed frames per second")
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
-  await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("about 31 distinct background updates per second at stock settings across a 20-minute fullscreen landscape test")
+  await expectStockNote8KaleidoscopeGuidance(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/))
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("a slight hitch when the digits changed")
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("about 31 distinct background frames per second after 20 minutes in fullscreen landscape with 64 rays, distortion 50, intensity 5, Rotate 3D, speed 0.5 and the orange, blue, pink and navy palette")
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("796 × 384 CSS-pixel viewport at DPR 3.75")
@@ -3911,9 +3917,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated installed Canvas fallback averaged 35–36 compositor presentations per second")
   await expect(limitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("23–25 displayed frames per second")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
-  const kaleidoscopeObservation = limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)
-  await expect(kaleidoscopeObservation).toContainText("about 31 distinct background updates per second at five checkpoints during a 20-minute fullscreen landscape test at stock background settings with Motion On")
-  await expect(kaleidoscopeObservation).toContainText("the stock Clock readout appearance, including its default glow, 12-hour digital digits and seconds hidden, at an 846 × 412 CSS-pixel viewport at DPR 3.5")
+  await expectStockNote8KaleidoscopeGuidance(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/))
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("a slight hitch when the digits changed")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("about 31 distinct background frames per second after 20 minutes in fullscreen landscape with 64 rays, distortion 50, intensity 5, Rotate 3D, speed 0.5 and the orange, blue, pink and navy palette")
   await expect(limitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("796 × 384 CSS-pixel viewport at DPR 3.75")
