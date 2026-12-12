@@ -75,6 +75,7 @@ async function loseWebGL(canvas: Locator) {
 
 async function expectCss(host: Locator, blur: number) {
   await expect(host).toHaveAttribute("data-background-id", bubblesId)
+  await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "visible")
   await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "1")
   await expect(host.locator(bubbleLayer)).toHaveCSS("filter", new RegExp(`blur\\(${blur / 2}px\\)$`))
   await expect(host.locator("canvas")).toHaveCount(0)
@@ -87,7 +88,12 @@ function savedSettings(page: Page) {
 testWebGL("website Clock runs authored-default Bubbles on GPU and commits customized Bubbles on CSS", async ({ page, baseURL }) => {
   await seedPremiumClock(page, baseURL!)
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  const accountLoaded = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/account/preferences"
+      && response.request().method() === "GET" && response.ok(),
+  )
   await page.goto("/clock")
+  expect(await (await accountLoaded).finished()).toBeNull()
   // The transition underlay can briefly share the selected Clock's test ID.
   const host = page.getByTestId("chimer-premium-background")
     .and(page.locator('[data-background-fallback-only="false"]'))
@@ -106,7 +112,14 @@ testWebGL("website Clock runs authored-default Bubbles on GPU and commits custom
   await expect(effect).toHaveAttribute("data-active-renderer", "css")
   await expectCss(host, 62)
   expect(await savedSettings(page)).toMatchObject({ backgroundId: bubblesId, massageLabBubbleBlur: 40 })
+  const accountSaved = page.waitForResponse(response =>
+    new URL(response.url()).pathname === "/api/account/preferences" && response.request().method() === "PUT"
+      && response.ok() && response.request().postDataJSON()?.chimerSettings?.massageLabBubbleBlur === 62,
+  )
   await visual.getByRole("button", { name: "Apply", exact: true }).click()
+  expect(await (await accountSaved).json()).toMatchObject({
+    chimerSettings: { backgroundId: bubblesId, massageLabBubbleBlur: 62 },
+  })
   await expect.poll(() => savedSettings(page)).toMatchObject({ backgroundId: bubblesId, massageLabBubbleBlur: 62 })
   await page.reload()
   await expectCss(host, 62)
@@ -294,19 +307,29 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" })
     await seedBrowserHints(page, measuredModel, measuredVersion)
     await page.addInitScript(() => {
-      const locations = new WeakSet<WebGLUniformLocation>()
+      const locations = new WeakMap<WebGLUniformLocation, "tileX" | "tileY">()
+      const extents = new WeakMap<WebGLRenderingContext, Partial<Record<"tileX" | "tileY", number>>>()
       const lookup = WebGLRenderingContext.prototype.getUniformLocation
       WebGLRenderingContext.prototype.getUniformLocation = function (...args) {
         const location = lookup.apply(this, args)
-        if (args[1] === "tileX" && location) locations.add(location)
+        const name = args[1]
+        if (location && (name === "tileX" || name === "tileY")) locations.set(location, name)
         return location
       }
       const upload = WebGLRenderingContext.prototype.uniform4fv
       WebGLRenderingContext.prototype.uniform4fv = function (...args) {
-        if (args[0] && locations.has(args[0])) {
-          document.documentElement.dataset.tileWidth = String(Array.from(args[1])[3])
-        }
+        const name = args[0] ? locations.get(args[0]) : undefined
+        if (name) extents.set(this, { ...extents.get(this), [name]: Array.from(args[1])[3] })
         upload.apply(this, args)
+      }
+      const draw = WebGLRenderingContext.prototype.drawArrays
+      WebGLRenderingContext.prototype.drawArrays = function (...args) {
+        const tile = extents.get(this)
+        if (tile?.tileX !== undefined && tile.tileY !== undefined) {
+          document.documentElement.dataset.tileExtents = JSON.stringify([tile.tileX, tile.tileY])
+        }
+        extents.delete(this)
+        draw.apply(this, args)
       }
     })
     await page.goto("/clock")
@@ -323,16 +346,19 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
       await expect(clock).toBeVisible()
     }
     await assertCss()
-    await expect(page.locator("html")).not.toHaveAttribute("data-tile-width", /./)
+    await expect(page.locator("html")).not.toHaveAttribute("data-tile-extents", /./)
 
     const fullscreen = page.getByRole("button", { name: "Toggle fullscreen" })
     await fullscreen.click()
     await expect(effect).toHaveAttribute("data-active-renderer", "webgl")
     await expect(host.locator("canvas")).toBeVisible()
     await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "hidden")
-    await expect.poll(() => page.locator("html").getAttribute("data-tile-width"))
-      .toMatch(/^[1-9][0-9]*(?:\.[0-9]+)?$/)
-    expect(Number(await page.locator("html").getAttribute("data-tile-width"))).toBeLessThanOrEqual(4096)
+    const tileExtents = () => page.locator("html").getAttribute("data-tile-extents")
+    await expect.poll(async () => JSON.parse(await tileExtents() ?? "[]")).toHaveLength(2)
+    for (const extent of JSON.parse((await tileExtents())!) as number[]) {
+      expect(extent).toBeGreaterThan(0)
+      expect(extent).toBeLessThanOrEqual(4096)
+    }
     await expect(clock).toBeVisible()
 
     // A CSS transform can move a paused GPU frame without a resize or another draw.

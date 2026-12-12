@@ -53,7 +53,9 @@ function createReservationDatabase({
     orders: [],
     events: [],
     transactionCalls: 0,
+    nextCartItemId: productKeys.length + 1,
     nextOrderId: 1,
+    orderUpdateFilters: [],
     orderCreateConflict,
   }
 
@@ -129,7 +131,8 @@ function createReservationDatabase({
           Object.assign(current, update)
           return current
         }
-        const row = { ...create, id: "cart-item-" + (state.items.length + 1), createdAt: new Date(NOW.getTime() + state.items.length) }
+        const sequence = state.nextCartItemId++
+        const row = { ...create, id: "cart-item-" + sequence, createdAt: new Date(NOW.getTime() + sequence - 1) }
         state.items.push(row)
         return row
       },
@@ -181,6 +184,7 @@ function createReservationDatabase({
         return copyOrder(commitOrder(data))
       },
       async updateMany({ where, data }) {
+        state.orderUpdateFilters.push(where)
         let count = 0
         for (const order of state.orders) {
           if (!matchesOrder(order, where)) continue
@@ -383,6 +387,9 @@ describe("background order reservations", () => {
       assert.equal(state.events.filter(({ reasonCode }) => reasonCode === "SESSIONLESS_CHECKOUT_EXPIRED").length,
         mode === "expired" ? 1 : 0, mode)
       if (mode === "expired") {
+        // Keep the write guard even when the earlier read found no provider session.
+        assert.equal(state.orderUpdateFilters.length, 1)
+        assert.equal(state.orderUpdateFilters[0].stripeCheckoutSessionId, null)
         const refreshed = await getCommerceCartSnapshot({ prismaClient: database, userId: "user-1", now })
         assert.equal(refreshed.reservedOrder, null)
         await rejectsWithCode(() => prepareBackgroundOrder({

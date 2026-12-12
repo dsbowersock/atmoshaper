@@ -46,7 +46,10 @@ type CommerceSnapshot = {
   ownerships: Ownership[]
   cart: {
     items: CartItem[]
-    reservedOrder: { orderId: string; expiresAt: string } | null
+    reservedOrder: {
+      orderId: string; expiresAt: string
+      reviewedCart?: { items: CartItem[]; subtotalAmount: number; currency: "usd" }
+    } | null
     subtotalAmount: number
     currency: "usd"
     notices: Array<{ code: string; productKey: string }>
@@ -3675,6 +3678,57 @@ test("Clock credit preview retains the selected background when ownership refres
   expect(fixture.checkoutBodies).toEqual([])
 })
 
+test("Clock asks for new consent after a reserved checkout expires", async ({ context, page }, testInfo) => {
+  const baseURL = String(testInfo.project.use.baseURL)
+  const frozen = { items: [PRODUCTS[EQUALIZER_ID]], currency: "usd" as const, subtotalAmount: 100 }
+  const live = { items: [...frozen.items, PRODUCTS[DOTTED_GLOW_ID]], currency: "usd" as const, subtotalAmount: 200 }
+  const orderId = "expired-clock-reservation"
+  const fixture = await installCommerceFixture({
+    context, page, baseURL, projectName: testInfo.project.name,
+    initialSnapshot: emptySnapshot({
+      creditBalance: 0,
+      cart: {
+        ...live, notices: [],
+        reservedOrder: { orderId, expiresAt: "2099-01-01T00:00:00.000Z", reviewedCart: frozen },
+      },
+    }),
+  })
+  await enableFixtureClockPurchases(page, baseURL, fixture.sessionIdentity)
+  const submittedScopes: string[] = []
+  await page.route("**/api/background-commerce/checkout", async (route) => {
+    submittedScopes.push(route.request().postDataJSON().reviewedCartScope)
+    if (submittedScopes.length === 1) {
+      fixture.snapshot.cart.reservedOrder = null
+      await route.fulfill({ status: 409, json: { error: "STALE_CONCURRENCY" } })
+      return
+    }
+    await route.fulfill({ status: 503, json: { error: "TAX_NOT_READY" } })
+  })
+
+  await openClockBackground(page, "/clock?panel=background")
+  const cart = page.getByRole("dialog", { name: "Background" }).getByRole("region", { name: "Account cart" })
+  await cart.getByRole("button", { name: "Return to checkout" }).click()
+  const review = page.getByRole("dialog", { name: "Review checkout" })
+  const consent = review.getByRole("checkbox", { name: /accept the current Digital Purchases/i })
+  const continueToCheckout = review.getByRole("button", { name: "Continue to Checkout" })
+  await expect(review.getByText(EQUALIZER_NAME, { exact: true })).toBeVisible()
+  await expect(review.getByText(DOTTED_GLOW_NAME, { exact: true })).toHaveCount(0)
+  await consent.check()
+  await continueToCheckout.click()
+  await expect(review.getByText("Your cart changed. Please try again.")).toBeVisible()
+  await expect(review.getByText(EQUALIZER_NAME, { exact: true })).toBeVisible()
+  await expect(review.getByText(DOTTED_GLOW_NAME, { exact: true })).toBeVisible()
+  await expect(consent).not.toBeChecked()
+  await expect(continueToCheckout).toBeDisabled()
+  expect(submittedScopes).toEqual([reviewedBackgroundCartScope(frozen, orderId)])
+  await consent.check()
+  await continueToCheckout.click()
+  await expect.poll(() => submittedScopes).toEqual([
+    reviewedBackgroundCartScope(frozen, orderId),
+    reviewedBackgroundCartScope(live),
+  ])
+})
+
 test("Clock waits for verified checkout and keeps the purchase usable after membership ends", async ({ context, page }, testInfo) => {
   test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
@@ -4364,11 +4418,13 @@ for (const { verifier, moving, readyStatus } of [
     await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
     const firstReadyAt = Number(await page.locator("html").getAttribute("data-prismatic-first-ready-at"))
     expect(firstReadyAt).toBeGreaterThan(0)
-    const firstDraws = await draws()
-    expect(Number(firstDraws)).toBeGreaterThan(0)
+    expect(Number(await draws())).toBeGreaterThan(0)
     if (!moving) {
-      await page.clock.runFor(100)
-      expect(await draws()).toBe(firstDraws)
+      // Readiness can arrive before the initial ResizeObserver redraw.
+      await page.clock.runFor(500)
+      const settledDraws = await draws()
+      await page.clock.runFor(200)
+      expect(await draws()).toBe(settledDraws)
     }
     await page.clock.fastForward(20_000)
 

@@ -345,7 +345,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     await expect(page.locator('[data-offline-background="massage-lab-moving-gradient"]')).toBeVisible()
     await page.getByRole("button", { name: "Forget account access", exact: true }).click()
     await expect(page.getByText("Account access removed from this app. Downloads and free tools are unchanged.", { exact: true })).toBeVisible()
-    await page.evaluate(async () => { await window.__releaseOfflineVerification(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) })
+    await settlesWithin(page.evaluate(async () => { await window.__releaseOfflineVerification(); await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))) }), 12_000, "Offline catalog verification and browser frames did not settle")
     await expect(page.getByRole("button", { name: "Forget account access", exact: true })).toHaveCount(0)
     await expect(page.locator('[data-offline-background="massage-lab-moving-gradient"]')).toBeVisible()
     await page.reload()
@@ -381,6 +381,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await ownedClock.route(seedUrl, route => route.fulfill({ contentType: "text/html", body: "Synthetic offline Clock seed" }))
       clockPage = await ownedClock.newPage()
       clockPage.on("pageerror", error => ownedClockErrors.push(error.message))
+      clockPage.on("console", message => {
+        if (message.type() === "error") ownedClockErrors.push(message.text())
+      })
       await clockPage.addInitScript(() => {
         Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " AtmoShaperNativeTimer/1" })
       })
@@ -392,7 +395,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         now: issuedAt, premiumUntil: null, owned: [id],
       }, environment)
       await clockPage.goto(seedUrl)
-      await clockPage.evaluate(async stores => {
+      await settlesWithin(clockPage.evaluate(async stores => {
         for (const [dbName, storeName, key, value] of stores) {
           await new Promise((resolve, reject) => {
             const open = indexedDB.open(dbName, 1)
@@ -413,7 +416,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           version: 1,
           settings: { ...DEFAULT_CHIMER_SETTINGS, backgroundId: id, movingBackgroundEnabled: true },
         }],
-      ])
+      ]), 12_000, "Previous Tools single-SKU Clock IndexedDB seed did not settle")
       await clockPage.goto(entry)
       await expect(clockPage.getByTestId("home-launcher")).toBeVisible()
       await clockPage.evaluate(() => window.dispatchEvent(new CustomEvent("atmoshaper:native-navigation", {
@@ -673,10 +676,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         } else {
           await expect(ray).toHaveCSS("animation-name", "none")
           assert.ok(await ray.evaluate(element => Number(getComputedStyle(element).opacity) > 0))
-          const motionTracks = await skybreak.evaluate(async scene => {
+          const motionTracks = await settlesWithin(skybreak.evaluate(async scene => {
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
             return scene.getAnimations({ subtree: true }).length
-          })
+          }), 12_000, "Paused Skybreak frame check did not settle")
           assert.equal(motionTracks, 0, "Saved Motion Off paints a still without animation tracks")
         }
       }
@@ -1340,7 +1343,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const descentEpoch = await effectPage.evaluate(() => performance.timeOrigin)
         await effectPage.evaluate(() => window.atmoSetDescentFullscreen(true))
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
-        const authoredBackingResets = await authoredDescent.evaluate(async canvas => {
+        await expect(descentGpu).toHaveCount(1)
+        const sameSizeResize = await settlesWithin(authoredDescent.evaluate(async canvas => {
+          const scene = canvas.closest("[data-active-renderer]")
+          const compositeSelector = "canvas[data-descent-composite-surface]"
+          const composite = scene.querySelector(compositeSelector)
+          const initialAcquisitions = window.clockDescentAcquisitions.length
+          if (!composite?.isConnected || initialAcquisitions === 0) {
+            throw new Error("Expected an active Descent compositor before the same-size resize")
+          }
           const dimensions = ["width", "height"]
           let writes = 0
           for (const dimension of dimensions) {
@@ -1358,19 +1369,24 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             // Reassigning either backing dimension discards pixels, even at the same size.
             window.dispatchEvent(new Event("resize"))
             await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-            return writes
+            return {
+              authoredBackingResets: writes,
+              sameCompositor: composite.isConnected && scene.querySelector(compositeSelector) === composite,
+              newAcquisitions: window.clockDescentAcquisitions.length - initialAcquisitions,
+            }
           } finally {
             for (const dimension of dimensions) delete canvas[dimension]
           }
-        })
-        assert.equal(authoredBackingResets, 0, "Same-size resize retains the running Descent scene")
+        }), 12_000, "Descent same-size resize frames did not settle")
+        assert.deepEqual(sameSizeResize, { authoredBackingResets: 0, sameCompositor: true, newAcquisitions: 0 },
+          "Same-size resize retains the authored backing and running Descent compositor")
         await setDescentViewport(847)
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
-        const acquisitions = await effectPage.evaluate(async () => {
+        const acquisitions = await settlesWithin(effectPage.evaluate(async () => {
           // Both enabled and disabled paths briefly show Canvas on resize.
           for (let frame = 0; frame < 4; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
           return window.clockDescentAcquisitions
-        })
+        }), 12_000, "Descent ineligible viewport frame check did not settle")
         assert.ok(acquisitions.includes(846), "Instrumentation sees the eligible GPU acquisition")
         assert.ok(!acquisitions.includes(847), "Ineligible geometry cannot start the compositor")
         await expectAuthoredDescent()
@@ -1401,10 +1417,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
         await setDescentViewport(847)
         await expect.poll(() => descent.evaluate(scene => scene.getBoundingClientRect().width)).toBe(847)
-        const delayedAcquisitions = await effectPage.evaluate(async () => {
+        const delayedAcquisitions = await settlesWithin(effectPage.evaluate(async () => {
           for (let frame = 0; frame < 8; frame++) await new Promise(resolve => requestAnimationFrame(resolve))
           return window.clockDescentAcquisitions
-        })
+        }), 12_000, "Descent stale eligibility frame check did not settle")
         assert.ok(delayedAcquisitions.includes(846), "The held gate started from an eligible viewport")
         assert.ok(!delayedAcquisitions.includes(847), "A stale installed gate cannot acquire WebGL at 847 px")
         await expectAuthoredDescent()
@@ -1504,7 +1520,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         return tracks.length === 26 && tracks.every(track => track.playState === "paused")
       })).toBe(true)
       const frozenComets = await pausedComets.screenshot()
-      await effectPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+      await settlesWithin(effectPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))), 12_000, "Paused Signal Comets frame check did not settle")
       assert.ok(frozenComets.equals(await pausedComets.screenshot()), "Saved Motion Off preserves the painted frame")
       const cometsSvg = pausedComets.locator("svg")
       await cometsSvg.evaluate(svg => { svg.style.visibility = "hidden" })
@@ -1743,7 +1759,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             })
             assert.equal(continuingDraws, 0, id + " stays quiet through the full Motion Off interval")
             if (id === "massage-lab-vortex" || id === "massage-lab-wavy-background") {
-              const recovery = await canvas.evaluate(async element => {
+              const recovery = await settlesWithin(canvas.evaluate(async element => {
                 const context = element.getContext("2d")
                 const still = element.toDataURL()
                 const scale = context.getTransform().a
@@ -1762,12 +1778,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                   sameScale: context.getTransform().a === scale,
                   idle: window.clockTargetDraws === drawsAfterRestore,
                 }
-              })
+              }), 12_000, `${id} Canvas restoration frames did not settle`)
               assert.deepEqual(recovery, { erased: true, sameStill: true, sameScale: true, idle: true },
                 id + " restores the original still without restarting paused motion")
             }
             if (id === "massage-lab-vortex") {
-              const restoredAfterHiding = await canvas.evaluate(async element => {
+              const restoredAfterHiding = await settlesWithin(canvas.evaluate(async element => {
                 const still = element.toDataURL()
                 Object.defineProperty(document, "hidden", { configurable: true, value: true })
                 let erasedWhileHidden = false
@@ -1789,7 +1805,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                   sameStill: erasedWhileHidden && !element.hidden && restored === still && element.toDataURL() === restored,
                   idle: window.clockTargetDraws === drawsAfterShowing,
                 }
-              })
+              }), 12_000, "Hidden Vortex restoration frames did not settle")
               assert.deepEqual(restoredAfterHiding, { sameStill: true, idle: true },
                 "Vortex restores its still after hiding and remains idle across later frames")
             }
@@ -1881,6 +1897,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const schedule = window.setTimeout
         const clear = window.clearTimeout
         const heldDeadlines = new Set()
+        let replacementPaintedAtCancellation
         const witnessedContexts = new WeakSet()
         const paintedSurfaces = new WeakSet()
         let nextHeldDeadline = 0
@@ -1893,13 +1910,20 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           return nextHeldDeadline
         }
         window.clearTimeout = timer => {
-          if (!heldDeadlines.delete(timer)) clear(timer)
+          if (!heldDeadlines.delete(timer)) return clear(timer)
+          // The pending renderer can rearm the deadline on visibility changes.
+          // Witness the paint at cancellation for the actual WebGL replacement.
+          if (scene.dataset.activeRenderer === "webgl") {
+            const replacement = scene.querySelector("canvas[data-dotted-glow-clock-webgl]")
+            replacementPaintedAtCancellation = Boolean(replacement?.isConnected
+              && replacement !== window.clockShimmerLostSurface && paintedSurfaces.has(replacement))
+          }
         }
         window.finishShimmerSuccessDeadline = () => {
           window.setTimeout = schedule
           window.clearTimeout = clear
           HTMLCanvasElement.prototype.getContext = getContext
-          return heldDeadlines.size
+          return { remaining: heldDeadlines.size, replacementPaintedAtCancellation }
         }
         // Release the first visible paint only after the resized batch can finish setup.
         HTMLCanvasElement.prototype.getContext = function (...args) {
@@ -1946,8 +1970,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(() => shimmerGpu.evaluate(canvas => window.clockShimmerReplacementHasDots(canvas)),
         { message: "The replacement Shimmer GPU surface paints visible dots" }).toBe(true)
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A painted replacement GPU keeps native Clock ready")
-      assert.equal(await effectPage.evaluate(() => window.finishShimmerSuccessDeadline()), 0,
-        "Shimmer replacement cancels the native deadline")
+      assert.deepEqual(await effectPage.evaluate(() => window.finishShimmerSuccessDeadline()),
+        { remaining: 0, replacementPaintedAtCancellation: true },
+        "Shimmer replacement paints visible dots before canceling the native deadline")
 
       await loseShimmerWithFramesHeld()
       const expectHealthyPendingCanvas = async () => {
@@ -2105,12 +2130,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await openEffectPage()
       await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", true))
       await expect(shimmer.locator("canvas")).toBeVisible()
-      const frozenDots = await shimmer.locator("canvas").evaluate(async canvas => {
+      const frozenDots = await settlesWithin(shimmer.locator("canvas").evaluate(async canvas => {
         const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
         const before = canvas.toDataURL()
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
         return { hasDots: pixels.some((value, index) => index % 4 === 3 && value > 0), unchanged: canvas.toDataURL() === before }
-      })
+      }), 12_000, "Reduced-motion Shimmer frame check did not settle")
       assert.deepEqual(frozenDots, { hasDots: true, unchanged: true })
       await effectPage.setViewportSize(originalViewport)
 
@@ -2227,7 +2252,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             if (!motion) {
               await effectPage.emulateMedia({ reducedMotion: "reduce" })
               if (id === "massage-lab-glowing-stars") {
-                await effectPage.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+                await settlesWithin(effectPage.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve))), 12_000, "Glowing Stars reduced-motion frame did not settle")
               }
               const { selectedIndices: reducedIndices, ...afterMedia } = await readArtwork(false)
               assert.deepEqual(afterMedia, expected,
@@ -2240,25 +2265,25 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           } else if (id === "massage-lab-pixel-liquid") {
             const canvas = surface.locator("canvas")
             await expect(canvas).toBeVisible()
-            const changed = await canvas.evaluate(async element => {
+            const changed = await settlesWithin(canvas.evaluate(async element => {
               const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
               await nextFrame()
               await nextFrame()
               const first = element.toDataURL()
               for (let frame = 0; frame < 8; frame++) await nextFrame()
               return first !== element.toDataURL()
-            })
+            }), 12_000, "Simulation frame progression did not settle")
             assert.equal(changed, motion, "Simulation's visible frame follows native Motion Off")
             if (!motion) {
-              const unchanged = await canvas.evaluate(async element => {
+              const unchanged = await settlesWithin(canvas.evaluate(async element => {
                 const before = element.toDataURL()
                 await new Promise(resolve => setTimeout(resolve, 450))
                 window.dispatchEvent(new Event("resize"))
                 await new Promise(resolve => requestAnimationFrame(resolve))
                 return before === element.toDataURL()
-              })
+              }), 12_000, "Paused Simulation resize frame did not settle")
               assert.equal(unchanged, true, "A same-size resize preserves Simulation's paused frame")
-              const restored = await canvas.evaluate(async element => {
+              const restored = await settlesWithin(canvas.evaluate(async element => {
                 const before = element.toDataURL()
                 element.dispatchEvent(new Event("contextlost"))
                 // Setting the backing size clears pixels and drawing state,
@@ -2268,14 +2293,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                 element.dispatchEvent(new Event("contextrestored"))
                 await new Promise(resolve => requestAnimationFrame(resolve))
                 return before !== cleared && before === element.toDataURL()
-              })
+              }), 12_000, "Simulation restoration frame did not settle")
               assert.equal(restored, true, "Context restoration redraws the same frozen Simulation frame")
             }
           } else {
             await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
               message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,
             }).toBeGreaterThan(0)
-            const laterDraws = await effectPage.evaluate(async () => {
+            const laterDraws = await settlesWithin(effectPage.evaluate(async () => {
               const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
               // Wait for initial layout before counting the continuing frames.
               await nextFrame()
@@ -2283,21 +2308,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               const start = window.clockWebGlDraws
               for (let frame = 0; frame < 8; frame++) await nextFrame()
               return window.clockWebGlDraws - start
-            })
+            }), 12_000, `${id} WebGL motion frames did not settle`)
             assert.equal(laterDraws > 0, motion, `Only keep drawing ${id} when native motion is on`)
             if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether"].includes(id)) {
               assert.equal(await effectPage.evaluate(() => window.clockHasStillFrame), true,
                 `Paused ${id} keeps a visible frame`)
             }
             if (!motion && id === "massage-lab-liquid-ether") {
-              const repeatedDraws = await effectPage.evaluate(async () => {
+              const repeatedDraws = await settlesWithin(effectPage.evaluate(async () => {
                 const before = window.clockWebGlDraws
                 window.dispatchEvent(new Event("resize"))
                 await new Promise(resolve => requestAnimationFrame(resolve))
                 return window.clockWebGlDraws - before
-              })
+              }), 12_000, "Paused Liquid Ether resize frame did not settle")
               assert.equal(repeatedDraws, 0, "An unchanged paused viewport reuses its frame")
-              const visibilityDraws = await effectPage.evaluate(async () => {
+              const visibilityDraws = await settlesWithin(effectPage.evaluate(async () => {
                 const before = window.clockWebGlDraws
                 Object.defineProperty(document, "hidden", { configurable: true, value: true })
                 try {
@@ -2308,7 +2333,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                 document.dispatchEvent(new Event("visibilitychange"))
                 await new Promise(resolve => requestAnimationFrame(resolve))
                 return window.clockWebGlDraws - before
-              })
+              }), 12_000, "Paused Liquid Ether visibility frame did not settle")
               assert.equal(visibilityDraws, 0, "A paused frame stays the same when the Clock becomes visible again")
             }
           }

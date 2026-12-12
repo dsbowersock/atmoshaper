@@ -161,6 +161,7 @@ describe("background commerce snapshot normalization", () => {
     const cart = normalize(quote)
     assert.deepEqual(cart.reservedOrder, { ...reservation, reviewedCart: { ...quote, items: [frozen] } })
     assert.deepEqual(cart.items.map(({ productKey }) => productKey), ["aurora", "nomad"])
+    assert.equal(cart.subtotalAmount, 200)
     for (const malformed of [
       { ...quote, subtotalAmount: 200 },
       { ...quote, currency: "eur" },
