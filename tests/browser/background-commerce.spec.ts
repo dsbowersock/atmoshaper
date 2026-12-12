@@ -783,7 +783,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(guideLimitations.getByText(/Pale Blue Dot showed a dark globe at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
-  await expect(guideLimitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("in repeated fullscreen landscape web Clock tests on the Moto X Pure Edition (Android 7, Chrome 119)")
+  await expect(guideLimitations.getByText(/Nomad showed no visible motion at default settings/)).toContainText("The time remained readable.")
   const hexGridObservation = guideLimitations.getByText(/Hex grid’s updated renderer averaged 58 frames per second/)
   await expect(hexGridObservation).toContainText("separate 20-minute fullscreen landscape tests on the Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(hexGridObservation).toContainText("18 px hexes, 1 px joints, and 60% active hexes")
@@ -3615,6 +3616,7 @@ test("Clock reviews the exact permanent background collection before requesting 
     { id: "massage-lab-hole", label: "Descent" },
     { id: "massage-lab-3d-globe", label: "Pale Blue Dot" },
     { id: "massage-lab-faulty-terminal", label: "Scanline" },
+    { id: "massage-lab-pixel-blast", label: "Nomad" },
     { id: "massage-lab-twisted-cubes", label: "Hypercube" },
     { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
     { id: "massage-lab-galaxy", label: "Constellations" },
@@ -3680,6 +3682,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Skybreak averaged about 25 frames per second/)).toContainText("43 frames per second near the end of a separate 20-minute fullscreen landscape test with Motion On, the default ray controls, a purple backdrop (#27113E), and light blue rays (#79E5FA)")
   await expect(limitations.getByText(/Pale Blue Dot showed a dark globe at default settings/)).toContainText("The time remained readable.")
   await expect(limitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("The cause is still unknown.")
+  await expect(limitations.getByText(/Nomad showed no visible motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   const hexGridObservation = limitations.getByText(/Hex grid’s updated renderer averaged 58 frames per second/)
   await expect(hexGridObservation).toContainText("Both used the original colors and Motion On")
   await expect(hexGridObservation).toContainText("the original renderer averaged about 19 and 4 frames per second at those settings")

@@ -50,7 +50,10 @@ function getObservedLimitation({ id, label }: ReviewedBackground) {
     return `${label} showed a dark globe at default settings in repeated fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}. The time remained readable.`
   }
   if (id === "massage-lab-faulty-terminal") {
-    return `With ${label} at default settings, the screen appeared black in a fullscreen landscape web Clock test on the ${MOTO_X_BROWSER}. The cause is still unknown.`
+    return `With ${label} at default settings, the screen appeared black, including the time, in repeated fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}. The cause is still unknown.`
+  }
+  if (id === "massage-lab-pixel-blast") {
+    return `${label} showed no visible motion at default settings in repeated fullscreen landscape web Clock tests on the ${MOTO_X_BROWSER}. The time remained readable.`
   }
   if (id === "massage-lab-photon-beam") {
     return `${label} showed long pauses with alternate colors in fullscreen landscape on the ${NOTE_8_INSTALLED} in the installed Clock. With the pink and light blue preset, the updated animation drew 33 distinct background frames per second near the end of a 20-minute test with Motion On, default effect controls and the digital readout in an 846 × 412 fullscreen landscape Clock viewport. On the ${S22_ULTRA_INSTALLED} with WebView 158, a short Previous Tools fullscreen landscape test with 64 lines, 64 signals, bloom strength 6, and bloom radius 1.5 averaged about 6 displayed frames per second.`

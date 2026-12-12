@@ -624,3 +624,10 @@ The signed stock profile used the Note 8 installed Clock with Android 9, WebView
 Four matched held shader frames were byte-identical to the earlier renderer's output. The coarse opening screenshot bracket remained inconclusive for this dark artwork. A separate native video of the exact timer had changing artwork in all 188 adjacent decoded frames and preserved readable digits and fullscreen controls. The actual dedicated WebView matched the source predicate, shader inputs, timer readiness, and saved preset on initial launch and native reopen. The synthetic fixture was removed and the device state restored.
 
 The S22 Ultra saved Motion Off and On round trips for Ember Iris and Monolight also passed separately. Each held one visible phase-zero draw with Motion Off and resumed advancing after Motion On. Both journeys retained the saved appearance and synthetic access and restored the device state.
+
+
+## December 12 Moto X default Scanline and Nomad diagnostics
+
+On Moto X Pure Edition with Android 7 and Chrome 119, stock Scanline reproduced a completely black native screen after entering ordinary web Clock fullscreen landscape. The DOM still reported the selected background, visible white digits, and a 732 × 412 CSS-pixel fullscreen view. The renderer submitted WebGL draws. The windowed screenshot contained visible content, and the browser compositor screenshot request timed out after fullscreen. The cause remains open. The temporary tab closed, and the original Clock view, display, rotation and radios were verified.
+
+Stock Nomad used the same fullscreen profile. The shader clock advanced at its authored speed and the active WebGL renderer submitted about 60 draws per second, while all guarded native background pairs remained visually unchanged. A late independent read of the actual 1464 × 824 default framebuffer found zero alpha at every pixel despite populated RGB channels and no GL errors. Clock digits remained readable. The temporary tab closed and the original device state was restored. This identifies a transparent rendered background on the measured Moto X profile. A first-allocation comparison remains open.
