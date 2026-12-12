@@ -9,7 +9,31 @@ const source = readFileSync(new URL(
   import.meta.url,
 ), "utf8")
 
-function trialHarness() {
+function trialHarness(t) {
+  // Keep the layout recovery timer under this test's control so ownership
+  // cleanup can be checked without waiting for any real browser deadline.
+  const recoveries = new Set()
+  const browserWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
+  let nextRecovery = 0
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      setTimeout(_callback, delay) {
+        assert.equal(delay, 1_000)
+        const recovery = ++nextRecovery
+        recoveries.add(recovery)
+        return recovery
+      },
+    },
+  })
+  t.after(() => {
+    if (browserWindow) Object.defineProperty(globalThis, "window", browserWindow)
+    else delete globalThis.window
+  })
+  const clearTimer = globalThis.clearTimeout
+  t.mock.method(globalThis, "clearTimeout", timer => {
+    if (!recoveries.delete(timer)) clearTimer(timer)
+  })
   const document = { createElement }
   function createElement(tag) {
     const node = {
@@ -66,11 +90,13 @@ function trialHarness() {
             element.append(canvas)
           }
           const container = {
-            canvas,
+            canvas: { domElement: canvas, initPlugins() {} },
             id: { description: id },
             destroyed: false,
+            plugins: [],
             destroy() {
               this.destroyed = true
+              for (const plugin of this.plugins) plugin.destroy?.()
               if (generated) canvas.remove()
               items.splice(items.indexOf(this), 1)
             },
@@ -88,7 +114,7 @@ function trialHarness() {
     "./observe-fireflies-trial-frame": {
       observeFirefliesTrialFrame(container, observedLayer, onReady) {
         assert.equal(observedLayer, layer)
-        assert.equal(container.canvas.isConnected, true)
+        assert.equal(container.canvas.domElement.isConnected, true)
         onReady(true)
         return () => onReady(false)
       },
@@ -103,36 +129,38 @@ function trialHarness() {
     return { ...requests.at(-1), cleanup }
   }
 
-  return { start, readiness, loaded, items }
+  return { start, readiness, loaded, items, recoveries }
 }
 
-it("keeps the current Fireflies canvas visible when a previous palette load resolves last", async () => {
-  const { start, readiness, loaded, items } = trialHarness()
+it("keeps the current Fireflies canvas visible when a previous palette load resolves last", async t => {
+  const { start, readiness, loaded, items, recoveries } = trialHarness(t)
   const stale = start("#EAF6FF")
   stale.cleanup()
   const current = start("#FF6622")
 
   current.resolve(current.container)
   await current.promise
-  assert.equal(current.container.canvas.isConnected, true)
+  assert.equal(current.container.canvas.domElement.isConnected, true)
 
   stale.resolve(stale.container)
   await stale.promise
   assert.equal(stale.container.destroyed, true)
-  assert.equal(current.container.canvas.isConnected, true, "stale cleanup removed the active canvas")
+  assert.equal(current.container.canvas.domElement.isConnected, true, "stale cleanup removed the active canvas")
   assert.equal(stale.element.isConnected, false)
   assert.equal(current.color, "#FF6622")
   assert.deepEqual(loaded, [true])
   assert.deepEqual(readiness, [true])
+  assert.equal(recoveries.size, 1)
 
   current.cleanup()
   assert.deepEqual(items, [])
+  assert.equal(recoveries.size, 0)
   assert.equal(current.element.isConnected, false)
   assert.deepEqual(readiness, [true, false])
 })
 
-it("removes a rejected Fireflies attempt and lets a later palette load start", async () => {
-  const { start, readiness, loaded, items } = trialHarness()
+it("removes a rejected Fireflies attempt and lets a later palette load start", async t => {
+  const { start, readiness, loaded, items, recoveries } = trialHarness(t)
   const failed = start("#EAF6FF")
   failed.reject(new Error("Canvas transfer failed"))
   await assert.rejects(failed.promise, /Canvas transfer failed/)
@@ -144,35 +172,37 @@ it("removes a rejected Fireflies attempt and lets a later palette load start", a
   const current = start("#FF6622")
   current.resolve(current.container)
   await current.promise
-  assert.equal(current.container.canvas.isConnected, true)
+  assert.equal(current.container.canvas.domElement.isConnected, true)
   assert.deepEqual(loaded, [true])
   assert.deepEqual(readiness, [true])
 
   current.cleanup()
   assert.deepEqual(items, [])
+  assert.equal(recoveries.size, 0)
   assert.deepEqual(readiness, [true, false])
 })
 
-it("keeps the replacement Fireflies canvas connected when a cancelled load rejects last", async () => {
-  const { start, readiness, loaded, items } = trialHarness()
+it("keeps the replacement Fireflies canvas connected when a cancelled load rejects last", async t => {
+  const { start, readiness, loaded, items, recoveries } = trialHarness(t)
   const cancelled = start("#EAF6FF")
   cancelled.cleanup()
   const current = start("#FF6622")
 
   current.resolve(current.container)
   await current.promise
-  assert.equal(current.container.canvas.isConnected, true)
+  assert.equal(current.container.canvas.domElement.isConnected, true)
 
   cancelled.reject(new Error("Canvas transfer failed"))
   await assert.rejects(cancelled.promise, /Canvas transfer failed/)
   assert.equal(cancelled.container.destroyed, true)
   assert.equal(cancelled.element.isConnected, false)
-  assert.equal(current.container.canvas.isConnected, true)
+  assert.equal(current.container.canvas.domElement.isConnected, true)
   assert.deepEqual(items, [current.container])
   assert.deepEqual(loaded, [true])
   assert.deepEqual(readiness, [true])
 
   current.cleanup()
   assert.deepEqual(items, [])
+  assert.equal(recoveries.size, 0)
   assert.deepEqual(readiness, [true, false])
 })
