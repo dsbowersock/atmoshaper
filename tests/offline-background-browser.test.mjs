@@ -2300,15 +2300,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             await expect.poll(() => effectPage.evaluate(() => window.clockWebGlDraws), {
               message: `Initial packaged WebGL draw for ${id} with motion ${motion ? "on" : "off"}`,
             }).toBeGreaterThan(0)
-            const laterDraws = await settlesWithin(effectPage.evaluate(async () => {
+            const laterDraws = await settlesWithin(effectPage.evaluate(async motion => {
               const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve))
               // Wait for initial layout before counting the continuing frames.
               await nextFrame()
               await nextFrame()
               const start = window.clockWebGlDraws
-              for (let frame = 0; frame < 8; frame++) await nextFrame()
+              // A moving renderer only needs one new draw as a witness. Still
+              // keep the full observation for Motion Off to catch late draws.
+              for (let frame = 0; frame < 8 && (!motion || window.clockWebGlDraws === start); frame++) await nextFrame()
               return window.clockWebGlDraws - start
-            }), 12_000, `${id} WebGL motion frames did not settle`)
+            }, motion), 12_000, `${id} WebGL motion ${motion ? "on" : "off"} frames did not settle`)
             assert.equal(laterDraws > 0, motion, `Only keep drawing ${id} when native motion is on`)
             if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether"].includes(id)) {
               assert.equal(await effectPage.evaluate(() => window.clockHasStillFrame), true,
