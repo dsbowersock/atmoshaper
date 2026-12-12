@@ -2,6 +2,7 @@ import { expect, test, type BrowserContext, type Locator, type Page } from "@pla
 import { isBrowserQaDatabaseTargetAuthorized } from "../../scripts/assert-browser-qa-database-target.mjs"
 import { centerCarouselItem } from "./carousel-test-helpers"
 import type { BackgroundCollectionOffer } from "../../lib/commerce/background-collection"
+import { reviewedBackgroundCartScope } from "../../lib/commerce/reviewed-cart-scope"
 import { installSignedInUserFixture, projectDatabaseFreeAccountBootstrap, removeSignedInUserFixture } from "./signed-in-user-fixture"
 
 const USER_ID = "background-commerce-browser-user"
@@ -3727,6 +3728,9 @@ test("Clock waits for verified checkout and keeps the purchase usable after memb
     combinedConsentAccepted: true,
     purchaseCountry: "US",
     returnPath: "/clock?panel=background",
+    reviewedCartScope: reviewedBackgroundCartScope({
+      items: [PRODUCTS[EQUALIZER_ID]], currency: "usd", subtotalAmount: 100,
+    }),
   }])
   expect(await page.evaluate((key) => JSON.parse(sessionStorage.getItem(key) ?? "null"), RETURN_STORAGE_KEY)).toMatchObject({
     orderId: checkoutOrder.id,

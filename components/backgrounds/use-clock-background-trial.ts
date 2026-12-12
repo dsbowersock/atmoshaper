@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react"
 import type { BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
 
 export const CLOCK_TRIAL_DIALOG_CLASS = "inset-0 z-[10041] h-dvh max-w-none translate-x-0 translate-y-0 border-0 p-0 sm:rounded-none data-[state=open]:animate-none data-[state=closed]:animate-none [&>button:last-child]:hidden"
@@ -14,11 +14,17 @@ export function useClockBackgroundTrial(open: boolean, onEnd?: () => void) {
     dialogRef.current = element
   }, [])
   const triggerRef = useRef<HTMLButtonElement | null>(null)
-  const attemptRef = useRef<{ element: HTMLDivElement; entered: boolean } | null>(null)
+  const attemptRef = useRef<{ element: HTMLDivElement; entered: boolean; stopObserving: () => void } | null>(null)
+  const onEndRef = useRef(onEnd)
+
+  useLayoutEffect(() => {
+    onEndRef.current = onEnd
+  }, [onEnd])
 
   const releaseFullscreen = useCallback(() => {
     const attempt = attemptRef.current
     attemptRef.current = null
+    attempt?.stopObserving()
     if (attempt && document.fullscreenElement === attempt.element) {
       void document.exitFullscreen().catch(() => {})
     }
@@ -27,23 +33,8 @@ export function useClockBackgroundTrial(open: boolean, onEnd?: () => void) {
   const end = useCallback(() => {
     releaseFullscreen()
     setSelected(null)
-    onEnd?.()
-  }, [onEnd, releaseFullscreen])
-
-  useEffect(() => {
-    if (!open || !selected) return
-    const handleFullscreenChange = () => {
-      const attempt = attemptRef.current
-      if (!attempt) return
-      if (document.fullscreenElement === attempt.element) {
-        attempt.entered = true
-      } else if (attempt.entered) {
-        end()
-      }
-    }
-    document.addEventListener("fullscreenchange", handleFullscreenChange)
-    return () => document.removeEventListener("fullscreenchange", handleFullscreenChange)
-  }, [end, open, selected])
+    onEndRef.current?.()
+  }, [releaseFullscreen])
 
   useEffect(() => {
     if (!open) {
@@ -77,14 +68,27 @@ export function useClockBackgroundTrial(open: boolean, onEnd?: () => void) {
     const element = dialogRef.current
     if (!element?.requestFullscreen) return
 
-    // Invoke the request within the user's click activation. If it resolves
-    // after exit, release only this request's fullscreen element.
-    const attempt = { element, entered: false }
+    // Observe the same attempt before requesting fullscreen. React can move
+    // the trial scene into the dialog while native entry and exit are in flight.
+    const observe = () => {
+      if (attemptRef.current !== attempt) return
+      if (document.fullscreenElement === element) attempt.entered = true
+      else if (attempt.entered) end()
+    }
+    const attempt = {
+      element,
+      entered: false,
+      stopObserving: () => document.removeEventListener("fullscreenchange", observe),
+    }
+    attemptRef.current?.stopObserving()
     attemptRef.current = attempt
+    document.addEventListener("fullscreenchange", observe)
+    // Call within the user's click activation. A late success releases only
+    // fullscreen entered by this request.
     void element.requestFullscreen().then(() => {
       if (document.fullscreenElement !== element) return
       if (attemptRef.current === attempt) {
-        // The browser can finish the request before the React effect listens.
+        // The operation can resolve before its native change event arrives.
         attempt.entered = true
       } else if (attemptRef.current === null) {
         void document.exitFullscreen().catch(() => {})
