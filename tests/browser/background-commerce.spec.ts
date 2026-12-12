@@ -785,6 +785,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Pale Blue Dot showed a dark globe at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("in repeated fullscreen landscape web Clock tests on the Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Nomad showed no visible motion at default settings/)).toContainText("The time remained readable.")
+  await expect(guideLimitations.getByText(/Fireflies ran below the smooth-motion target/)).toContainText("Motion On in fullscreen landscape in the installed Clock")
   const hexGridObservation = guideLimitations.getByText(/Hex grid’s updated renderer averaged 58 frames per second/)
   await expect(hexGridObservation).toContainText("separate 20-minute fullscreen landscape tests on the Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(hexGridObservation).toContainText("18 px hexes, 1 px joints, and 60% active hexes")
@@ -2064,6 +2065,7 @@ for (const effect of [
     const playbackStatus = effect.id === "massage-lab-dither" ? "Still preview" : "Preview playing"
     const host = preview.getByTestId("clock-trial-background")
     await pollTrialWithClock(page, () => status.textContent()).toBe(playbackStatus)
+    const firstPresentedAt = await page.evaluate(() => Date.now())
     const themeColor = preview.getByRole("button", { name: "Theme color picker" })
     await themeColor.click()
     await preview.getByRole("textbox", { name: "Theme color hex value" }).fill("#000000")
@@ -2079,7 +2081,12 @@ for (const effect of [
     await expect(themeColor).not.toHaveText("#000000")
     await pollTrialWithClock(page, () => status.textContent()).toBe(playbackStatus)
 
-    await page.clock.fastForward(15_100)
+    // Reset restores the renderer while its original expiry remains in force.
+    const untilBeforeExpiry = firstPresentedAt + 29_000 - await page.evaluate(() => Date.now())
+    expect(untilBeforeExpiry).toBeGreaterThan(0)
+    await page.clock.fastForward(untilBeforeExpiry)
+    await expect(status).toHaveText(playbackStatus)
+    await page.clock.fastForward(1_250)
     await expect(preview).toHaveCount(0)
   })
 }
@@ -3617,6 +3624,7 @@ test("Clock reviews the exact permanent background collection before requesting 
     { id: "massage-lab-3d-globe", label: "Pale Blue Dot" },
     { id: "massage-lab-faulty-terminal", label: "Scanline" },
     { id: "massage-lab-pixel-blast", label: "Nomad" },
+    { id: "massage-lab-sparkles", label: "Fireflies" },
     { id: "massage-lab-twisted-cubes", label: "Hypercube" },
     { id: "massage-lab-prismatic-burst", label: "Kaleidoscope Rays" },
     { id: "massage-lab-galaxy", label: "Constellations" },
@@ -3683,6 +3691,9 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Pale Blue Dot showed a dark globe at default settings/)).toContainText("The time remained readable.")
   await expect(limitations.getByText(/With Scanline at default settings, the screen appeared black/)).toContainText("The cause is still unknown.")
   await expect(limitations.getByText(/Nomad showed no visible motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
+  const firefliesObservation = limitations.getByText(/Fireflies ran below the smooth-motion target/)
+  await expect(firefliesObservation).toContainText("29.5 background updates per second on the Galaxy Note 8 (Android 9, WebView 119)")
+  await expect(firefliesObservation).toContainText("29.9 on the Galaxy S22 Ultra (Android 16, installed Clock) with WebView 158.0.8127.92")
   const hexGridObservation = limitations.getByText(/Hex grid’s updated renderer averaged 58 frames per second/)
   await expect(hexGridObservation).toContainText("Both used the original colors and Motion On")
   await expect(hexGridObservation).toContainText("the original renderer averaged about 19 and 4 frames per second at those settings")
@@ -3693,8 +3704,11 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("updated animation drew 33 distinct background frames per second")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("with 64 lines, 64 signals, bloom strength 6, and bloom radius 1.5")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
-  await expect(limitations).toContainText("23 frames per second near the end of a 20-minute fullscreen portrait test with alternate colors")
-  await expect(limitations).toContainText("50 frames per second near the end of a 20-minute fullscreen landscape test at default settings")
+  const signalCometsObservation = limitations.getByText(/Signal Comets moved unevenly with long gaps/)
+  await expect(signalCometsObservation).toContainText("23 compositor presentations per second near the end of a 20-minute fullscreen portrait test with alternate colors")
+  await expect(signalCometsObservation).toContainText("50 compositor presentations per second near the end of a 20-minute fullscreen landscape test at default settings")
+  await expect(signalCometsObservation).toContainText("57 compositor presentations per second in the same installed profile")
+  await expect(signalCometsObservation).toContainText("56 compositor presentations per second")
   await expect(limitations).not.toContainText(DOTTED_GLOW_NAME)
   await expect(review.getByText("You can still buy for another device.")).toBeVisible()
   await review.getByRole("button", { name: `Try ${DOTTED_GLOW_NAME} fullscreen preview` }).click()
@@ -3872,6 +3886,8 @@ for (const { id, label } of [
     })
     const status = preview.getByRole("status")
     await pollTrialWithClock(page, () => page.evaluate(() => Reflect.get(window, "trialWebGL1Sample").samples)).toBeGreaterThan(0)
+    // Give the host's presentation frames time to publish a premature readiness report.
+    await page.clock.runFor(50)
     await expect(status).toHaveText("Loading preview…")
     await page.evaluate(() => { Reflect.get(window, "trialWebGL1Sample").blank = false })
     await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")

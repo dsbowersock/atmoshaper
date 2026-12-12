@@ -97,8 +97,23 @@ async function closeOfflineFixture(fixture, label, preserveFailure = false) {
     await settlesWithin(fixture.close(), 5_000, label + " did not close")
   } catch (error) {
     if (!preserveFailure) throw error
-    console.warn(label + " cleanup unavailable", error.message)
+    console.warn(label + " cleanup unavailable", error instanceof Error ? error.message : String(error))
   }
+}
+
+/** Always attempt both bounded closes and preserve the earliest failure. */
+async function closeOfflineFixtures(fixtures, preserveFailure) {
+  let cleanupFailure
+  let cleanupFailed = false
+  for (const [fixture, label] of fixtures) {
+    try {
+      await closeOfflineFixture(fixture, label, preserveFailure || cleanupFailed)
+    } catch (error) {
+      cleanupFailure = error
+      cleanupFailed = true
+    }
+  }
+  if (cleanupFailed) throw cleanupFailure
 }
 
 /** Give Ember Iris one transient zero measurement after its real WebGL canvas mounts. */
@@ -1581,9 +1596,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           return { bitmap: snapshot.toDataURL(), hasParticles: pixels.some((value, index) => index % 4 === 3 && value > 0) }
         })
         await expect.poll(async () => (await frame()).hasParticles).toBe(true)
+        await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
         const firstFrame = await frame()
         if (droppedCommit) {
-          await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
           const receipt = () => canvas.evaluate(element => window.readFirefliesCommitProbe(element))
           const committed = await receipt()
           assert.ok(committed.suppressedClears >= (motion ? 3 : 1), "Owned startup draws were deliberately unpresented")
@@ -1598,15 +1613,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return next.hasParticles && next.bitmap !== firstFrame.bitmap && (await receipt()).committedClears > committed.committedClears
             }, { message: "The recovered Fireflies keep drawing different visible particle frames" }).toBe(true)
             assert.deepEqual((await receipt()).resets, committed.resets, "The running canvas does not reset again")
-            continue
+          } else {
+            assert.equal(committed.committedClears, 1, "One public draw committed the recovered still")
+            await new Promise(resolve => setTimeout(resolve, 350))
+            assert.deepEqual(await frame(), firstFrame)
+            assert.deepEqual(await receipt(), committed, "The recovered still does not redraw or reset while idle")
           }
-          assert.equal(committed.committedClears, 1, "One public draw committed the recovered still")
-          await new Promise(resolve => setTimeout(resolve, 350))
-          assert.deepEqual(await frame(), firstFrame)
-          assert.deepEqual(await receipt(), committed, "The recovered still does not redraw or reset while idle")
-          continue
-        }
-        if (motion) {
+        } else if (motion) {
           await expect.poll(async () => (await frame()).bitmap).not.toBe(firstFrame.bitmap)
         } else {
           await new Promise(resolve => setTimeout(resolve, 350))
@@ -1618,6 +1631,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           await new Promise(resolve => setTimeout(resolve, 350))
           assert.deepEqual(await frame(), resized)
         }
+        assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Fireflies stays ready after the motion check")
       }
       await effectPage.setViewportSize(firefliesViewport)
 
@@ -1714,7 +1728,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                 id + " restores the original still without restarting paused motion")
             }
             if (id === "massage-lab-vortex") {
-              const restoredAfterHiding = await canvas.evaluate(element => {
+              const restoredAfterHiding = await canvas.evaluate(async element => {
                 const still = element.toDataURL()
                 Object.defineProperty(document, "hidden", { configurable: true, value: true })
                 let erasedWhileHidden = false
@@ -1727,9 +1741,18 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                   delete document.hidden
                   document.dispatchEvent(new Event("visibilitychange"))
                 }
-                return erasedWhileHidden && !element.hidden && element.toDataURL() === still
+                const restored = element.toDataURL()
+                const drawsAfterShowing = window.clockTargetDraws
+                for (let index = 0; index < 4; index++) {
+                  await new Promise(resolve => requestAnimationFrame(resolve))
+                }
+                return {
+                  sameStill: erasedWhileHidden && !element.hidden && restored === still && element.toDataURL() === restored,
+                  idle: window.clockTargetDraws === drawsAfterShowing,
+                }
               })
-              assert.equal(restoredAfterHiding, true, "Vortex retains its still when the context restores while hidden")
+              assert.deepEqual(restoredAfterHiding, { sameStill: true, idle: true },
+                "Vortex restores its still after hiding and remains idle across later frames")
             }
           }
           assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), id + " stays ready during the motion check")
@@ -2104,8 +2127,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                       && Number(getComputedStyle(layer.parentElement).opacity) > 0)),
                 }
               }
-              const glows = () => [...element.querySelectorAll("div > span > span + span")].filter(layer =>
-                layer.getAnimations().some(animation => animation.effect?.target === layer))
+              // Count every grid cell to preserve the identity of selected glow slots.
+              const glows = () => [...element.querySelectorAll(":scope > div > span")].flatMap((cell, index) => {
+                const layer = cell.children[1]
+                return layer?.getAnimations().some(animation => animation.effect?.target === layer)
+                  ? [{ layer, index }] : []
+              })
               const selected = glows()
               if (waitForSelection) await new Promise(resolve => setTimeout(resolve, 3_250))
               const later = glows()
@@ -2113,17 +2140,26 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                 paused: animations().every(animation => ["paused", "finished"].includes(animation.playState)),
                 hasAnimations: animations().length > 0,
                 visibleArt: motion || (selected.length > 0 && selected.length === later.length
-                  && selected.every((layer, index) => layer === later[index]
+                  && selected.every(({ layer }, index) => layer === later[index].layer
                     && Number(getComputedStyle(layer).opacity) > 0)),
+                selectedIndices: later.map(({ index }) => index),
               }
             }, { id, motion, waitForSelection })
             const expected = { paused: !motion, hasAnimations: true, visibleArt: true }
-            assert.deepEqual(await readArtwork(!motion), expected,
+            const { selectedIndices, ...beforeMedia } = await readArtwork(!motion)
+            assert.deepEqual(beforeMedia, expected,
               `${id} keeps its authored artwork visible and follows saved motion`)
             if (!motion) {
               await effectPage.emulateMedia({ reducedMotion: "reduce" })
-              assert.deepEqual(await readArtwork(false), expected,
+              if (id === "massage-lab-glowing-stars") {
+                await effectPage.evaluate(() => new Promise(resolve => requestAnimationFrame(resolve)))
+              }
+              const { selectedIndices: reducedIndices, ...afterMedia } = await readArtwork(false)
+              assert.deepEqual(afterMedia, expected,
                 `${id} keeps the same static artwork with system reduced motion`)
+              if (id === "massage-lab-glowing-stars") {
+                assert.deepEqual(reducedIndices, selectedIndices, "Reduced motion preserves the selected glow layers")
+              }
               await effectPage.emulateMedia({ reducedMotion: "no-preference" })
             }
           } else if (id === "massage-lab-pixel-liquid") {
@@ -2243,10 +2279,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     console.error(JSON.stringify({ errors, foreign, body }))
     throw error
   } finally {
-    try {
-      await closeOfflineFixture(context, "Offline Clock context", testFailed)
-    } finally {
-      await closeOfflineFixture(browser, "Offline Clock browser", testFailed)
-    }
+    await closeOfflineFixtures([
+      [context, "Offline Clock context"],
+      [browser, "Offline Clock browser"],
+    ], testFailed)
   }
 })

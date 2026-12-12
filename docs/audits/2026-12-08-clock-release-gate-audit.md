@@ -631,3 +631,16 @@ The S22 Ultra saved Motion Off and On round trips for Ember Iris and Monolight a
 On Moto X Pure Edition with Android 7 and Chrome 119, stock Scanline reproduced a completely black native screen after entering ordinary web Clock fullscreen landscape. The DOM still reported the selected background, visible white digits, and a 732 × 412 CSS-pixel fullscreen view. The renderer submitted WebGL draws. The windowed screenshot contained visible content, and the browser compositor screenshot request timed out after fullscreen. The cause remains open. The temporary tab closed, and the original Clock view, display, rotation and radios were verified.
 
 Stock Nomad used the same fullscreen profile. The shader clock advanced at its authored speed and the active WebGL renderer submitted about 60 draws per second, while all guarded native background pairs remained visually unchanged. A late independent read of the actual 1464 × 824 default framebuffer found zero alpha at every pixel despite populated RGB channels and no GL errors. Clock digits remained readable. The temporary tab closed and the original device state was restored. This identifies a transparent rendered background on the measured Moto X profile. A first-allocation comparison remains open.
+
+## December 12 installed Fireflies timing
+
+The signed stock Fireflies cases measured 29.51 distinct Canvas updates per second on the Galaxy Note 8 with Android 9 and WebView 119.0.6045.67, and 29.88 on the Galaxy S22 Ultra with Android 16 and WebView 158.0.8127.92. Both used the installed Clock in fullscreen landscape with default settings and Motion On.
+
+Two Note 8 diagnostics compared separate caps with the same 846 × 412 CSS-pixel Clock, DPR 3.5, stock appearance, Motion On, and USB power. Both completed 20 minutes, showed visible motion in the native captures, kept the Clock digits readable, and retained the saved preset and intended elapsed animation time.
+
+| Diagnostic cap | Minute 0 distinct updates/s | Minute 10 distinct updates/s | Minute 20 distinct updates/s | Ending distinct p95 gap | Ending Viz presentations/s |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 62 | 48.21 | 46.69 | 32.26 | 41.3 ms | 38.58 |
+| 60 | 46.18 | 32.39 | 30.98 | 45.6 ms | 38.56 |
+
+Both warmed diagnostics missed the steady-motion floor despite ending averages above 30 distinct updates per second. The cap-60 ending window had 28 distinct update gaps over 40 ms. Its distinct update count also fell in periods between traces. The cap-62 S22 Ultra diagnostic separately held 59.73–59.89 distinct updates per second over 20 minutes at stock settings. The published cap remains 45. Each isolated fixture was removed after testing and the device state was restored.
