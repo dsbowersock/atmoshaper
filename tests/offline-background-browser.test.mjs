@@ -18,6 +18,64 @@ const entry = "https://appassets.androidplatform.net/assets/core/index.html"
 const evidence = process.env.ATMOSHAPER_OFFLINE_EVIDENCE_DIR
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" }
 
+/** Model the missing first placeholder commit without changing renderer geometry. */
+function installFirefliesCommitProbe(){
+  const selector='[data-offline-background="massage-lab-sparkles"]'
+  const owned=new WeakMap()
+  const projected=new WeakMap()
+  const transfer=HTMLCanvasElement.prototype.transferControlToOffscreen
+  HTMLCanvasElement.prototype.transferControlToOffscreen=function(){
+    const offscreen=transfer.call(this)
+    if(this.closest(selector)){
+      const state={offscreen,pending:true,suppressedClears:0,committedClears:0,resets:[]}
+      owned.set(this,state)
+      projected.set(offscreen,state)
+    }
+    return offscreen
+  }
+
+  // Keep the actual Offscreen size, but reproduce Chrome's default placeholder
+  // dimensions while the owned first bitmap has not been committed.
+  for(const [key,defaultSize] of [["width",300],["height",150]]){
+    const native=Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype,key)
+    Object.defineProperty(HTMLCanvasElement.prototype,key,{
+      ...native,
+      get(){return owned.get(this)?.pending?defaultSize:native.get.call(this)},
+    })
+  }
+  for(const key of ["width","height"]){
+    const native=Object.getOwnPropertyDescriptor(OffscreenCanvas.prototype,key)
+    Object.defineProperty(OffscreenCanvas.prototype,key,{
+      ...native,
+      set(value){
+        const state=projected.get(this)
+        const previous=native.get.call(this)
+        native.set.call(this,value)
+        if(state?.suppressedClears>0&&value>0&&value===previous){
+          state.resets.push({axis:key,size:[this.width,this.height]})
+          state.pending=false
+        }
+      },
+    })
+  }
+  for(const name of ["clearRect","fillRect","fill","drawImage"]){
+    const original=OffscreenCanvasRenderingContext2D.prototype[name]
+    OffscreenCanvasRenderingContext2D.prototype[name]=function(...args){
+      const state=projected.get(this.canvas)
+      if(state&&name==="clearRect"){
+        if(state.pending)state.suppressedClears++
+        else state.committedClears++
+      }
+      if(!state?.pending)return original.apply(this,args)
+    }
+  }
+  window.readFirefliesCommitProbe=canvas=>{
+    const state=owned.get(canvas)
+    return state?{pending:state.pending,suppressedClears:state.suppressedClears,committedClears:state.committedClears,
+      resets:state.resets,ownedSize:[state.offscreen.width,state.offscreen.height]}:null
+  }
+}
+
 /** Give Ember Iris one transient zero measurement after its real WebGL canvas mounts. */
 function installEmberColdBoundsProbe() {
   const id = "massage-lab-evil-eye"
@@ -1449,11 +1507,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // Fireflies' entrance fade can finish after the native ready signal.
       // Once the fade settles, saved Motion Off keeps a nonblank particle still.
       // Resizing paints the field at the new size without restarting animation.
+      // Also simulate the Note 8 keeping the transferred placeholder empty.
       const firefliesViewport = effectPage.viewportSize()
       const firefliesId = "massage-lab-sparkles"
-      for (const motion of [false, true]) {
+      for (const { motion, droppedCommit } of [
+        { motion: false, droppedCommit: false }, { motion: true, droppedCommit: false },
+        { motion: false, droppedCommit: true }, { motion: true, droppedCommit: true },
+      ]) {
         await effectPage.setViewportSize({ width: 400, height: 195 })
         await effectPage.goto(new URL("clock-effect.html", entry).href)
+        if (droppedCommit) await effectPage.evaluate(installFirefliesCommitProbe)
         await effectPage.evaluate(({ id, motion }) =>
           window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", motion), { id: firefliesId, motion })
         const layer = effectPage.locator(`[data-offline-background="${firefliesId}"] > div`).first()
@@ -1473,6 +1536,29 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         })
         await expect.poll(async () => (await frame()).hasParticles).toBe(true)
         const firstFrame = await frame()
+        if (droppedCommit) {
+          const receipt = () => canvas.evaluate(element => window.readFirefliesCommitProbe(element))
+          const committed = await receipt()
+          assert.ok(committed.suppressedClears >= (motion ? 3 : 1), "Owned startup draws were deliberately unpresented")
+          assert.deepEqual(committed.ownedSize, [400, 195])
+          assert.deepEqual(committed.resets, [{ axis: "width", size: committed.ownedSize }],
+            "One same-size reset committed the transferred canvas")
+          assert.equal(committed.pending, false)
+          assert.deepEqual(await canvas.evaluate(element => [element.width, element.height]), committed.ownedSize)
+          if (motion) {
+            await expect.poll(async () => {
+              const next = await frame()
+              return next.hasParticles && next.bitmap !== firstFrame.bitmap && (await receipt()).committedClears > committed.committedClears
+            }, { message: "The recovered Fireflies keep drawing different visible particle frames" }).toBe(true)
+            assert.deepEqual((await receipt()).resets, committed.resets, "The running canvas does not reset again")
+            continue
+          }
+          assert.equal(committed.committedClears, 1, "One public draw committed the recovered still")
+          await new Promise(resolve => setTimeout(resolve, 350))
+          assert.deepEqual(await frame(), firstFrame)
+          assert.deepEqual(await receipt(), committed, "The recovered still does not redraw or reset while idle")
+          continue
+        }
         if (motion) {
           await expect.poll(async () => (await frame()).bitmap).not.toBe(firstFrame.bitmap)
         } else {

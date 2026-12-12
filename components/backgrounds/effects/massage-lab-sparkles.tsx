@@ -146,13 +146,7 @@ export default function MassageLabSparklesBackground({
 
   const handleParticlesLoaded = useCallback(async (container?: Container) => {
     setHasLoaded(Boolean(container))
-    if (!reduceMotion || !container) return
-
-    // Autoplay remains off. Paint the initialized particle field once, and
-    // redraw after the engine resizes the backing canvas and updates density.
-    container.plugins.push({ resize: () => container.draw(true) })
-    container.canvas.initPlugins()
-    container.draw(true)
+    if (container) watchParticleFieldCommit(container, reduceMotion)
   }, [reduceMotion])
 
   return (
@@ -179,6 +173,44 @@ export default function MassageLabSparklesBackground({
       </ParticlesProvider>
     </div>
   )
+}
+
+/** Recover one missed transferred-canvas commit after the visible layout settles. */
+function watchParticleFieldCommit(container: Container, paused: boolean) {
+  let pendingRecovery: number | undefined
+  let recovered = false
+  const recover = () => {
+    pendingRecovery = undefined
+    if (container.destroyed || document.hidden || (!paused && !container.animationStatus)) return
+    const { domElement, renderCanvas } = container.canvas
+    if (!domElement?.isConnected || !renderCanvas) return
+    const { width, height } = renderCanvas
+    const ratio = container.retina.pixelRatio
+    if (width < 2 || height < 2 ||
+        width !== Math.trunc(domElement.offsetWidth * ratio) ||
+        height !== Math.trunc(domElement.offsetHeight * ratio)) return
+    if (domElement.width === width && domElement.height === height) return
+
+    // Keep the backing size and particle state. A running engine will commit
+    // on its next natural frame. A paused field needs a single explicit draw.
+    recovered = true
+    renderCanvas.width = width
+    if (paused) container.draw(true)
+  }
+  const afterLayout = () => {
+    if (paused) container.draw(true)
+    if (recovered) return
+    // Let the entrance fade and any initial layout resize settle before
+    // reallocating an unpresented backing on older WebViews.
+    if (pendingRecovery !== undefined) clearTimeout(pendingRecovery)
+    pendingRecovery = window.setTimeout(recover, 1_000)
+  }
+  container.plugins.push({
+    resize: afterLayout,
+    destroy: () => { if (pendingRecovery !== undefined) clearTimeout(pendingRecovery) },
+  })
+  container.canvas.initPlugins()
+  afterLayout()
 }
 
 let trialAttempt = 0
