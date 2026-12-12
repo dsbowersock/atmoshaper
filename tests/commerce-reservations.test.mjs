@@ -6,6 +6,7 @@ import {
   prepareBackgroundOrder,
 } from "../lib/commerce/order-service.ts"
 import { COMMERCE_ERROR_CODES, CommerceError } from "../lib/commerce/errors.ts"
+import { reviewedBackgroundCartScope } from "../lib/commerce/reviewed-cart-scope.ts"
 
 const PREMIUM_A = "massage-lab-aurora"
 const PREMIUM_B = "massage-lab-photon-beam"
@@ -238,6 +239,33 @@ describe("background order reservations", () => {
     await rejectsWithCode(() => prepareBackgroundOrder(prepareInput(database)), COMMERCE_ERROR_CODES.RESERVED_CART)
     assert.deepEqual(state.orders[0].items[0].collectionBackgroundKeys, [PREMIUM_A])
   })
+  it("rejects an equal-priced Clock cart replacement before reserving payment", async () => {
+    const { database, state } = createReservationDatabase({ productKeys: [PREMIUM_B] })
+    const scopeFor = (productKey) => reviewedBackgroundCartScope({
+      currency: "usd",
+      subtotalAmount: 100,
+      items: [{ productKey, unitAmount: 100, currency: "usd" }],
+    })
+    await rejectsWithCode(
+      () => prepareBackgroundOrder(prepareInput(database, { reviewedCartScope: scopeFor(PREMIUM_A) })),
+      COMMERCE_ERROR_CODES.STALE_CONCURRENCY,
+    )
+    assert.equal(state.orders.length, 0)
+    assert.equal(state.events.length, 0)
+    assert.equal(state.items[0].productKey, PREMIUM_B)
+
+    const input = prepareInput(database, { reviewedCartScope: scopeFor(PREMIUM_B) })
+    const prepared = await prepareBackgroundOrder(input)
+    assert.equal(prepared.items[0].productKey, PREMIUM_B)
+    assert.equal((await prepareBackgroundOrder(input)).orderId, prepared.orderId)
+    await rejectsWithCode(
+      () => prepareBackgroundOrder(prepareInput(database, { reviewedCartScope: scopeFor(PREMIUM_A) })),
+      COMMERCE_ERROR_CODES.STALE_CONCURRENCY,
+    )
+    assert.equal(state.orders.length, 1)
+    assert.equal(state.events.length, 1)
+  })
+
   it("creates one 30-minute reservation with immutable one-dollar item snapshots", async () => {
     const { database, state } = createReservationDatabase()
 

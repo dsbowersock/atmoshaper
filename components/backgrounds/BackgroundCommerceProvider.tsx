@@ -43,6 +43,7 @@ export type PurchaseConsentInput = {
   purchaseCountry: "US"
   returnPath?: string
   collectionOfferRevision?: string
+  reviewedCartScope?: string
 } | { resumeCollectionOrderId: string }
 
 export type BackgroundCommerceContextValue = {

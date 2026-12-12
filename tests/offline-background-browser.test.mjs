@@ -597,7 +597,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       for (const lostCanvas of [false, true]) {
         await openEffectPage()
-        const handoff = await effectPage.evaluate(lostCanvas => new Promise((resolve, reject) => {
+        const handoff = await settlesWithin(effectPage.evaluate(lostCanvas => new Promise((resolve, reject) => {
           const deadline = window.setTimeout(() => reject(new Error("Starlight never reported ready")), 8_000)
           const bridge = window.AtmoShaperClockEffect
           const postMessage = bridge.postMessage
@@ -625,7 +625,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             })
           }
           window.atmoShowClockEffect("massage-lab-light-speed", "#D194C6", "#729EF4", false).catch(reject)
-        }), lostCanvas)
+        }), lostCanvas), 12_000, "Starlight context-loss handoff did not settle")
         assert.deepEqual(handoff, { detached: true, eventSeen: false })
         await expect(effect).toHaveAttribute("data-active-renderer", lostCanvas ? "unavailable" : "canvas-2d")
         assert.deepEqual(await readClockStatusesAfterTimers(), lostCanvas ? ["ready", "failed"] : ["ready"])
@@ -1624,9 +1624,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           const pixels = context.getImageData(0, 0, width, height).data
           return { bitmap: snapshot.toDataURL(), hasParticles: pixels.some((value, index) => index % 4 === 3 && value > 0) }
         })
-        await expect.poll(async () => (await frame()).hasParticles).toBe(true)
+        let firstFrame
+        await expect.poll(async () => {
+          firstFrame = await frame()
+          return firstFrame.hasParticles
+        }).toBe(true)
         await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
-        const firstFrame = await frame()
         if (droppedCommit) {
           const receipt = () => canvas.evaluate(element => window.readFirefliesCommitProbe(element))
           const committed = await receipt()
@@ -1649,7 +1652,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             assert.deepEqual(await receipt(), committed, "The recovered still does not redraw or reset while idle")
           }
         } else if (motion) {
-          await expect.poll(async () => (await frame()).bitmap).not.toBe(firstFrame.bitmap)
+          await expect.poll(async () => {
+            const next = await frame()
+            return next.hasParticles && next.bitmap !== firstFrame.bitmap
+          }, { message: "Fireflies draws a second different visible particle frame" }).toBe(true)
         } else {
           await new Promise(resolve => setTimeout(resolve, 350))
           assert.deepEqual(await frame(), firstFrame)

@@ -769,7 +769,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings")
   await expect(guideLimitations.getByText(/An earlier sustained test of its default CSS settings/)).toBeVisible()
   await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("the power and temperature safeguard stopped an earlier fullscreen landscape test before fifteen minutes")
-  await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
+  await expect(guideLimitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 compositor presentations per second in the ending sample")
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Hypercube showed uneven motion at default settings/)).toContainText("23–25 displayed frames per second")
   await expect(guideLimitations.getByText(/Kaleidoscope Rays averaged about 3 frames per second/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
@@ -793,7 +793,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(hexGridObservation).toContainText("18 px hexes, 1 px joints, and 60% active hexes")
   await expect(guideLimitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(guideLimitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("about 57 presentations per second in a separate opening test and about 59 at the end of a 20-minute fullscreen landscape test")
-  await expect(guideLimitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119), the updated renderer at default settings averaged about 60 displayed frames per second near the end")
+  await expect(guideLimitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119), the updated renderer at default settings averaged about 60 compositor presentations per second in the ending sample")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("updated animation drew 33 distinct background frames per second")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("with 64 lines, 64 signals, bloom strength 6, and bloom radius 1.5")
@@ -2920,16 +2920,73 @@ test("Clock trial from the global cart auth return covers and restores the owner
 
   await tryBackground.click()
   await expect(preview).toBeVisible()
-  fixture.snapshot.cart.items = [PRODUCTS[EQUALIZER_ID]]
-  const refreshedCart = page.waitForResponse((response) => (
-    new URL(response.url()).pathname === "/api/background-commerce/state" && response.ok()
-  ))
+  const cartTrigger = page.locator("[data-commerce-cart-trigger]")
+  await expect(cartTrigger.filter({ hasText: "1 in cart" }).first()).toBeAttached()
+  fixture.snapshot.cart.items = [PRODUCTS[EQUALIZER_ID], PRODUCTS[DOTTED_GLOW_ID]]
+  fixture.snapshot.cart.subtotalAmount = 200
   await page.evaluate(() => window.dispatchEvent(new Event("focus")))
-  await refreshedCart
+  // The preview replaces the checkout rows. The shell cart trigger reflects
+  // the committed provider snapshot while the preview is still open.
+  await expect(cartTrigger.filter({ hasText: "2 in cart" }).first()).toBeAttached()
+  await expect(preview).toBeVisible()
   await preview.getByRole("button", { name: "End preview" }).click()
-  await expect(review.getByRole("list", { name: "Backgrounds in checkout" })).toContainText(EQUALIZER_NAME)
+  const refreshedItems = review.getByRole("list", { name: "Backgrounds in checkout" }).getByRole("listitem")
+  await expect(refreshedItems).toHaveCount(2)
+  await expect(refreshedItems.filter({ hasText: EQUALIZER_NAME })).toHaveCount(1)
+  await expect(refreshedItems.filter({ hasText: DOTTED_GLOW_NAME })).toHaveCount(1)
   await expect(tryBackground).toHaveCount(0)
   await expect(review.getByRole("heading", { name: "Review checkout" })).toBeFocused()
+  fixture.snapshot.cart.items = [PRODUCTS[AURORA_ID]]
+  fixture.snapshot.cart.subtotalAmount = 100
+
+  await test.step("restores heading focus when a later cart commit removes the focused trial button", async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+    await expect(tryBackground).toBeVisible()
+    await tryBackground.click()
+    await expect(preview).toBeVisible()
+
+    // Deliver the response normally and hold just the updated snapshot body in
+    // the provider's reader. The fixture controls when React can commit it.
+    await page.evaluate((backgroundId) => {
+      const json = Response.prototype.json
+      const { promise, resolve } = Promise.withResolvers<void>()
+      let waiting = false
+      Response.prototype.json = async function () {
+        const body = await json.call(this)
+        if (new URL(this.url, location.href).pathname === "/api/background-commerce/state"
+          && body?.cart?.items?.some((item: { productKey: string }) => item.productKey === backgroundId)) {
+          waiting = true
+          await promise
+        }
+        return body
+      }
+      Object.defineProperty(window, "clockTrialCartCommitProbe", {
+        configurable: true,
+        value: {
+          waiting: () => waiting,
+          release: () => {
+            Response.prototype.json = json
+            resolve()
+          },
+        },
+      })
+    }, EQUALIZER_ID)
+    fixture.snapshot.cart.items = [PRODUCTS[EQUALIZER_ID]]
+    try {
+      await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+      await expect.poll(() => page.evaluate(() =>
+        Reflect.get(window, "clockTrialCartCommitProbe").waiting())).toBe(true)
+      await preview.getByRole("button", { name: "End preview" }).click()
+      await expect(tryBackground).toBeFocused()
+    } finally {
+      await page.evaluate(() => Reflect.get(window, "clockTrialCartCommitProbe").release())
+    }
+
+    await expect(refreshedItems).toHaveCount(1)
+    await expect(refreshedItems.filter({ hasText: EQUALIZER_NAME })).toHaveCount(1)
+    await expect(tryBackground).toHaveCount(0)
+    await expect(review.getByRole("heading", { name: "Review checkout" })).toBeFocused()
+  })
   fixture.snapshot.cart.items = [PRODUCTS[AURORA_ID]]
 
   await page.goto("/music?commerceCart=open", { waitUntil: "domcontentloaded" })
@@ -3541,6 +3598,71 @@ test("Clock keeps fullscreen trial unavailable while adding the background to th
   expect(fixture.snapshot.ownedBackgroundIds).toEqual([])
 })
 
+test("Clock credit preview retains the selected background when ownership refreshes", async ({ context, page }, testInfo) => {
+  test.setTimeout(90_000)
+  const baseURL = String(testInfo.project.use.baseURL)
+  const fixture = await installCommerceFixture({
+    context,
+    page,
+    baseURL,
+    projectName: testInfo.project.name,
+    initialSnapshot: emptySnapshot({
+      ownedBackgroundIds: [DOTTED_GLOW_ID],
+      ownerships: [{
+        backgroundId: DOTTED_GLOW_ID,
+        source: "purchase",
+        status: "active",
+        acquiredAt: "2026-07-22T12:00:00.000Z",
+      }],
+    }),
+  })
+  await enableFixtureClockPurchases(page, baseURL, fixture.sessionIdentity)
+  await openClockBackground(page, "/clock?panel=background")
+  const panel = page.getByRole("dialog", { name: "Background", exact: true })
+  const shimmer = accessCard(await centerPremium(page, DOTTED_GLOW_ID))
+  await shimmer.getByRole("button", { name: `Select ${DOTTED_GLOW_NAME} background` }).click()
+  const clockBackground = page.getByTestId("chimer-premium-background")
+  await expect(clockBackground).toHaveAttribute("data-background-id", DOTTED_GLOW_ID)
+  await page.locator("[data-immersive-shell]:visible").getByRole("button", { name: "Background", exact: true }).click()
+  const equalizer = accessCard(await centerPremium(page, EQUALIZER_ID))
+  await equalizer.getByRole("button", { name: `Unlock ${EQUALIZER_NAME} background` }).click()
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${EQUALIZER_NAME}` })
+  await acquisition.getByRole("button", { name: "Use free credit" }).click()
+  const credit = page.getByRole("dialog", { name: `Keep ${EQUALIZER_NAME} permanently` })
+  await credit.getByRole("button", { name: "Try fullscreen preview" }).click()
+
+  const preview = page.getByRole("dialog", { name: `Preview ${EQUALIZER_NAME}` })
+  const end = preview.getByRole("button", { name: "End preview" })
+  await expect(end).toBeFocused()
+  await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+
+  fixture.snapshot.ownedBackgroundIds.push(EQUALIZER_ID)
+  fixture.snapshot.ownerships.push({
+    backgroundId: EQUALIZER_ID,
+    source: "purchase",
+    status: "active",
+    acquiredAt: "2026-07-22T12:01:00.000Z",
+  })
+  const refreshed = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === "/api/background-commerce/state" && response.ok())
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await refreshed
+  // The hidden picker still receives account state while the temporary scene is open.
+  const coveredTray = page.locator('section[aria-label="Background carousel"]').getByTestId("background-carousel-controls")
+  await expect(coveredTray).toHaveAttribute("data-background-access-state", "owned-purchase")
+  await expect(coveredTray.locator('button[data-background-tray-action="primary"]'))
+    .toHaveAttribute("aria-label", `Select ${EQUALIZER_NAME} background`)
+  await expect(preview).toBeVisible()
+  await expect(end).toBeFocused()
+  await end.click()
+  await expect(preview).toHaveCount(0)
+  await expect(credit).toHaveCount(0)
+  await expect(panel).toHaveCount(0)
+  await expect(clockBackground).toHaveAttribute("data-background-id", DOTTED_GLOW_ID)
+  expect(fixture.snapshot.creditBalance).toBe(2)
+  expect(fixture.checkoutBodies).toEqual([])
+})
+
 test("Clock waits for verified checkout and keeps the purchase usable after membership ends", async ({ context, page }, testInfo) => {
   test.setTimeout(90_000)
   const baseURL = String(testInfo.project.use.baseURL)
@@ -3709,7 +3831,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations).toContainText("Equalizer’s fallback animation repeatedly stalled in short fullscreen web Clock tests")
   await expect(limitations).toContainText("Bubbles showed gaps when using CSS for customized settings or as the WebGL fallback")
   await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("An earlier sustained test of its default CSS settings also fell below the smooth-motion target on the Moto X Pure Edition")
-  await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 displayed frames per second near the end")
+  await expect(limitations.getByText(/Bubbles showed gaps/)).toContainText("In a separate 20-minute fullscreen landscape test using default WebGL settings, a fan, and a powered USB hub, Bubbles averaged about 54 compositor presentations per second in the ending sample")
   await expect(limitations).toContainText("Arc Currant averaged about 10 frames per second at its default settings")
   await expect(limitations.getByText(/Arc Currant averaged about 10 frames per second/)).toContainText("about 60 compositor presentations per second near the end of separate 20-minute fullscreen portrait and landscape tests at default settings")
   await expect(limitations.getByText(/Descent’s Canvas fallback showed gaps/)).toContainText("the updated installed Canvas fallback averaged 35–36 compositor presentations per second")
@@ -3737,7 +3859,7 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(hexGridObservation).toContainText("the original renderer averaged about 19 and 4 frames per second at those settings")
   await expect(limitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Galaxy Note 8 (Android 9, Chrome 119)")
   await expect(limitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("about 57 presentations per second in a separate opening test and about 59 at the end of a 20-minute fullscreen landscape test")
-  await expect(limitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119), the updated renderer at default settings averaged about 60 displayed frames per second near the end")
+  await expect(limitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119), the updated renderer at default settings averaged about 60 compositor presentations per second in the ending sample")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("updated animation drew 33 distinct background frames per second")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("with 64 lines, 64 signals, bloom strength 6, and bloom radius 1.5")

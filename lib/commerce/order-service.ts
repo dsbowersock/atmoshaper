@@ -18,6 +18,7 @@ import {
 import type { PrismaClientOrTransaction } from "./credit-service.ts"
 import { COMMERCE_ERROR_CODES, CommerceError, asPublicCommerceError } from "./errors.ts"
 import { runCommerceTransaction } from "./transactions.ts"
+import { reviewedBackgroundCartScope } from "./reviewed-cart-scope.ts"
 
 const ACTIVE_ORDER_STATUSES = ["PREPARING", "AWAITING_PAYMENT"] as const
 const BACKGROUND_FULFILLMENT_ADAPTER_VERSION = "background-v1"
@@ -37,6 +38,7 @@ export type PrepareBackgroundOrderInput = {
   returnPath?: unknown
   now?: Date
   collectionOffer?: BackgroundCollectionOffer
+  reviewedCartScope?: string
   resumeCollectionOrderId?: string
 }
 
@@ -283,6 +285,12 @@ async function prepareBackgroundOrderInTransaction(
   })
   const existing = await activePreparedResult(tx, reconciled)
   const offer = input.collectionOffer
+  // Match the cart used for the order before creating or resuming a payment reservation.
+  if (input.reviewedCartScope !== undefined && (
+    offer || input.reviewedCartScope !== reviewedBackgroundCartScope(existing ?? reconciled.snapshot)
+  )) {
+    throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+  }
   if (existing) {
     // A retry can resume only the exact purchase that the buyer reviewed.
     if (existing.items[0]?.collectionOfferRevision !== offer?.revision) {
@@ -409,6 +417,7 @@ export async function prepareBackgroundOrder(
     legalAcceptance: input.legalAcceptance,
     returnPath: input.returnPath,
     collectionOffer: input.collectionOffer,
+    reviewedCartScope: input.reviewedCartScope,
     resumeCollectionOrderId: input.resumeCollectionOrderId,
     now,
   })

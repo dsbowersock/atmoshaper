@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import * as commerceCatalog from "../lib/commerce/catalog.ts"
 import { prepareBackgroundOrder } from "../lib/commerce/order-service.ts"
+import { reviewedBackgroundCartScope } from "../lib/commerce/reviewed-cart-scope.ts"
+import { COMMERCE_ERROR_CODES, CommerceError } from "../lib/commerce/errors.ts"
 import { getBackgroundCollectionOffer } from "../lib/commerce/background-collection.ts"
 import {
   assertBackgroundCommercePurchasingReady,
@@ -99,6 +101,35 @@ function request(body) {
     body: JSON.stringify(body),
   })
 }
+
+it("forwards a reviewed Clock cart to preparation and creates no Checkout session on a stale scope", async () => {
+  const scope = reviewedBackgroundCartScope(order())
+  const env = readyEnv({
+    BACKGROUND_COLLECTION_PURCHASING_ENABLED: "true",
+    BACKGROUND_COLLECTION_PRICE_CENTS: "1500",
+    BACKGROUND_COLLECTION_BACKGROUND_IDS: "massage-lab-aurora",
+  })
+  const { deps, calls } = checkoutHarness({ env })
+  const handler = createBackgroundCheckoutPostHandler(deps)
+  for (const payload of [
+    consentInput({ reviewedCartScope: { items: [] } }),
+    consentInput({ reviewedCartScope: scope, collectionOfferRevision: getBackgroundCollectionOffer(env).revision }),
+    { resumeCollectionOrderId: "order_123", reviewedCartScope: scope },
+  ]) {
+    assert.equal((await handler(request(payload))).status, 409)
+  }
+  assert.deepEqual(calls, [])
+
+  deps.prepareOrder = async (input) => {
+    calls.push(["prepare", input.reviewedCartScope])
+    throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+  }
+  const rejectStaleCart = createBackgroundCheckoutPostHandler(deps)
+  const rejected = await rejectStaleCart(request(consentInput({ reviewedCartScope: scope })))
+  assert.equal(rejected.status, 409)
+  assert.equal((await rejected.json()).error, "STALE_CONCURRENCY")
+  assert.deepEqual(calls, [["prepare", scope]])
+})
 
 it("does not prepare checkout for an unavailable or changed collection offer", async () => {
   for (const env of [

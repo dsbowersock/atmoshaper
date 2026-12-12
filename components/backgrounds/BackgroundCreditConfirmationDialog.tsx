@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 import type { BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
-import { CLOCK_TRIAL_DIALOG_CLASS, useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { CLOCK_TRIAL_DIALOG_CLASS, type useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
 import { ClockBackgroundPurchaseNotice } from "@/components/backgrounds/ClockBackgroundCompatibility"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { Button } from "@/components/ui/button"
@@ -26,18 +26,20 @@ export function BackgroundCreditConfirmationDialog({
   onOpenChange,
   onAcquired,
   clockTrialBackground,
+  trial,
 }: {
   background: BackgroundDefinition | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onAcquired: (background: BackgroundDefinition) => void
   clockTrialBackground?: BackgroundDefinition
+  trial: ReturnType<typeof useClockBackgroundTrial>
 }) {
   const { state, redeemCredit } = useBackgroundCommerce()
   const [confirmed, setConfirmed] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const idempotencyKey = useRef("")
-  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(open)
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = trial
 
   useEffect(() => {
     if (!open || !background) return

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { getClockTrialBackground, type BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
@@ -50,6 +50,7 @@ export function BackgroundAcquisitionDialog({
   const [confirmingCredit, setConfirmingCredit] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const acquisitionOpen = open && !confirmingCredit
+  const creditOpen = open && confirmingCredit
   const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = useClockBackgroundTrial(acquisitionOpen, onClockTrialEnd)
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const snapshot = state.snapshot
@@ -62,17 +63,27 @@ export function BackgroundAcquisitionDialog({
     item.productKey === background.id
   )))
 
+  const endCreditTrial = useCallback(() => {
+    if (!owned) return
+    // Ownership arrived during a temporary preview. Return to the Clock
+    // without selecting the acquired background or offering to spend a credit.
+    setConfirmingCredit(false)
+    onOpenChange(false)
+    onClockTrialEnd?.()
+  }, [onClockTrialEnd, onOpenChange, owned])
+  const creditTrial = useClockBackgroundTrial(creditOpen, endCreditTrial)
+
   useEffect(() => {
     if (open) setErrorMessage("")
   }, [background, open])
 
   useEffect(() => {
-    if (activeTrial) return
+    if (activeTrial || creditTrial.background) return
     if (!open || !owned || !background) return
     setConfirmingCredit(false)
     onOpenChange(false)
     onAcquired(background)
-  }, [background, onAcquired, onOpenChange, open, owned, activeTrial])
+  }, [background, onAcquired, onOpenChange, open, owned, activeTrial, creditTrial.background])
 
   if (!background) return null
   const adding = state.pendingAction?.action === "add-to-cart"
@@ -199,8 +210,9 @@ export function BackgroundAcquisitionDialog({
       </Dialog>
       <BackgroundCreditConfirmationDialog
         background={background}
-        open={confirmingCredit}
+        open={creditOpen}
         clockTrialBackground={trialOption}
+        trial={creditTrial}
         onOpenChange={setConfirmingCredit}
         onAcquired={onAcquired}
       />

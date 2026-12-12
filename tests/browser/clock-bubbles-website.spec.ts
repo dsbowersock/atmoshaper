@@ -309,15 +309,18 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
   ]) {
     test(`keeps the ${label} on CSS with the exact fullscreen geometry`, async ({ page, baseURL }) => {
       // The device gate should reject the candidate before requesting WebGL.
-      // Count requests independently of available GPU support.
+      // Count candidate requests from startup independently of hints and GPU support.
       await page.addInitScript(() => {
+        let requests = 0
+        Object.defineProperty(window, "bubblesWebglRequests", { get: () => requests })
         const getContext = HTMLCanvasElement.prototype.getContext
         Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
           configurable: true,
           value(this: HTMLCanvasElement, ...args: Parameters<HTMLCanvasElement["getContext"]>) {
-            const root = document.documentElement
-            if (args[0] === "webgl" && root.dataset.bubblesBrowserChecked === "true") {
-              root.dataset.bubblesWebglRequests = String(Number(root.dataset.bubblesWebglRequests ?? "0") + 1)
+            const [type, options] = args
+            if (type === "webgl" && options?.alpha === true && options.antialias === false
+              && options.premultipliedAlpha === true) {
+              requests += 1
             }
             return Reflect.apply(getContext, this, args)
           },
@@ -346,7 +349,7 @@ testWebGL.describe("registered Note 8 fullscreen Bubbles", () => {
       await expect(host.locator(bubbleLayer)).toHaveCSS("opacity", "0.6")
       await expect(host.locator(bubbleLayer)).toHaveCSS("visibility", "visible")
       await expect(page.getByTestId("running-current-time")).toBeVisible()
-      expect(await page.locator("html").getAttribute("data-bubbles-webgl-requests")).toBeNull()
+      expect(await page.evaluate(() => Reflect.get(window, "bubblesWebglRequests"))).toBe(0)
     })
   }
 })

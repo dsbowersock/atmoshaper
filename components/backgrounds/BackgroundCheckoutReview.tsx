@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { formatCommerceAmount } from "@/lib/background-commerce-client.js"
+import { reviewedBackgroundCartScope } from "@/lib/commerce/reviewed-cart-scope"
 import type { BackgroundCollectionOffer } from "@/lib/commerce/background-collection"
 import {
   legalDocumentAcceptanceId,
@@ -59,6 +60,8 @@ export function BackgroundCheckoutReview({
   const [acceptedPurchaseScope, setAcceptedPurchaseScope] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
+  const focusedTrialButton = useRef<HTMLButtonElement | null>(null)
+  const reviewTitle = useRef<HTMLHeadingElement | null>(null)
   const documents = useMemo(
     () => requiredLegalDocumentsForEvent("digital-purchase"),
     [],
@@ -70,17 +73,11 @@ export function BackgroundCheckoutReview({
     : Boolean(cart?.items.length)
   // A fullscreen trial can hide the review while the account cart refreshes.
   // Consent applies to the items and subtotal the buyer actually reviewed.
-  const purchaseScope = collectionOffer
-    ? JSON.stringify(["collection", collectionOffer.revision])
-    : JSON.stringify([
-      "cart",
-      cart?.currency,
-      cart?.subtotalAmount,
-      cart?.items.slice().sort((a, b) => a.productKey.localeCompare(b.productKey))
-        .map(({ productKey, unitAmount, currency }) => [productKey, unitAmount, currency]),
-    ])
-  const consentAccepted = acceptedPurchaseScope === purchaseScope
+  const cartScope = cart ? reviewedBackgroundCartScope(cart) : null
+  const purchaseScope = collectionOffer ? JSON.stringify(["collection", collectionOffer.revision]) : cartScope
+  const consentAccepted = purchaseScope !== null && acceptedPurchaseScope === purchaseScope
   const source = searchParams.get("source")
+  const reviewedCartScope = pathname === "/clock" && source !== "music" && !collectionOffer ? cartScope : null
   const returnPath = currentBackgroundReturnPath(pathname, source, searchParams.get("returnTo"))
   const hasClockFace = useClockBackgroundTrialFaceAvailable(open)
   const clockTrialAvailable = pathname === "/clock" && source !== "music" && hasClockFace
@@ -96,6 +93,17 @@ export function BackgroundCheckoutReview({
     setSubmitting(false)
     setErrorMessage("")
   }, [open])
+
+  useLayoutEffect(() => {
+    const button = focusedTrialButton.current
+    if (!open || activeTrial) {
+      focusedTrialButton.current = null
+    } else if (button && !button.isConnected) {
+      // A slower cart refresh may remove the button after trial focus was restored.
+      focusedTrialButton.current = null
+      if (document.activeElement === document.body) reviewTitle.current?.focus()
+    }
+  }, [activeTrial, cartScope, open])
 
   const submit = async () => {
     if (!purchasesAvailable || submitting) return
@@ -116,6 +124,7 @@ export function BackgroundCheckoutReview({
         purchaseCountry: "US",
         returnPath,
         ...(collectionOffer ? { collectionOfferRevision: collectionOffer.revision } : {}),
+        ...(reviewedCartScope ? { reviewedCartScope } : {}),
       }, (orderId) => {
         try {
           sessionStorage.setItem(BACKGROUND_CHECKOUT_RETURN_STORAGE_KEY, JSON.stringify({ ...returnIntent, orderId }))
@@ -126,7 +135,10 @@ export function BackgroundCheckoutReview({
     } catch (error) {
       setSubmitting(false)
       setErrorMessage(error instanceof Error ? error.message : "Checkout could not be opened. Your account cart is unchanged.")
-      if (collectionOffer) void refresh()
+      const cartChanged = reviewedCartScope && error instanceof Error && "code" in error
+        && error.code === "STALE_CONCURRENCY"
+      if (cartChanged) setAcceptedPurchaseScope(null)
+      if (collectionOffer || cartChanged) void refresh().catch(() => undefined)
     }
   }
 
@@ -152,6 +164,11 @@ export function BackgroundCheckoutReview({
       <DialogContent
         ref={attachDialog}
         reserveMusicRail={!activeTrial}
+        onFocusCapture={(event) => {
+          const target = event.target
+          focusedTrialButton.current = target instanceof HTMLButtonElement
+            && target.hasAttribute("data-clock-trial-start") ? target : null
+        }}
         overlayClassName="z-[10040]"
         className={activeTrial
           ? CLOCK_TRIAL_DIALOG_CLASS
@@ -159,7 +176,7 @@ export function BackgroundCheckoutReview({
       >
         {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
-          <DialogTitle tabIndex={-1} data-clock-trial-return>
+          <DialogTitle ref={reviewTitle} tabIndex={-1} data-clock-trial-return>
             {collectionOffer ? "Review permanent background collection" : "Review checkout"}
           </DialogTitle>
           <DialogDescription>

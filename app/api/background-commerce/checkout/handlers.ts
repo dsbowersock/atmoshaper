@@ -64,6 +64,7 @@ export type BackgroundCheckoutDependencies = {
     returnPath?: unknown
     now: Date
     collectionOffer?: BackgroundCollectionOffer
+    reviewedCartScope?: string
     resumeCollectionOrderId?: string
   }) => Promise<PreparedOrder>
   ensureCustomer: (user: CheckoutUser) => Promise<{ stripeCustomerId: string }>
@@ -649,7 +650,7 @@ export function createBackgroundCheckoutPostHandler(
       const resumeOrderId = body.resumeCollectionOrderId
       if (resumeOrderId !== undefined) {
         if (typeof resumeOrderId !== "string" || !resumeOrderId || resumeOrderId.length > 128
-          || body.collectionOfferRevision !== undefined) {
+          || body.collectionOfferRevision !== undefined || body.reviewedCartScope !== undefined) {
           throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
         }
         preparedOrder = await deps.prepareOrder({
@@ -690,6 +691,12 @@ export function createBackgroundCheckoutPostHandler(
           }
           collectionOffer = publishedOffer
         }
+        const reviewedCartScope = body.reviewedCartScope
+        if (reviewedCartScope !== undefined && (
+          collectionOffer || typeof reviewedCartScope !== "string" || !reviewedCartScope || reviewedCartScope.length > 32_768
+        )) {
+          throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+        }
         preparedOrder = await deps.prepareOrder({
           userId: user.id,
           purchaseCountry,
@@ -697,6 +704,7 @@ export function createBackgroundCheckoutPostHandler(
           returnPath: body.returnPath,
           now: deps.now(),
           ...(collectionOffer ? { collectionOffer } : {}),
+          ...(reviewedCartScope !== undefined ? { reviewedCartScope } : {}),
         })
       }
 
