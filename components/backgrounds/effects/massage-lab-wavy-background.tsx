@@ -226,8 +226,16 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
       })
     }
 
+    const handleContextRestored = () => {
+      // Restoration resets drawing state without changing the backing size.
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      hasFrame = false
+      if (showPausedClockFrame()) paintPausedFrame()
+    }
+
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
@@ -237,6 +245,7 @@ export default function MassageLabWavyBackground({ className, wavy, onRenderRead
     return () => {
       hideCanvas()
       resizeObserver.disconnect()
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)

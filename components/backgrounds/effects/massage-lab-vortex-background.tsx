@@ -95,6 +95,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     let tick = 0
     let shouldRun = false
     let hasFrame = false
+    let pausedFrame: ImageData | undefined
     let particleProps = new Float32Array(particlePropsLength)
 
     const rand = (value: number) => value * Math.random()
@@ -153,6 +154,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       canvas.width = canvasWidth
       canvas.height = canvasHeight
       hasFrame = false
+      pausedFrame = undefined
       initParticles()
     }
 
@@ -249,15 +251,38 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     }
 
     const paintPausedFrame = () => {
-      if (hasFrame) return
-      // Run the transparent starting tick without painting it. The still
-      // frame uses the same visible particles as the next authored frame.
-      if (tick === 0) {
+      if (context.isContextLost?.()) return
+      if (!hasFrame) {
+        // Run the transparent starting tick without painting it. The still
+        // frame uses the same visible particles as the next authored frame.
+        if (tick === 0) {
+          tick += 1
+          advanceParticles(false)
+        }
         tick += 1
-        advanceParticles(false)
+        paintFrame()
       }
-      tick += 1
-      paintFrame()
+
+      if (!pausedFrame) {
+        // Rendering mutates particle positions and may respawn them. Save the
+        // actual still once so context recovery never advances the simulation.
+        try {
+          pausedFrame = context.getImageData(0, 0, canvasWidth, canvasHeight)
+        } catch {
+          // A failed snapshot can still recover an authored frame after loss.
+        }
+      }
+    }
+
+    const handleContextRestored = () => {
+      if (!motionPaused.current || document.hidden || canvas.hidden) return
+      if (pausedFrame) {
+        context.putImageData(pausedFrame, 0, 0)
+        firstFrame?.painted()
+      } else {
+        hasFrame = false
+        paintPausedFrame()
+      }
     }
 
     const render = () => {
@@ -287,6 +312,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       cancelAnimation()
       firstFrame?.reset()
       hasFrame = false
+      pausedFrame = undefined
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -297,6 +323,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       }
 
       shouldRun = true
+      pausedFrame = undefined
       canvas.hidden = false
       resizeCanvas()
       animationFrame = window.requestAnimationFrame(render)
@@ -338,6 +365,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
 
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
@@ -349,6 +377,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       reconcileMotion.current = null
       hideCanvas()
       resizeObserver.disconnect()
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)

@@ -4107,8 +4107,9 @@ for (const { verifier, moving, readyStatus } of [
     if (verifier === "bitmap") await installTrialBitmapProbe(page)
     await page.addInitScript(disableBitmap => {
       if (disableBitmap) Object.defineProperty(window, "OffscreenCanvas", { configurable: true, value: undefined })
-      const draw = WebGL2RenderingContext.prototype.drawArrays
-      WebGL2RenderingContext.prototype.drawArrays = function (...args) {
+      const { prototype } = WebGL2RenderingContext
+      const draw = prototype.drawArrays
+      prototype.drawArrays = function (...args) {
         if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')) {
           const state = document.documentElement.dataset
           state.prismaticResizeDraws = String(Number(state.prismaticResizeDraws ?? 0) + 1)
@@ -4119,6 +4120,33 @@ for (const { verifier, moving, readyStatus } of [
           }
         }
         Reflect.apply(draw, this, args)
+        if (this.canvas instanceof HTMLCanvasElement && this.canvas.closest('[data-testid="clock-trial-background"]')
+          && String(this.canvas.width) === document.documentElement.dataset.prismaticResizeWidth) {
+          document.documentElement.dataset.prismaticResizePainted = "true"
+        }
+      }
+      if (disableBitmap) {
+        const createFence = prototype.fenceSync
+        const wait = prototype.clientWaitSync
+        const replacementFences = new WeakSet<WebGLSync>()
+        prototype.fenceSync = function (...args) {
+          const fence = Reflect.apply(createFence, this, args)
+          const state = document.documentElement.dataset
+          if (fence && state.prismaticResizePainted === "true" && this.canvas instanceof HTMLCanvasElement
+            && this.canvas.closest('[data-testid="clock-trial-background"]')
+            && String(this.canvas.width) === state.prismaticResizeWidth) {
+            replacementFences.add(fence)
+          }
+          return fence
+        }
+        prototype.clientWaitSync = function (...args) {
+          const state = document.documentElement.dataset
+          if (state.holdPrismaticResizeFence === "true" && replacementFences.has(args[0])) {
+            state.prismaticResizeFencePolled = "true"
+            return this.TIMEOUT_EXPIRED
+          }
+          return Reflect.apply(wait, this, args)
+        }
       }
     }, verifier === "WebGL 2")
 
@@ -4146,12 +4174,39 @@ for (const { verifier, moving, readyStatus } of [
     await expect(status).toHaveText("Recovering preview…")
     await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
 
-    // The next painted frame must recover without an external resize or a new trial.
-    await page.evaluate(() => { delete document.documentElement.dataset.blankPrismaticResize })
+    // Admit a real draw and keep the exact replacement's verification pending.
+    const lastBlankCapture = await page.evaluate(({ verifier, replacementWidth }) => {
+      const state = document.documentElement.dataset
+      state.prismaticResizeWidth = String(replacementWidth)
+      state.holdPrismaticResizeFence = "true"
+      delete state.blankPrismaticResize
+      if (verifier !== "bitmap") return 0
+      const probe = Reflect.get(window, "trialBitmapProbe")
+      probe.holdAfterCapture = probe.lastStartedCapture
+      probe.hold = true
+      return probe.holdAfterCapture as number
+    }, { verifier, replacementWidth })
+    await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-prismatic-resize-painted")).toBe("true")
+    let heldBitmap = 0
     if (verifier === "bitmap") {
+      await pollTrialWithClock(page, async () => {
+        const { held, posted } = await trialBitmapProof(page)
+        return posted.find(sample => sample.id === held && sample.captureId > lastBlankCapture
+          && sample.width === replacementWidth)?.id ?? 0
+      }).toBeGreaterThan(0)
+      heldBitmap = (await trialBitmapProof(page)).held
+    } else {
+      await pollTrialWithClock(page, () => page.locator("html").getAttribute("data-prismatic-resize-fence-polled")).toBe("true")
+    }
+    await page.clock.runFor(50)
+    await expect(status).toHaveText("Recovering preview…")
+    if (verifier === "bitmap") {
+      await setTrialBitmapHold(page, false)
       await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).replies.some(
-        reply => reply.width === replacementWidth && reply.visible,
+        reply => reply.id === heldBitmap && reply.width === replacementWidth && reply.visible,
       )).toBe(true)
+    } else {
+      await page.evaluate(() => { delete document.documentElement.dataset.holdPrismaticResizeFence })
     }
     await pollTrialWithClock(page, () => status.textContent()).toBe(readyStatus)
     expect(await canvas.evaluate((element: HTMLCanvasElement) => element.width)).toBe(replacementWidth)

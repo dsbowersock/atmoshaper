@@ -12,16 +12,19 @@ const source = readFileSync(new URL(
 function trialHarness(t) {
   // Keep the layout recovery timer under this test's control so ownership
   // cleanup can be checked without waiting for any real browser deadline.
-  const recoveries = new Set()
+  const recoveries = new Map()
   const browserWindow = Object.getOwnPropertyDescriptor(globalThis, "window")
+  const browserDocument = Object.getOwnPropertyDescriptor(globalThis, "document")
+  const visibility = Object.assign(new EventTarget(), { hidden: false })
+  Object.defineProperty(globalThis, "document", { configurable: true, value: visibility })
   let nextRecovery = 0
   Object.defineProperty(globalThis, "window", {
     configurable: true,
     value: {
-      setTimeout(_callback, delay) {
+      setTimeout(callback, delay) {
         assert.equal(delay, 1_000)
         const recovery = ++nextRecovery
-        recoveries.add(recovery)
+        recoveries.set(recovery, callback)
         return recovery
       },
     },
@@ -29,6 +32,8 @@ function trialHarness(t) {
   t.after(() => {
     if (browserWindow) Object.defineProperty(globalThis, "window", browserWindow)
     else delete globalThis.window
+    if (browserDocument) Object.defineProperty(globalThis, "document", browserDocument)
+    else delete globalThis.document
   })
   const clearTimer = globalThis.clearTimeout
   t.mock.method(globalThis, "clearTimeout", timer => {
@@ -89,11 +94,21 @@ function trialHarness(t) {
             canvas = document.createElement("canvas")
             element.append(canvas)
           }
+          Object.assign(canvas, { offsetWidth: 400, offsetHeight: 195, width: 300, height: 150 })
           const container = {
-            canvas: { domElement: canvas, initPlugins() {} },
+            canvas: { domElement: canvas, initPlugins() {}, renderCanvas: {
+              get width() { return 400 },
+              set width(value) { assert.equal(value, 400); container.backingResets++ },
+              height: 195,
+            } },
             id: { description: id },
             destroyed: false,
             plugins: [],
+            retina: { pixelRatio: 1 },
+            animationStatus: options.autoPlay,
+            backingResets: 0,
+            draws: 0,
+            draw() { this.draws++ },
             destroy() {
               this.destroyed = true
               for (const plugin of this.plugins) plugin.destroy?.()
@@ -121,15 +136,28 @@ function trialHarness(t) {
     },
   })
 
-  function start(color) {
-    const tree = Fireflies({ sparkles: { particleColor: color }, onRenderReadyChange: ready => readiness.push(ready) })
+  function start(color, reduceMotion = false) {
+    const tree = Fireflies({ sparkles: { particleColor: color }, reduceMotion, onRenderReadyChange: ready => readiness.push(ready) })
     const trial = findElement(tree, node => typeof node.type === "function")
     trial.type(trial.props)
     const cleanup = effect()
     return { ...requests.at(-1), cleanup }
   }
 
-  return { start, readiness, loaded, items, recoveries }
+  function runRecoveryTimer() {
+    const next = recoveries.entries().next().value
+    assert.ok(next, "the next Fireflies commit check is scheduled")
+    const [id, callback] = next
+    recoveries.delete(id)
+    callback()
+  }
+
+  function setHidden(hidden) {
+    visibility.hidden = hidden
+    visibility.dispatchEvent(new Event("visibilitychange"))
+  }
+
+  return { start, readiness, loaded, items, recoveries, runRecoveryTimer, setHidden }
 }
 
 it("keeps the current Fireflies canvas visible when a previous palette load resolves last", async t => {
@@ -205,4 +233,43 @@ it("keeps the replacement Fireflies canvas connected when a cancelled load rejec
   assert.deepEqual(items, [])
   assert.equal(recoveries.size, 0)
   assert.deepEqual(readiness, [true, false])
+})
+
+for (const reduceMotion of [false, true]) {
+  it(`recovers a missed Fireflies commit after becoming visible with motion ${reduceMotion ? "off" : "on"}`, async t => {
+    const { start, recoveries, runRecoveryTimer, setHidden } = trialHarness(t)
+    const trial = start("#EAF6FF", reduceMotion)
+    trial.resolve(trial.container)
+    await trial.promise
+    const openingDraws = trial.container.draws
+
+    setHidden(true)
+    runRecoveryTimer()
+    assert.equal(trial.container.backingResets, 0)
+    assert.equal(recoveries.size, 0)
+
+    setHidden(false)
+    runRecoveryTimer()
+    assert.equal(trial.container.backingResets, 1)
+    assert.equal(trial.container.draws - openingDraws, reduceMotion ? 1 : 0)
+
+    setHidden(true)
+    setHidden(false)
+    assert.equal(recoveries.size, 0)
+    trial.cleanup()
+  })
+}
+
+it("removes the hidden Fireflies recovery listener when the trial closes", async t => {
+  const { start, recoveries, runRecoveryTimer, setHidden } = trialHarness(t)
+  const trial = start("#EAF6FF")
+  trial.resolve(trial.container)
+  await trial.promise
+  setHidden(true)
+  runRecoveryTimer()
+  trial.cleanup()
+
+  setHidden(false)
+  assert.equal(recoveries.size, 0)
+  assert.equal(trial.container.backingResets, 0)
 })

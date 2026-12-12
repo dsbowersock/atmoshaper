@@ -76,6 +76,31 @@ function installFirefliesCommitProbe(){
   }
 }
 
+/** Record a visible authored copy of the detached Descent wire raster. */
+function installDescentWireWitness() {
+  const original = CanvasRenderingContext2D.prototype.drawImage
+  CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
+    original.call(this, source, ...args)
+    if (!this.canvas.hasAttribute("data-descent-authored-surface")) return
+    const scale = this.getTransform().a
+    if (source instanceof HTMLCanvasElement && !source.isConnected
+      && args.length === 2 && args[0] === 0 && args[1] === 0 && scale > 1
+      && this.canvas.width === Math.ceil(source.width * scale)) {
+      window.clockDescentWireRaster = source
+      CanvasRenderingContext2D.prototype.drawImage = original
+    }
+  }
+}
+
+async function closeOfflineFixture(fixture, label, preserveFailure = false) {
+  try {
+    await settlesWithin(fixture.close(), 5_000, label + " did not close")
+  } catch (error) {
+    if (!preserveFailure) throw error
+    console.warn(label + " cleanup unavailable", error.message)
+  }
+}
+
 /** Give Ember Iris one transient zero measurement after its real WebGL canvas mounts. */
 function installEmberColdBoundsProbe() {
   const id = "massage-lab-evil-eye"
@@ -149,6 +174,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
   await context.route("**/*", serveAcceptanceAsset)
   const page = await context.newPage()
   let completedCatalogBody = ""
+  let testFailed = false
   page.on("pageerror", error => errors.push(error.message))
   page.on("console", value => { if (value.type() === "error") errors.push(value.text()) })
   async function requestReceipt({ premiumUntil, owned }) {
@@ -309,7 +335,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     // Both bundles use the isolated acceptance directory. Finish serving the
     // previous page before the next build replaces its content-hashed chunks.
     completedCatalogBody = await page.locator("body").innerText()
-    await page.close()
+    await closeOfflineFixture(page, "Offline catalog page")
     await context.unrouteAll({ behavior: "wait" })
     await buildOfflineCore({ testPublicKeysPath: publicKeysPath, outputName: "offline-acceptance-backgrounds" })
     await context.route("**/*", serveAcceptanceAsset)
@@ -378,14 +404,25 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       .map(({ path }) => new URL("/assets/" + path, entry).href))
     stage("Decorative Clock WebView checks start")
     const effectPage = await context.newPage()
-    effectPage.on("pageerror", error => errors.push(error.message))
+    const rendererErrors = []
+    const recordRendererError = message => {
+      rendererErrors.push(message)
+      errors.push(message)
+    }
+    const openEffectPage = () => {
+      // Keep the failing renderer mounted for the diagnostic screenshot.
+      assert.deepEqual(rendererErrors, [], "Decorative Clock renderer errors")
+      return effectPage.goto(new URL("clock-effect.html", entry).href)
+    }
+    let rendererTestFailed = false
+    effectPage.on("pageerror", error => recordRendererError(error.message))
     effectPage.on("console", value => {
       if (value.type() !== "error") return
       const message = value.text()
       // The decorative WebView uses the shared CSS and denies bundled text
       // fonts through its existing CSP. Keep all other console errors visible.
       const blockedFont = /^Loading the font '([^']+)' violates the following Content Security Policy directive: "default-src 'none'"\. Note that 'font-src' was not explicitly set, so 'default-src' is used as a fallback\. The action has been blocked\.$/.exec(message)
-      if (!blockedFont || !packagedFonts.has(blockedFont[1])) errors.push(message)
+      if (!blockedFont || !packagedFonts.has(blockedFont[1])) recordRendererError(message)
     })
     try {
       await effectPage.addInitScript(() => {
@@ -481,7 +518,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           window.clockEffectStatuses.push({ status, renderer })
         } }
       })
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-light-speed", "#D194C6", "#729EF4", true))
       const effect = effectPage.locator('[data-offline-background="massage-lab-light-speed"] > *')
       await expect(effect).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-rays")
@@ -505,7 +542,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.deepEqual(statuses, [{ status: "ready", renderer: "canvas-2d-webgl-rays" }])
 
       for (const lostCanvas of [false, true]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         const handoff = await effectPage.evaluate(lostCanvas => new Promise((resolve, reject) => {
           const deadline = window.setTimeout(() => reject(new Error("Starlight never reported ready")), 8_000)
           const bridge = window.AtmoShaperClockEffect
@@ -548,7 +585,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         { backdrop: "#050505", head: "#729EF4", motion: false },
         { backdrop: "#D194C6", head: "#729EF4", motion: true },
       ]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(({ backdrop, head, motion }) =>
           window.atmoShowClockEffect("massage-lab-meteors", backdrop, head, motion), { backdrop, head, motion })
         const fallingSky = effectPage.locator('[data-offline-background="massage-lab-meteors"] > *')
@@ -570,7 +607,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // Home Clock stores the first two renderer roles. Verify Source gradients
       // and the remaining authored colors with both default and edited pairs.
       for (const motion of [true, false]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(motion =>
           window.atmoShowClockEffect("massage-lab-aerial-rays", "#27113E", "#79E5FA", motion), motion)
         const skybreak = effectPage.locator('[data-offline-background="massage-lab-aerial-rays"] > *')
@@ -592,7 +629,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       const rasterViewport = effectPage.viewportSize()
       await effectPage.setViewportSize({ width: 846, height: 412 })
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
         Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" })
@@ -627,7 +664,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.setViewportSize({ width: 823, height: 384 })
       const prismCanvas = effectPage.locator('[data-offline-background="massage-lab-prismatic-burst"] canvas')
       const showPrism = async (firstColor, fullscreen, { failCompile = false, motion = true, ua = "158.0.8127.92" } = {}) => {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(({ firstColor, fullscreen, failCompile, motion, ua }) => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
           Object.defineProperty(navigator, "userAgent", { value: `Version/4.0 Chrome/${ua} Mobile Safari/537.36` })
@@ -767,7 +804,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       const galaxyViewport = effectPage.viewportSize()
       await effectPage.setViewportSize({ width: 823, height: 384 })
       const showGalaxy = async () => {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(() => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
           Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
@@ -1036,7 +1073,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       // The measured Note 8 uses bounded star geometry on the same WebView
       // canvas. The native fullscreen update and viewport gate must both hold.
       await effectPage.setViewportSize({ width: 846, height: 412 })
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
         Object.defineProperty(navigator, "userAgent", {
@@ -1092,7 +1129,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 }).toEqual(["ready"])
       // Native creates a new effect WebView for a saved palette change. Its
       // one-shot bridge must select the authored context even in fullscreen.
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
         Object.defineProperty(navigator, "userAgent", {
@@ -1114,7 +1151,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       for (const allowWebgl of [true, false]) {
         // A WebView may reject only the optional WebGL2 context. Its native
         // bridge should still report the authored WebGL scene as ready.
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(allowWebgl => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
           Object.defineProperty(navigator, "userAgent", {
@@ -1151,7 +1188,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           .toEqual(allowWebgl ? ["ready"] : ["failed"])
       }
       // A failed seed pass must restore the viewport before the authored draw.
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
         Object.defineProperty(navigator, "userAgent", {
@@ -1197,7 +1234,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         width, height: 412, deviceScaleFactor: 3.5, mobile: false,
       })
       const showDescent = async (main, orb, motion, enabled, holdViewportNotification = false) => {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
+        if (!motion) await effectPage.evaluate(installDescentWireWitness)
         await effectPage.evaluate(({ main, orb, motion, enabled, holdViewportNotification }) => {
           Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" })
           if (holdViewportNotification) {
@@ -1231,6 +1269,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect.poll(() => authoredDescent.evaluate(canvas => canvas.width)).toBeGreaterThan(300)
         await expect(descentGpu).toHaveCount(0)
       }
+      const expectPaintedDescentWires = () => expect.poll(() => authoredDescent.evaluate(canvas => {
+        const wireRaster = window.clockDescentWireRaster
+        if (!wireRaster) return false
+        const wirePixels = wireRaster.getContext("2d").getImageData(0, 0, wireRaster.width, wireRaster.height).data
+        const visiblePixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
+        const hasPaint = pixels => pixels.some((value, index) => index % 4 === 3 && value > 0)
+        return hasPaint(wirePixels) && hasPaint(visiblePixels)
+      })).toBe(true)
       try {
         await setDescentViewport(846)
         await showDescent("#737373", "#FFFFFF", true, false)
@@ -1271,34 +1317,11 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await setDescentViewport(846)
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
         assert.equal(await effectPage.evaluate(() => performance.timeOrigin), descentEpoch)
-        // Keep a reference to the authored wire raster when it is copied into
-        // the visible fallback. Particle tiles are copied without this scale.
-        await authoredDescent.evaluate(canvas => {
-          const context = canvas.getContext("2d")
-          const drawImage = context.drawImage
-          context.drawImage = function (source, ...args) {
-            const scale = this.getTransform().a
-            drawImage.call(this, source, ...args)
-            if (source instanceof HTMLCanvasElement && !source.isConnected
-              && args.length === 2 && args[0] === 0 && args[1] === 0 && scale > 1
-              && canvas.width === Math.ceil(source.width * scale)
-              && canvas.height === Math.ceil(source.height * scale)) {
-              window.clockDescentFallbackWires = source
-              this.drawImage = drawImage
-            }
-          }
-        })
+        await effectPage.evaluate(installDescentWireWitness)
         await descentGpu.evaluate(canvas => canvas.getContext("webgl").getExtension("WEBGL_lose_context").loseContext())
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d")
         await expect(authoredDescent).toBeVisible()
-        await expect.poll(() => authoredDescent.evaluate(canvas => {
-          const wireRaster = window.clockDescentFallbackWires
-          if (!wireRaster) return false
-          const wirePixels = wireRaster.getContext("2d").getImageData(0, 0, wireRaster.width, wireRaster.height).data
-          const drawnPixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
-          const hasPaint = pixels => pixels.some((value, index) => index % 4 === 3 && value > 0)
-          return hasPaint(wirePixels) && hasPaint(drawnPixels)
-        })).toBe(true)
+        await expectPaintedDescentWires()
         const descentStatuses = await readClockStatusesAfterTimers()
         assert.deepEqual(descentStatuses, ["ready"])
 
@@ -1308,11 +1331,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await showDescent("#F083B7", "#79E5FA", false, true)
         await expect(descent).toHaveAttribute("data-descent-motion-paused", "")
         await expectAuthoredDescent()
-        await expect.poll(() => authoredDescent.evaluate(canvas => {
-          const context = canvas.getContext("2d")
-          const pixels = context?.getImageData(0, 0, canvas.width, canvas.height).data
-          return pixels?.some((value, channel) => channel % 4 === 3 && value > 0) ?? false
-        })).toBe(true)
+        await expectPaintedDescentWires()
         assert.deepEqual(await effectPage.evaluate(() => window.clockDescentAcquisitions), [])
 
         await showDescent("#F083B8", "#79E5FA", true, true)
@@ -1356,7 +1375,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       ]
       stage("Decorative Clock color and catalog checks start")
       for (const row of roleCases) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         const host = effectPage.locator('[data-offline-background="' + row.id + '"] > *')
         const colorNode = row.line ? host.locator("path").first() : host
         const readColor = (node, property) => node.evaluate((element, property) =>
@@ -1377,7 +1396,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }
 
         if (row.foregroundOnly) {
-          await effectPage.goto(new URL("clock-effect.html", entry).href)
+          await openEffectPage()
           await effectPage.evaluate(({ id, source }) => window.atmoShowClockEffect(id, source[0], "#79E5FA", true), row)
           await expect(host).toBeVisible()
           assert.equal(await readColor(host, row.backdrop), backdrop)
@@ -1388,7 +1407,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
         }
 
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(id => window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", true), row.id)
         await expect.poll(() => readColor(host, row.backdrop)).toBe("#f083b7")
         assert.equal(await readColor(colorNode, row.color), "#79e5fa")
@@ -1400,7 +1419,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         if (row.accent) assert.equal(await readColor(host, row.accent), "#a855f7")
       }
 
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() =>
         window.atmoShowClockEffect("massage-lab-background-lines", "#F083B7", "#79E5FA", false))
       const pausedComets = effectPage.locator('[data-offline-background="massage-lab-background-lines"] > *')
@@ -1425,7 +1444,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       const cometsViewport = effectPage.viewportSize()
       await effectPage.setViewportSize({ width: 384, height: 823 })
       for (const colors of [["#050505", "#46A5CA"], ["#F083B7", "#79E5FA"]]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         const cometsDocument = await effectPage.evaluate(async ([primary, secondary]) => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.75 })
           Object.defineProperty(navigator, "userAgent", { value: "Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36" })
@@ -1456,7 +1475,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       for (const edited of [false, true]) {
         const colors = edited ? ["#F083B7", "#79E5FA"] : ["#020617", "#1A1A2E"]
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(colors => window.atmoShowClockEffect("massage-lab-3d-globe", ...colors, true), colors)
         const globe = effectPage.locator('[data-offline-background="massage-lab-3d-globe"]')
         // Packaged Globe uses the realistic renderer with the marker disabled.
@@ -1467,14 +1486,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           u_atmosphereColor: [77, 166, 255],
         })
         const simulationColors = edited ? colors : ["#020A0D", "#007C84"]
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(colors => window.atmoShowClockEffect("massage-lab-pixel-liquid", ...colors, false), simulationColors)
         await expect.poll(() => effectPage.evaluate(() => window.clockPaintedBackdrops["massage-lab-pixel-liquid"])).toBe(simulationColors[0].toLowerCase())
       }
 
       const bubbles = effectPage.locator('[data-offline-background="massage-lab-bubble"] > *')
       for (const [backdrop, foreground] of [["#2E1065", "#1271FF"], ["#2E1065", "#79E5FA"], ["#F083B7", "#79E5FA"]]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(([backdrop, foreground]) =>
           window.atmoShowClockEffect("massage-lab-bubble", backdrop, foreground, false), [backdrop, foreground])
         await expect(bubbles).toBeVisible()
@@ -1489,7 +1508,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
 
       for (const [backdrop, expected] of [["#050505", /^radial-gradient/], ["#F083B7", /^#f083b7$/]]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         const beams = effectPage.locator('[data-offline-background="massage-lab-background-beams"] > *')
         await effectPage.evaluate(backdrop =>
           window.atmoShowClockEffect("massage-lab-background-beams", backdrop, "#79E5FA", false), backdrop)
@@ -1515,7 +1534,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         { motion: false, droppedCommit: true }, { motion: true, droppedCommit: true },
       ]) {
         await effectPage.setViewportSize({ width: 400, height: 195 })
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         if (droppedCommit) await effectPage.evaluate(installFirefliesCommitProbe)
         await effectPage.evaluate(({ id, motion }) =>
           window.atmoShowClockEffect(id, "#F083B7", "#79E5FA", motion), { id: firefliesId, motion })
@@ -1537,6 +1556,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect.poll(async () => (await frame()).hasParticles).toBe(true)
         const firstFrame = await frame()
         if (droppedCommit) {
+          await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
           const receipt = () => canvas.evaluate(element => window.readFirefliesCommitProbe(element))
           const committed = await receipt()
           assert.ok(committed.suppressedClears >= (motion ? 3 : 1), "Owned startup draws were deliberately unpresented")
@@ -1576,7 +1596,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
 
       // Orbits stores one color. The duplicated slot carries no second role.
       for (const color of ["#000000", "#F083B7"]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(color => window.atmoShowClockEffect("massage-lab-vortex", color, "#79E5FA", true), color)
         await expect.poll(() => effectPage.evaluate(() => window.clockPaintedBackdrops["massage-lab-vortex"])).toBe(color.toLowerCase())
       }
@@ -1591,7 +1611,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         "massage-lab-3d-globe", "massage-lab-galaxy",
       ]) {
         for (const motion of [true, false]) {
-          await effectPage.goto(new URL("clock-effect.html", entry).href)
+          await openEffectPage()
           await effectPage.evaluate(({ id, motion }) => {
             window.clockDrawTarget = id
             window.clockTargetDraws = 0
@@ -1642,13 +1662,37 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return window.clockTargetDraws - initial
             })
             assert.equal(continuingDraws, 0, id + " stays quiet through the full Motion Off interval")
+            if (id === "massage-lab-vortex" || id === "massage-lab-wavy-background") {
+              const recovery = await canvas.evaluate(async element => {
+                const context = element.getContext("2d")
+                const still = element.toDataURL()
+                const scale = context.getTransform().a
+                // A Canvas2D restore clears the backing and resets drawing state.
+                element.width = element.width
+                const cleared = element.toDataURL()
+                element.dispatchEvent(new Event("contextrestored"))
+                const restored = element.toDataURL()
+                const drawsAfterRestore = window.clockTargetDraws
+                for (let index = 0; index < 4; index++) {
+                  await new Promise(resolve => requestAnimationFrame(resolve))
+                }
+                return {
+                  erased: still !== cleared,
+                  sameStill: restored === still && element.toDataURL() === restored,
+                  sameScale: context.getTransform().a === scale,
+                  idle: window.clockTargetDraws === drawsAfterRestore,
+                }
+              })
+              assert.deepEqual(recovery, { erased: true, sameStill: true, sameScale: true, idle: true },
+                id + " restores the original still without restarting paused motion")
+            }
           }
           assert.ok(!(await readClockStatusesAfterTimers()).includes("failed"), id + " stays ready during the motion check")
         }
       }
       const shimmer = effectPage.locator('[data-offline-background="massage-lab-dotted-glow"] > *')
       const shimmerGpu = shimmer.locator("canvas[data-dotted-glow-clock-webgl]")
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
         return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
@@ -1683,7 +1727,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.ok(!hiddenRecovery.includes("failed"))
 
       const loseShimmerWithFramesHeld = async () => {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(() => {
           Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
           const request = window.requestAnimationFrame
@@ -1782,10 +1826,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.evaluate(() => {
         // Control only the timers armed by the visibility event. The paint stays held.
         const schedule = window.setTimeout
-        const timers = []
+        const clear = window.clearTimeout
+        const timers = new Map()
+        let nextTimer = 0
         window.setTimeout = (callback, delay, ...args) => {
-          timers.push({ delay, fire: () => callback(...args) })
-          return -timers.length
+          const id = --nextTimer
+          timers.set(id, { delay, fire: () => callback(...args) })
+          return id
+        }
+        window.clearTimeout = id => {
+          if (id < 0) timers.delete(id)
+          else clear(id)
         }
         try {
           Reflect.deleteProperty(document, "hidden")
@@ -1794,11 +1845,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           window.setTimeout = schedule
         }
         window.clockRunShimmerTimersThrough = elapsed => {
-          for (const timer of timers) {
-            if (timer.delay <= elapsed) {
-              timer.fire?.()
-              timer.fire = undefined
+          try {
+            for (const [id, timer] of timers) {
+              if (timer.delay <= elapsed) {
+                timers.delete(id)
+                timer.fire()
+              }
             }
+          } finally {
+            if (elapsed >= 750) window.clearTimeout = clear
           }
         }
       })
@@ -1810,7 +1865,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"], "The visible pending Shimmer fallback reaches the native bridge deadline at 750 ms")
       await expectHealthyPendingCanvas()
 
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
         return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
@@ -1825,7 +1880,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
       await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
 
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
         return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
@@ -1852,7 +1907,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
 
       for (const motion of [true, false]) {
-        await effectPage.goto(new URL("clock-effect.html", entry).href)
+        await openEffectPage()
         await effectPage.evaluate(motion => {
           Object.defineProperty(window, "devicePixelRatio", { value: 2 })
           window.clockDrawTarget = "massage-lab-dotted-glow"
@@ -1904,7 +1959,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
 
       await effectPage.emulateMedia({ reducedMotion: "reduce" })
-      await effectPage.goto(new URL("clock-effect.html", entry).href)
+      await openEffectPage()
       await effectPage.evaluate(() => window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", true))
       await expect(shimmer.locator("canvas")).toBeVisible()
       const frozenDots = await shimmer.locator("canvas").evaluate(async canvas => {
@@ -1928,7 +1983,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         "massage-lab-collision-beams", "massage-lab-glowing-stars",
       ]) {
         for (const motion of [true, false]) {
-          await effectPage.goto(new URL("clock-effect.html", entry).href)
+          await openEffectPage()
           if (id === "massage-lab-evil-eye") await effectPage.evaluate(installEmberColdBoundsProbe)
           await effectPage.evaluate(({ id, motion }) => {
             if (!motion && ["massage-lab-lightning", "massage-lab-liquid-ether", "massage-lab-faulty-terminal"].includes(id)) {
@@ -2108,6 +2163,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       assert.deepEqual(foreign, [])
       assert.deepEqual(errors, [])
     } catch (error) {
+      rendererTestFailed = true
       if (evidence) {
         try {
           await mkdir(evidence, { recursive: true })
@@ -2131,17 +2187,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       throw error
     } finally {
       stage("Closing decorative Clock page")
-      await effectPage.close()
-      stage("Decorative Clock page closed")
+      await closeOfflineFixture(effectPage, "Decorative Clock page", rendererTestFailed)
+      stage("Decorative Clock page cleanup finished")
     }
   } catch (error) {
+    testFailed = true
     // A crashed or unresponsive page must not replace the test's failure.
     const body = page.isClosed() ? completedCatalogBody
       : await page.locator("body").innerText({ timeout: 3_000 }).catch(() => completedCatalogBody)
     console.error(JSON.stringify({ errors, foreign, body }))
     throw error
   } finally {
-    await context.close()
-    await browser.close()
+    try {
+      await closeOfflineFixture(context, "Offline Clock context", testFailed)
+    } finally {
+      await closeOfflineFixture(browser, "Offline Clock browser", testFailed)
+    }
   }
 })

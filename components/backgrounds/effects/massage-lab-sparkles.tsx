@@ -179,9 +179,28 @@ export default function MassageLabSparklesBackground({
 function watchParticleFieldCommit(container: Container, paused: boolean) {
   let pendingRecovery: number | undefined
   let recovered = false
+  let waitingForVisibility = false
+
+  const stopWaitingForVisibility = () => {
+    if (!waitingForVisibility) return
+    document.removeEventListener("visibilitychange", resumeRecovery)
+    waitingForVisibility = false
+  }
+  const resumeRecovery = () => {
+    if (document.hidden) return
+    stopWaitingForVisibility()
+    scheduleRecovery()
+  }
   const recover = () => {
     pendingRecovery = undefined
-    if (container.destroyed || document.hidden || (!paused && !container.animationStatus)) return
+    if (container.destroyed || recovered) return
+    if (document.hidden) {
+      if (!waitingForVisibility) document.addEventListener("visibilitychange", resumeRecovery)
+      waitingForVisibility = true
+      return
+    }
+    stopWaitingForVisibility()
+    if (!paused && !container.animationStatus) return
     const { domElement, renderCanvas } = container.canvas
     if (!domElement?.isConnected || !renderCanvas) return
     const { width, height } = renderCanvas
@@ -197,17 +216,23 @@ function watchParticleFieldCommit(container: Container, paused: boolean) {
     renderCanvas.width = width
     if (paused) container.draw(true)
   }
-  const afterLayout = () => {
-    if (paused) container.draw(true)
+  const scheduleRecovery = () => {
     if (recovered) return
     // Let the entrance fade and any initial layout resize settle before
     // reallocating an unpresented backing on older WebViews.
     if (pendingRecovery !== undefined) clearTimeout(pendingRecovery)
     pendingRecovery = window.setTimeout(recover, 1_000)
   }
+  const afterLayout = () => {
+    if (paused) container.draw(true)
+    scheduleRecovery()
+  }
   container.plugins.push({
     resize: afterLayout,
-    destroy: () => { if (pendingRecovery !== undefined) clearTimeout(pendingRecovery) },
+    destroy: () => {
+      if (pendingRecovery !== undefined) clearTimeout(pendingRecovery)
+      stopWaitingForVisibility()
+    },
   })
   container.canvas.initPlugins()
   afterLayout()
