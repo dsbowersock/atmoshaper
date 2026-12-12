@@ -135,12 +135,15 @@ testWebGL("ordinary Chimer and Music visualizer keep authored Bubbles CSS", asyn
 })
 
 testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CSS when WebGL is lost", async ({ page }) => {
+  test.setTimeout(90_000)
   const trialClockStart = Date.now()
   await page.clock.install({ time: trialClockStart })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.route("**/api/auth/session", route => route.fulfill({ json: { user: null, expires: null } }))
   await page.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
+    let holdGpu = true
+    Reflect.set(window, "releaseBubblesTrialGpu", () => { holdGpu = false })
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
       configurable: true,
       value(this: HTMLCanvasElement, contextId: string, options?: unknown) {
@@ -150,6 +153,10 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
             opacity: getComputedStyle(layer).opacity,
             status: layer.closest('[role="dialog"]')?.querySelector('[role="status"]')?.textContent,
           })
+          if (holdGpu) {
+            document.documentElement.dataset.bubblesGpuHeld = "true"
+            return null
+          }
         }
         return Reflect.apply(original, this, [contextId, options])
       },
@@ -173,7 +180,65 @@ testWebGL("website Bubbles trial starts on CSS, hands off to GPU, and retains CS
     await page.clock.fastForward(50)
     return read()
   }, { intervals: [100], timeout: 20_000 })
-  await pollFrame(() => status.textContent()).toBe("Preview playing")
+  try {
+    await pollFrame(() => status.textContent()).toBe("Preview playing")
+    await pollFrame(() => page.locator("html").getAttribute("data-bubbles-gpu-held")).toBe("true")
+    await expect(effect).toHaveAttribute("data-active-renderer", "css")
+    await expect(host.locator("canvas")).toHaveCount(0)
+    const layer = host.locator(bubbleLayer)
+    await expect(layer).toBeVisible()
+    const rendered = await host.screenshot({ animations: "disabled", scale: "css" })
+    const previousVisibility = await layer.evaluate((element: HTMLElement) => {
+      const previous = element.style.visibility
+      element.style.visibility = "hidden"
+      return previous
+    })
+    let hidden: Buffer
+    try {
+      // Compare the real painted scene to the same paused moment with only
+      // the authored bubble layer hidden. Gradient and Clock stay in both.
+      hidden = await host.screenshot({ animations: "disabled", scale: "css" })
+    } finally {
+      await layer.evaluate((element: HTMLElement, previous) => {
+        element.style.visibility = previous
+      }, previousVisibility)
+    }
+    const changed = await page.evaluate(async ({ rendered, hidden }) => {
+      async function pixels(data: string) {
+        const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0))
+        const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }))
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!
+        context.drawImage(image, 0, 0)
+        const rgba = context.getImageData(0, 0, image.width, image.height).data
+        image.close()
+        return rgba
+      }
+      const visiblePixels = await pixels(rendered)
+      const hiddenPixels = await pixels(hidden)
+      if (visiblePixels.length !== hiddenPixels.length) return 0
+      let count = 0
+      for (let i = 0; i < visiblePixels.length; i += 4) {
+        if (Math.abs(visiblePixels[i] - hiddenPixels[i]) > 8 ||
+            Math.abs(visiblePixels[i + 1] - hiddenPixels[i + 1]) > 8 ||
+            Math.abs(visiblePixels[i + 2] - hiddenPixels[i + 2]) > 8) count++
+      }
+      return count
+    }, { rendered: rendered.toString("base64"), hidden: hidden.toString("base64") })
+    expect(changed).toBeGreaterThan(100)
+  } finally {
+    await page.evaluate(() => Reflect.get(window, "releaseBubblesTrialGpu")())
+  }
+  // Let ResizeObserver retry GPU startup without resizing the native fullscreen window.
+  const originalWidth = await effect.evaluate((element: HTMLElement) => {
+    const width = element.style.width
+    element.style.width = `${element.getBoundingClientRect().width - 1}px`
+    return width
+  })
+  try {
+    await pollFrame(() => effect.getAttribute("data-active-renderer")).toBe("webgl")
+  } finally {
+    await effect.evaluate((element: HTMLElement, width) => { element.style.width = width }, originalWidth)
+  }
   await pollFrame(() => effect.getAttribute("data-active-renderer")).toBe("webgl")
   await expect(page.locator("html")).toHaveAttribute("data-bubbles-trial-first-paint",
     JSON.stringify({ opacity: "1", status: "Preview playing" }))

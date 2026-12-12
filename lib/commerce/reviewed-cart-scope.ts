@@ -5,10 +5,12 @@ type ReviewedCartSnapshot = {
 }
 
 /** Uses the same order-independent SKU and price snapshot before checkout and in the cart transaction. */
-export function reviewedBackgroundCartScope(cart: ReviewedCartSnapshot): string {
+export function reviewedBackgroundCartScope(cart: ReviewedCartSnapshot, reservationId?: string): string {
   const prices = cart.items.map(({ productKey, unitAmount, currency }) => (
     [productKey, unitAmount, currency] as const
   ))
   prices.sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
-  return JSON.stringify(["cart", cart.currency, cart.subtotalAmount, prices])
+  const scope = ["cart", cart.currency, cart.subtotalAmount, prices]
+  // A reservation review uses its immutable line items and its exact identity.
+  return JSON.stringify(reservationId === undefined ? scope : [...scope, reservationId])
 }

@@ -2041,6 +2041,8 @@ test("Scanline Clock trial accepts visible glyphs in a dark theme color", async 
   await page.clock.fastForward(2_000)
   await pollTrialWithClock(page, async () => (await trialBitmapProof(page)).held).toBeGreaterThan(original.nextId)
   expect((await trialBitmapProof(page)).replies).toEqual(original.replies)
+  await page.clock.runFor(50)
+  await expect(status).toHaveText("Recovering preview…")
   await setTrialBitmapHold(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const after = await trialBitmapProof(page)
@@ -3601,6 +3603,7 @@ test("Clock keeps fullscreen trial unavailable while adding the background to th
 
 test("Clock credit preview retains the selected background when ownership refreshes", async ({ context, page }, testInfo) => {
   test.setTimeout(90_000)
+  const pauseClock = await installControlledTrialClock(page)
   const baseURL = String(testInfo.project.use.baseURL)
   const fixture = await installCommerceFixture({
     context,
@@ -3630,12 +3633,16 @@ test("Clock credit preview retains the selected background when ownership refres
   const acquisition = page.getByRole("dialog", { name: `Unlock ${EQUALIZER_NAME}` })
   await acquisition.getByRole("button", { name: "Use free credit" }).click()
   const credit = page.getByRole("dialog", { name: `Keep ${EQUALIZER_NAME} permanently` })
+  await pauseClock()
   await credit.getByRole("button", { name: "Try fullscreen preview" }).click()
 
   const preview = page.getByRole("dialog", { name: `Preview ${EQUALIZER_NAME}` })
   const end = preview.getByRole("button", { name: "End preview" })
   await expect(end).toBeFocused()
   await expect(preview.getByRole("timer", { name: "Current time" })).toBeVisible()
+  await pollTrialWithClock(page, () => preview.getByRole("status").textContent()).toBe("Preview playing")
+  const firstPlayingAt = await page.evaluate(() => Date.now())
+  await page.clock.fastForward(10_000)
 
   fixture.snapshot.ownedBackgroundIds.push(EQUALIZER_ID)
   fixture.snapshot.ownerships.push({
@@ -3655,7 +3662,11 @@ test("Clock credit preview retains the selected background when ownership refres
     .toHaveAttribute("aria-label", `Select ${EQUALIZER_NAME} background`)
   await expect(preview).toBeVisible()
   await expect(end).toBeFocused()
-  await end.click()
+  // The polling clock advances in 50 ms steps. Bracket the first ready deadline
+  // with more than one step of margin on each side.
+  await page.clock.fastForward(await page.evaluate((ready) => ready + 29_800 - Date.now(), firstPlayingAt))
+  await expect(preview).toBeVisible()
+  await page.clock.fastForward(400)
   await expect(preview).toHaveCount(0)
   await expect(credit).toHaveCount(0)
   await expect(panel).toHaveCount(0)

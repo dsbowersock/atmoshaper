@@ -13,7 +13,6 @@ import { normalizeCommerceReturnPath } from "./catalog.ts"
 import {
   expirePreparingOrdersInTransaction,
   reconcileCommerceCartInTransaction,
-  type ReconciledCommerceCart,
 } from "./cart-service.ts"
 import type { PrismaClientOrTransaction } from "./credit-service.ts"
 import { COMMERCE_ERROR_CODES, CommerceError, asPublicCommerceError } from "./errors.ts"
@@ -73,6 +72,7 @@ type StoredOrder = {
   status: string
   subtotalCents: number
   currency: string
+  stripeCheckoutSessionId: string | null
   reservationExpiresAt: Date | null
   purchaseCountry: string
   legalAcceptance: unknown
@@ -86,6 +86,20 @@ type StoredOrder = {
     collectionOfferRevision?: string | null
     collectionBackgroundKeys?: string[]
   }>
+}
+
+/** Internal stale conflict that authorizes only a guarded release of a due sessionless reservation. */
+export class ExpiredSessionlessReviewedReservation extends CommerceError {
+  readonly orderId: string
+
+  constructor(orderId: string) {
+    super({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+    this.orderId = orderId
+  }
+}
+
+function publicPreparationError(error: unknown): CommerceError {
+  return error instanceof ExpiredSessionlessReviewedReservation ? error : asPublicCommerceError(error)
 }
 
 /**
@@ -206,15 +220,6 @@ async function loadStoredOrder(
   }) as Promise<StoredOrder | null>
 }
 
-async function activePreparedResult(
-  tx: Prisma.TransactionClient,
-  reconciled: ReconciledCommerceCart,
-): Promise<PreparedBackgroundOrder | null> {
-  if (!reconciled.activeOrder) return null
-  const active = await loadStoredOrder(tx, reconciled.activeOrder.id)
-  return active ? preparedOrderResult(active) : null
-}
-
 async function recordOrderEvent(
   tx: Prisma.TransactionClient,
   input: {
@@ -283,12 +288,20 @@ async function prepareBackgroundOrderInTransaction(
     userId: input.userId,
     now: input.now,
   })
-  const existing = await activePreparedResult(tx, reconciled)
+  const active = reconciled.activeOrder ? await loadStoredOrder(tx, reconciled.activeOrder.id) : null
+  const existing = active ? preparedOrderResult(active) : null
   const offer = input.collectionOffer
   // Match the cart used for the order before creating or resuming a payment reservation.
   if (input.reviewedCartScope !== undefined && (
-    offer || input.reviewedCartScope !== reviewedBackgroundCartScope(existing ?? reconciled.snapshot)
+    offer || (
+      input.reviewedCartScope !== reviewedBackgroundCartScope(existing ?? reconciled.snapshot)
+      && (!existing || input.reviewedCartScope !== reviewedBackgroundCartScope(existing, existing.orderId))
+    )
   )) {
+    if (!offer && active?.status === "AWAITING_PAYMENT" && active.stripeCheckoutSessionId === null
+      && active.reservationExpiresAt && active.reservationExpiresAt <= input.now) {
+      throw new ExpiredSessionlessReviewedReservation(active.id)
+    }
     throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
   }
   if (existing) {
@@ -426,7 +439,7 @@ export async function prepareBackgroundOrder(
     try {
       return await operation(input.prismaClient)
     } catch (error) {
-      throw asPublicCommerceError(error)
+      throw publicPreparationError(error)
     }
   }
 
@@ -434,14 +447,14 @@ export async function prepareBackgroundOrder(
     return await runCommerceTransaction(input.prismaClient as PrismaClient, operation)
   } catch (error) {
     if (!isActiveOrderUniqueConflict(error)) {
-      throw asPublicCommerceError(error)
+      throw publicPreparationError(error)
     }
     try {
       // The winning transaction is now visible. Reconciliation returns that
       // active snapshot, or creates a fresh order if the conflicting row expired.
       return await runCommerceTransaction(input.prismaClient as PrismaClient, operation)
     } catch (recoveryError) {
-      throw asPublicCommerceError(recoveryError)
+      throw publicPreparationError(recoveryError)
     }
   }
 }

@@ -1340,23 +1340,27 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const descentEpoch = await effectPage.evaluate(() => performance.timeOrigin)
         await effectPage.evaluate(() => window.atmoSetDescentFullscreen(true))
         await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
-        const authoredBackingResets = await descent.locator("canvas[data-descent-authored-surface]").evaluate(canvas => {
-          const width = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width")
+        const authoredBackingResets = await authoredDescent.evaluate(async canvas => {
+          const dimensions = ["width", "height"]
           let writes = 0
-          Object.defineProperty(canvas, "width", {
-            configurable: true,
-            get: () => width.get.call(canvas),
-            set: value => {
-              writes++
-              width.set.call(canvas, value)
-            },
-          })
+          for (const dimension of dimensions) {
+            const native = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, dimension)
+            Object.defineProperty(canvas, dimension, {
+              configurable: true,
+              get: () => native.get.call(canvas),
+              set: value => {
+                writes++
+                native.set.call(canvas, value)
+              },
+            })
+          }
           try {
-            // Assigning the same width discards pixels and reveals a scene rebuild.
+            // Reassigning either backing dimension discards pixels, even at the same size.
             window.dispatchEvent(new Event("resize"))
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
             return writes
           } finally {
-            delete canvas.width
+            for (const dimension of dimensions) delete canvas[dimension]
           }
         })
         assert.equal(authoredBackingResets, 0, "Same-size resize retains the running Descent scene")
@@ -2048,14 +2052,15 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }, motion)
         const fallback = shimmer.locator("canvas")
         await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
-        const readDots = () => fallback.evaluate(canvas => {
+        const readDots = (includeBitmap = false) => fallback.evaluate((canvas, includeBitmap) => {
           const context = canvas.getContext("2d")
           return {
             scaled: context.getTransform().a === 2,
             visible: context.getImageData(0, 0, canvas.width, canvas.height).data.some(
               (value, index) => index % 4 === 3 && value > 0),
+            ...(includeBitmap && { bitmap: canvas.toDataURL() }),
           }
-        })
+        }, includeBitmap)
         await fallback.evaluate(canvas => {
           const context = canvas.getContext("2d")
           let lost = true
@@ -2070,11 +2075,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect(shimmer).toHaveAttribute("data-active-renderer", motion ? "unavailable" : "canvas-2d")
         assert.deepEqual(await readDots(), { scaled: false, visible: false })
         await effectPage.evaluate(() => window.restoreShimmerContext())
-        await expect.poll(readDots).toEqual({ scaled: true, visible: true })
+        let restoredBitmap
+        await expect.poll(async () => {
+          const { scaled, visible, bitmap } = await readDots(motion)
+          if (scaled && visible) restoredBitmap = bitmap
+          return { scaled, visible }
+        }).toEqual({ scaled: true, visible: true })
         if (motion) {
-          const readFrame = () => fallback.evaluate(canvas => canvas.toDataURL())
-          const restoredFrame = await readFrame()
-          await expect.poll(readFrame, { timeout: 3_000 }).not.toBe(restoredFrame)
+          await expect.poll(async () => {
+            const frame = await readDots(true)
+            return frame.visible && frame.bitmap !== restoredBitmap
+          }, { timeout: 3_000 }).toBe(true)
         } else {
           const still = await fallback.evaluate(async canvas => {
             const before = canvas.toDataURL()

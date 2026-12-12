@@ -67,20 +67,25 @@ export function BackgroundCheckoutReview({
     [],
   )
   const purchasesAvailable = backgroundPurchasesAvailable === true
-  const cart = state.snapshot?.cart
+  const source = searchParams.get("source")
+  const isClockReview = pathname === "/clock" && source !== "music"
+  const liveCart = state.snapshot?.cart
+  const reservation = isClockReview && !collectionOffer && !liveCart?.reservedOrder?.collectionOfferRevision
+    ? liveCart?.reservedOrder : null
+  // A live cart can gain items after a separate browser reserved the frozen order.
+  const cart = reservation ? reservation.reviewedCart : liveCart
   const canSubmit = collectionOffer
     ? collectionOffer.revision === state.snapshot?.collectionOffer?.revision
     : Boolean(cart?.items.length)
   // A fullscreen trial can hide the review while the account cart refreshes.
   // Consent applies to the items and subtotal the buyer actually reviewed.
-  const cartScope = cart ? reviewedBackgroundCartScope(cart) : null
+  const cartScope = cart ? reviewedBackgroundCartScope(cart, reservation?.orderId) : null
   const purchaseScope = collectionOffer ? JSON.stringify(["collection", collectionOffer.revision]) : cartScope
   const consentAccepted = purchaseScope !== null && acceptedPurchaseScope === purchaseScope
-  const source = searchParams.get("source")
-  const reviewedCartScope = pathname === "/clock" && source !== "music" && !collectionOffer ? cartScope : null
+  const reviewedCartScope = isClockReview && !collectionOffer ? cartScope : null
   const returnPath = currentBackgroundReturnPath(pathname, source, searchParams.get("returnTo"))
   const hasClockFace = useClockBackgroundTrialFaceAvailable(open)
-  const clockTrialAvailable = pathname === "/clock" && source !== "music" && hasClockFace
+  const clockTrialAvailable = isClockReview && hasClockFace
   const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } =
     useClockBackgroundTrial(open && clockTrialAvailable)
 
@@ -253,6 +258,9 @@ export function BackgroundCheckoutReview({
           policy and support process.
         </p>
         {!purchasesAvailable ? <p role="status" className="text-sm text-muted-foreground">Background purchases are temporarily unavailable.</p> : null}
+        {reservation && !cart ? (
+          <p role="status" className="text-sm text-muted-foreground">Return to the account cart and refresh it to review this reservation.</p>
+        ) : null}
         {collectionOffer && !canSubmit ? (
           <p role="status" className="text-sm text-muted-foreground">The collection offer changed. Reopen the review to see the current offer.</p>
         ) : null}

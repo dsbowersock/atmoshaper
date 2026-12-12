@@ -220,6 +220,41 @@ describe("background checkout review", () => {
     }
   })
 
+  it("reviews the exact reserved Clock SKU even when another background was added", async () => {
+    const background = { id: "massage-lab-aurora-bars", label: "Equalizer" }
+    const reservation = {
+      orderId: "order-synthetic",
+      reviewedCart: {
+        currency: "usd",
+        subtotalAmount: 100,
+        items: [{ productKey: background.id, displayName: background.label, unitAmount: 100, currency: "usd" }],
+      },
+    }
+    const harness = await loadCheckoutReviewHarness({ backgroundPurchasesAvailable: true, background, reservedOrder: reservation })
+    try {
+      harness.addCartItem({ id: "massage-lab-pixel-blast", label: "Nomad" })
+      const review = harness.render()
+      const reviewed = findElement(review, (element) => element.type === "ul" && element.props["aria-label"] === "Backgrounds in checkout")
+      assert.match(elementText(reviewed), /Equalizer/)
+      assert.doesNotMatch(elementText(reviewed), /Nomad/)
+      // A new reservation identity resets consent even if it contains the same SKU.
+      checkoutConsent(review).props.onChange({ target: { checked: true } })
+      assert.equal(checkoutSubmit(harness.render()).props.disabled, false)
+      harness.changeReservation({ ...reservation, orderId: "replacement-order" })
+      const replaced = harness.render()
+      assert.equal(checkoutConsent(replaced).props.checked, false)
+      assert.equal(checkoutSubmit(replaced).props.disabled, true)
+      checkoutConsent(replaced).props.onChange({ target: { checked: true } })
+      checkoutSubmit(harness.render()).props.onClick()
+      assert.equal(harness.checkoutCalls.length, 1)
+      assert.equal(harness.checkoutCalls[0].reviewedCartScope, reviewedBackgroundCartScope(reservation.reviewedCart, "replacement-order"))
+      assert.deepEqual(JSON.parse(harness.storageWrites[0][1]).backgroundIds, [background.id])
+    } finally {
+      harness.resolveCheckout()
+      harness.cleanup()
+    }
+  })
+
   it("keeps the warning and eligible preview for a stale collection without offering checkout", async () => {
     const background = { id: "massage-lab-aurora-bars", label: "Equalizer" }
     const collectionOffer = { revision: "reviewed", unitAmount: 1250, currency: "usd", backgrounds: [background] }
@@ -279,6 +314,7 @@ async function loadCheckoutReviewHarness({
   background = { id: "background-one", label: "Background One" },
   collectionOffer,
   checkoutError,
+  reservedOrder,
 } = { backgroundPurchasesAvailable: true }) {
   const source = await readFile(reviewPath, "utf8")
   const checkoutCalls = []
@@ -290,6 +326,7 @@ async function loadCheckoutReviewHarness({
   const hooks = createHookHarness()
   let activePreview = null
   let currentCollectionOffer = collectionOffer
+  let currentReservation = reservedOrder
   const cartItems = [background]
   const Div = passThroughElement("div")
   const jsxRuntime = {
@@ -318,6 +355,7 @@ async function loadCheckoutReviewHarness({
             collectionOffer: currentCollectionOffer,
             cart: {
               currency: "usd",
+              reservedOrder: currentReservation,
               items: cartItems.map(({ id, label }) => ({
                 currency: "usd",
                 displayName: label,
@@ -387,6 +425,7 @@ async function loadCheckoutReviewHarness({
     get refreshCalls() { return refreshCalls },
     addCartItem: (item) => cartItems.push(item),
     replaceCartItem: (item) => cartItems.splice(0, cartItems.length, item),
+    changeReservation: (value) => { currentReservation = value },
     changeCollectionOffer: (offer) => { currentCollectionOffer = offer },
     endPreview: () => { activePreview = null },
     acceptCheckoutOrder: (id) => acceptCheckoutOrder(id),
