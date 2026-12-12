@@ -3443,7 +3443,8 @@ test("global account cart appears after explicit cart intent and stays hidden on
 
 /** Enables the isolated Clock purchase UI while leaving all real providers inert. */
 async function enableFixtureClockPurchases(page: Page, baseURL: string, user: { id: string; email: string }) {
-  await page.route((url) => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async (route) => {
+  const entry = new URL("/clock?panel=background", baseURL).href
+  await page.route(entry, async (route) => {
     if (route.request().resourceType() !== "document") return route.fallback()
     const response = await route.fetch()
     const document = await response.text()
@@ -3454,7 +3455,7 @@ async function enableFixtureClockPurchases(page: Page, baseURL: string, user: { 
     await route.fulfill({
       response, body: signedInDocument.replace(readiness, String.raw`\"backgroundPurchasesAvailable\":true`),
     })
-  })
+  }, { times: 1 })
 }
 
 test("Clock keeps fullscreen trial unavailable while adding the background to the cart", async ({ context, page }, testInfo) => {
