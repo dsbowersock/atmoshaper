@@ -62,9 +62,13 @@ export function useClockBackgroundTrial(open: boolean, onEnd?: () => void) {
     if (!trigger) return
     // The review contents remount after replacing the fullscreen scene. The
     // original button may be detached, so recover by its ID in this dialog.
-    const replacement = Array.from(dialogRef.current?.querySelectorAll("button[data-clock-trial-start]") ?? [])
-      .find((button) => button.getAttribute("data-clock-trial-start") === trigger.getAttribute("data-clock-trial-start"))
-    if (replacement instanceof HTMLButtonElement) replacement.focus()
+    const dialog = dialogRef.current
+    const replacement = Array.from(dialog?.querySelectorAll<HTMLButtonElement>("button[data-clock-trial-start]") ?? [])
+      .find((button) => !button.disabled
+        && button.getAttribute("data-clock-trial-start") === trigger.getAttribute("data-clock-trial-start"))
+    // An account refresh may remove the previewed item before the review returns.
+    const focusTarget = replacement ?? dialog?.querySelector<HTMLElement>("[data-clock-trial-return]")
+    focusTarget?.focus()
   }, [open, selected])
 
   const start = (background: BackgroundDefinition, event: MouseEvent<HTMLButtonElement>) => {

@@ -83,6 +83,40 @@ describe("background checkout review", () => {
     }
   })
 
+  it("requires new consent when the reviewed cart changes during a Clock preview", async () => {
+    const harness = await loadCheckoutReviewHarness({
+      backgroundPurchasesAvailable: true,
+      background: { id: "massage-lab-aurora-bars", label: "Equalizer" },
+    })
+    try {
+      checkoutConsent(harness.render()).props.onChange({ target: { checked: true } })
+      const startPreview = () => {
+        const button = findElement(harness.render(), (element) => element.type === "button"
+          && /Try fullscreen preview/.test(elementText(element)))
+        assert.ok(button)
+        button.props.onClick()
+        assert.match(elementText(harness.render()), /Fullscreen trial/)
+      }
+
+      startPreview()
+      harness.endPreview()
+      assert.equal(checkoutConsent(harness.render()).props.checked, true)
+
+      startPreview()
+      harness.addCartItem({ id: "background-two", label: "Background Two" })
+      harness.render()
+      harness.endPreview()
+      const revisedReview = harness.render()
+      assert.equal(checkoutConsent(revisedReview).props.checked, false)
+      assert.equal(checkoutSubmit(revisedReview).props.disabled, true)
+      checkoutSubmit(revisedReview).props.onClick()
+      assert.deepEqual(harness.checkoutCalls, [])
+    } finally {
+      harness.resolveCheckout()
+      harness.cleanup()
+    }
+  })
+
   it("rejects unavailable direct submissions even with consent before storage or Checkout", async () => {
     for (const available of [false, undefined, "true"]) {
       const harness = await loadCheckoutReviewHarness({ backgroundPurchasesAvailable: available })
@@ -112,13 +146,37 @@ describe("background checkout review", () => {
         assert.match(elementText(notice), /Equalizer’s fallback animation repeatedly stalled/)
         assert.equal(elementText(notice).includes("You can still buy for another device."), backgroundPurchasesAvailable)
         assert.match(elementText(review), /try a fullscreen preview in your browser/)
-        assert.ok(findElement(review, (element) => element.type === "button"
-          && /Try fullscreen preview/.test(elementText(element))))
+        const previewButton = findElement(review, (element) => element.type === "button"
+          && /Try fullscreen preview/.test(elementText(element)))
+        assert.ok(previewButton)
+        assert.equal(Boolean(previewButton.props.disabled), false)
         assert.equal(harness.checkoutCalls.length, 0)
       } finally {
         harness.resolveCheckout()
         harness.cleanup()
       }
+    }
+  })
+
+  it("keeps the warning and eligible preview for a stale collection without offering checkout", async () => {
+    const background = { id: "massage-lab-aurora-bars", label: "Equalizer" }
+    const collectionOffer = { revision: "reviewed", unitAmount: 1250, currency: "usd", backgrounds: [background] }
+    const harness = await loadCheckoutReviewHarness({
+      backgroundPurchasesAvailable: true,
+      background,
+      collectionOffer,
+    })
+    try {
+      assert.match(elementText(harness.render()), /You can still buy for another device/)
+      harness.changeCollectionOffer({ ...collectionOffer, revision: "refreshed" })
+      const review = harness.render()
+      assert.equal(checkoutSubmit(review).props.disabled, true)
+      assert.match(elementText(review), /Equalizer’s fallback animation repeatedly stalled/)
+      assert.match(elementText(review), /Try fullscreen preview/)
+      assert.doesNotMatch(elementText(review), /You can still buy for another device/)
+    } finally {
+      harness.resolveCheckout()
+      harness.cleanup()
     }
   })
 
@@ -157,6 +215,7 @@ function checkoutSubmit(tree) {
 async function loadCheckoutReviewHarness({
   backgroundPurchasesAvailable,
   background = { id: "background-one", label: "Background One" },
+  collectionOffer,
 } = { backgroundPurchasesAvailable: true }) {
   const source = await readFile(reviewPath, "utf8")
   const checkoutCalls = []
@@ -165,6 +224,9 @@ async function loadCheckoutReviewHarness({
   let resolveCheckout
   const pendingCheckout = new Promise((resolve) => { resolveCheckout = resolve })
   const hooks = createHookHarness()
+  let activePreview = null
+  let currentCollectionOffer = collectionOffer
+  const cartItems = [background]
   const Div = passThroughElement("div")
   const jsxRuntime = {
     Fragment: Symbol.for("background-checkout-test.fragment"),
@@ -189,15 +251,16 @@ async function loadCheckoutReviewHarness({
       useBackgroundCommerce: () => ({
         state: {
           snapshot: {
+            collectionOffer: currentCollectionOffer,
             cart: {
               currency: "usd",
-              items: [{
+              items: cartItems.map(({ id, label }) => ({
                 currency: "usd",
-                displayName: background.label,
-                productKey: background.id,
+                displayName: label,
+                productKey: id,
                 unitAmount: 100,
-              }],
-              subtotalAmount: 100,
+              })),
+              subtotalAmount: cartItems.length * 100,
             },
           },
         },
@@ -213,10 +276,13 @@ async function loadCheckoutReviewHarness({
       getClockTrialBackground: (id) => id === "massage-lab-aurora-bars" ? background : undefined,
     },
     "@/components/backgrounds/use-clock-background-trial": {
-      useClockBackgroundTrial: () => ({ background: null }),
+      useClockBackgroundTrial: () => ({
+        background: activePreview,
+        start: (trialBackground) => { activePreview = trialBackground },
+      }),
     },
     "@/components/backgrounds/ClockBackgroundTrialFace": { useClockBackgroundTrialFaceAvailable: () => true },
-    "@/components/backgrounds/ClockBackgroundTrialScene": { ClockBackgroundTrialScene: Div },
+    "@/components/backgrounds/ClockBackgroundTrialScene": { ClockBackgroundTrialScene: () => "Fullscreen trial" },
     "@/components/backgrounds/ClockBackgroundCompatibility": compatibility,
     "@/components/ui/button": { Button: passThroughElement("button") },
     "@/components/ui/dialog": {
@@ -252,10 +318,13 @@ async function loadCheckoutReviewHarness({
 
   return {
     checkoutCalls,
+    addCartItem: (item) => cartItems.push(item),
+    changeCollectionOffer: (offer) => { currentCollectionOffer = offer },
+    endPreview: () => { activePreview = null },
     acceptCheckoutOrder: (id) => acceptCheckoutOrder(id),
     storageWrites,
     resolveCheckout,
-    render: () => hooks.render(review.BackgroundCheckoutReview, { open: true, onOpenChange: () => {} }),
+    render: () => hooks.render(review.BackgroundCheckoutReview, { open: true, collectionOffer, onOpenChange: () => {} }),
     cleanup() {
       try {
         hooks.unmount()

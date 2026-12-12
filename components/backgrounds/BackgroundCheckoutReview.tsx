@@ -56,7 +56,7 @@ export function BackgroundCheckoutReview({
   const pathname = usePathname() ?? "/chimer"
   const searchParams = useSearchParams()
   const { state, startCheckout, refresh, backgroundPurchasesAvailable } = useBackgroundCommerce()
-  const [consentAccepted, setConsentAccepted] = useState(false)
+  const [acceptedPurchaseScope, setAcceptedPurchaseScope] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const documents = useMemo(
@@ -68,6 +68,18 @@ export function BackgroundCheckoutReview({
   const canSubmit = collectionOffer
     ? collectionOffer.revision === state.snapshot?.collectionOffer?.revision
     : Boolean(cart?.items.length)
+  // A fullscreen trial can hide the review while the account cart refreshes.
+  // Consent applies to the items and subtotal the buyer actually reviewed.
+  const purchaseScope = collectionOffer
+    ? JSON.stringify(["collection", collectionOffer.revision])
+    : JSON.stringify([
+      "cart",
+      cart?.currency,
+      cart?.subtotalAmount,
+      cart?.items.slice().sort((a, b) => a.productKey.localeCompare(b.productKey))
+        .map(({ productKey, unitAmount, currency }) => [productKey, unitAmount, currency]),
+    ])
+  const consentAccepted = acceptedPurchaseScope === purchaseScope
   const source = searchParams.get("source")
   const returnPath = currentBackgroundReturnPath(pathname, source, searchParams.get("returnTo"))
   const hasClockFace = useClockBackgroundTrialFaceAvailable(open)
@@ -76,8 +88,11 @@ export function BackgroundCheckoutReview({
     useClockBackgroundTrial(open && clockTrialAvailable)
 
   useEffect(() => {
+    setAcceptedPurchaseScope(null)
+  }, [open, purchaseScope])
+
+  useEffect(() => {
     if (!open) return
-    setConsentAccepted(false)
     setSubmitting(false)
     setErrorMessage("")
   }, [open])
@@ -144,7 +159,9 @@ export function BackgroundCheckoutReview({
       >
         {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
-          <DialogTitle>{collectionOffer ? "Review permanent background collection" : "Review checkout"}</DialogTitle>
+          <DialogTitle tabIndex={-1} data-clock-trial-return>
+            {collectionOffer ? "Review permanent background collection" : "Review checkout"}
+          </DialogTitle>
           <DialogDescription>
             {collectionOffer
               ? "This one-time U.S. purchase covers the backgrounds listed below."
@@ -154,7 +171,7 @@ export function BackgroundCheckoutReview({
         <ClockBackgroundPurchaseNotice
           backgrounds={reviewedBackgrounds}
           canTry={clockTrialAvailable && reviewedBackgrounds.some(({ id }) => Boolean(getClockTrialBackground(id)))}
-          continuation={purchasesAvailable ? "You can still buy for another device." : undefined}
+          continuation={purchasesAvailable && canSubmit ? "You can still buy for another device." : undefined}
         />
 
         <ul className="grid gap-2" aria-label="Backgrounds in checkout">
@@ -203,7 +220,7 @@ export function BackgroundCheckoutReview({
           <input
             type="checkbox"
             checked={consentAccepted}
-            onChange={(event) => setConsentAccepted(event.target.checked)}
+            onChange={(event) => setAcceptedPurchaseScope(event.target.checked ? purchaseScope : null)}
             className="mt-0.5 size-4"
           />
           <span>

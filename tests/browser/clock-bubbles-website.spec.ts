@@ -360,7 +360,8 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
     const preset = { hexGridHexSize: 18, hexGridJointSize: 1, hexGridActivePercent: 60 }
     await seedPremiumClock(page, baseURL!, preset, hexId)
     await page.emulateMedia({ reducedMotion: "no-preference" })
-    await page.addInitScript(() => {
+    const paintSample = { x: 590, y: 240, width: 72, height: 72 }
+    await page.addInitScript((sample) => {
       Object.defineProperty(navigator, "userAgentData", {
         configurable: true,
         value: {
@@ -386,7 +387,16 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
       const draw = CanvasRenderingContext2D.prototype.drawImage
       CanvasRenderingContext2D.prototype.drawImage = function (...args: [CanvasImageSource, ...number[]]) {
         const visibleHex = this.canvas instanceof HTMLCanvasElement && this.canvas.matches('canvas[class*="hexGridCanvas"]')
-        if (visibleHex && document.documentElement.dataset.testRejectHexCache === "true") {
+        const flags = document.documentElement.dataset
+        if (visibleHex && flags.testRejectHexCache === "true") {
+          if (flags.testClearedHexCacheSample !== "true") {
+            // A cached frame cannot witness an authored repaint after a rejected blit.
+            this.save()
+            this.resetTransform()
+            this.clearRect(sample.x, sample.y, sample.width, sample.height)
+            this.restore()
+            flags.testClearedHexCacheSample = "true"
+          }
           throw new DOMException("Test cache blit failure", "InvalidStateError")
         }
         Reflect.apply(draw, this, args)
@@ -406,14 +416,15 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
           previousSource = id
         }
       }
-    })
+    }, paintSample)
     await page.goto("/clock")
-    const host = page.getByRole("region", { name: "Chimer clock", exact: true }).getByTestId("chimer-premium-background")
+    const clockRegion = page.getByRole("region", { name: "Chimer clock", exact: true })
+    const host = clockRegion.getByTestId("chimer-premium-background")
       .and(page.locator('[data-background-fallback-only="false"]'))
     const canvas = host.locator('canvas[class*="hexGridCanvas"]')
-    const clock = page.getByTestId("running-current-time")
-    const readPattern = () => canvas.evaluate((element: HTMLCanvasElement) => {
-      const pixels = element.getContext("2d")!.getImageData(590, 240, 72, 72).data
+    const clock = clockRegion.getByTestId("running-current-time")
+    const readPattern = () => canvas.evaluate((element: HTMLCanvasElement, sample) => {
+      const pixels = element.getContext("2d")!.getImageData(sample.x, sample.y, sample.width, sample.height).data
       let backdrop = 0
       let tiles = 0
       for (let index = 0; index < pixels.length; index += 4) {
@@ -422,7 +433,7 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
         else tiles++
       }
       return { joints: backdrop > 10, tiles: tiles > 100 }
-    })
+    }, paintSample)
     await expect(host).toHaveAttribute("data-background-id", hexId)
     await expect(canvas).toBeVisible()
     await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
@@ -466,6 +477,7 @@ test.describe("measured Note 8 Hex grid on the ordinary Clock", () => {
     await expect.poll(readPattern).toEqual({ joints: true, tiles: true })
 
     await page.evaluate(() => { document.documentElement.dataset.testRejectHexCache = "true" })
+    await expect(root).toHaveAttribute("data-test-cleared-hex-cache-sample", "true")
     await expect(canvas).not.toHaveAttribute("data-hex-grid-renderer", /./)
     await expect(canvas).toBeVisible()
     await expect(clock).toBeVisible()

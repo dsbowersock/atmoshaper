@@ -371,14 +371,16 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
     const ownedClock = await browser.newContext({
       viewport: { width: 844, height: 390 }, reducedMotion: "reduce", serviceWorkers: "block",
     })
+    const ownedClockErrors = []
+    let clockPage
     let ownedClockFailed = false
     try {
       await ownedClock.setOffline(true)
       await ownedClock.route("**/*", serveAcceptanceAsset)
       const seedUrl = new URL("single-sku-seed.html", entry).href
       await ownedClock.route(seedUrl, route => route.fulfill({ contentType: "text/html", body: "Synthetic offline Clock seed" }))
-      const clockPage = await ownedClock.newPage()
-      clockPage.on("pageerror", error => errors.push(error.message))
+      clockPage = await ownedClock.newPage()
+      clockPage.on("pageerror", error => ownedClockErrors.push(error.message))
       await clockPage.addInitScript(() => {
         Object.defineProperty(navigator, "userAgent", { value: navigator.userAgent + " AtmoShaperNativeTimer/1" })
       })
@@ -422,8 +424,29 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(tray.locator("[data-background-access-label]")).toHaveText("Owned")
       await clockPage.getByRole("button", { name: "Close Background panel", exact: true }).click()
       await expect(clockPage.locator(`[data-native-shared-clock] [data-background-id="${id}"][data-background-effect-mounted="true"]`)).toBeVisible()
+      assert.deepEqual(ownedClockErrors, [], "Previous Tools single-SKU Clock page errors")
     } catch (error) {
       ownedClockFailed = true
+      if (evidence && clockPage) {
+        try {
+          await mkdir(evidence, { recursive: true })
+          const diagnostics = await Promise.allSettled([
+            Promise.all([
+              clockPage.locator("body").innerText({ timeout: 3000 }).catch(() => null),
+              clockPage.locator('[data-native-shared-clock] [data-background-effect-mounted="true"]').first()
+                .getAttribute("data-background-id", { timeout: 3000 }).catch(() => null),
+            ]).then(([body, renderer]) => writeFile(path.join(evidence, "single-sku-clock-failure.json"), JSON.stringify({
+              url: clockPage.url(), message: error.message, errors: ownedClockErrors, renderer, body,
+            }, null, 2))),
+            clockPage.screenshot({ path: path.join(evidence, "single-sku-clock-failure.png"), timeout: 3000 }),
+          ])
+          for (const result of diagnostics) {
+            if (result.status === "rejected") console.warn("Single-SKU Clock diagnostics unavailable", result.reason)
+          }
+        } catch (diagnosticError) {
+          console.warn("Single-SKU Clock diagnostics unavailable", diagnosticError.message)
+        }
+      }
       throw error
     } finally {
       await closeOfflineFixture(ownedClock, "Previous Tools single-SKU Clock context", ownedClockFailed)
@@ -1848,7 +1871,11 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const schedule = window.setTimeout
         const clear = window.clearTimeout
         const heldDeadlines = new Set()
+        const witnessedContexts = new WeakSet()
+        const paintedSurfaces = new WeakSet()
         let nextHeldDeadline = 0
+        let releasedFrame = false
+        window.clockShimmerReplacementHasDots = canvas => paintedSurfaces.has(canvas)
         // Hold only the native 750 ms deadline while the genuine replacement paints.
         window.setTimeout = (callback, delay, ...args) => {
           if (delay !== 750) return schedule(callback, delay, ...args)
@@ -1861,14 +1888,37 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         window.finishShimmerSuccessDeadline = () => {
           window.setTimeout = schedule
           window.clearTimeout = clear
+          HTMLCanvasElement.prototype.getContext = getContext
           return heldDeadlines.size
         }
         // Release the first visible paint only after the resized batch can finish setup.
         HTMLCanvasElement.prototype.getContext = function (...args) {
           const context = getContext.apply(this, args)
-          if (args[0] === "webgl" && context && this.hasAttribute("data-dotted-glow-clock-webgl")) {
-            HTMLCanvasElement.prototype.getContext = getContext
-            window.setTimeout(window.clockReleaseShimmerFrame, 0)
+          if (args[0] === "webgl" && context && this.hasAttribute("data-dotted-glow-clock-webgl")
+            && this !== window.clockShimmerLostSurface && !witnessedContexts.has(context)) {
+            witnessedContexts.add(context)
+            const instanced = context.getExtension("ANGLE_instanced_arrays")
+            if (instanced) {
+              const draw = instanced.drawArraysInstancedANGLE
+              instanced.drawArraysInstancedANGLE = function (...drawArgs) {
+                const result = draw.apply(this, drawArgs)
+                const { canvas, drawingBufferWidth: width, drawingBufferHeight: height } = context
+                if (width && height && !context.getParameter(context.FRAMEBUFFER_BINDING)) {
+                  // Read the replacement's frame before the compositor can clear the drawing buffer.
+                  const pixels = new Uint8Array(width * height * 4)
+                  context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+                  if (pixels.some((alpha, index) => index % 4 === 3 && alpha > 0)) {
+                    paintedSurfaces.add(canvas)
+                    instanced.drawArraysInstancedANGLE = draw
+                  }
+                }
+                return result
+              }
+            }
+            if (!releasedFrame) {
+              releasedFrame = true
+              window.setTimeout(window.clockReleaseShimmerFrame, 0)
+            }
           }
           return context
         }
@@ -1883,6 +1933,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
       await expect(shimmerGpu).toBeVisible()
       assert.equal(await effectPage.evaluate(() => window.clockShimmerLostSurface.isConnected), false)
+      await expect.poll(() => shimmerGpu.evaluate(canvas => window.clockShimmerReplacementHasDots(canvas)),
+        { message: "The replacement Shimmer GPU surface paints visible dots" }).toBe(true)
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A painted replacement GPU keeps native Clock ready")
       assert.equal(await effectPage.evaluate(() => window.finishShimmerSuccessDeadline()), 0,
         "Shimmer replacement cancels the native deadline")

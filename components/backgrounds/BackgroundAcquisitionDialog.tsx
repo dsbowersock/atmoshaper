@@ -54,6 +54,7 @@ export function BackgroundAcquisitionDialog({
   const purchasesAvailable = backgroundPurchasesAvailable === true
   const snapshot = state.snapshot
   const creditBalance = snapshot?.creditBalance
+  const canUseCredit = signedIn && typeof creditBalance === "number" && creditBalance > 0
   const owned = Boolean(background && snapshot?.ownerships.some((ownership) => (
     ownership.backgroundId === background.id && ownership.status === "active"
   )))
@@ -123,7 +124,9 @@ export function BackgroundAcquisitionDialog({
               <ClockBackgroundPurchaseNotice
                 backgrounds={[background]}
                 canTry={Boolean(trialOption)}
-                continuation="You can still unlock this background for another device."
+                continuation={mode === "locked" || purchasesAvailable || canUseCredit
+                  ? "You can still unlock this background for another device."
+                  : undefined}
               />
               <div className="grid gap-3">
                 {trialOption ? (
@@ -139,7 +142,7 @@ export function BackgroundAcquisitionDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!signedIn || typeof creditBalance !== "number" || creditBalance === 0}
+                  disabled={!canUseCredit}
                   onClick={() => setConfirmingCredit(true)}
                 >
                   Use free credit
