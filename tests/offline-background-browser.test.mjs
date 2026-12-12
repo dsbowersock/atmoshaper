@@ -1472,6 +1472,14 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               return window.clockTargetDraws > initial
             }), { message: id + " keeps drawing with Motion On" }).toBe(true)
           } else {
+            if (id === "massage-lab-vortex") {
+              // Clearing a hidden canvas counts as a draw in the probe. Prove
+              // the native Motion Off path actually paints the saved backdrop.
+              assert.ok(await effectPage.evaluate(() =>
+                document.documentElement.hasAttribute("data-packaged-clock-motion-off")))
+              await expect.poll(() => effectPage.evaluate(effect =>
+                window.clockPaintedBackdrops[effect], id)).toBe("#f083b7")
+            }
             const continuingDraws = await effectPage.evaluate(async () => {
               await new Promise(resolve => setTimeout(resolve, 150))
               const initial = window.clockTargetDraws

@@ -310,15 +310,17 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
         documentHidden: document.hidden,
       })
 
-      if (!shouldAnimate) {
-        hideCanvas()
-      } else if (motionPaused.current) {
+      if (motionPaused.current && !document.hidden) {
+        // A saved native pause also blocks the global animation policy.
+        // The visible paused canvas still needs its first authored frame.
         cancelAnimation()
         canvas.hidden = false
         resizeCanvas()
         paintPausedFrame()
-      } else {
+      } else if (shouldAnimate) {
         startAnimation()
+      } else {
+        hideCanvas()
       }
     }
 
