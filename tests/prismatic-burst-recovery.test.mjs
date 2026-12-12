@@ -1,0 +1,408 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import test from "node:test"
+import { runInNewContext } from "node:vm"
+import ts from "typescript"
+
+const effectDirectory = new URL("../components/backgrounds/effects/", import.meta.url)
+const measured = {
+  intensity: 5, speed: 0.5, animationType: "rotate3d", colors: ["#ff8c2a", "#4169e1", "#fb7185", "#0f172a"],
+  distort: 50, offsetX: 0, offsetY: 0, hoverDampness: 0, rayCount: 64, mixBlendMode: "lighten",
+}
+
+const installedStock = { colors: ["#8a5cf6", "#ec4899", "#fb7185", "#0f172a"] }
+
+function compile(file, globals, require) {
+  const source = readFileSync(new URL(file, effectDirectory), "utf8")
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  })
+  const exports = {}
+  runInNewContext(outputText, { exports, require, ...globals }, { filename: file })
+  return exports
+}
+
+/** Drive the public canvas and render callback with controlled animation,
+ * WebGL allocation, and React effect commit boundaries. */
+function fixture({ hasContext = true, initialFailure = false, initialLoss = false, note8 = false } = {}) {
+  const canvas = new EventTarget()
+  const bounds = { width: note8 ? 846 : 796, height: note8 ? 412 : 384, left: 0, top: 0 }
+  let note8Allocations = 0
+  let note8Disposals = 0
+  let note8FrameError = false
+  canvas.getBoundingClientRect = () => bounds
+  let lost = false
+  let attempts = 0
+  let denials = initialFailure ? 1 : 0
+  let storageDenials = 0
+  let boundBuffer
+  let currentShader
+  let gradient
+  let uniforms = {}
+  const draws = []
+  const gl = new Proxy({
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, NO_ERROR: 0,
+    isContextLost: () => lost,
+    createShader(type) {
+      if (lost) return null
+      if (type === 1) {
+        attempts++
+        if (initialLoss && attempts === 1) {
+          lost = true
+          return null
+        }
+        if (denials > 0) {
+          denials--
+          return null
+        }
+      }
+      return { type }
+    },
+    shaderSource(shader, source) { shader.source = source },
+    getShaderParameter: () => true,
+    createProgram: () => ({}),
+    attachShader(program, shader) { if (shader.type === 2) program.fragment = shader.source },
+    getProgramParameter: () => true,
+    createBuffer: () => ({}),
+    createTexture: () => ({}),
+    bindBuffer(_target, buffer) { boundBuffer = buffer },
+    bufferData(_target, vertices) {
+      if (storageDenials > 0) {
+        storageDenials--
+        return
+      }
+      boundBuffer.size = vertices.byteLength
+    },
+    getBufferParameter: () => boundBuffer?.size ?? 0,
+    getAttribLocation: () => 0,
+    getUniformLocation: (_, name) => name,
+    getError: () => 0,
+    texImage2D(...args) { gradient = [...args.at(-1)] },
+    useProgram(program) { currentShader = program.fragment; uniforms = {} },
+    uniform1f(key, value) { uniforms[key] = value },
+    uniform1i(key, value) { uniforms[key] = value },
+    drawArrays() {
+      assert.equal(lost, false, "A lost canvas must not be drawn")
+      if (!boundBuffer?.size) return
+      draws.push({ kind: currentShader.includes("const float uDistort = 50.0") ? "demanding" : "authored",
+        gradient, uniforms })
+    },
+  }, { get(target, key) { return target[key] ?? (() => {}) } })
+  canvas.getContext = () => hasContext ? gl : null
+
+  let timerId = 0
+  let rafId = 0
+  let now = 0
+  const timers = new Map()
+  const frames = new Map()
+  const window = Object.assign(new EventTarget(), {
+    innerWidth: bounds.width, innerHeight: bounds.height, devicePixelRatio: note8 ? 3.5 : 3.75,
+    location: new URL(note8 ? "https://appassets.androidplatform.net/assets/core/clock-effect.html"
+      : "https://appassets.androidplatform.net/assets/core/index.html"),
+    matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
+    requestAnimationFrame(fn) { frames.set(++rafId, fn); return rafId },
+    cancelAnimationFrame(id) { frames.delete(id) },
+    setTimeout(fn, delay) { timers.set(++timerId, { at: now + delay, fn }); return timerId },
+    clearTimeout(id) { timers.delete(id) },
+  })
+  const fullscreenElement = { contains: node => node === canvas }
+  const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false,
+    fullscreenElement: note8 ? null : fullscreenElement })
+  const globals = { window, document, performance: { now: () => now },
+    navigator: { userAgent: note8 ? "Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36"
+      : "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
+    ResizeObserver: class { observe() {} disconnect() {} } }
+
+  const hooks = []
+  let index = 0
+  let commits = []
+  const same = (previous, next) => previous?.length === next.length && next.every((value, i) => value === previous[i])
+  const react = {
+    useRef(initial) { const id = index++; return hooks[id] ??= { current: initial } },
+    useMemo(compute, deps) {
+      const id = index++
+      if (!same(hooks[id]?.deps, deps)) hooks[id] = { deps, value: compute() }
+      return hooks[id].value
+    },
+    useEffect(setup, deps) {
+      const id = index++
+      if (!same(hooks[id]?.deps, deps)) commits.push({ id, deps, setup })
+    },
+  }
+  const demanding = compile("prismatic-burst-demanding-clock.ts", globals)
+  const stubs = {
+    react,
+    "react/jsx-runtime": { jsx(_tag, { ref }) { ref.current = canvas } },
+    "./observe-webgl-first-draw": { canObserveWebGlBitmap: () => false },
+    "./observe-webgl-trial-frame": { hasVisibleWebGLTrialPixels: () => true,
+      observeWebGLTrialFrame: (_context, _validate, report) => ({
+        isPending: () => false, dispose() {}, sample() { report(true) },
+      }) },
+    "./s22-ultra-clock-profile": {},
+    "./prismatic-burst-demanding-clock": demanding,
+    "./prismatic-burst-note8-r8": { createNote8PrismaticBurstRenderer() {
+      note8Allocations++
+      return {
+        draw(time) {
+          if (note8FrameError) throw Error("Measured GPU path unavailable")
+          assert.equal(lost, false)
+          draws.push({ kind: "note8", uniforms: { uTime: time } })
+        },
+        dispose() { note8Disposals++ },
+      }
+    } },
+    "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY: { name: "AtmoShaper" } },
+    "@/lib/motion-preferences": { shouldAnimateAmbientBackground: state => !state.documentHidden && state.ambientMotionMode !== "reduced" },
+    "@/lib/utils": { cn() {} },
+    "@/components/backgrounds/BackgroundHost.module.css": { default: {} },
+  }
+  const component = compile("massage-lab-prismatic-burst-background.tsx", globals, id => {
+    assert.ok(Object.hasOwn(stubs, id), id)
+    return stubs[id]
+  }).default
+  const readiness = []
+  const report = ready => readiness.push(ready)
+  return {
+    draws, readiness,
+    setFullscreen(fullscreen) {
+      document.fullscreenElement = fullscreen ? fullscreenElement : null
+      document.dispatchEvent(new Event("fullscreenchange"))
+    },
+    get attempts() { return attempts },
+    get note8Allocations() { return note8Allocations },
+    get note8Disposals() { return note8Disposals },
+    failNote8Frame() { note8FrameError = true },
+    deny(count) { denials = count },
+    denyStorage(count) { storageDenials = count },
+    render(options = note8 ? installedStock : measured, installedPrismaticBurstFullscreen, reduceMotion = false) {
+      index = 0
+      commits = []
+      component({ massageLabPrismaticBurst: options, prismaticBurstClockDemandingShader: true, onRenderReadyChange: report,
+        installedPrismaticBurstFullscreen, reduceMotion })
+      for (const { id } of commits) hooks[id]?.cleanup?.()
+      for (const { id, deps, setup } of commits) hooks[id] = { deps, cleanup: setup() }
+    },
+    contextLoss() {
+      lost = true
+      const event = new Event("webglcontextlost", { cancelable: true })
+      canvas.dispatchEvent(event)
+      return event.defaultPrevented
+    },
+    contextRestore() {
+      lost = false
+      canvas.dispatchEvent(new Event("webglcontextrestored"))
+    },
+    advance(ms) {
+      const end = now + ms
+      for (;;) {
+        const next = [...timers].filter(([, item]) => item.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+        if (!next) break
+        timers.delete(next[0])
+        now = next[1].at
+        next[1].fn()
+      }
+      now = end
+    },
+    advanceFrame(ms) {
+      now += ms
+      const pending = [...frames.values()]
+      frames.clear()
+      for (const draw of pending) draw(now)
+    },
+    unmount() { for (const hook of hooks) hook.cleanup?.() },
+  }
+}
+
+test("edits on the same lost canvas are used for the first verified authored recovery draw", () => {
+  const effect = fixture()
+  effect.render()
+  assert.equal(effect.draws.at(-1).kind, "demanding")
+  assert.equal(effect.contextLoss(), true)
+  assert.equal(effect.readiness.at(-1), false)
+  const drawCount = effect.draws.length
+  effect.render({ ...measured, speed: 0.9, colors: ["#123456", "#654321"], distort: 37 })
+  assert.equal(effect.draws.length, drawCount)
+  effect.contextRestore()
+  assert.ok(effect.draws.length > drawCount, "The same canvas draws after restoration without another control edit")
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uSpeed, 0.9)
+  assert.equal(effect.draws.at(-1).uniforms.uDistort, 37)
+  assert.deepEqual(effect.draws.at(-1).gradient.slice(0, 4), [18, 52, 86, 255])
+  assert.equal(effect.readiness.at(-1), true)
+})
+
+test("a transient authored allocation denial retries then preserves the elapsed clock and authored switchback", () => {
+  const effect = fixture()
+  effect.render()
+  effect.advanceFrame(40)
+  const prior = effect.draws.at(-1)
+  effect.contextLoss()
+  effect.deny(1)
+  effect.contextRestore()
+  assert.equal(effect.readiness.at(-1), false)
+  assert.equal(effect.draws.at(-1), prior)
+  const beforeRetry = effect.draws.length
+  effect.advance(99)
+  assert.equal(effect.draws.length, beforeRetry, "The denied allocation waits for the first retry")
+  effect.advance(1)
+  assert.ok(effect.draws.length > beforeRetry, "The restored context recovers without visibility or size changes")
+  const recovered = effect.draws[beforeRetry]
+  assert.equal(recovered.kind, "authored")
+  assert.ok(Math.abs(recovered.uniforms.uTime - 0.140) < 1e-6, "Recovery preserves the original shader clock")
+  assert.equal(recovered.uniforms.uSpeed, 0.5)
+  assert.equal(effect.readiness.at(-1), true)
+  for (const fullscreen of [false, true]) {
+    const beforeTransition = effect.draws.length
+    effect.setFullscreen(fullscreen)
+    assert.ok(effect.draws.length > beforeTransition, fullscreen ? "Fullscreen re-entry draws again" : "Fullscreen exit draws again")
+    assert.ok(effect.draws.slice(beforeTransition).every(draw => draw.kind === "authored"))
+  }
+})
+
+test("a restored authored buffer without storage is retried before readiness", () => {
+  const effect = fixture()
+  effect.render()
+  const previous = effect.draws.at(-1)
+  effect.contextLoss()
+  effect.denyStorage(1)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1), previous)
+  assert.equal(effect.readiness.at(-1), false)
+  effect.advance(2_000)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.readiness.at(-1), true)
+})
+
+test("retry exhaustion, subsequent context loss and unmount never draw or retry stale setup", () => {
+  const effect = fixture()
+  effect.render()
+  const count = effect.draws.length
+  effect.contextLoss()
+  effect.deny(100)
+  const before = effect.attempts
+  effect.contextRestore()
+  effect.advance(5_000)
+  assert.ok(effect.attempts > before + 1 && effect.attempts <= before + 5)
+  assert.equal(effect.draws.length, count)
+  assert.equal(effect.readiness.at(-1), false)
+
+  effect.contextLoss()
+  effect.deny(1)
+  effect.contextRestore()
+  effect.contextLoss()
+  const lostAttempts = effect.attempts
+  effect.advance(5_000)
+  assert.equal(effect.attempts, lostAttempts)
+  effect.deny(1)
+  effect.contextRestore()
+  effect.unmount()
+  const unmountedAttempts = effect.attempts
+  effect.advance(5_000)
+  assert.equal(effect.attempts, unmountedAttempts)
+  assert.equal(effect.draws.length, count)
+})
+
+test("a control edit can recover after the restored context exhausted its automatic retries", () => {
+  const effect = fixture()
+  effect.render()
+  const prior = effect.draws.at(-1)
+  effect.contextLoss()
+  effect.deny(100)
+  effect.contextRestore()
+  effect.advance(5_000)
+  assert.equal(effect.draws.at(-1), prior)
+  assert.equal(effect.readiness.at(-1), false)
+  const exhaustedAttempts = effect.attempts
+  effect.advance(5_000)
+  assert.equal(effect.attempts, exhaustedAttempts)
+
+  effect.deny(0)
+  effect.render({ ...measured, distort: 37 })
+  assert.equal(effect.attempts, exhaustedAttempts + 1)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uDistort, 37)
+  assert.equal(effect.readiness.at(-1), true)
+})
+
+test("context loss during initial allocation retains the same canvas recovery callback", () => {
+  const effect = fixture({ initialLoss: true })
+  effect.render()
+  assert.deepEqual(effect.draws, [])
+  assert.equal(effect.contextLoss(), true)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1)?.kind, "authored")
+  assert.equal(effect.readiness.at(-1), true)
+})
+
+test("no context or healthy initial allocation failure does not schedule recovery or claim ready", () => {
+  for (const options of [{ hasContext: false }, { initialFailure: true }]) {
+    const effect = fixture(options)
+    effect.render()
+    const attempts = effect.attempts
+    effect.advance(5_000)
+    assert.equal(effect.attempts, attempts)
+    assert.deepEqual(effect.draws, [])
+    assert.deepEqual(effect.readiness, [])
+    effect.unmount()
+  }
+})
+
+
+test("the Note 8 cube uses native fullscreen, preserves the timeline, and paces scheduled draws", () => {
+  const effect = fixture({ note8: true })
+  effect.render(undefined, false)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.note8Allocations, 0)
+  effect.advance(100)
+  effect.render(undefined, true)
+  assert.equal(effect.draws.at(-1).kind, "note8")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .1)
+  effect.advanceFrame(16.7)
+  const firstScheduled = effect.draws.length
+  effect.advanceFrame(16.7)
+  assert.equal(effect.draws.length, firstScheduled)
+  effect.advanceFrame(16.7)
+  assert.equal(effect.draws.length, firstScheduled + 1)
+  effect.render(undefined, false)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  effect.render(undefined, true)
+  assert.equal(effect.draws.at(-1).kind, "note8")
+  assert.ok(effect.draws.at(-1).uniforms.uTime >= .15)
+  assert.equal(effect.note8Allocations, 1)
+  effect.render({ ...installedStock, intensity: 3 }, true)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.note8Disposals, 1)
+  effect.render(undefined, true, true)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.note8Allocations, 1)
+  effect.unmount()
+})
+
+test("a Note 8 cube draw error restores the authored path on the same frame", () => {
+  const effect = fixture({ note8: true })
+  effect.render(undefined, true)
+  effect.failNote8Frame()
+  effect.advanceFrame(17)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .017)
+  assert.equal(effect.note8Disposals, 1)
+  effect.render(undefined, false)
+  effect.render(undefined, true)
+  assert.equal(effect.note8Allocations, 1)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  effect.unmount()
+})
+
+test("a lost Note 8 cube is not reused after authored recovery", () => {
+  const effect = fixture({ note8: true })
+  effect.render(undefined, true)
+  effect.advanceFrame(17)
+  assert.equal(effect.contextLoss(), true)
+  effect.advance(200)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .217)
+  assert.equal(effect.note8Allocations, 1)
+  assert.equal(effect.note8Disposals, 0, "Context loss already invalidated the cube handles")
+  effect.unmount()
+})

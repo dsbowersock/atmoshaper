@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation"
 import { BackgroundCheckoutReturnStatus } from "@/components/backgrounds/BackgroundCheckoutReturnStatus"
 import { BackgroundCommerceCart } from "@/components/backgrounds/BackgroundCommerceCart"
 import { BackgroundCommerceProvider } from "@/components/backgrounds/BackgroundCommerceProvider"
+import { ClockBackgroundTrialFaceProvider } from "@/components/backgrounds/ClockBackgroundTrialFace"
 import { BreathingQuickAccess } from "@/components/atmosphere/breathing-quick-access"
 import { CalendarOperatorTopBar } from "@/components/calendar/calendar-operator-top-bar"
 import { CalendarOperatorToolbarProvider } from "@/components/calendar/calendar-operator-toolbar-context"
@@ -107,8 +108,10 @@ export function LayoutWrapper({
 
   return (
     <BackgroundCommerceProvider ownerKey={ownerKey} backgroundPurchasesAvailable={backgroundPurchasesAvailable}>
-      {content}
-      <BackgroundCommerceCart variant="dialog" />
+      <ClockBackgroundTrialFaceProvider enabled={pathname === "/clock"}>
+        {content}
+        <BackgroundCommerceCart variant="dialog" />
+      </ClockBackgroundTrialFaceProvider>
       <BackgroundCheckoutReturnStatus />
     </BackgroundCommerceProvider>
   )

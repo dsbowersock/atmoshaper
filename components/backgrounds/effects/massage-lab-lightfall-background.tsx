@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -217,6 +218,8 @@ const fragmentShaderSource = `
 // directly so the premium background stays dependency-free and pointer-passive.
 export default function MassageLabLightfallBackground({
   className,
+  onRenderReadyChange,
+  reduceMotion = false,
   massageLabLightfall,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -284,6 +287,9 @@ export default function MassageLabLightfallBackground({
     }
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -361,7 +367,10 @@ export default function MassageLabLightfallBackground({
       context.uniform1f(resources.uniforms.mouseStrength, options.mouseStrength)
       context.uniform1f(resources.uniforms.mouseRadius, options.mouseRadius)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
+      readiness?.drawn(animate ? undefined : redrawStill)
     }
+
+    const redrawStill = () => drawFrame(performance.now(), false)
 
     const resizeCanvas = () => {
       const bounds = container.getBoundingClientRect()
@@ -435,7 +444,6 @@ export default function MassageLabLightfallBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -454,6 +462,7 @@ export default function MassageLabLightfallBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -463,6 +472,14 @@ export default function MassageLabLightfallBackground({
         startAnimation()
       } else {
         stopAnimation()
+        if (!document.hidden) {
+          // Size a paused scene before its first draw or readiness signal.
+          if (viewportWidth <= 1 || viewportHeight <= 1) {
+            handleResize()
+          } else {
+            drawFrame(performance.now(), false)
+          }
+        }
       }
     }
 
@@ -484,6 +501,7 @@ export default function MassageLabLightfallBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -500,7 +518,7 @@ export default function MassageLabLightfallBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [backgroundRgb, options, palette])
+  }, [onRenderReadyChange, backgroundRgb, options, palette, reduceMotion])
 
   return (
     <div

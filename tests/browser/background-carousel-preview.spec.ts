@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs"
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
+import approvedPreviews from "../../public/chimer/background-preview-catalog/index.json" with { type: "json" }
 import { installSignedInUserFixture, removeSignedInUserFixture } from "./signed-in-user-fixture"
 
 const signedInFixtureProjects = new Set<string>()
@@ -86,6 +88,26 @@ async function installPreviewRuntimeProbe(
   }, options)
 }
 
+/** Serves decodable local media at the approved URLs without CDN access. */
+async function installCatalogMediaFixture(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "connection", {
+      configurable: true,
+      value: Object.assign(new EventTarget(), { effectiveType: "3g" }),
+    })
+  })
+  const fixture = new URL("../../public/chimer/background-previews/", import.meta.url)
+  const poster = readFileSync(new URL("massage-lab-dna-vertical.webp", fixture))
+  const recording = readFileSync(new URL("massage-lab-dna-vertical.webm", fixture))
+  await page.route("**/chimer/background-preview-catalog/**", async (route) => {
+    const isPoster = new URL(route.request().url()).pathname.endsWith(".webp")
+    await route.fulfill({
+      body: isPoster ? poster : recording,
+      contentType: isPoster ? "image/webp" : "video/webm",
+    })
+  })
+}
+
 /** Opens a Clock caller with its Background panel active. */
 async function openProductionBackgroundCarousel(page: Page, path = "/dev/clock?panel=background") {
   const response = await page.goto(path, { waitUntil: "domcontentloaded" })
@@ -105,7 +127,7 @@ async function installRestrictedCommerceFixture(
   page: Page,
   baseURL: string,
   projectName: string,
-  ownershipStatus?: "refund_pending",
+  refundPendingBackgroundId?: string,
 ) {
   const identity = await installSignedInUserFixture({
     context,
@@ -147,10 +169,10 @@ async function installRestrictedCommerceFixture(
       body: JSON.stringify({
         creditBalance: 0,
         ownedBackgroundIds: [],
-        ownerships: ownershipStatus ? [{
-          backgroundId: "massage-lab-moving-gradient",
+        ownerships: refundPendingBackgroundId ? [{
+          backgroundId: refundPendingBackgroundId,
           source: "purchase",
-          status: ownershipStatus,
+          status: "refund_pending",
           acquiredAt: "2026-08-08T00:00:00.000Z",
         }] : [],
         cart: {
@@ -214,9 +236,9 @@ async function expectCompactActionGeometry(controls: Locator) {
 }
 
 /** Centers the next real restricted option before asserting its compact action layout. */
-async function centerLockedBackground(controls: Locator) {
+async function centerRestrictedBackground(controls: Locator, state: "locked" | "unavailable") {
   for (let attempt = 0; attempt < 8; attempt += 1) {
-    const primary = controls.locator('[data-carousel-primary-state="locked"]')
+    const primary = controls.locator(`[data-carousel-primary-state="${state}"]`)
     if (await primary.count()) return primary
 
     const currentLabel = await controls.locator("[data-carousel-primary-action]").getAttribute("aria-label")
@@ -226,7 +248,7 @@ async function centerLockedBackground(controls: Locator) {
     ).not.toBe(currentLabel)
   }
 
-  throw new Error("Expected a locked Background carousel option within eight next actions.")
+  throw new Error(`Expected a Background carousel option in the ${state} state within eight next actions.`)
 }
 
 async function readPreviewRuntimeProbe(page: Page): Promise<PreviewRuntimeProbe> {
@@ -441,6 +463,7 @@ test("hidden documents retain failed-codec history and never retry the failed so
 })
 
 test("production carousel remains poster-only when reduced motion is requested", async ({ page }) => {
+  await installCatalogMediaFixture(page)
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.addInitScript(() => {
     localStorage.setItem("massage-lab-settings", JSON.stringify({ ambientMotionMode: "reduced" }))
@@ -456,6 +479,110 @@ test("production carousel remains poster-only when reduced motion is requested",
   await expect(panel.getByText("Paused by your reduced-motion setting. Your preview preference is still saved.")).toBeVisible()
   await expect(videos).toHaveCount(0)
   await expect(panel.getByTestId("background-preview-poster").first()).toBeVisible()
+})
+
+test("Clock gallery recordings pause for OS reduced motion while Animated previews stays on", async ({ page }) => {
+  await installCatalogMediaFixture(page)
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const panel = await openProductionBackgroundCarousel(page)
+  const current = panel.locator('[data-centered="true"]')
+  const toggle = panel.getByRole("switch", { name: "Animated previews: On" })
+  const recording = current.getByTestId("carousel-background-video")
+  await expect(recording).toBeVisible()
+  await expect.poll(() => recording.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(2)
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(toggle).toBeChecked()
+  await expect(panel.getByTestId("carousel-background-video")).toHaveCount(0)
+  await expect(current.getByTestId("background-preview-poster")).toBeVisible()
+
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect(current.getByTestId("carousel-background-video")).toBeVisible()
+})
+
+test("Clock browses each approved recording or static poster without changing the selection", async ({ page }) => {
+  test.slow()
+  await installCatalogMediaFixture(page)
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  const panel = await openProductionBackgroundCarousel(page)
+  const centered = panel.locator('[data-centered="true"]')
+  const next = panel.getByRole("button", { name: "Next background" })
+  const approvedById = new Map(approvedPreviews.entries.map((entry) => [entry.backgroundId, entry]))
+  const visited = new Set<string>()
+
+  while (visited.size < approvedById.size) {
+    const id = (await centered.getAttribute("data-carousel-canonical-id"))!
+    const entry = approvedById.get(id)
+    if (!entry) throw new Error(`Centered background ${id} has no approved media`)
+    expect(visited.has(id), id).toBe(false)
+    visited.add(id)
+
+    const recording = centered.getByTestId("carousel-background-video")
+    const poster = `/chimer/background-preview-catalog/${entry.posters.vertical.url}`
+    if (entry.mediaKind === "poster-only") {
+      await expect(recording).toHaveCount(0)
+      await expect(centered.getByTestId("background-preview-poster")).toHaveAttribute("src", poster)
+    } else {
+      const standard = entry.renditions.find(({ aspect, codec, quality }) => (
+        aspect === "vertical" && codec === "vp9" && quality === "standard"
+      ))!
+      await expect(recording).toHaveAttribute("src", `/chimer/background-preview-catalog/${standard.url}`)
+      await expect(recording).toHaveAttribute("poster", poster)
+      await expect.poll(() => recording.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(2)
+    }
+
+    if (visited.size < approvedById.size) {
+      await next.click()
+      await expect(centered).not.toHaveAttribute("data-carousel-canonical-id", id)
+    }
+  }
+
+  expect(visited).toEqual(new Set(approvedById.keys()))
+  await expect(panel.getByTestId("clock-picker-live-background")).toHaveCount(0)
+  await panel.getByRole("button", { name: "Close Background panel" }).click()
+  await expect(page.getByTestId("carousel-background-video")).toHaveCount(0)
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-bubble")
+})
+
+test("Clock can browse past a stalled recording and reopen on its poster after failure", async ({ page }) => {
+  await installCatalogMediaFixture(page)
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  let finishStalledRequest!: () => void
+  const stalled = new Promise<void>((resolve) => { finishStalledRequest = resolve })
+  await page.route(/\/massage-lab-bubble\/[^/]+\/vertical\/[^/]+\.(webm|mp4)$/, async (route) => {
+    await stalled
+    await route.abort()
+  })
+
+  try {
+    const panel = await openProductionBackgroundCarousel(page)
+    const centered = panel.locator('[data-centered="true"]')
+    const recording = centered.getByTestId("carousel-background-video")
+    const next = panel.getByRole("button", { name: "Next background" })
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", "massage-lab-bubble")
+    await expect(recording).toHaveAttribute("poster", /massage-lab-bubble\/recipe-1\/vertical\/poster\.webp$/)
+    await expect(recording).toHaveJSProperty("readyState", 0)
+
+    for (let step = 0; step < 4; step++) {
+      const previous = (await centered.getAttribute("data-carousel-canonical-id"))!
+      await next.click()
+      await expect(centered).not.toHaveAttribute("data-carousel-canonical-id", previous)
+    }
+    const nextId = (await centered.getAttribute("data-carousel-canonical-id"))!
+    finishStalledRequest()
+    await expect.poll(() => recording.evaluate((video: HTMLVideoElement) => video.readyState)).toBeGreaterThanOrEqual(2)
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", nextId)
+
+    await panel.getByRole("button", { name: "Close Background panel" }).click()
+    await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-bubble")
+    const shell = page.locator("[data-immersive-shell]").filter({ visible: true })
+    await shell.getByRole("button", { name: "Background", exact: true }).click()
+    await expect(centered).toHaveAttribute("data-carousel-canonical-id", "massage-lab-bubble")
+    await expect(recording).toHaveCount(0)
+    await expect(centered.getByTestId("background-preview-poster")).toBeVisible()
+  } finally {
+    finishStalledRequest()
+  }
 })
 
 test("animated preview intent defaults on and persists on this device", async ({ page }) => {
@@ -572,7 +699,7 @@ test("short-landscape Background tray keeps locked controls within the compact g
   await page.setViewportSize({ width: 844, height: 390 })
   const panel = await openProductionBackgroundCarousel(page, "/clock?panel=background")
   const controls = panel.getByTestId("background-carousel-controls")
-  const lockedPrimary = await centerLockedBackground(controls)
+  const lockedPrimary = await centerRestrictedBackground(controls, "locked")
 
   await expect(lockedPrimary).toHaveAttribute("data-carousel-primary-state", "locked")
   await expect(lockedPrimary).toBeVisible()
@@ -585,15 +712,174 @@ test("short-landscape Background tray keeps unavailable controls within the comp
     page,
     String(testInfo.project.use.baseURL),
     testInfo.project.name,
-    "refund_pending",
+    "massage-lab-retro-grid",
   )
   await page.setViewportSize({ width: 844, height: 390 })
   const panel = await openProductionBackgroundCarousel(page, "/clock?panel=background")
   await expect(page).toHaveURL((url) => url.pathname === "/clock" && url.searchParams.get("panel") === "background")
   const controls = panel.getByTestId("background-carousel-controls")
-  const unavailablePrimary = controls.getByRole("button", { name: /^Unavailable .* background$/ })
+  // A pending refund blocks an individual premium acquisition. The free
+  // default keeps independent access, so exercise the affected premium card.
+  const unavailablePrimary = await centerRestrictedBackground(controls, "unavailable")
 
+  await expect(unavailablePrimary).toHaveAccessibleName("Unavailable Endless Perspective background")
   await expect(unavailablePrimary).toHaveAttribute("data-carousel-primary-state", "unavailable")
   await expect(unavailablePrimary).toBeDisabled()
   await expectCompactActionGeometry(controls)
+})
+
+
+const livePickerPath = "/dev/clock?panel=background&pickerPreview=live"
+
+/** Seeds the chosen Clock background without using purchase or account persistence. */
+async function useClockPickerBackground(page: Page, backgroundId: string) {
+  await page.addInitScript((id) => {
+    localStorage.setItem("massagelab-dev-clock-settings", JSON.stringify({
+      movingBackgroundEnabled: true,
+      backgroundId: id,
+      showCurrentTimeSeconds: true,
+    }))
+  }, backgroundId)
+}
+
+test("Clock can compare one settled live card with recorded previews without selecting it", async ({ page }) => {
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const current = panel.locator('[data-centered="true"]')
+  const live = page.getByTestId("clock-picker-live-background")
+
+  await expect(current).toHaveAttribute("data-carousel-item-id", "massage-lab-bubble")
+  await expect(current.getByTestId("background-preview-fallback")).toBeAttached()
+  await expect(live.locator("..")).toHaveAttribute("data-clock-picker-preview", "live")
+  await expect(live).toHaveCount(1)
+  await expect(live.locator('[class*="bubbleGooLayer"]')).toHaveCSS("opacity", "1")
+  await expect(live.locator("canvas")).toHaveCount(0)
+  await expect(panel.getByTestId("carousel-background-video")).toHaveCount(0)
+
+  const next = panel.getByRole("button", { name: "Next background" })
+  await next.click()
+  await expect(current).not.toHaveAttribute("data-carousel-item-id", "massage-lab-bubble")
+  await expect(live).toHaveCount(0)
+  await panel.getByRole("button", { name: "Close Background panel" }).click()
+  await expect(page.getByTestId("chimer-premium-background")).toHaveAttribute("data-background-id", "massage-lab-bubble")
+})
+
+test("the Clock picker resumes the centered preview after resizing during a press", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 })
+  await useClockPickerBackground(page, "massage-lab-bubble")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const carousel = panel.getByRole("region", { name: "Background carousel" })
+  const current = carousel.locator('[data-centered="true"]')
+  const live = current.locator('[data-clock-picker-preview="live"]')
+
+  await expect(carousel).toHaveAttribute("data-carousel-responsive-profile", "short-landscape")
+  await expect(live).toBeVisible()
+  const artwork = await current.locator("[data-carousel-artwork]").boundingBox()
+  if (!artwork) throw new Error("Centered Clock artwork is unavailable for the press")
+  await page.mouse.move(artwork.x + artwork.width / 2, artwork.y + artwork.height / 2)
+  await page.mouse.down()
+  try {
+    await expect(live).toHaveCount(0)
+    await page.setViewportSize({ width: 720, height: 800 })
+    await expect(carousel).not.toHaveAttribute("data-carousel-responsive-profile", "short-landscape")
+    // Keep the press active while the browser delivers the observed size change.
+    await page.evaluate(() => new Promise<void>((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+    }))
+  } finally {
+    await page.mouse.up()
+  }
+  await expect(current).toHaveAttribute("data-carousel-item-id", "massage-lab-bubble")
+  await expect(live).toBeVisible()
+})
+
+test("the centered Canvas preview stops for picker motion settings and tab visibility", async ({ page }) => {
+  await installPreviewRuntimeProbe(page)
+  await useClockPickerBackground(page, "massage-lab-dot-grid")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const current = panel.locator('[data-centered="true"]')
+  const live = panel.locator('[data-clock-picker-preview="live"]')
+  const animated = panel.getByRole("switch", { name: /Animated previews/ })
+  const setVisibility = (state: DocumentVisibilityState) => page.evaluate((value) => {
+    const update = Reflect.get(window, "__setPreviewVisibility")
+    update(value)
+  }, state)
+
+  await expect(current).toHaveAttribute("data-carousel-item-id", "massage-lab-dot-grid")
+  await expect(live.locator("canvas")).toBeVisible()
+  await expect(current.getByTestId("background-preview-fallback")).toBeAttached()
+  const previouslyPlaying = await live.locator("canvas").elementHandle()
+
+  await setVisibility("hidden")
+  await expect(live).toHaveCount(0)
+  await expect.poll(async () => previouslyPlaying?.evaluate((canvas) => canvas.isConnected)).toBe(false)
+  await setVisibility("visible")
+  await expect(live.locator("canvas")).toBeVisible()
+
+  await animated.click()
+  await expect(live).toHaveCount(0)
+  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
+  await animated.click()
+  await expect(live.locator("canvas")).toBeVisible()
+
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(animated).toBeChecked()
+  await expect(live).toHaveCount(0)
+  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await expect(live.locator("canvas")).toBeVisible()
+  await panel.getByRole("button", { name: "Close Background panel" }).click()
+  await expect(live).toHaveCount(0)
+  const shell = page.locator("[data-immersive-shell]").filter({ visible: true })
+  await shell.getByRole("button", { name: "Background", exact: true }).click()
+  await expect(live.locator("canvas")).toBeVisible()
+})
+
+test("the moving Canvas grid advances while its card is centered", async ({ page }) => {
+  await useClockPickerBackground(page, "massage-lab-shape-grid")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const canvas = panel.locator('[data-centered="true"] [data-clock-picker-preview="live"] canvas')
+  const pixels = () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())
+
+  await expect(canvas).toBeVisible()
+  const firstFrame = await pixels()
+  await expect.poll(pixels).not.toBe(firstFrame)
+  await panel.getByRole("button", { name: "Next background" }).click()
+  await expect(canvas).toHaveCount(0)
+})
+
+test("the centered WebGL preview returns to a poster after losing its context", async ({ page }) => {
+  await useClockPickerBackground(page, "massage-lab-ripple-grid")
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const current = panel.locator('[data-centered="true"]')
+  const canvas = current.locator('[data-clock-picker-preview="live"] canvas')
+  await expect(canvas).toBeVisible()
+  await canvas.evaluate((element: HTMLCanvasElement) => {
+    const extension = element.getContext("webgl")?.getExtension("WEBGL_lose_context")
+    if (!extension) throw new Error("Test Chromium does not expose the context loss extension")
+    extension.loseContext()
+  })
+  await expect(canvas).toHaveCount(0)
+  await expect(current.locator('[data-clock-picker-preview="poster"]')).toBeAttached()
+  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
+})
+
+test("a centered preview with no Canvas context times out to the poster", async ({ page }) => {
+  await useClockPickerBackground(page, "massage-lab-dot-grid")
+  await page.addInitScript(() => {
+    const originalGetContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: Parameters<typeof originalGetContext>) {
+      if (args[0] === "2d" && this.closest('[data-testid="clock-picker-live-background"]')) {
+        Reflect.set(window, "__clockPickerNullCanvasContext", true)
+        return null
+      }
+      return Reflect.apply(originalGetContext, this, args)
+    } as typeof originalGetContext
+  })
+  const panel = await openProductionBackgroundCarousel(page, livePickerPath)
+  const current = panel.locator('[data-centered="true"]')
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, "__clockPickerNullCanvasContext"))).toBe(true)
+  await expect(panel.getByTestId("clock-picker-live-background")).toHaveCount(0)
+  await expect(current.locator('[data-clock-picker-preview="poster"]')).toBeAttached()
+  await expect(current.getByTestId("background-preview-fallback")).toBeVisible()
 })

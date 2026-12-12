@@ -1,10 +1,13 @@
 "use client"
 
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
+import { canObserveWebGlBitmap } from "./observe-webgl-first-draw"
+import { observeClockTrialFrame } from "./observe-clock-trial-frame"
 import type { BackgroundEffectProps, MassageLabLightningOptions } from "./css-backgrounds"
 
 type ResolvedLightningOptions = Required<MassageLabLightningOptions>
@@ -43,7 +46,13 @@ const vertexShaderSource = `
 `
 
 const fragmentShaderSource = `
+  // The flicker and noise hashes lose their fractional values at mediump on
+  // some mobile GPUs, producing transparent frames instead of the bolt.
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+  precision highp float;
+#else
   precision mediump float;
+#endif
 
   uniform vec2 iResolution;
   uniform float iTime;
@@ -127,8 +136,11 @@ const fragmentShaderSource = `
 export default function MassageLabLightningBackground({
   className,
   massageLabLightning,
+  onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [bitmapWorkerFailed, setBitmapWorkerFailed] = useState(false)
   const hue = massageLabLightning?.hue
   const xOffset = massageLabLightning?.xOffset
   const speed = massageLabLightning?.speed
@@ -141,7 +153,7 @@ export default function MassageLabLightningBackground({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const gl = canvas?.getContext("webgl", {
+    const attributes: WebGLContextAttributes = {
       alpha: true,
       antialias: false,
       depth: false,
@@ -149,7 +161,10 @@ export default function MassageLabLightningBackground({
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       stencil: false,
-    })
+    }
+    const gl = onRenderReadyChange && (bitmapWorkerFailed || !canObserveWebGlBitmap())
+      ? canvas?.getContext("webgl2", attributes)
+      : canvas?.getContext("webgl", attributes)
 
     if (!canvas || !gl) {
       return undefined
@@ -166,7 +181,14 @@ export default function MassageLabLightningBackground({
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
+    let trialObserver: ReturnType<typeof observeClockTrialFrame> | null = null
+
+    // A blank frame or resized buffer invalidates both pending and reported readiness.
+    const invalidateTrialFrame = () => {
+      trialObserver?.dispose()
+      trialObserver = null
+    }
     const startTime = performance.now()
     let frame = 0
     let disposed = false
@@ -175,6 +197,7 @@ export default function MassageLabLightningBackground({
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -188,11 +211,12 @@ export default function MassageLabLightningBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
+        invalidateTrialFrame()
         canvas.width = width
         canvas.height = height
       }
 
-      gl.viewport(0, 0, width, height)
+      if (!trialObserver?.isPending()) gl.viewport(0, 0, width, height)
     }
 
     const draw = (timestamp: number) => {
@@ -201,8 +225,33 @@ export default function MassageLabLightningBackground({
       }
 
       const animate = shouldAnimate()
-      const time = animate ? (timestamp - startTime) / 1000 : 0
+      if (!animate) invalidateTrialFrame()
+
+      // Avoid queuing a later shader draw ahead of a trial's CPU buffer copy.
+      // The regular renderer and the elapsed animation timeline stay unchanged.
+      if (trialObserver?.isPending()) {
+        frame = window.requestAnimationFrame(draw)
+        return
+      }
+
+      // The shader's zero phase is transparent. A saved pause holds a
+      // visible phase at any nonzero speed, without qualifying as a live trial.
+      const stillTime = reduceMotion && options.speed > 1e-6 ? 1 / options.speed : 0
+      const time = animate ? (timestamp - startTime) / 1000 : stillTime
       renderLightning(gl, resources, width, height, time, options)
+
+      if (animate && onRenderReadyChange && time > 0 && options.speed > 0) {
+        if (!trialObserver) {
+          const halfRange = height / (2 * width)
+          const centerX = 0.5 - options.xOffset * halfRange
+          trialObserver = observeClockTrialFrame(gl, onRenderReadyChange, () => setBitmapWorkerFailed(true), {
+            minimumChannel: 6,
+            gpuMinimumChannel: 12,
+            horizontalRange: [centerX - halfRange, centerX + halfRange],
+          })
+        }
+        trialObserver.sample()
+      }
 
       if (animate && options.speed > 1e-6) {
         frame = window.requestAnimationFrame(draw)
@@ -226,6 +275,7 @@ export default function MassageLabLightningBackground({
 
     return () => {
       disposed = true
+      invalidateTrialFrame()
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
@@ -236,10 +286,11 @@ export default function MassageLabLightningBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [bitmapWorkerFailed, onRenderReadyChange, options, reduceMotion])
 
   return (
     <canvas
+      key={bitmapWorkerFailed ? "gpu-verification" : "bitmap-verification"}
       ref={canvasRef}
       aria-hidden="true"
       className={cn(styles.massageLabLightningCanvas, className)}

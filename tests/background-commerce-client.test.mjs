@@ -145,6 +145,33 @@ describe("background commerce snapshot normalization", () => {
     )
   })
 
+  it("normalizes the full frozen reservation without replacing the live cart", () => {
+    const frozen = { productType: "background", productKey: "aurora", displayName: "Aurora",
+      unitAmount: 100, currency: "usd", availableForPurchase: false }
+    const quote = { currency: "usd", subtotalAmount: 100, items: [{ ...frozen, internalId: "private-line" }] }
+    const reservation = { orderId: "order-reserved", expiresAt: "2026-07-22T20:00:00.000Z" }
+    const later = { ...frozen, productKey: "nomad", displayName: "Nomad", availableForPurchase: true }
+    const normalize = (reviewedCart, collectionOfferRevision) => normalizeBackgroundCommerceSnapshot({
+      cart: {
+        items: [frozen, later],
+        subtotalAmount: 200,
+        reservedOrder: { ...reservation, reviewedCart, collectionOfferRevision, stripeCheckoutSessionId: "private-session" },
+      },
+    }).cart
+    const cart = normalize(quote)
+    assert.deepEqual(cart.reservedOrder, { ...reservation, reviewedCart: { ...quote, items: [frozen] } })
+    assert.deepEqual(cart.items.map(({ productKey }) => productKey), ["aurora", "nomad"])
+    assert.equal(cart.subtotalAmount, 200)
+    for (const malformed of [
+      { ...quote, subtotalAmount: 200 },
+      { ...quote, currency: "eur" },
+      { ...quote, items: [{ ...frozen, currency: "eur" }] },
+      { ...quote, items: [frozen, frozen] },
+    ]) assert.deepEqual(normalize(malformed).reservedOrder, reservation)
+    const collectionOfferRevision = "a".repeat(64)
+    assert.deepEqual(normalize(quote, collectionOfferRevision).reservedOrder, { ...reservation, collectionOfferRevision })
+  })
+
   it("rejects invalid cart prices instead of presenting them as free", () => {
     const invalidLine = normalizeBackgroundCommerceSnapshot({
       cart: {

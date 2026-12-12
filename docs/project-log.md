@@ -1,5 +1,117 @@
 # AtmoShaper Project Log
 
+
+## 2026-12-11 — Installed Convergence and demanding S22 Ultra profiles
+
+Scoped Convergence's Canvas preparation and cached native readout to the measured Note 8 installed landscape profile. The signed 20-minute candidate held 33 distinct background frames per second with readable Clock digits and the original motion, color and controls. Its final Android presentation gap was 16.74 ms p95. Demanding DNA and Hypercube also passed separate installed Previous Tools tests on the S22 Ultra. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-installed-convergence-and-demanding-s22-ultra-profiles)
+
+## 2026-12-11 — Note 8 installed Constellations
+
+The installed stock Galaxy Note 8 fullscreen candidate completed its 20-minute hold with about 33 distinct background draws per second, intended-speed motion, four matched physical phases, and a successful fullscreen exit and reentry. The Android compatibility guide and acquisition notices identify the measured WebView profile. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-11-note-8-installed-constellations)
+
+## 2026-12-11 — Moto X Constellations and exact browser catalog
+
+The bounded-star renderer at `2bb786dc` passed the stock Moto X ordinary Chrome hold in fullscreen landscape with a powered USB hub and fan. The exact browser build also passed 84 background checks in portrait and 84 in landscape. The compatibility guide reports the measured profile and preserves the earlier results for the original renderer. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-11-moto-x-ordinary-clock-constellations)
+
+## 2026-12-10 — Note 8 Hex grid and installed Canvas acceptance
+
+The Note 8 Chrome 119 Hex grid cache held about 58 presentations per second near the end of both measured 20-minute landscape runs. Matched optics, live fade timing, fullscreen reentry, Motion Off, unsupported settings, and reopening the saved preset passed. The compatibility guide and purchase notice now identify the two measured profiles and retain the original short-run results as historical evidence. The installed S22 Ultra completed separate 20-minute Currents and Code Confetti holds with readable native digits and the intended motion. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#note-8-ordinary-hex-grid-sustained-retest)
+
+## 2026-12-10 — Installed Constellations and recorded picker
+
+Scoped the packed Constellations renderer to the measured installed S22 Ultra WebView, saved stock settings and fullscreen geometry. Exit and reentry keep the same canvas and elapsed time. The Note 8 saved Motion Off fix holds the authored frame as native seconds advance. The compatibility guide and purchase notices now distinguish both installed Constellations results from the Moto X browser sample.
+
+The Note 8 ordinary recorded picker accepted trusted swipes while its DNA recording was pending and decoded the next Hypercube clip after a controlled delay. Convergence replay on the same phone reproduced the two glow excursions by widening the source surface. Source clipping preserved the excursion at both phases. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#december-10-installed-constellations-acceptance) · [Picker evidence](audits/2026-12-07-clock-picker-preview-comparison.md#note-8-cold-recorded-picker-under-delayed-media-delivery)
+
+## 2026-12-10 — Clock trial and installed recovery review
+
+Firework Dust now reports a still preview when system reduced motion stops its beams during a running timer. Starlight marks its trial ready after the renderer completes a draw. A direct Chromium comparison held the old and new Starlight code at the same viewport with the authored context initially lost. The old renderer reported ready without painting. The correction waited for visible Canvas strokes and reported once.
+
+The installed Shimmer bridge now receives a terminal failure if graphics loss on its detached WebGL surface leaves the restored visible Canvas unable to draw. The focused signed browser run held the effect hidden beyond the visible-recovery deadline. Healthy Canvas recovery then posted only ready. The dual loss posted failed on return. The full hosted offline browser suite must still run on the correction head.
+
+The browser tests now require an actual Bubbles context-loss event, hold Scanline in recovery until its replacement bitmap can be accepted, and check the deferred installed Descent and other packaged recovery statuses. The Android guide states that the measured 96-line and 96-disc Descent Canvas runs used the original colors with WebGL disabled.
+
+## 2026-12-10 — S22 Ultra Constellations atlas
+
+The prototype improved the stock ordinary S22 Ultra Chrome Clock comparison from about 22 to 60 presentations per second. Four physical phases matched within two channel levels, and the 20-minute hold retained the intended speed and clear digits. The integration preserves the original renderer for custom settings, pointer interaction and unsupported configurations. The integrated physical retest remains open. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-constellations-fullscreen-atlas-comparison)
+
+## 2026-12-10 — Clock physical retests and review corrections
+
+The exact 3f20d3d4 S22 Ultra Kaleidoscope Rays hold reached 36.85 compositor presentations per second at 20 minutes. Three separate matched phases reproduced the entire image, including digits. The Note 8 demanding browser Equalizer ended at 59.84 presentations per second with a 16.735 ms p95 gap. The 6263acc3 correction preserves Descent on redundant resize, restores authored fallbacks after graphics failure, keeps unedited Signal Comets strokes, and reports the actual trial motion state. [Release audit](audits/2026-12-08-clock-release-gate-audit.md#exact-s22-ultra-kaleidoscope-rays-browser-retest)
+
+## 2026-12-10 — S22 Ultra Kaleidoscope Rays
+
+The S22 Ultra ordinary Chrome Clock held default Kaleidoscope Rays above the approved 30 fps floor in all five sampled windows with the specialized shader. It ended at 60.00 compositor presentations per second with the intended motion speed. Three matched captures were pixel-identical. The integration selects that shader only for the measured stock fullscreen browser profile and retains the authored program for other settings and shader setup failures. [Physical comparison](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-kaleidoscope-rays-shader-comparison)
+
+The desktop browser QA retry exposed a Business Income Planner test clicking the compact navigation before the restored device draft had hydrated. The test now waits for the saved value after reloading before using navigation. The focused test passed against the unchanged compiled planner.
+
+## 2026-12-10 — Clock startup, installed catalog, and compatibility
+
+The Note 8 demanding Bubbles correction keeps the authored motion clock running while excluding the already transparent CSS source from paint after WebGL first draws. At `327601d5`, five native samples from entry through a 20-minute hold reached 59.31–59.56 presentations per second with no sample gaps over 40 ms. Fullscreen reentry and genuine WebGL loss selected the expected renderers. The S22 Ultra displayed all 81 packaged defaults with readable native digits, and the hosted web and Android jobs passed. [Physical acceptance](audits/2026-12-08-clock-release-gate-audit.md#december-10-exact-note-8-bubbles-and-s22-catalog)
+
+The Moto X default browser tests recorded about 3 presentations per second for Kaleidoscope Rays and 6 for Constellations in fullscreen landscape. The Android guide and synthetic collection purchase check now include these measured limitations. PR #262 remains draft for the failed physical profiles and complete trusted coverage. [Additional renderer probes](audits/2026-12-08-clock-release-gate-audit.md#december-10-additional-physical-renderer-probes)
+
+## 2026-12-10 — Installed Clock renderer and picker follow-up
+
+The scoped Note 8 installed Descent WebGL renderer passed two 20-minute holds at 51.21 and 51.89 compositor presentations per second. Both palettes recovered to moving Canvas after a real context loss. Applying Motion On in the native picker preserved the saved palette and resumed motion after reopening. The S22 Ultra Source Signal Comets correction reached 55.91 presentations per second near the end of a 20-minute installed test, with matched stroke and glow checks. The S22 Ultra Source Descent Canvas held 60.04 presentations per second in a separate installed landscape test. Its offline native picker showed all 84 entries and discarding a selection preserved the saved Clock. [Release gate audit](audits/2026-12-08-clock-release-gate-audit.md#december-10-physical-follow-up)
+
+The exact ordinary Clock passed the scoped Note 8 demanding Bubbles 20-minute hold and restored CSS after real WebGL loss. The full browser catalog passed all 84 IDs in both orientations, and physical trial receipts across the measured builds account for all 81 eligible effects. The installed S22 Ultra Firework Dust alternate profile held about 60 presentations per second at intended speed. The mobile Bubbles regression test now reveals the touch controls before its second fullscreen entry.
+
+## 2026-12-09 — Installed Skybreak and current Clock review
+
+The exact Note 8 Skybreak package at `7ea92531` passed the measured fullscreen landscape profile with the saved purple backdrop and light blue rays. It ended a 20-minute hold at 42.75 compositor presentations per second, with matching phases, intended motion speed, and legible digits. Browser and Android CI passed, all 84 signed offline catalog checks passed, and all 81 eligible fullscreen guest trials restored the original selection at expiry. The trusted coverage job recorded the Codex and CodeRabbit source review ranges and failed on the two missing owner PNG acknowledgments. PR #262 remains draft for remaining physical profiles and the exact final PNG acknowledgment. [Release gate audit](audits/2026-12-08-clock-release-gate-audit.md) · [Trusted review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/48424246796)
+
+The physical installed Descent Canvas check on the Note 8 reached 19.52 and 23.55 presentations per second at two minutes for the two tested palettes. Those results apply to the packaged WebView. The separate Chrome Canvas fallback held above the target. [Installed Descent baseline](audits/2026-12-08-clock-release-gate-audit.md#installed-note-8-descent-baseline)
+
+## 2026-12-09 — Signal Comets integration and Clock review corrections
+
+The Moto X stock browser Signal Comets profile held 50.34 presentations per second near the end of a 20-minute test. The registered S22 Ultra installed alternate profile increased from 23.05 to 56.79 in a matching hold. The selected strokes, glow and animation speed passed matched checks. The native fullscreen bridge recovered the authored motion after graphics context loss. Review corrections keep visible paused strokes and require an actual Shimmer frame before confirming Canvas fallback. The corrected build passed the signed offline catalog suite, and targeted desktop and mobile tests verified Scanline, Color Drift, Electric Storm, and the updated purchase notices.
+
+The Note 8 installed alternate Skybreak profile dropped to 24.59 presentations per second when warm. Its measured limitation is included in the Android guide and checkout. The improvement experiment retained the measured blur appearance in short comparisons and still needs uninterrupted warm verification. PR #262 remains draft with older-device performance, physical follow-ups, and exact review coverage open. [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) · [Release-gate audit](audits/2026-12-08-clock-release-gate-audit.md)
+
+The installed S22 Ultra portrait follow-up completed six Skybreak, Signal Comets, and Firework Dust palette checks. A separate signed fixture confirmed visible, stationary Signal Comets strokes and readable Clock digits with Motion Off. The authored Signal Comets CSS case showed uneven timing in a short callback sample. [S22 Ultra installed evidence](audits/2026-12-08-clock-release-gate-audit.md#s22-ultra-installed-visual-follow-up)
+
+## 2026-12-09 — Descent and Arc Currant physical retests
+
+The Note 8 Descent Canvas fallback and the Moto X stock Arc Currant renderer passed the targeted sustained tests. The S22 Ultra completed the matching stock Arc Currant browser hold and the fullscreen purchase trial. The Android guide records the tested settings and browser or installed surface. The updated Descent Canvas fallback then sustained 59.85 Chrome compositor presentations per second on the Galaxy Note 8 and 41.06 on the Moto X. The demanding Note 8 Bubbles profile still needs a renderer that meets its cadence and appearance requirements. The release audit lists the remaining physical, installed, and Android guidance requirements. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#december-9-descent-and-arc-currant-physical-retest) · [Requirement audit](audits/2026-12-08-clock-release-gate-audit.md)
+
+The Galaxy Note 8 installed Falling Sky retest confirmed the authored gradient, alternate streak colors, Clock readability, and Motion Off after correcting the native palette adaptation. [Physical retest](audits/2026-12-08-clock-release-gate-audit.md#installed-falling-sky-on-galaxy-note-8)
+
+## 2026-12-09 — Clock release-gate audit and trial renderer correction
+
+Audited #247 and #248–#261 against the saved catalog, trial, physical-device, and Android WebView evidence. Corrected the purchase disclosures for measured older-browser limitations and verified the installed Note 8 Clock after the Electric Storm precision and saved-motion fixes. Switched three fullscreen trials to ordinary WebGL 1 when bitmap workers are available, retaining the previous WebGL 2 path where those APIs are absent. Timed Note 8 trials confirmed visible effects, Clock digits, expiry, and saved-settings restoration. Moto X Arc Currant, Note 8 demanding custom Bubbles, and the Note 8 Descent Canvas fallback still miss the steady-motion floor. [Release-gate audit](audits/2026-12-08-clock-release-gate-audit.md) · [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262)
+
+## 2026-12-08 — Integrated Clock catalog and physical trial retest
+
+The production Clock on `a71635b1` passed 84 default backgrounds in both orientations and all 81 synthetic guest trials. The ordinary Note 8 and Moto X Descent samples confirmed the selected instanced renderer, complete digits, and about 60 presentations/s in each measured profile. Real Note 8 Bubbles, Descent, and Starlight trials restored the original test selection at expiry. The installed S22 Ultra rendered both Descent palettes and held the image still with motion off. [Integrated candidate acceptance](audits/2026-12-07-clock-release-candidate-261.md#december-8-integrated-candidate-acceptance)
+
+## 2026-12-08 — Clock renderer integration and installed motion correction
+
+The Note 8 sustained 59.85 presentations/s with demanding Equalizer and 59.41/s with default Bubbles after 20-minute browser holds. The Moto X sustained 40.92/s with demanding Roaming Sweep and 59.85/s with demanding Starlight. The S22 Ultra retested the installed offline WebView after correcting Starlight's framebuffer handling and recovering to Canvas after WebGL loss. An installed follow-up fixed saved motion-off behavior for Arc Currant and Bubbles. Earlier Descent upload experiments fell below the sustained floor. The instanced renderer reached 59.86/s at Moto defaults and 59.54/s at 96 lines and discs on the Note 8 after separate 20-minute holds. [Physical and packaged acceptance](audits/2026-12-07-clock-release-candidate-261.md#integrated-clock-performance-follow-up)
+
+## 2026-12-07 — Clock physical rendering and trial follow-up
+
+The compiled Clock correction kept the Bubbles digits visible in 40 S22 Ultra captures and 34 Note 8 captures across default and demanding settings. Arc Currant's single-triangle multisampling correction restored colored lines on the Moto X Pure Edition. The demanding development Equalizer Canvas samples after a 20-minute hold measured 60.00 presentations/s on the S22 Ultra and 59.88 on the Note 8. The older-device pacing gate remains open. [Renderer and physical acceptance evidence](audits/2026-12-07-clock-release-candidate-261.md) · [Equalizer](audits/2026-12-07-clock-equalizer-candidate.md)
+
+Separate synthetic installed fixtures mounted and retained all 81 premium IDs on each Samsung. The installed sweep verifies startup availability. In an unpublished trial candidate, Dithered Smoke, Nomad, and Hex grid opened and expired in fullscreen on the Note 8, then restored its previous selection and synthetic saved state. The draft still offers 26 timed trials. The local expanded candidate offers 78 of 81 premium backgrounds. [Draft PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) · [Trial verification](superpowers/plans/2026-12-07-clock-background-trial-settings-259.md)
+
+
+## 2026-12-06 — Clock release-candidate replay and reviewed trial corrections
+
+The second matched fullscreen Note 8 run covered 84 defaults on application source `d0152457`. All 84 emitted samples and had the context observer attached. Seventy-one exceeded 40 ms at p95 for callback gaps. The owner’s original Clock was restored in fullscreen. Equalizer’s demanding development candidate ran continuously for eight minutes. Its 90-second and eight-minute presentation samples had similar cadence and six gaps over 40 ms each. [Note 8 release replay](audits/2026-12-07-note8-clock-release-candidate.md) · [Equalizer audit](audits/2026-12-07-clock-equalizer-candidate.md)
+
+The integration retains recorded picker assets, respects system motion settings, and covers individual, credit and collection acquisition with compatibility guidance. Review corrections supply the Clock face to global checkout trials, require real readiness for eligible Canvas and WebGL trials, and use the shared range and color controls. Android, safety and access claims remain tied to the observed device and fixture. [Integration PR](https://github.com/dsbowersock/atmoshaper/pull/262) · [Acceptance audit](audits/2026-12-07-clock-release-candidate-261.md)
+
+## 2026-12-07 — Web Clock below Android 9
+
+Verified the APK minimum and the pinned Next.js browser targets for #255. Prepared the regular Clock acceptance run for startup, controls, fullscreen, and sustained CSS/DOM, Canvas, and WebGL rendering. The Moto X Pure Edition was unavailable and its physical acceptance is pending. [Web Clock acceptance record](audits/2026-12-07-clock-web-below-android-9.md)
+
+## 2026-12-06 — Clock background integration checkpoint
+
+Opened draft PR #262 from verified main `57a76d35`. The catalog baseline contains all 84 IDs, with historical Note 8 and desktop readings. The first integrated tickets add an Interstellar fullscreen trial, two development renderer comparisons, and the Descent elapsed-time correction. Six guest, signed-in, and membership browser cases passed. The Android debug build and eight installed Clock tests passed on a dedicated Android 16 emulator in airplane mode.
+
+The Note 8 short Equalizer presentation traces reached p95 33.40 ms at defaults and 33.43 ms at demanding settings with Canvas, with occasional gaps over 250 ms. The Roaming Sweep grouped glow p95 improved from 784.72 ms to 83.48 ms at defaults. Both candidates remain development-only pending evidence that their performance and visual fidelity meet the acceptance criteria. The owner's original Clock was reactivated after both comparisons. [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) · [Performance plan](superpowers/plans/2026-12-06-clock-background-performance.md)
+
 ## PR #237 revised release scope
 
 The owner selected an Instagram profile link for #234 and deferred #232 until Apple restores account access. #233 resumes once five participating Maps listings are available. #236 resumes when a practice selects an outside assisted-booking service. The approved first-party Book, Request, and Call behavior stays in the release. The exact `37d1d9ba` social booking acceptance passed on desktop and mobile. [PR #237](https://github.com/dsbowersock/atmoshaper/pull/237)

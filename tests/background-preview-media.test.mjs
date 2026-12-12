@@ -126,14 +126,14 @@ describe("background preview media", () => {
     assert.match(componentSource, /fallbackStyle/)
   })
 
-  it("keeps the carousel poster-first and sends play intent to every non-shell card", () => {
+  it("keeps the recorded carousel poster-first and sends play intent to every non-shell card", () => {
     assert.match(cardSource, /<BackgroundPreviewMedia/)
     assert.match(cardSource, /active=\{active && playPreviews && detailLevel !== "shell"\}/)
     assert.match(cardSource, /reducedMotion=\{reducedMotion\}/)
     assert.match(cardSource, /strictCatalog/)
     assert.match(carouselSource, /const \[previewPreferenceEnabled, setPreviewPreferenceEnabled\] = useState\(true\)/)
     assert.match(carouselSource, /const previewPlaybackActive =\s*preferenceHydrated && previewPreferenceEnabled && active && !reducedMotion/)
-    assert.match(carouselSource, /playPreviews=\{previewPlaybackActive\}/)
+    assert.match(carouselSource, /playPreviews=\{previewPlaybackActive && !liveComparison\}/)
     assert.doesNotMatch(cardSource, /<video/)
   })
 

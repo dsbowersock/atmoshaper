@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -118,6 +119,7 @@ const fragmentShaderSource = `
 
 export default function MassageLabParticlesBackground({
   className,
+  onRenderReadyChange,
   massageLabParticles,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -151,6 +153,9 @@ export default function MassageLabParticlesBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     const projectionMatrix = new Float32Array(16)
     const viewMatrix = new Float32Array(16)
@@ -222,6 +227,7 @@ export default function MassageLabParticlesBackground({
       }
 
       renderParticles(gl, resources, modelMatrix, viewMatrix, projectionMatrix, options, elapsed * 0.001)
+      readiness?.drawn()
 
       if (shouldAnimate && isVisible) {
         frame = window.requestAnimationFrame(draw)
@@ -286,6 +292,7 @@ export default function MassageLabParticlesBackground({
     start()
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
@@ -298,7 +305,7 @@ export default function MassageLabParticlesBackground({
       }
       disposeParticlesResources(gl, resources)
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

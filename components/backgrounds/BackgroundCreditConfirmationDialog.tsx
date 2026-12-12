@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState } from "react"
 import type { BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
+import { CLOCK_TRIAL_DIALOG_CLASS, type useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
+import { ClockBackgroundPurchaseNotice } from "@/components/backgrounds/ClockBackgroundCompatibility"
+import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -22,16 +25,21 @@ export function BackgroundCreditConfirmationDialog({
   open,
   onOpenChange,
   onAcquired,
+  clockTrialBackground,
+  trial,
 }: {
   background: BackgroundDefinition | null
   open: boolean
   onOpenChange: (open: boolean) => void
   onAcquired: (background: BackgroundDefinition) => void
+  clockTrialBackground?: BackgroundDefinition
+  trial: ReturnType<typeof useClockBackgroundTrial>
 }) {
   const { state, redeemCredit } = useBackgroundCommerce()
   const [confirmed, setConfirmed] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const idempotencyKey = useRef("")
+  const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = trial
 
   useEffect(() => {
     if (!open || !background) return
@@ -56,8 +64,14 @@ export function BackgroundCreditConfirmationDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent overlayClassName="z-[10040]" className="z-[10041]">
+    <Dialog open={open} onOpenChange={activeTrial ? endTrial : onOpenChange}>
+      <DialogContent
+        ref={attachDialog}
+        reserveMusicRail={!activeTrial}
+        overlayClassName="z-[10040]"
+        className={activeTrial ? CLOCK_TRIAL_DIALOG_CLASS : "z-[10041] max-h-[min(88dvh,48rem)] overflow-y-auto"}
+      >
+        {activeTrial ? <ClockBackgroundTrialScene background={activeTrial} onEnd={endTrial} /> : <>
         <DialogHeader>
           <DialogTitle>Keep {background.label} permanently</DialogTitle>
           <DialogDescription>
@@ -66,6 +80,17 @@ export function BackgroundCreditConfirmationDialog({
             and this choice cannot be swapped for another background.
           </DialogDescription>
         </DialogHeader>
+        <ClockBackgroundPurchaseNotice
+          backgrounds={[background]}
+          canTry={Boolean(clockTrialBackground)}
+          continuation="You can still use a credit for another device."
+        />
+        {clockTrialBackground && (
+          <Button type="button" variant="outline" disabled={pending}
+            data-clock-trial-start={clockTrialBackground.id}
+            onClick={(event) => startTrial(clockTrialBackground, event)}
+          >Try fullscreen preview</Button>
+        )}
         <label className="flex items-start gap-3 rounded-md border border-border/70 p-3 text-sm">
           <input
             type="checkbox"
@@ -90,6 +115,7 @@ export function BackgroundCreditConfirmationDialog({
             {pending ? "Using credit..." : "Use credit"}
           </Button>
         </DialogFooter>
+        </>}
       </DialogContent>
     </Dialog>
   )

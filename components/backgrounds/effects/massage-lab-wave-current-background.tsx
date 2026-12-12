@@ -1,5 +1,6 @@
 "use client"
 
+import { canObserveWebGlBitmap, observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -50,6 +51,8 @@ const DEFAULT_MASSAGE_LAB_WAVES: ResolvedWavesOptions = {
 }
 
 const WAVES_GRID_SEGMENTS = 128
+const MAX_WAVE_READBACKS = 4
+const WAVE_READBACK_INTERVAL_MS = 180
 
 const noiseGlsl = `
   vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
@@ -172,6 +175,8 @@ const fragmentShaderSource = `
 // same shader uniforms and tilted plane behavior in native WebGL.
 export default function MassageLabWaveCurrentBackground({
   className,
+  onRenderReadyChange,
+  reduceMotion = false,
   massageLabWaveCurrent,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -226,9 +231,21 @@ export default function MassageLabWaveCurrentBackground({
     if (!resources) {
       return undefined
     }
+    let readiness: ReturnType<typeof observeWebGlFirstDraw> | undefined
+    let hasReportedReady = false
+    let readbackAttempts = 0
+    let nextReadbackAt = 0
+    let useBitmap = onRenderReadyChange !== undefined && canObserveWebGlBitmap()
+    const reportReadiness = (ready: boolean) => {
+      if (hasReportedReady === ready) return
+      hasReportedReady = ready
+      onRenderReadyChange?.(ready)
+    }
+    const clearReadiness = () => reportReadiness(false)
 
     let animationFrame = 0
     let resizeRetryFrame = 0
+    let readinessRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
     let viewportHeight = 1
@@ -262,6 +279,40 @@ export default function MassageLabWaveCurrentBackground({
       context.uniform1f(resources.uniforms.amplitude, (options.waveAmpX / 32.0) * 1.5)
       context.uniform1f(resources.uniforms.noiseFrequency, 0.25)
       context.drawElements(context.TRIANGLES, resources.indexCount, context.UNSIGNED_SHORT, 0)
+      if (!onRenderReadyChange || hasReportedReady || document.visibilityState !== "visible") return
+
+      if (useBitmap) {
+        readiness ??= observeWebGlFirstDraw(context, reportReadiness, {
+          onBitmapFailure: switchToPixelProbe,
+          fallbackOnResize: true,
+          fallbackOnDrawError: true,
+        })
+        readiness.drawn(animate ? undefined : redrawStill)
+      } else {
+        // Animation can reveal detail that was outside the first sample.
+        // Probe a paused phase once and space out the few live retries.
+        const now = performance.now()
+        if (readbackAttempts >= (animate ? MAX_WAVE_READBACKS : 1) || now < nextReadbackAt) return
+        readbackAttempts += 1
+        nextReadbackAt = now + WAVE_READBACK_INTERVAL_MS
+        reportReadiness(hasWavePixels(context))
+      }
+    }
+
+    const redrawStill = () => drawFrame(performance.now(), false)
+
+    const switchToPixelProbe = () => {
+      useBitmap = false
+      readiness?.release()
+      readiness = undefined
+      // The live loop gets a fresh framebuffer on its next frame. A still
+      // preview needs one new draw because the prior framebuffer may be gone.
+      if (!shouldRun && document.visibilityState === "visible") {
+        readinessRetryFrame = window.requestAnimationFrame(() => {
+          readinessRetryFrame = 0
+          if (!shouldRun && readbackAttempts === 0 && document.visibilityState === "visible") redrawStill()
+        })
+      }
     }
 
     const resizeCanvas = () => {
@@ -276,8 +327,15 @@ export default function MassageLabWaveCurrentBackground({
       viewportWidth = width
       viewportHeight = height
       const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
+      const backingWidth = Math.max(1, Math.floor(width * dpr))
+      const backingHeight = Math.max(1, Math.floor(height * dpr))
+      if (!hasReportedReady && (canvas.width !== backingWidth || canvas.height !== backingHeight)) {
+        // A new backing surface gets its own bounded set of framebuffer samples.
+        readbackAttempts = 0
+        nextReadbackAt = 0
+      }
+      if (canvas.width !== backingWidth) canvas.width = backingWidth
+      if (canvas.height !== backingHeight) canvas.height = backingHeight
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       drawFrame(performance.now(), shouldRun)
@@ -317,7 +375,6 @@ export default function MassageLabWaveCurrentBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -336,6 +393,7 @@ export default function MassageLabWaveCurrentBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -345,6 +403,14 @@ export default function MassageLabWaveCurrentBackground({
         startAnimation()
       } else {
         stopAnimation()
+        if (!document.hidden) {
+          // Size a paused scene before its first draw or readiness signal.
+          if (viewportWidth <= 1 || viewportHeight <= 1) {
+            handleResize()
+          } else {
+            drawFrame(performance.now(), false)
+          }
+        }
       }
     }
 
@@ -354,21 +420,35 @@ export default function MassageLabWaveCurrentBackground({
       }
     }
 
+    const handleVisibilityChange = () => {
+      if (document.hidden && !hasReportedReady) {
+        // An unfinished probe's wall-clock window must not expire in a hidden tab.
+        readiness?.release()
+        readiness = undefined
+      }
+      updateAnimationState()
+    }
+
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
-    document.addEventListener("visibilitychange", updateAnimationState)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    if (onRenderReadyChange) canvas.addEventListener("webglcontextlost", clearReadiness)
     updateAnimationState()
 
     return () => {
+      if (readinessRetryFrame) window.cancelAnimationFrame(readinessRetryFrame)
+      readiness?.release()
+      clearReadiness()
+      canvas.removeEventListener("webglcontextlost", clearReadiness)
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
-      document.removeEventListener("visibilitychange", updateAnimationState)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
       context.deleteBuffer(resources.positionBuffer)
       context.deleteBuffer(resources.indexBuffer)
       context.deleteProgram(resources.program)
@@ -377,7 +457,7 @@ export default function MassageLabWaveCurrentBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, palette])
+  }, [onRenderReadyChange, options, palette, reduceMotion])
 
   return (
     <div
@@ -388,6 +468,22 @@ export default function MassageLabWaveCurrentBackground({
       <canvas ref={canvasRef} className={styles.massageLabWaveCurrentCanvas} />
     </div>
   )
+}
+
+/** Verify variation in one fresh frame. A uniform clear cannot prove the wave
+ * mesh rendered, even with an opaque background color. */
+function hasWavePixels(gl: WebGLRenderingContext) {
+  if (gl.isContextLost() || gl.getError() !== gl.NO_ERROR) return false
+
+  const { drawingBufferWidth, drawingBufferHeight } = gl
+  const rgb = new Uint8Array(12)
+  const y = Math.floor(drawingBufferHeight / 2)
+  for (let index = 0; index < 3; index += 1) {
+    const x = Math.floor(drawingBufferWidth * (index + 1) / 4)
+    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgb.subarray(index * 4, index * 4 + 4))
+  }
+  return gl.getError() === gl.NO_ERROR
+    && rgb.some((channel, index) => index % 4 !== 3 && channel !== rgb[index % 4])
 }
 
 function createWavesResources(context: WebGLRenderingContext): WavesWebGlResources | null {

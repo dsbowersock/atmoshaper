@@ -11,7 +11,7 @@ import {
   isIndeterminateBackgroundCheckoutError,
   retrieveBackgroundPurchaseCheckoutSession,
 } from "../../../../lib/stripe-billing.js"
-import { prepareBackgroundOrder } from "../../../../lib/commerce/order-service.ts"
+import { ExpiredSessionlessReviewedReservation, prepareBackgroundOrder } from "../../../../lib/commerce/order-service.ts"
 import { getBackgroundCollectionOffer, type BackgroundCollectionOffer } from "../../../../lib/commerce/background-collection.ts"
 import { runCommerceTransaction } from "../../../../lib/commerce/transactions.ts"
 import {
@@ -64,6 +64,7 @@ export type BackgroundCheckoutDependencies = {
     returnPath?: unknown
     now: Date
     collectionOffer?: BackgroundCollectionOffer
+    reviewedCartScope?: string
     resumeCollectionOrderId?: string
   }) => Promise<PreparedOrder>
   ensureCustomer: (user: CheckoutUser) => Promise<{ stripeCustomerId: string }>
@@ -621,6 +622,18 @@ async function resolveUnassociatedSession(
   return commerceErrorResponse(new CommerceError({ code: COMMERCE_ERROR_CODES.PAYMENT_PENDING }))
 }
 
+/** Release only an expired AWAITING_PAYMENT order that still has no associated session. */
+function releaseExpiredSessionlessReservation(
+  deps: BackgroundCheckoutDependencies,
+  { userId, orderId, now }: { userId: string; orderId: string; now: Date },
+) {
+  return deps.releaseUnpaidOrder({
+    userId, orderId, expectedSessionId: null, allowedStatuses: ["AWAITING_PAYMENT"],
+    processorStatus: "expired", paymentStatus: "unpaid", terminalStatus: "PAYMENT_FAILED",
+    reasonCode: "SESSIONLESS_CHECKOUT_EXPIRED", reservationExpiresAtLte: now,
+  })
+}
+
 export function createBackgroundCheckoutPostHandler(
   overrides: Partial<BackgroundCheckoutDependencies> = {},
 ): (request: Request) => Promise<Response> {
@@ -649,7 +662,7 @@ export function createBackgroundCheckoutPostHandler(
       const resumeOrderId = body.resumeCollectionOrderId
       if (resumeOrderId !== undefined) {
         if (typeof resumeOrderId !== "string" || !resumeOrderId || resumeOrderId.length > 128
-          || body.collectionOfferRevision !== undefined) {
+          || body.collectionOfferRevision !== undefined || body.reviewedCartScope !== undefined) {
           throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
         }
         preparedOrder = await deps.prepareOrder({
@@ -690,6 +703,12 @@ export function createBackgroundCheckoutPostHandler(
           }
           collectionOffer = publishedOffer
         }
+        const reviewedCartScope = body.reviewedCartScope
+        if (reviewedCartScope !== undefined && (
+          collectionOffer || typeof reviewedCartScope !== "string" || !reviewedCartScope || reviewedCartScope.length > 32_768
+        )) {
+          throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
+        }
         preparedOrder = await deps.prepareOrder({
           userId: user.id,
           purchaseCountry,
@@ -697,6 +716,7 @@ export function createBackgroundCheckoutPostHandler(
           returnPath: body.returnPath,
           now: deps.now(),
           ...(collectionOffer ? { collectionOffer } : {}),
+          ...(reviewedCartScope !== undefined ? { reviewedCartScope } : {}),
         })
       }
 
@@ -717,16 +737,8 @@ export function createBackgroundCheckoutPostHandler(
             activeOrder.reservationExpiresAt
             && activeOrder.reservationExpiresAt.getTime() <= recoveryNow.getTime()
           ) {
-            const released = await deps.releaseUnpaidOrder({
-              userId: user.id,
-              orderId: activeOrder.id,
-              expectedSessionId: null,
-              allowedStatuses: ["AWAITING_PAYMENT"],
-              processorStatus: "expired",
-              paymentStatus: "unpaid",
-              terminalStatus: "PAYMENT_FAILED",
-              reasonCode: "SESSIONLESS_CHECKOUT_EXPIRED",
-              reservationExpiresAtLte: recoveryNow,
+            const released = await releaseExpiredSessionlessReservation(deps, {
+              userId: user.id, orderId: activeOrder.id, now: recoveryNow,
             })
             if (released) {
               throw new CommerceError({ code: COMMERCE_ERROR_CODES.STALE_CONCURRENCY })
@@ -831,6 +843,15 @@ export function createBackgroundCheckoutPostHandler(
         { headers: { "Cache-Control": "private, no-store" } },
       )
     } catch (error) {
+      if (user && error instanceof ExpiredSessionlessReviewedReservation) {
+        // A different reviewed scope can clear a due reservation, but cannot
+        // resume it or start a replacement Checkout in the same request.
+        try {
+          await releaseExpiredSessionlessReservation(deps, { userId: user.id, orderId: error.orderId, now: deps.now() })
+        } catch (releaseError) {
+          return commerceErrorResponse(releaseError)
+        }
+      }
       return commerceErrorResponse(error)
     }
   }

@@ -2,9 +2,12 @@ package com.atmoshaper.app
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.hardware.display.DisplayManager
 import android.net.Uri
+import android.os.Build
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -23,6 +26,7 @@ import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import kotlin.math.abs
 
 internal enum class ClockEffectStatus { Starting, Ready, Failed }
 
@@ -30,6 +34,21 @@ private const val effectOrigin = "https://appassets.androidplatform.net"
 private const val effectBase = "$effectOrigin/assets/core/"
 private const val effectPage = "${effectBase}clock-effect.html"
 private const val effectChannel = "AtmoShaperClockEffect"
+private const val signalCometsId = "massage-lab-background-lines"
+private const val skybreakId = "massage-lab-aerial-rays"
+private const val descentId = "massage-lab-hole"
+private const val prismaticBurstId = "massage-lab-prismatic-burst"
+private const val constellationsId = "massage-lab-galaxy"
+private const val convergenceId = "massage-lab-photon-beam"
+private const val firefliesId = "massage-lab-sparkles"
+
+private fun isMeasuredNote8Android9(): Boolean =
+    Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+        Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P
+
+private fun isMeasuredS22UltraAndroid16(): Boolean =
+    Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+        Build.MODEL == "SM-S908U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA
 
 /** A packaged effect is a decorative, disposable surface. Its bridge returns
  * readiness only and its web content cannot navigate or intercept Clock input. */
@@ -38,6 +57,8 @@ internal fun PackagedClockEffect(
     id: String,
     style: ClockBackgroundStyle,
     status: State<ClockEffectStatus>,
+    fullscreen: Boolean,
+    note8StockKaleidoscope: Boolean,
     onStatus: (ClockEffectStatus) -> Unit,
 ) {
     LaunchedEffect(id, style) {
@@ -69,7 +90,32 @@ internal fun PackagedClockEffect(
                     }
                 }
             },
-            update = {},
+            update = { view ->
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId || id == convergenceId || id == firefliesId)) {
+                    val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+                    when (id) {
+                        signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
+                        skybreakId -> view.updateSkybreakFullscreen(enabled && Build.MODEL == "SM-N950U1")
+                        descentId -> view.updateDescentFullscreen(
+                            enabled && Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P,
+                        )
+                        prismaticBurstId -> view.updatePrismaticBurstFullscreen(
+                            enabled && view.supportsPrismaticBurstAcceleration &&
+                                (isMeasuredS22UltraAndroid16() || note8StockKaleidoscope),
+                        )
+                        constellationsId -> view.updateConstellationsFullscreen(
+                            enabled && view.supportsConstellationsAcceleration,
+                        )
+                        convergenceId -> view.updateConvergenceFullscreen(
+                            enabled && view.supportsConvergenceAcceleration,
+                        )
+                        firefliesId -> view.updateFirefliesFullRefresh(
+                            enabled && view.supportsFirefliesFullRefresh,
+                        )
+                        else -> Unit
+                    }
+                }
+            },
         )
     }
 }
@@ -77,12 +123,183 @@ internal fun PackagedClockEffect(
 private class DecorativeClockWebView(context: Context) : WebView(context) {
     var released = false
         private set
+    var signalCometsFullscreen = false
+        private set
+    var skybreakFullscreen = false
+        private set
+    var descentFullscreen = false
+        private set
+    var prismaticBurstFullscreen = false
+        private set
+    var constellationsFullscreen = false
+        private set
+    var convergenceFullscreen = false
+        private set
+
+    var firefliesFullRefresh = false
+        private set
+
+    private var firefliesFullRefreshRequested = false
+    private var firefliesDisplayManager: DisplayManager? = null
+    private val firefliesDisplayListener by lazy {
+        object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) = refreshFirefliesDisplayEligibility()
+            override fun onDisplayRemoved(displayId: Int) = refreshFirefliesDisplayEligibility()
+        }
+    }
+
+    /** The 62 fps limit was sustained only on this packaged S22 WebView. */
+    val supportsFirefliesFullRefresh by lazy {
+        isMeasuredS22UltraAndroid16() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "158.0.8127.92"
+    }
+
+    /** The optional Convergence painter is calibrated to this installed WebView. */
+    val supportsConvergenceAcceleration by lazy {
+        isMeasuredNote8Android9() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "119.0.6045.67"
+    }
+
+    /** The Note 8 cube renderer was measured on this exact native WebView package. */
+    val supportsPrismaticBurstAcceleration by lazy {
+        isMeasuredS22UltraAndroid16() || (isMeasuredNote8Android9() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "119.0.6045.67")
+    }
+
+    /** The native fullscreen signal is provided only to the two measured WebViews. */
+    val supportsConstellationsAcceleration by lazy {
+        val expectedWebViewVersion = when {
+            isMeasuredS22UltraAndroid16() -> "158.0.8127.92"
+            isMeasuredNote8Android9() -> "119.0.6045.67"
+            else -> null
+        }
+        expectedWebViewVersion != null &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == expectedWebViewVersion
+    }
+
+    /** Updates only the optional renderer; the authored WebView clock keeps its timeline. */
+    fun updateSignalCometsFullscreen(enabled: Boolean) {
+        if (released || enabled == signalCometsFullscreen) return
+        signalCometsFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetSignalCometsFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** The measured Note 8 profile uses the authored renderer outside fullscreen. */
+    fun updateSkybreakFullscreen(enabled: Boolean) {
+        if (released || enabled == skybreakFullscreen) return
+        skybreakFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetSkybreakFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Pass fullscreen eligibility without recreating Descent's saved Canvas scene. */
+    fun updateDescentFullscreen(enabled: Boolean) {
+        if (released || enabled == descentFullscreen) return
+        descentFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetDescentFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Swap only the optional program in the existing installed WebView. */
+    fun updatePrismaticBurstFullscreen(enabled: Boolean) {
+        if (released || enabled == prismaticBurstFullscreen) return
+        prismaticBurstFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetPrismaticBurstFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Keep the same canvas and renderer clock across native fullscreen transitions. */
+    fun updateConstellationsFullscreen(enabled: Boolean) {
+        if (released || enabled == constellationsFullscreen) return
+        constellationsFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetConstellationsFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Keep the same signed effect mount through native fullscreen transitions. */
+    fun updateConvergenceFullscreen(enabled: Boolean) {
+        if (released || enabled == convergenceFullscreen) return
+        convergenceFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetConvergenceFullscreen?.($enabled)", null)
+        }
+    }
+
+    fun updateFirefliesFullRefresh(enabled: Boolean) {
+        if (released || enabled == firefliesFullRefreshRequested) return
+        firefliesFullRefreshRequested = enabled
+        watchFirefliesDisplay()
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        watchFirefliesDisplay()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopWatchingFirefliesDisplay()
+        setFirefliesFullRefresh(false)
+        super.onDetachedFromWindow()
+    }
+
+    /** Observe only this fullscreen effect and retire the cap whenever its attached display leaves 60 Hz. */
+    private fun watchFirefliesDisplay() {
+        if (released || !firefliesFullRefreshRequested || !isAttachedToWindow ||
+            Build.VERSION.SDK_INT != Build.VERSION_CODES.BAKLAVA
+        ) {
+            stopWatchingFirefliesDisplay()
+            setFirefliesFullRefresh(false)
+            return
+        }
+        if (firefliesDisplayManager == null) {
+            val manager = context.getSystemService(DisplayManager::class.java) ?: return
+            manager.registerDisplayListener(
+                context.mainExecutor,
+                DisplayManager.EVENT_TYPE_DISPLAY_CHANGED or DisplayManager.EVENT_TYPE_DISPLAY_REFRESH_RATE or
+                    DisplayManager.EVENT_TYPE_DISPLAY_REMOVED,
+                firefliesDisplayListener,
+            )
+            firefliesDisplayManager = manager
+        }
+        refreshFirefliesDisplayEligibility()
+    }
+
+    private fun stopWatchingFirefliesDisplay() {
+        val manager = firefliesDisplayManager ?: return
+        firefliesDisplayManager = null
+        manager.unregisterDisplayListener(firefliesDisplayListener)
+    }
+
+    private fun refreshFirefliesDisplayEligibility() {
+        if (firefliesDisplayManager == null) return
+        val current = display
+        // The mode's nominal rate and this app's reported render rate can differ.
+        val measuredMode = current != null && current.isValid &&
+            abs(current.mode.refreshRate - 60f) < 0.01f && abs(current.refreshRate - 60f) < 0.01f
+        setFirefliesFullRefresh(measuredMode)
+    }
+
+    private fun setFirefliesFullRefresh(enabled: Boolean) {
+        if (released || enabled == firefliesFullRefresh) return
+        firefliesFullRefresh = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetFirefliesFullRefresh?.($enabled)", null)
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility") // Clock supplies the complete accessible UI.
     override fun onTouchEvent(event: MotionEvent): Boolean = false
 
     override fun destroy() {
         released = true
+        stopWatchingFirefliesDisplay()
         super.destroy()
     }
 }
@@ -94,7 +311,14 @@ private fun newClockEffectView(
     style: ClockBackgroundStyle,
     onStatus: (ClockEffectStatus) -> Unit,
 ): WebView {
-    val view = DecorativeClockWebView(context)
+    val view = DecorativeClockWebView(context).apply {
+        // A wrap-content WebView reports a zero layout viewport height to CSS
+        // media queries, even when Compose gives it a full-size surface.
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+    }
     try {
         configureClockEffectView(view, context, id, style, onStatus)
         return view
@@ -152,7 +376,24 @@ private fun configureClockEffectView(
         override fun onPageFinished(view: WebView, url: String) {
             if (url != effectPage || view.url != effectPage) return
             val arguments = listOf(id, style.firstColor, style.secondColor).joinToString(",") { JSONObject.quote(it) }
-            view.evaluateJavascript("window.atmoShowClockEffect?.($arguments,${style.motion})", null)
+            val clock = view as? DecorativeClockWebView
+            val signalCometsFullscreen = clock?.signalCometsFullscreen == true
+            val skybreakFullscreen = clock?.skybreakFullscreen == true
+            val descentFullscreen = clock?.descentFullscreen == true
+            val prismaticBurstFullscreen = if (id == prismaticBurstId && clock?.supportsPrismaticBurstAcceleration == true) {
+                clock.prismaticBurstFullscreen
+            } else null
+            val constellationsFullscreen = if (id == constellationsId && clock?.supportsConstellationsAcceleration == true) {
+                clock.constellationsFullscreen
+            } else null
+            val convergenceFullscreen = if (id == convergenceId && clock?.supportsConvergenceAcceleration == true) {
+                clock.convergenceFullscreen
+            } else null
+            val firefliesFullRefresh = id == firefliesId && clock?.firefliesFullRefresh == true
+            view.evaluateJavascript(
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh)",
+                null,
+            )
         }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {

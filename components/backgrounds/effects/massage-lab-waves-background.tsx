@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, MassageLabWavesOptions } from "./css-backgrounds"
 
 type WavePoint = {
@@ -147,6 +149,7 @@ const OFFSCREEN_MOUSE_X = -10
 export default function MassageLabWavesBackground({
   className,
   massageLabWaves,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -220,8 +223,9 @@ export default function MassageLabWavesBackground({
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
     let animationFrame = 0
     let resizeFrame = 0
     let disposed = false
@@ -401,6 +405,7 @@ export default function MassageLabWavesBackground({
 
       movePoints(animate ? time : 0, animate)
       drawLines()
+      firstFrame?.painted()
 
       if (animate && !disposed) {
         animationFrame = window.requestAnimationFrame(renderFrame)
@@ -427,6 +432,7 @@ export default function MassageLabWavesBackground({
 
     return () => {
       disposed = true
+      firstFrame?.reset()
       window.cancelAnimationFrame(animationFrame)
       window.cancelAnimationFrame(resizeFrame)
       resizeObserver.disconnect()
@@ -441,7 +447,7 @@ export default function MassageLabWavesBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div

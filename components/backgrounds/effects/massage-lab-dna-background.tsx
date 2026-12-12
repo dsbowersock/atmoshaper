@@ -1,8 +1,9 @@
 "use client"
 
-import { memo, type CSSProperties, useState } from "react"
+import { memo, type CSSProperties, useRef, useState } from "react"
 import {
   createDnaStrandAssignments,
+  DEFAULT_DNA_BACKGROUND_OPTIONS,
   DNA_OPTION_BOUNDS,
   DNA_SOURCE_BACKGROUND_COLOR,
   DNA_SOURCE_CONNECTOR_COLOR,
@@ -20,8 +21,9 @@ import {
 } from "@/lib/background-effect-layout"
 import type { BackgroundEffectProps, MassageLabDnaOptions } from "./css-backgrounds"
 import styles from "./massage-lab-dna-background.module.css"
+import { useStockDnaSurface } from "./use-stock-dna-surface"
 
-type MassageLabDnaBackgroundProps = Pick<BackgroundEffectProps, "reduceMotion" | "compactViewport"> & {
+type MassageLabDnaBackgroundProps = Pick<BackgroundEffectProps, "reduceMotion" | "compactViewport" | "dnaClockCanvas"> & {
   massageLabDna?: MassageLabDnaOptions
 }
 type MassageLabDnaRendererProps = MassageLabDnaBackgroundProps & { massageLabDna: MassageLabDnaOptions }
@@ -36,6 +38,7 @@ function MassageLabDnaRenderer({
   massageLabDna,
   reduceMotion = false,
   compactViewport = false,
+  dnaClockCanvas = false,
 }: MassageLabDnaRendererProps) {
   const {
     strandCount,
@@ -44,6 +47,7 @@ function MassageLabDnaRenderer({
     connectorColor = DNA_SOURCE_CONNECTOR_COLOR,
     outlineColor = DNA_SOURCE_OUTLINE_COLOR,
   } = massageLabDna
+  const resolvedOptions = sanitizeDnaBackgroundOptions(massageLabDna)
   const {
     showBaseLetters,
     nodeMotionSpeed,
@@ -59,10 +63,20 @@ function MassageLabDnaRenderer({
     connectorWidth,
     connectorThickness,
     outlineThickness,
-  } = sanitizeDnaBackgroundOptions(massageLabDna)
+  } = resolvedOptions
   const resolvedNodeRoleColors = DNA_SOURCE_NODE_ROLE_COLORS.map((sourceColor, index) => (
     nodeRoleColors?.[index] ?? sourceColor
   ))
+  const compositionRef = useRef<HTMLDivElement | null>(null)
+  const stockColors = backgroundColor === DNA_SOURCE_BACKGROUND_COLOR
+    && connectorColor === DNA_SOURCE_CONNECTOR_COLOR && outlineColor === DNA_SOURCE_OUTLINE_COLOR
+    && resolvedNodeRoleColors.every((color, index) => color === DNA_SOURCE_NODE_ROLE_COLORS[index])
+  const stockGeometry = Object.entries(DEFAULT_DNA_BACKGROUND_OPTIONS).every(([key, value]) =>
+    resolvedOptions[key as keyof typeof resolvedOptions] === value,
+  )
+  // The measured landscape viewport has a short edge and still uses the stock geometry.
+  useStockDnaSurface(compositionRef, dnaClockCanvas && !reduceMotion
+    && strandCount === DEFAULT_DNA_BACKGROUND_OPTIONS.strandCount && stockColors && stockGeometry)
   // Persisted options enforce the product minimum; malformed direct host input
   // fails closed to inert DOM instead of fabricating the minimum render load.
   const renderStrandCount = resolveRenderCount(
@@ -150,7 +164,7 @@ function MassageLabDnaRenderer({
       aria-hidden="true"
     >
       <div className={styles.scene} style={sceneStyle}>
-        <div className={styles.composition} data-testid="massage-lab-dna-composition">
+        <div ref={compositionRef} className={styles.composition} data-testid="massage-lab-dna-composition">
           {strands.map((strand) => (
             <span className={styles.strand} style={strand.style} key={strand.index}>
               <span className={styles.connector} />

@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -155,6 +156,7 @@ const fragmentShaderSource = `
 // same shader controls in AtmoShaper without adding that dependency stack.
 export default function MassageLabAstralFlowBackground({
   className,
+  onRenderReadyChange,
   massageLabAstralFlow,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -213,6 +215,9 @@ export default function MassageLabAstralFlowBackground({
     context.blendFunc(context.SRC_ALPHA, context.ONE_MINUS_SRC_ALPHA)
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -242,6 +247,7 @@ export default function MassageLabAstralFlowBackground({
       context.uniform1f(resources.uniforms.flowMin, options.flowMin)
       context.uniform1f(resources.uniforms.flowMax, options.flowMax)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {
@@ -342,6 +348,7 @@ export default function MassageLabAstralFlowBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -355,7 +362,7 @@ export default function MassageLabAstralFlowBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, palette])
+  }, [onRenderReadyChange, options, palette])
 
   return (
     <div

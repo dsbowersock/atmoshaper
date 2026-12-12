@@ -1,6 +1,7 @@
 "use client"
 
-import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from "react"
+import type { SignalCometsClockProfile } from "./signal-comets-webgl"
+import { type CSSProperties, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { MovingBackground } from "@/components/moving-background"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import {
@@ -10,7 +11,19 @@ import {
 } from "@/lib/static-gradient-background"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import type { DescentCanvasGlow, DescentCompositor, DescentCompositorMode } from "./descent-compositor"
+import type { DescentWireScene } from "./descent-instanced-wire"
+import type { DottedGlowClockBatch } from "./dotted-glow-clock-batch"
 import { resolveCanvasRevealDotTwinkle } from "./canvas-reveal-dots-motion"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
+import {
+  ROAMING_SWEEP_BASE_ATTRIBUTES,
+  ROAMING_SWEEP_STOPS,
+  ROAMING_SWEEP_STROKE_OPACITY,
+  ROAMING_SWEEP_TRACKS,
+  getRoamingSweepTiming,
+  mountRoamingSweepCanvas,
+} from "./roaming-sweep-canvas"
 
 export interface StaticGradientOptions {
   type?: "linear" | "radial"
@@ -117,11 +130,59 @@ export type MassageLabTwistedCubesHostOptions = Omit<
  */
 export interface BackgroundRendererLifecycleProps {
   onRenderReadyChange?: (ready: boolean) => void
+  /** A fullscreen trial follows OS reduced motion even when the Clock owns ambient motion. */
+  respectSystemReducedMotionInTrial?: boolean
   /** Narrow development-only failure seam supplied by guarded review fixtures. */
   forceContextFailureForReview?: boolean
+  /** Clock hosts opt the shared Roaming Sweep effect into the measured Canvas renderer. */
+  enableRoamingSweepCanvas?: boolean
 }
 
 export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps {
+  /** Clock opts into Canvas for Equalizer after resolving the selected effect’s access. */
+  equalizerClockCanvas?: boolean
+  /** Clock opts into WebGL rays after resolving Starlight access. */
+  starlightClockWebGL?: boolean
+  /** Reports terminal failure when installed Starlight loses both renderers. */
+  onStarlightClockFailure?: () => void
+  /** Allows installed Home Clock to batch Shimmer at the measured stock landscape profile. */
+  dottedGlowClockWebGL?: boolean
+  /** Reports an installed Shimmer GPU failure when its visible Canvas fallback is also lost. */
+  onDottedGlowClockFailure?: () => void
+  /** Clock can opt into the authored-default Bubbles GPU comparison. */
+  bubblesClockWebGL?: boolean
+  /** Allows the calibrated demanding profile in the ordinary website fullscreen Clock. */
+  bubblesClockViewportTile?: boolean
+  /** Allows the measured split Hex Grid cache in ordinary website fullscreen Clock. */
+  hexGridClockRaster?: boolean
+  /** Allows the measured stock DNA Canvas in the ordinary website fullscreen Clock. */
+  dnaClockCanvas?: boolean
+  /** Allows the measured stock Constellations atlas in the ordinary website Clock. */
+  constellationClockPackedAtlas?: boolean
+  /** Native Home Clock passes its saved Motion Off preference to Constellations. */
+  installedConstellationsClock?: boolean
+  /** Native bridge eligibility for the measured stock Constellations profile. */
+  installedConstellationsFullscreen?: boolean
+  /** Allows the measured Note 8 WebView to use bounded star geometry on its shared Clock canvas. */
+  installedConstellationsScatter?: boolean
+  /** Allows the measured stock Kaleidoscope Rays shader in ordinary website fullscreen Clock. */
+  prismaticBurstClockStockShader?: boolean
+  /** The ordinary Clock may pace the measured demanding Previous Tools WebView profile. */
+  prismaticBurstClockDemandingShader?: boolean
+  /** Present only for the measured installed host and saved palette, including its windowed state. */
+  installedPrismaticBurstFullscreen?: boolean
+  /** Exact Note 8 native fullscreen profile verified by the Android Clock bridge. */
+  installedConvergenceFullscreen?: boolean
+  /** Optional Clock-only Descent composition after normal rendering is available. */
+  descentClockCompositor?: DescentCompositorMode
+  /** Installed Descent must still match these dimensions when it acquires WebGL. */
+  descentClockCompositorViewport?: { width: number; height: number; dpr: number; query: string }
+  /** Allows the online Clock to use the measured authored Arc Currant band atlas. */
+  floatingLinesClockAtlas?: "fullscreen" | "trial"
+  /** An owned Clock host may opt into one measured Signal Comets profile. */
+  signalCometsClockWebGL?: SignalCometsClockProfile
+  /** Allows the ray cache only in the calibrated installed fullscreen Clock. */
+  skybreakClockRaster?: boolean
   reduceMotion?: boolean
   compactViewport?: boolean
   /** Full-canvas color supplied by the Solid Color palette adapter. */
@@ -135,6 +196,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   className?: string
   mainColor?: string
   orbColor?: string
+  /** Only the measured packaged decorative Clock can enable the stock Fireflies cap. */
+  installedFirefliesFullRefresh?: boolean
   sparkles?: SparklesBackgroundOptions
   gradientAnimation?: GradientAnimationOptions
   massageLabGradient?: MassageLabGradientOptions
@@ -210,6 +273,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   lamp?: LampSectionOptions
   vortex?: VortexBackgroundOptions
   wavy?: WavyBackgroundOptions
+  /** Allows a packaged Clock profile to test the actual Canvas coverage before optional GPU drawing. */
+  simulationClockCellPass?: boolean
   pixelLiquid?: PixelLiquidOptions
   tileGrid?: TileGridOptions
   hexGrid?: HexGridOptions
@@ -1089,8 +1154,10 @@ export type ColorHarmony =
 export type MassageLabGradientHarmony = ColorHarmony
 
 export interface BackgroundLinesOptions {
-  /** Source retains the authored compound backdrop; resolved uses the saved background swatch. */
+  /** Source retains the authored compound backdrop and all authored line colors. */
   paletteMode?: "source" | "resolved"
+  /** Home Clock's two-color projection can edit Line 1 over the authored backdrop and cycle. */
+  sourceBackdrop?: boolean
   backgroundColor?: string
   /** Six colors repeated across the SVG path field in Custom and Harmony modes. */
   colors?: readonly string[]
@@ -1374,6 +1441,7 @@ type MassageLabHoleParticle = {
   vy: number
   progress: number
   radius: number
+  alpha: number
   color: string
 }
 
@@ -2016,9 +2084,21 @@ export function MassageLabAuroraBackground({
 export function MassageLabDottedGlowBackground({
   className,
   massageLabDottedGlow,
+  onRenderReadyChange,
+  reduceMotion = false,
+  dottedGlowClockWebGL = false,
+  onDottedGlowClockFailure,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+
+  const motionPaused = useRef(reduceMotion)
+  const reconcileMotion = useRef<(() => void) | null>(null)
+
+  useEffect(() => {
+    motionPaused.current = reduceMotion
+    reconcileMotion.current?.()
+  }, [reduceMotion])
   const resolved = resolveMassageLabDottedGlowOptions(massageLabDottedGlow)
 
   useEffect(() => {
@@ -2045,6 +2125,101 @@ export function MassageLabDottedGlowBackground({
     let pixelRatio = 1
     let canvasWidth = 0
     let canvasHeight = 0
+    let reportedReady = false
+    let hasFrame = false
+    let lastPaintTime: number | undefined
+
+    let clockBatchAttempt: { dots: DottedGlowDot[] } | undefined
+    let clockBatchRecoveryPending = false
+    let clockBatch: DottedGlowClockBatch | undefined
+    let batchSurface: HTMLCanvasElement | undefined
+    const clockBatchControls = dottedGlowClockWebGL && gap === 14 && radius === 1.7
+      && opacity === 0.58 && resolved.glowStrength === 6 && resolved.speed === 1
+    const clockBatchResolution = clockBatchControls ? window.matchMedia("(resolution: 3.5dppx)") : undefined
+    const canUseClockBatch = () => clockBatchControls && canvasWidth === 846 && canvasHeight === 412
+      && window.devicePixelRatio === 3.5 && pixelRatio === 2
+
+    const detachBatchSurface = () => {
+      if (!batchSurface?.isConnected) return
+      batchSurface.remove()
+      canvas.style.removeProperty("display")
+    }
+
+    const releaseClockBatch = () => {
+      detachBatchSurface()
+      batchSurface?.removeEventListener("webglcontextlost", handleBatchContextLoss)
+      clockBatch?.dispose()
+      clockBatch = undefined
+      batchSurface = undefined
+    }
+
+    // A new eligible visit needs a fresh attempt even when DPR left the Canvas
+    // backing unchanged. Allocation and paint failures keep the current attempt.
+    const leaveClockBatchProfile = () => {
+      clockBatchAttempt = undefined
+      if (clockBatch) hasFrame = false
+      releaseClockBatch()
+    }
+
+    const handleBatchContextLoss = () => {
+      clockBatchRecoveryPending = true
+      releaseClockBatch()
+      // The bridge waits for the authored Canvas frame if visibility wins.
+      container.dataset.activeRenderer = "canvas-2d-pending"
+      if (canvas.hidden || document.hidden) {
+        hideCanvas()
+        return
+      }
+      paintFrame(lastPaintTime ?? performance.now())
+    }
+
+    const prepareClockBatch = () => {
+      if (clockBatchAttempt || !canUseClockBatch()) return
+      const attempt = { dots }
+      clockBatchAttempt = attempt
+      void import("./dotted-glow-clock-batch").then(async ({ createDottedGlowClockBatch }) => {
+        if (clockBatchAttempt !== attempt || !canUseClockBatch()) return
+        const surface = document.createElement("canvas")
+        surface.className = canvas.className
+        surface.dataset.dottedGlowClockWebgl = ""
+        surface.dataset.webglContextFallback = "canvas-2d"
+        surface.width = canvas.width
+        surface.height = canvas.height
+        const batch = await createDottedGlowClockBatch(surface, attempt.dots, {
+          ratio: pixelRatio, radius, baseColor, glowColor, glowStrength: resolved.glowStrength, opacity, speed: resolved.speed,
+        })
+        if (!batch) return
+        // A resize or unmount can win while the optional bitmap is being prepared.
+        if (clockBatchAttempt !== attempt || !canUseClockBatch()) {
+          batch.dispose()
+          return
+        }
+        batchSurface = surface
+        clockBatch = batch
+        surface.addEventListener("webglcontextlost", handleBatchContextLoss)
+        if (motionPaused.current && !canvas.hidden && !document.hidden) paintFrame(lastPaintTime ?? performance.now())
+      }).catch(() => undefined)
+    }
+
+    const paintClockBatch = (now: number) => {
+      if (!clockBatch || !batchSurface) return false
+      if (!canUseClockBatch()) {
+        leaveClockBatchProfile()
+        return false
+      }
+      let painted = false
+      try { painted = clockBatch.paint(now) } catch { /* Canvas can still recover an optional GPU failure. */ }
+      if (!painted) {
+        clockBatchRecoveryPending = true
+        releaseClockBatch()
+        return false
+      }
+      if (!batchSurface.isConnected) {
+        canvas.style.display = "none"
+        canvas.after(batchSurface)
+      }
+      return true
+    }
 
     const regenerateDots = (width: number, height: number) => {
       dots = []
@@ -2082,14 +2257,21 @@ export function MassageLabDottedGlowBackground({
     const resizeCanvas = () => {
       const { width, height } = measureCanvasArea()
       if (width < 32 || height < 32) {
+        leaveClockBatchProfile()
         return false
       }
 
       const nextPixelRatio = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2)
       if (canvasWidth === width && canvasHeight === height && pixelRatio === nextPixelRatio) {
+        if (canUseClockBatch()) {
+          prepareClockBatch()
+        } else {
+          leaveClockBatchProfile()
+        }
         return true
       }
 
+      leaveClockBatchProfile()
       canvasWidth = width
       canvasHeight = height
       pixelRatio = nextPixelRatio
@@ -2097,6 +2279,8 @@ export function MassageLabDottedGlowBackground({
       canvas.height = Math.floor(height * pixelRatio)
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       regenerateDots(width, height)
+      hasFrame = false
+      prepareClockBatch()
 
       return true
     }
@@ -2123,11 +2307,7 @@ export function MassageLabDottedGlowBackground({
       })
     }
 
-    const draw = (now: number) => {
-      if (!shouldRun) {
-        return
-      }
-
+    const paintAuthoredFrame = (now: number) => {
       const width = canvasWidth || canvas.width / pixelRatio
       const height = canvasHeight || canvas.height / pixelRatio
       context.clearRect(0, 0, width, height)
@@ -2157,10 +2337,46 @@ export function MassageLabDottedGlowBackground({
       context.globalAlpha = 1
       context.shadowColor = "transparent"
       context.shadowBlur = 0
-      animationFrame = window.requestAnimationFrame(draw)
     }
 
-    const stopAnimation = () => {
+    const paintFrame = (now: number) => {
+      const paintedOnGpu = paintClockBatch(now)
+      if (!paintedOnGpu) {
+        if (context.isContextLost?.()) {
+          if (dottedGlowClockWebGL) container.dataset.activeRenderer = "unavailable"
+          cancelAnimation()
+          if (clockBatchRecoveryPending && !document.hidden && !canvas.hidden) {
+            // A detached surface's loss event cannot reach the native bridge.
+            onDottedGlowClockFailure?.()
+          }
+          return
+        }
+        paintAuthoredFrame(now)
+      }
+      clockBatchRecoveryPending = false
+      if (dottedGlowClockWebGL) container.dataset.activeRenderer = paintedOnGpu ? "webgl" : "canvas-2d"
+      hasFrame = true
+      lastPaintTime = now
+      // Wait for a sized canvas and the first complete dot field.
+      if (onRenderReadyChange && !reportedReady) {
+        reportedReady = true
+        onRenderReadyChange(true)
+      }
+    }
+
+    const draw = (now: number) => {
+      if (!shouldRun) return
+      paintFrame(now)
+      if (shouldRun) animationFrame = window.requestAnimationFrame(draw)
+    }
+
+    const paintPausedFrame = () => {
+      // Preserve the last visible phase, including when a new backing is
+      // needed after a real resize. Duplicate size observations do no work.
+      if (!hasFrame) paintFrame(lastPaintTime ?? performance.now())
+    }
+
+    const cancelAnimation = () => {
       shouldRun = false
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
@@ -2171,7 +2387,16 @@ export function MassageLabDottedGlowBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
+    }
 
+    const hideCanvas = () => {
+      cancelAnimation()
+      detachBatchSurface()
+      hasFrame = false
+      if (reportedReady) {
+        reportedReady = false
+        onRenderReadyChange?.(false)
+      }
       canvas.hidden = true
       context.clearRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio)
     }
@@ -2200,19 +2425,26 @@ export function MassageLabDottedGlowBackground({
         documentHidden: document.hidden,
       })
 
-      if (shouldAnimate) {
+      if (!document.hidden && motionPaused.current) {
+        cancelAnimation()
+        canvas.hidden = false
+        if (resizeCanvas()) paintPausedFrame()
+      } else if (shouldAnimate) {
         startAnimation()
       } else {
-        stopAnimation()
+        hideCanvas()
       }
     }
 
     const handleResize = () => {
-      if (!shouldRun || canvas.hidden) {
+      if (canvas.hidden) {
+        if (clockBatchAttempt && !canUseClockBatch()) leaveClockBatchProfile()
         return
       }
 
-      if (!resizeCanvas()) {
+      if (resizeCanvas()) {
+        if (motionPaused.current) paintPausedFrame()
+      } else if (shouldRun) {
         requestResizeRetry()
       }
     }
@@ -2221,22 +2453,37 @@ export function MassageLabDottedGlowBackground({
       handleResize()
     })
 
+    const handleContextRestored = () => {
+      // Restored contexts start with default drawing state and a blank backing.
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      hasFrame = false
+      updateAnimationState()
+    }
+
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
+    clockBatchResolution?.addEventListener("change", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      leaveClockBatchProfile()
+      reconcileMotion.current = null
+      hideCanvas()
+      if (dottedGlowClockWebGL) delete container.dataset.activeRenderer
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
+      clockBatchResolution?.removeEventListener("change", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
+  }, [dottedGlowClockWebGL, onDottedGlowClockFailure, onRenderReadyChange, resolved.dotColor, resolved.dotSize, resolved.dotSpacing, resolved.glowColor, resolved.glowStrength, resolved.opacity, resolved.speed])
 
   return (
     <div
@@ -2314,11 +2561,42 @@ export function MassageLabGradientAnimationBackground({
 export function MassageLabBackgroundBeams({
   className,
   massageLabBackgroundBeams,
-}: BackgroundEffectProps) {
+  enableRoamingSweepCanvas = false,
+  reduceMotion = false,
+  groupGlowForComparison = false,
+}: BackgroundEffectProps & {
+  /** Applies glow to the composed arcs for the development performance comparison. */
+  groupGlowForComparison?: boolean
+}) {
+  const hostRef = useRef<HTMLDivElement>(null)
+  const svgRef = useRef<SVGSVGElement>(null)
   const generatedId = useId()
   const gradientIdPrefix = `ml-background-beams-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBackgroundBeamsOptions(massageLabBackgroundBeams)
   const [colorOne, colorTwo, colorThree] = resolved.colors
+  const { beamWidth, glowStrength, speed } = resolved
+  const glowColor = hexColorWithAlpha(colorOne, 0.12)
+  const stopColorValues = [colorOne, colorOne, colorTwo, colorThree]
+
+  useEffect(() => {
+    const host = hostRef.current
+    const svg = svgRef.current
+    if (!enableRoamingSweepCanvas || !host || !svg) return
+    const pauseForMotion = reduceMotion && !svg.animationsPaused()
+    if (pauseForMotion) svg.pauseAnimations()
+    const stopColors = [colorOne, colorOne, colorTwo, colorThree].map(
+      (color, index) => hexColorWithAlpha(color, ROAMING_SWEEP_STOPS[index][1]),
+    )
+    const dispose = mountRoamingSweepCanvas(svg, host, {
+      paths: massageLabBeamPaths, speed, strokeWidth: beamWidth,
+      stopColors, glowRadius: glowStrength, glowColor,
+    })
+    return () => {
+      dispose?.()
+      if (pauseForMotion) svg.unpauseAnimations()
+    }
+  }, [beamWidth, colorOne, colorTwo, colorThree, enableRoamingSweepCanvas, glowColor, glowStrength, reduceMotion, speed])
+
   const style = {
     "--ml-background-beams-background": resolved.paletteMode === "source"
       ? MASSAGE_LAB_BACKGROUND_BEAMS_SOURCE_BACKGROUND
@@ -2326,81 +2604,71 @@ export function MassageLabBackgroundBeams({
     "--ml-background-beams-opacity": resolved.intensity,
     "--ml-background-beams-stroke-width": resolved.beamWidth,
     "--ml-background-beams-glow-strength": `${resolved.glowStrength}px`,
-    "--ml-background-beams-glow-color": hexColorWithAlpha(colorOne, 0.12),
+    "--ml-background-beams-glow-color": glowColor,
   } as CSSProperties
+
+  const paths = massageLabBeamPaths.map((path, index) => (
+    <path
+      key={`${path}-${index}`}
+      d={path}
+      className={styles.backgroundBeamPath}
+      strokeOpacity={ROAMING_SWEEP_STROKE_OPACITY}
+      stroke={`url(#${gradientIdPrefix}-${index})`}
+    />
+  ))
 
   return (
     <div
       className={cn(styles.effectLayer, styles.massageLabBackgroundBeams, className)}
       style={style}
       aria-hidden="true"
+      ref={hostRef}
+      data-active-renderer={enableRoamingSweepCanvas ? "svg" : undefined}
     >
       <svg
         className={styles.backgroundBeamsSvg}
         viewBox="0 0 696 316"
         preserveAspectRatio="xMidYMid slice"
         focusable="false"
+        ref={svgRef}
       >
         <defs>
           {massageLabBeamPaths.map((_, index) => {
-            const duration = 11 + (index % 8)
-            const delay = (index % 10) * 0.45
+            const { period, delay } = getRoamingSweepTiming(index, speed)
             const gradientId = `${gradientIdPrefix}-${index}`
 
             return (
               <linearGradient
                 key={gradientId}
                 id={gradientId}
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="100%"
+                {...ROAMING_SWEEP_BASE_ATTRIBUTES}
                 gradientUnits="userSpaceOnUse"
               >
-                <stop stopColor={colorOne} stopOpacity="0" />
-                <stop offset="14%" stopColor={colorOne} stopOpacity="0.78" />
-                <stop offset="32.5%" stopColor={colorTwo} stopOpacity="0.72" />
-                <stop offset="100%" stopColor={colorThree} stopOpacity="0" />
-                <animate
-                  attributeName="x1"
-                  values="-20%;100%;-20%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="y1"
-                  values="0%;100%;0%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="x2"
-                  values="20%;120%;20%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
-                <animate
-                  attributeName="y2"
-                  values="20%;120%;20%"
-                  dur={`${duration / resolved.speed}s`}
-                  begin={`${delay / resolved.speed}s`}
-                  repeatCount="indefinite"
-                />
+                {ROAMING_SWEEP_STOPS.map(([offset, opacity], stopIndex) => (
+                  <stop
+                    key={offset}
+                    offset={`${offset}%`}
+                    stopColor={stopColorValues[stopIndex]}
+                    stopOpacity={opacity}
+                  />
+                ))}
+                {ROAMING_SWEEP_TRACKS.map(([name, , start, middle]) => (
+                  <animate
+                    key={name}
+                    attributeName={name}
+                    values={`${start}%;${middle}%;${start}%`}
+                    dur={`${period}s`}
+                    begin={`${delay}s`}
+                    repeatCount="indefinite"
+                  />
+                ))}
               </linearGradient>
             )
           })}
         </defs>
-        {massageLabBeamPaths.map((path, index) => (
-          <path
-            key={`${path}-${index}`}
-            d={path}
-            className={styles.backgroundBeamPath}
-            stroke={`url(#${gradientIdPrefix}-${index})`}
-          />
-        ))}
+        {groupGlowForComparison
+          ? <g className={styles.backgroundBeamsGroupedGlow}>{paths}</g>
+          : paths}
       </svg>
     </div>
   )
@@ -2430,6 +2698,7 @@ export function MassageLabBackgroundBeamsWithCollision({
     "--ml-collision-intensity": resolved.intensity,
     "--ml-collision-beam-width": `${resolved.beamWidth}px`,
     "--ml-collision-burst-scale": resolved.burstSize,
+    "--ml-collision-still-time": `${8 / resolved.speed}s`,
   } as CSSProperties
 
   return (
@@ -2493,13 +2762,52 @@ export function MassageLabBackgroundBeamsWithCollision({
 export function MassageLabBackgroundLines({
   className,
   backgroundLines,
+  signalCometsClockWebGL,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
+  const rootRef = useRef<HTMLDivElement | null>(null)
+  const svgRef = useRef<SVGSVGElement | null>(null)
   const resolved = resolveBackgroundLinesOptions(backgroundLines)
+  // Home Clock saves one foreground role. Keep the complete authored cycle
+  // when that role is edited over Source, including the cycle's later repeat.
   const lineColors = resolved.paletteMode === "source"
     ? massageLabBackgroundLineColors
-    : resolved.colors
+    : resolved.sourceBackdrop
+      ? [resolved.colors[0], ...massageLabBackgroundLineColors.slice(1)]
+      : resolved.colors
+  const defaultControls = resolved.count === DEFAULT_BACKGROUND_LINES.count
+    && resolved.duration === DEFAULT_BACKGROUND_LINES.duration
+    && resolved.intensity === DEFAULT_BACKGROUND_LINES.intensity
+    && resolved.lineWidth === DEFAULT_BACKGROUND_LINES.lineWidth
+    && resolved.glowStrength === DEFAULT_BACKGROUND_LINES.glowStrength
+  // The packaged role adapter changes the backdrop and first path color on
+  // the measured preset. The other five roles must still use their source colors.
+  const installedPalette = resolved.paletteMode === "resolved" && !resolved.sourceBackdrop
+    && resolved.backgroundColor.toLowerCase() === "#f083b7"
+    && resolved.colors.every((color, index) => color.toLowerCase()
+      === (index === 0 ? "#79e5fa" : BACKGROUND_LINES_SOURCE_COLORS[index]?.toLowerCase()))
+  const eligiblePalette = resolved.paletteMode === "source"
+    || (signalCometsClockWebGL === "installed-s22" && installedPalette)
+
+  useLayoutEffect(() => {
+    const root = rootRef.current
+    const svg = svgRef.current
+    if (!signalCometsClockWebGL || !defaultControls || !eligiblePalette || reduceMotion || !root || !svg) return
+    let current = true
+    let stop: (() => void) | undefined
+    void import("./signal-comets-webgl").then(({ observeSignalComets }) => {
+      if (current) stop = observeSignalComets(root, svg, signalCometsClockWebGL)
+    }).catch(() => {
+      // The authored SVG remains visible if the optional renderer cannot load.
+    })
+    return () => {
+      current = false
+      stop?.()
+    }
+  }, [signalCometsClockWebGL, defaultControls, eligiblePalette, reduceMotion])
+
   const rootStyle = {
-    "--ml-background-lines-background": resolved.paletteMode === "source"
+    "--ml-background-lines-background": resolved.paletteMode === "source" || resolved.sourceBackdrop
       ? MASSAGE_LAB_BACKGROUND_LINES_SOURCE_BACKGROUND
       : resolved.backgroundColor,
     "--ml-background-lines-intensity": resolved.intensity,
@@ -2532,11 +2840,14 @@ export function MassageLabBackgroundLines({
 
   return (
     <div
+      ref={rootRef}
       className={cn(styles.effectLayer, styles.massageLabBackgroundLines, className)}
       style={rootStyle}
+      data-background-motion={reduceMotion ? "paused" : undefined}
       aria-hidden="true"
     >
       <svg
+        ref={svgRef}
         className={styles.backgroundLinesSvg}
         viewBox="0 0 1440 900"
         preserveAspectRatio="xMidYMid slice"
@@ -2569,6 +2880,8 @@ export function MassageLabGlowingStarsBackground({
     }
 
     selectGlowingStars()
+    // The dedicated Clock remounts its document when saved motion changes.
+    if (document.documentElement.hasAttribute("data-packaged-clock-motion-off")) return
     const interval = window.setInterval(selectGlowingStars, 3000 / resolved.speed)
     return () => window.clearInterval(interval)
   }, [resolved.activeStars, resolved.speed])
@@ -2629,7 +2942,7 @@ export function MassageLabGlowingStarsBackground({
 }
 
 // AtmoShaper Meteors by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
-export function MassageLabMeteorsBackground({ className, massageLabMeteors }: BackgroundEffectProps) {
+export function MassageLabMeteorsBackground({ className, massageLabMeteors, reduceMotion }: BackgroundEffectProps) {
   const resolved = resolveMassageLabMeteorsOptions(massageLabMeteors)
   const meteors = Array.from({ length: resolved.count }, (_, index) => ({
     left: `${((index + 0.5) / resolved.count) * 100}%`,
@@ -2652,6 +2965,7 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors }: Ba
   return (
     <div
       className={cn(styles.effectLayer, styles.massageLabMeteors, className)}
+      data-background-motion={reduceMotion ? "paused" : undefined}
       style={rootStyle}
       aria-hidden="true"
     >
@@ -2663,6 +2977,7 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors }: Ba
             style={
               {
                 "--ml-meteor-left": meteor.left,
+                "--ml-meteor-still-top": `${20 + (index * 23) % 60}%`,
                 "--ml-meteor-delay": meteor.delay,
                 "--ml-meteor-duration": meteor.duration,
               } as CSSProperties
@@ -2679,11 +2994,49 @@ export function MassageLabMeteorsBackground({ className, massageLabMeteors }: Ba
 export function MassageLabBubbleBackground({
   className,
   massageLabBubble,
+  bubblesClockWebGL = false,
+  bubblesClockViewportTile = false,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const filterId = `ml-bubble-goo-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`
   const resolved = resolveMassageLabBubbleOptions(massageLabBubble)
   const [colorOne, colorTwo, colorThree, colorFour, colorFive] = resolved.colors
+  const effectRef = useRef<HTMLDivElement>(null)
+  const { blur, blendStrength, intensity } = resolved
+  const viewportTile = bubblesClockViewportTile && isBubblesViewportTilePreset(resolved)
+  const acceptsGpu = !reduceMotion && (viewportTile || (bubblesClockWebGL && isAuthoredBubblesDefault(resolved)))
+  // Tear down the GPU frame before the next paint when a customization wins.
+  useLayoutEffect(() => {
+    const effect = effectRef.current
+    if (!effect || !acceptsGpu) return
+    let current = true
+    let stop: (() => void) | undefined
+    // Leave the authored layer visible while the optional module loads.
+    void import("./bubbles-gpu").then(({ observeBubblesGpu }) => {
+      if (!current || !effect.isConnected) return
+      stop = observeBubblesGpu(effect, {
+        colors: [colorOne, colorTwo, colorThree, colorFour, colorFive],
+        blur,
+        blendStrength,
+        intensity,
+        viewportTile,
+      }, renderer => { effect.dataset.activeRenderer = renderer })
+    }).catch(() => {
+      if (current) effect.dataset.activeRenderer = "css"
+    })
+    return () => {
+      current = false
+      stop?.()
+    }
+  }, [
+    acceptsGpu, viewportTile, blur, blendStrength, intensity, colorOne, colorTwo, colorThree, colorFour, colorFive,
+  ])
+  // The compositor magnifies the smaller filtered surface back to its original size.
+  // Scale both blur stages and pixel offsets so the visible scene keeps its geometry.
+  const renderScale = 0.5
   const rootStyle = {
+    "--ml-bubble-render-scale": renderScale,
+    "--ml-bubble-display-scale": 1 / renderScale,
     "--ml-bubble-background": resolved.paletteMode === "source"
       ? MASSAGE_LAB_BUBBLE_SOURCE_BACKGROUND
       : resolved.backgroundColor,
@@ -2698,19 +3051,22 @@ export function MassageLabBubbleBackground({
     "--ml-bubble-float-x-duration": `${40 / resolved.speed}s`,
     "--ml-bubble-intensity": resolved.intensity,
     "--ml-bubble-size": `${80 * resolved.size}%`,
-    "--ml-bubble-filter": `url(#${filterId}) blur(${resolved.blur}px)`,
+    "--ml-bubble-filter": `url(#${filterId}) blur(${resolved.blur * renderScale}px)`,
   } as CSSProperties
 
   return (
     <div
+      ref={effectRef}
       className={cn(styles.effectLayer, styles.massageLabBubble, className)}
+      data-background-motion={reduceMotion ? "paused" : undefined}
+      data-active-renderer={bubblesClockWebGL ? "css" : undefined}
       style={rootStyle}
       aria-hidden="true"
     >
       <svg className={styles.bubbleFilterSvg} xmlns="http://www.w3.org/2000/svg">
         <defs>
           <filter id={filterId}>
-            <feGaussianBlur in="SourceGraphic" stdDeviation="16" result="blur" />
+            <feGaussianBlur in="SourceGraphic" stdDeviation={16 * renderScale} result="blur" />
             <feColorMatrix
               in="blur"
               mode="matrix"
@@ -2765,6 +3121,7 @@ export function MassageLabGradientBackground({
 export function MassageLabStarsBackground({
   className,
   massageLabStars,
+  reduceMotion,
 }: BackgroundEffectProps) {
   const resolved = resolveMassageLabStarsOptions(massageLabStars)
   const [offset, setOffset] = useState({ x: 0, y: 0 })
@@ -2797,7 +3154,7 @@ export function MassageLabStarsBackground({
   useEffect(() => {
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 
-    if (reducedMotionQuery.matches || resolved.factor <= 0) {
+    if (reduceMotion || reducedMotionQuery.matches || resolved.factor <= 0) {
       setOffset({ x: 0, y: 0 })
       return
     }
@@ -2831,7 +3188,7 @@ export function MassageLabStarsBackground({
         window.cancelAnimationFrame(animationFrame)
       }
     }
-  }, [resolved.factor])
+  }, [reduceMotion, resolved.factor])
 
   return (
     <div
@@ -2857,14 +3214,35 @@ export function MassageLabStarsBackground({
   )
 }
 
+const DESCENT_REFERENCE_FRAME_MS = 1000 / 60
+
 // AtmoShaper Depth Well adapted as an internal AtmoShaper premium effect.
 // Mirrors the source disc tween, clip path, and square-particle canvas loop while replacing Motion with CSS.
 export function MassageLabHoleBackground({
   className,
   massageLabHole,
-}: BackgroundEffectProps) {
+  onRenderReadyChange,
+  legacyTimingForComparison = false,
+  descentClockCompositor,
+  descentClockCompositorViewport,
+  reduceMotion,
+}: BackgroundEffectProps & { legacyTimingForComparison?: boolean }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const glowRef = useRef<HTMLSpanElement | null>(null)
+  const compositorEnabled = useRef<DescentCompositorMode | undefined>(undefined)
+  const compositorFailed = useRef<DescentCompositorMode | undefined>(undefined)
+  const explicitMotionPaused = useRef(false)
+  const reconcileMotion = useRef<(() => void) | null>(null)
+  // Update the scheduler and opt-in without rebuilding the saved simulation.
+  useEffect(() => {
+    compositorEnabled.current = descentClockCompositor
+    const paused = Boolean(reduceMotion)
+    if (explicitMotionPaused.current !== paused) {
+      explicitMotionPaused.current = paused
+      reconcileMotion.current?.()
+    }
+  }, [descentClockCompositor, reduceMotion])
   const resolved = resolveMassageLabHoleOptions(massageLabHole)
   const particleColorTriplet = hexToRgbTriplet(resolved.particleColor)
   const style = {
@@ -2875,6 +3253,8 @@ export function MassageLabHoleBackground({
   useEffect(() => {
     const container = containerRef.current
     const canvas = canvasRef.current
+    // Observed scenes report unavailable until the first Canvas frame is painted.
+    if (container && onRenderReadyChange) container.dataset.activeRenderer = "unavailable"
     const context = canvas?.getContext("2d")
 
     if (!container || !canvas || !context) {
@@ -2882,6 +3262,8 @@ export function MassageLabHoleBackground({
     }
 
     const particleColor = parseHexColorToRgb(resolved.particleColor)
+    const wireStroke = parseHexColorToRgb(resolved.strokeColor).map((value) => value / 255)
+    const wireParticle = particleColor.map((value) => value / 255)
     const lineCount = resolved.numberOfLines
     const discCount = resolved.numberOfDiscs
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -2893,14 +3275,31 @@ export function MassageLabHoleBackground({
     let pixelRatio = 1
     let canvasWidth = 0
     let canvasHeight = 0
+    let reportedReady = false
+    let hasCompleteCanvasFrame = false
     let shouldRun = false
     let animationFrame = 0
+    let lastFrameTime: number | undefined
+    let particleFrameFraction = 0
     let resizeRetryFrame = 0
+    let lineRetryFrame = 0
+    let lineRetriesRemaining = 2
+    let sceneLineSets: MassageLabHolePoint[][] | undefined
+    let fallbackGlow: DescentCanvasGlow | null = null
+    let fallbackGlowRequest: AbortController | null = null
+    let failedGlowGeometry: string | undefined
+    let compositor: DescentCompositor | null = null
+    let compositorRequest: AbortController | null = null
+    let compositorAnimation: Animation | undefined
+    let compositorMode: DescentCompositorMode | undefined
+    let compositorGeometry = ""
+    let rejectedGeometry: string | undefined
     let startDisc: MassageLabHoleDisc = { p: 0, x: 0, y: 0, w: 0, h: 0 }
     let endDisc: MassageLabHoleDisc = { p: 1, x: 0, y: 0, w: 0, h: 0 }
     let clipDisc: MassageLabHoleDisc = { p: 0, x: 0, y: 0, w: 0, h: 0 }
     let clipPath = new Path2D()
     let linesCanvas: HTMLCanvasElement | null = null
+    let lineRasterReady = false
     let particleArea = {
       sx: 0,
       sw: 0,
@@ -2941,6 +3340,7 @@ export function MassageLabHoleBackground({
         vy: 0.5 + Math.random(),
         progress: 0,
         radius,
+        alpha,
         color: `rgba(${particleColor[0]}, ${particleColor[1]}, ${particleColor[2]}, ${alpha})`,
       }
     }
@@ -2983,7 +3383,7 @@ export function MassageLabHoleBackground({
       clipPath.rect(clipDisc.x - clipDisc.w, 0, clipDisc.w * 2, clipDisc.y)
     }
 
-    const setLines = () => {
+    const getLineSets = () => {
       const lineSets: MassageLabHolePoint[][] = Array.from({ length: lineCount }, () => [])
       const linesAngle = (Math.PI * 2) / lineCount
 
@@ -2997,15 +3397,26 @@ export function MassageLabHoleBackground({
         }
       }
 
+      return lineSets
+    }
+
+    const releaseLineRaster = () => {
+      linesCanvas?.removeEventListener("contextlost", handleLineContextChange)
+      linesCanvas?.removeEventListener("contextrestored", handleLineContextChange)
+      linesCanvas = null
+      lineRasterReady = false
+    }
+
+    const paintLines = (lineSets: MassageLabHolePoint[][]) => {
+      // Keep a previous same-size raster if its replacement cannot be painted.
+      if (linesCanvas && (linesCanvas.width !== canvasWidth || linesCanvas.height !== canvasHeight)) {
+        releaseLineRaster()
+      }
       const offscreenCanvas = document.createElement("canvas")
       offscreenCanvas.width = canvasWidth
       offscreenCanvas.height = canvasHeight
       const offscreenContext = offscreenCanvas.getContext("2d")
-
-      if (!offscreenContext) {
-        linesCanvas = null
-        return
-      }
+      if (!offscreenContext || offscreenContext.isContextLost?.()) return false
 
       offscreenContext.strokeStyle = resolved.strokeColor
       offscreenContext.lineWidth = 2
@@ -3041,7 +3452,13 @@ export function MassageLabHoleBackground({
         offscreenContext.restore()
       }
 
+      if (offscreenContext.isContextLost?.()) return false
+      releaseLineRaster()
       linesCanvas = offscreenCanvas
+      lineRasterReady = true
+      offscreenCanvas.addEventListener("contextlost", handleLineContextChange)
+      offscreenCanvas.addEventListener("contextrestored", handleLineContextChange)
+      return true
     }
 
     const setParticles = () => {
@@ -3059,7 +3476,10 @@ export function MassageLabHoleBackground({
 
     const rebuildScene = () => {
       setDiscs()
-      setLines()
+      // Keep the wire's original geometry for backing-store recovery while
+      // the displayed discs and particles continue on their own timeline.
+      sceneLineSets = getLineSets()
+      paintLines(sceneLineSets)
       setParticles()
     }
 
@@ -3100,28 +3520,141 @@ export function MassageLabHoleBackground({
     }
 
     const drawLines = () => {
-      if (linesCanvas) {
+      if (linesCanvas && lineRasterReady) {
         context.drawImage(linesCanvas, 0, 0)
       }
     }
 
-    const drawParticles = () => {
-      context.save()
-      context.clip(clipPath)
+    type ParticleLayer = {
+      canvas: HTMLCanvasElement
+      context: CanvasRenderingContext2D
+      image: ImageData
+      pixels: Uint32Array
+    }
+    let particleLayer: ParticleLayer | undefined
+    let rejectedParticleSize: string | undefined
+    // RGBA bytes are packed as one 32-bit word per pixel on little-endian browsers.
+    const littleEndianPixels = new Uint8Array(Uint32Array.of(1).buffer)[0] === 1
+    const particleRgb = particleColor[0] | (particleColor[1] << 8) | (particleColor[2] << 16)
 
-      for (const particle of particles) {
-        context.fillStyle = particle.color
-        context.beginPath()
-        context.rect(particle.x, particle.y, particle.radius, particle.radius)
-        context.fill()
-      }
-
-      context.restore()
+    const disposeParticleLayer = () => {
+      if (!particleLayer) return
+      particleLayer.canvas.width = particleLayer.canvas.height = 0
+      particleLayer = undefined
     }
 
-    const moveDiscs = () => {
+    const getParticleLayer = (width: number, height: number) => {
+      // Bound the backing canvas and its equally sized RGBA upload together.
+      const maxParticlePixels = 1_000_000
+      if (width <= 0 || height <= 0 || width * height > maxParticlePixels) {
+        disposeParticleLayer()
+        return
+      }
+      const size = `${width}:${height}`
+      if (rejectedParticleSize === size) return
+      if (particleLayer?.image.width === width && particleLayer.image.height === height) return particleLayer
+      disposeParticleLayer()
+      rejectedParticleSize = undefined
+      const surface = document.createElement("canvas")
+      try {
+        surface.width = width
+        surface.height = height
+        const painter = surface.getContext("2d")
+        if (!painter) throw new Error("Descent particle layer unavailable")
+        const image = painter.createImageData(width, height)
+        particleLayer = { canvas: surface, context: painter, image, pixels: new Uint32Array(image.data.buffer) }
+        return particleLayer
+      } catch {
+        rejectedParticleSize = size
+        surface.width = surface.height = 0
+      }
+    }
+
+    const paintParticles = (cropLeft: number, layer?: ParticleLayer) => {
+      for (const particle of particles) {
+        // Interpolate within the reference tick for high-refresh displays.
+        const fraction = particle.y < particle.vy ? 0 : particleFrameFraction
+        const distance = fraction * particle.vy
+        const nextX = particle.sx + particle.dx * (1 - particle.y / particleArea.h)
+        const x = tweenValue(particle.x, nextX, fraction)
+        const y = particle.y - distance
+        if (!layer) {
+          context.fillStyle = particle.color
+          context.beginPath()
+          context.rect(x, y, particle.radius, particle.radius)
+          context.fill()
+          continue
+        }
+
+        const x0 = x * pixelRatio - cropLeft
+        const y0 = y * pixelRatio
+        const x1 = x0 + particle.radius * pixelRatio
+        const y1 = y0 + particle.radius * pixelRatio
+        const { width, height } = layer.image
+        const right = Math.min(width, Math.ceil(x1))
+        const bottom = Math.min(height, Math.ceil(y1))
+        // Each rectangle's fractional pixel coverage supplies the antialiasing.
+        // All particles share the same RGB, so overlaps only compose the alpha.
+        for (let row = Math.max(0, Math.floor(y0)); row < bottom; row++) {
+          const yCoverage = Math.min(y1, row + 1) - Math.max(y0, row)
+          for (let col = Math.max(0, Math.floor(x0)); col < right; col++) {
+            const xCoverage = Math.min(x1, col + 1) - Math.max(x0, col)
+            const offset = row * width + col
+            const previousAlpha = layer.pixels[offset] >>> 24
+            const alpha = Math.round(previousAlpha + (255 - previousAlpha) * xCoverage * yCoverage * particle.alpha)
+            layer.pixels[offset] = particleRgb | (alpha << 24)
+          }
+        }
+      }
+
+    }
+
+    const drawParticles = () => {
+      const mode = compositorEnabled.current
+      const usesCanvasFallback = mode &&
+        (compositorFailed.current === mode || rejectedGeometry === compositorGeometry)
+      let cropLeft = 0
+      let layer: ParticleLayer | undefined
+      if (shouldRun && usesCanvasFallback && littleEndianPixels) {
+        cropLeft = Math.max(0, Math.floor((clipDisc.x - clipDisc.w) * pixelRatio) - 1)
+        const cropRight = Math.min(canvas.width, Math.ceil((clipDisc.x + clipDisc.w) * pixelRatio) + 1)
+        const cropBottom = Math.min(canvas.height, Math.ceil((clipDisc.y + clipDisc.h) * pixelRatio) + 1)
+        layer = getParticleLayer(cropRight - cropLeft, cropBottom)
+      } else {
+        disposeParticleLayer()
+      }
+
+      const paintClipped = (active?: ParticleLayer) => {
+        context.save()
+        try {
+          context.clip(clipPath)
+          active?.pixels.fill(0)
+          paintParticles(cropLeft, active)
+          if (!active) return
+          if (active.context.isContextLost?.()) throw new Error("Descent particle context lost")
+          active.context.putImageData(active.image, 0, 0)
+          if (active.context.isContextLost?.()) throw new Error("Descent particle upload unavailable")
+          context.resetTransform()
+          context.drawImage(active.canvas, cropLeft, 0)
+        } finally {
+          context.restore()
+        }
+      }
+
+      try {
+        paintClipped(layer)
+      } catch (error) {
+        if (!layer) throw error
+        rejectedParticleSize = `${layer.image.width}:${layer.image.height}`
+        disposeParticleLayer()
+        // A lost secondary layer must leave the current frame's particles visible.
+        paintClipped()
+      }
+    }
+
+    const moveDiscs = (elapsedFrames: number) => {
       for (const disc of discs) {
-        const nextDisc = tweenDisc((disc.p + 0.001) % 1)
+        const nextDisc = tweenDisc((disc.p + elapsedFrames * 0.001) % 1)
         disc.p = nextDisc.p
         disc.x = nextDisc.x
         disc.y = nextDisc.y
@@ -3148,25 +3681,282 @@ export function MassageLabHoleBackground({
       }
     }
 
-    const drawFrame = (animate: boolean) => {
-      if (canvasWidth <= 0 || canvasHeight <= 0) {
+    const advanceParticles = (elapsedFrames: number) => {
+      // Keep the approved 60 Hz particle ticks, including respawn order, while
+      // drawing only the final state when presentation missed several ticks.
+      const totalFrames = particleFrameFraction + elapsedFrames
+      const steps = Math.floor(totalFrames + 1e-8)
+      particleFrameFraction = Math.max(0, totalFrames - steps)
+      if (steps > 2 * particleArea.h + 1) {
+        // Even the slowest original particle would have left the scene.
+        setParticles()
         return
       }
+      for (let step = 0; step < steps; step += 1) {
+        moveParticles()
+      }
+    }
+
+    const drawFrame = (elapsedFrames: number, drawAuthored = true) => {
+      if (canvasWidth <= 0 || canvasHeight <= 0) {
+        return false
+      }
+
+      if (elapsedFrames > 0) {
+        moveDiscs(elapsedFrames)
+        advanceParticles(elapsedFrames)
+      }
+      if (!drawAuthored || context.isContextLost?.()) return false
 
       context.setTransform(1, 0, 0, 1, 0, 0)
       context.clearRect(0, 0, canvas.width, canvas.height)
       context.save()
       context.scale(pixelRatio, pixelRatio)
-
-      if (animate) {
-        moveDiscs()
-        moveParticles()
-      }
-
       drawDiscs()
       drawLines()
       drawParticles()
       context.restore()
+      if (context.isContextLost?.()) return false
+      // The host can continue a trial only after the same scene draws a Canvas fallback.
+      if (lineRasterReady && !compositor?.canvas.isConnected
+        && (onRenderReadyChange || compositorEnabled.current || container.dataset.activeRenderer)
+        && container.dataset.activeRenderer !== "canvas-2d") {
+        container.dataset.activeRenderer = "canvas-2d"
+      }
+      return true
+    }
+
+    const readWire = (): DescentWireScene => {
+      if (!linesCanvas) throw new Error("Descent lines unavailable")
+      return {
+        canvasRatio: pixelRatio, start: startDisc, discs, clip: clipDisc, lines: linesCanvas, particles,
+        particleFraction: particleFrameFraction, particleHeight: particleArea.h,
+        stroke: wireStroke, particleColor: wireParticle,
+      }
+    }
+
+    const stopFallbackGlow = () => {
+      delete container.dataset.descentFallbackOverlays
+      delete container.dataset.descentFallbackGlow
+      fallbackGlowRequest?.abort()
+      fallbackGlowRequest = null
+      fallbackGlow?.dispose()
+      fallbackGlow = null
+    }
+
+    // Keep the live CSS glow until a 2D atlas frame is ready. The original CSS
+    // animation advances even while hidden so both renderer paths share a phase.
+    const composeFallbackGlow = (mode: DescentCompositorMode | undefined) => {
+      if (!mode || !lineRasterReady || (compositorFailed.current !== mode && rejectedGeometry !== compositorGeometry)) {
+        if (fallbackGlow || fallbackGlowRequest) stopFallbackGlow()
+        return
+      }
+      const glow = glowRef.current
+      const parent = container.parentElement
+      const host = parent?.dataset.backgroundId === "massage-lab-hole" ? parent : null
+      const time = glow?.getAnimations?.()[0]?.currentTime
+      if (!glow || typeof time !== "number" || !Number.isFinite(time)) {
+        if (fallbackGlow || fallbackGlowRequest) stopFallbackGlow()
+        return
+      }
+      const geometry = compositorGeometry
+      if (fallbackGlow) {
+        try {
+          if (!fallbackGlow.draw(time)) throw new Error("Descent fallback glow lost its Canvas context")
+          if (!fallbackGlow.canvas.isConnected) {
+            const surface = fallbackGlow.canvas
+            surface.className = styles.holeFallbackComposite
+            surface.dataset.descentFallbackSurface = ""
+            surface.addEventListener("contextlost", () => {
+              if (fallbackGlow?.canvas !== surface) return
+              // Drop the optional composition. The original wire and glow
+              // stay ready underneath, even when the new surface is lost.
+              failedGlowGeometry = geometry
+              stopFallbackGlow()
+            }, { once: true })
+            // Present the composed Clock frame at the host boundary to
+            // bypass the inner CSS layer's blend passes.
+            const target = host ?? container
+            target.append(surface)
+            if (host) container.dataset.descentFallbackOverlays = ""
+            container.dataset.descentFallbackGlow = ""
+          }
+        } catch {
+          failedGlowGeometry = geometry
+          stopFallbackGlow()
+        }
+        return
+      }
+      if (fallbackGlowRequest || failedGlowGeometry === geometry) return
+      const request = new AbortController()
+      fallbackGlowRequest = request
+      const rootBounds = container.getBoundingClientRect()
+      const glowBounds = glow.getBoundingClientRect()
+      void import("./descent-compositor").then(({ createDescentCanvasGlow }) =>
+        createDescentCanvasGlow(rootBounds, glowBounds, particleColor, request.signal, canvas, Boolean(host)),
+      ).then((created) => {
+        if (request.signal.aborted) {
+          created?.dispose()
+          return
+        }
+        if (created) fallbackGlow = created
+        else failedGlowGeometry = geometry
+      }).catch(() => {
+        if (!request.signal.aborted) failedGlowGeometry = geometry
+      }).finally(() => {
+        if (fallbackGlowRequest === request) fallbackGlowRequest = null
+      })
+    }
+
+    const stopCompositor = () => {
+      if (compositor?.canvas.isConnected) container.dataset.activeRenderer = "unavailable"
+      delete container.dataset.descentCompositeActive
+      compositorRequest?.abort()
+      compositorRequest = null
+      compositor?.dispose()
+      compositor = null
+      compositorAnimation = undefined
+      compositorMode = undefined
+    }
+
+    const instancedOwnsWire = () => compositorMode === "instanced" && compositor?.canvas.isConnected
+
+    const restoreAuthoredCanvas = (paintStill = false) => {
+      const replacingCompositor = compositor?.canvas.isConnected
+      stopCompositor()
+      if (!replacingCompositor && !paintStill) return
+
+      let painted = false
+      try {
+        painted = drawFrame(0)
+      } catch {
+        // The previous complete frame no longer covers the authored surface.
+      }
+      if (replacingCompositor) reportCanvasReady(painted)
+    }
+
+    const failCompositor = () => {
+      compositorFailed.current = compositorMode
+      restoreAuthoredCanvas()
+    }
+
+    const compositorViewportMatches = (bounds: DOMRect) => {
+      if (!descentClockCompositorViewport) return true
+      const { width, height, dpr, query } = descentClockCompositorViewport
+      // Fractional CSS bounds are allowed only when they produce the measured backing.
+      return window.innerWidth === width && window.innerHeight === height && window.devicePixelRatio === dpr
+        && Math.round(bounds.width * dpr) === Math.round(width * dpr)
+        && Math.round(bounds.height * dpr) === Math.round(height * dpr)
+        && window.matchMedia(query).matches
+    }
+
+    const composeFrame = (mode: DescentCompositorMode | undefined) => {
+      if (!mode || compositorFailed.current === mode || rejectedGeometry === compositorGeometry || !linesCanvas) return
+      if (compositor) {
+        const time = compositorAnimation?.currentTime
+        if (typeof time !== "number" || !Number.isFinite(time)) {
+          // A CSS motion preference can remove the current glow timeline while
+          // route-owned motion continues. Resume Canvas without blacklisting WebGL.
+          restoreAuthoredCanvas()
+          return
+        }
+        try {
+          compositor.draw(time)
+          if (!compositor.canvas.isConnected) {
+            compositor.canvas.className = styles.holeComposite
+            compositor.canvas.dataset.webglContextFallback = "canvas-2d"
+            container.append(compositor.canvas)
+            container.dataset.activeRenderer = mode === "instanced" ? "canvas-2d-webgl-instanced" : "canvas-2d-webgl-composite"
+            container.dataset.descentCompositeActive = ""
+          }
+        } catch {
+          failCompositor()
+        }
+        return
+      }
+      if (compositorRequest || !lineRasterReady) return
+      const glow = glowRef.current
+      const animation = glow?.getAnimations?.()[0]
+      if (!glow || !animation) return
+      const time = animation.currentTime
+      if (typeof time !== "number" || !Number.isFinite(time)) return
+
+      const rootBounds = container.getBoundingClientRect()
+      if (!compositorViewportMatches(rootBounds)) return
+      // Keep Canvas on screen while the atlas is built. A canceled request
+      // can never replace the surface after a resize, pause, or unmount.
+      const request = new AbortController()
+      compositorRequest = request
+      compositorMode = mode
+      const glowBounds = glow.getBoundingClientRect()
+      void import("./descent-compositor").then(({ createDescentCompositor }) => {
+        if (request.signal.aborted) return null
+        // Layout can change before React updates the mode or while the module loads.
+        if (descentClockCompositorViewport && !compositorViewportMatches(container.getBoundingClientRect())) {
+          stopCompositor()
+          return null
+        }
+        return createDescentCompositor(canvas, rootBounds, glowBounds, particleColor, request.signal, () => {
+          if (!request.signal.aborted) failCompositor()
+        }, mode === "instanced" ? { mode, readWire } : { mode })
+      }).then((created) => {
+        if (request.signal.aborted) {
+          if (created && created !== "unsupported-size") created.dispose()
+        } else if (created === "unsupported-size") {
+          // The renderer can retry after a change to the viewport or backing scale.
+          rejectedGeometry = compositorGeometry
+          container.dataset.descentCompositeLimit = "geometry"
+          stopCompositor()
+        } else if (created) {
+          compositor = created
+          compositorAnimation = animation
+        } else {
+          failCompositor()
+        }
+      }).catch(() => {
+        if (!request.signal.aborted) failCompositor()
+      })
+    }
+
+    const reportCanvasReady = (paintedCanvas: boolean) => {
+      // Rings and particles alone cannot replace a missing wire raster.
+      const ready = lineRasterReady && paintedCanvas
+      hasCompleteCanvasFrame = ready
+      if (onRenderReadyChange && reportedReady !== ready) {
+        reportedReady = ready
+        onRenderReadyChange(ready)
+      }
+    }
+
+    const cancelLineRetry = () => {
+      if (!lineRetryFrame) return
+      window.cancelAnimationFrame(lineRetryFrame)
+      lineRetryFrame = 0
+    }
+
+    const requestLineRetry = () => {
+      if (lineRetryFrame || !sceneLineSets || lineRasterReady || !lineRetriesRemaining || document.hidden) return
+      lineRetryFrame = window.requestAnimationFrame(() => {
+        lineRetryFrame = 0
+        if (!sceneLineSets || lineRasterReady || document.hidden) return
+        lineRetriesRemaining--
+        if (paintLines(sceneLineSets)) {
+          if (!instancedOwnsWire()) reportCanvasReady(drawFrame(0))
+        } else {
+          requestLineRetry()
+        }
+      })
+    }
+
+    const handleLineContextChange = () => {
+      lineRasterReady = false
+      lineRetriesRemaining = 2
+      if (!instancedOwnsWire()) {
+        if (compositorRequest && !compositor) stopCompositor()
+        if (container.dataset.activeRenderer === "canvas-2d") container.dataset.activeRenderer = "unavailable"
+        reportCanvasReady(false)
+      }
+      requestLineRetry()
     }
 
     const resizeCanvas = () => {
@@ -3174,6 +3964,28 @@ export function MassageLabHoleBackground({
       const width = Math.floor(bounds.width)
       const height = Math.floor(bounds.height)
 
+      const nextGeometry = `${bounds.width}:${bounds.height}:${window.devicePixelRatio}`
+      // An incomplete authored backing does not invalidate initialized geometry.
+      // A running renderer keeps its state through redundant window resizes.
+      if (width > 0 && height > 0 && nextGeometry === compositorGeometry) {
+        if (lineRasterReady && linesCanvas?.getContext("2d")?.isContextLost?.()) handleLineContextChange()
+        if (!hasCompleteCanvasFrame && !shouldRun && lineRasterReady) reportCanvasReady(drawFrame(0))
+        requestLineRetry()
+        return true
+      }
+      if (nextGeometry !== compositorGeometry) {
+        cancelLineRetry()
+        sceneLineSets = undefined
+        lineRetriesRemaining = 2
+        stopFallbackGlow()
+        disposeParticleLayer()
+        rejectedParticleSize = undefined
+        failedGlowGeometry = undefined
+        if (compositorRequest) stopCompositor()
+        rejectedGeometry = undefined
+        delete container.dataset.descentCompositeLimit
+        compositorGeometry = nextGeometry
+      }
       if (width <= 0 || height <= 0) {
         return false
       }
@@ -3184,7 +3996,10 @@ export function MassageLabHoleBackground({
       canvas.width = Math.ceil(width * pixelRatio)
       canvas.height = Math.ceil(height * pixelRatio)
       rebuildScene()
-      drawFrame(false)
+      lastFrameTime = undefined
+      particleFrameFraction = 0
+      reportCanvasReady(drawFrame(0))
+      requestLineRetry()
 
       return true
     }
@@ -3196,23 +4011,39 @@ export function MassageLabHoleBackground({
 
       resizeRetryFrame = window.requestAnimationFrame(() => {
         resizeRetryFrame = 0
-        if (!resizeCanvas() && shouldRun) {
+        if (resizeCanvas()) {
+          if (shouldRun && !animationFrame) animationFrame = window.requestAnimationFrame(draw)
+        } else if (shouldRun) {
           requestResizeRetry()
         }
       })
     }
 
-    const draw = () => {
+    const draw = (time: number) => {
       if (!shouldRun) {
         return
       }
 
-      drawFrame(true)
+      // Resize and visibility restarts begin a new display timeline.
+      const elapsedFrames = legacyTimingForComparison || lastFrameTime === undefined
+        ? 1
+        : Math.max(0, (time - lastFrameTime) / DESCENT_REFERENCE_FRAME_MS)
+      lastFrameTime = time
+      const mode = compositorEnabled.current
+      if (compositorRequest && mode !== compositorMode) stopCompositor()
+      const paintedCanvas = drawFrame(elapsedFrames, !instancedOwnsWire())
+      if (!hasCompleteCanvasFrame && paintedCanvas && lineRasterReady) reportCanvasReady(paintedCanvas)
+      composeFrame(mode)
+      composeFallbackGlow(mode)
       animationFrame = window.requestAnimationFrame(draw)
     }
 
     const stopAnimation = () => {
       shouldRun = false
+      cancelLineRetry()
+      lastFrameTime = undefined
+      stopFallbackGlow()
+      disposeParticleLayer()
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
         animationFrame = 0
@@ -3223,7 +4054,7 @@ export function MassageLabHoleBackground({
         resizeRetryFrame = 0
       }
 
-      drawFrame(false)
+      restoreAuthoredCanvas(true)
     }
 
     const startAnimation = () => {
@@ -3232,7 +4063,7 @@ export function MassageLabHoleBackground({
       }
 
       shouldRun = true
-      if (!resizeCanvas()) {
+      if ((canvasWidth <= 0 || canvasHeight <= 0) && !resizeCanvas()) {
         requestResizeRetry()
         return
       }
@@ -3243,6 +4074,7 @@ export function MassageLabHoleBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: explicitMotionPaused.current ? "reduced" : "system",
         compactViewport: compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -3253,6 +4085,7 @@ export function MassageLabHoleBackground({
       } else {
         stopAnimation()
       }
+      requestLineRetry()
     }
 
     const handleResize = () => {
@@ -3261,17 +4094,32 @@ export function MassageLabHoleBackground({
       }
     }
 
+    const handleContextRestored = () => {
+      // The restored backing is empty. Repaint the frozen scene without
+      // advancing it; the existing frame loop handles recovery during motion.
+      hasCompleteCanvasFrame = false
+      if (!shouldRun) reportCanvasReady(drawFrame(0))
+    }
+
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    reconcileMotion.current = updateAnimationState
     updateAnimationState()
 
     return () => {
+      reconcileMotion.current = null
       stopAnimation()
+      releaseLineRaster()
+      delete container.dataset.activeRenderer
+      delete container.dataset.descentCompositeLimit
+      if (reportedReady) onRenderReadyChange?.(false)
       resizeObserver.disconnect()
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
@@ -3280,6 +4128,9 @@ export function MassageLabHoleBackground({
       canvas.height = 0
     }
   }, [
+    descentClockCompositorViewport,
+    legacyTimingForComparison,
+    onRenderReadyChange,
     resolved.numberOfDiscs,
     resolved.numberOfLines,
     resolved.particleColor,
@@ -3291,10 +4142,11 @@ export function MassageLabHoleBackground({
       ref={containerRef}
       className={cn(styles.effectLayer, styles.massageLabHole, className)}
       style={style}
+      data-descent-motion-paused={reduceMotion ? "" : undefined}
       aria-hidden="true"
     >
-      <canvas ref={canvasRef} className={styles.massageLabHoleCanvas} />
-      <span className={styles.holeGlow} />
+      <canvas ref={canvasRef} className={styles.massageLabHoleCanvas} data-descent-authored-surface />
+      <span ref={glowRef} className={styles.holeGlow} />
       <span className={styles.holeScanlines} />
     </div>
   )
@@ -3304,6 +4156,7 @@ export function MassageLabHoleBackground({
 export function MassageLabCanvasRevealDotsBackground({
   className,
   canvasRevealDots,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -3334,6 +4187,7 @@ export function MassageLabCanvasRevealDotsBackground({
       return
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px), (max-height: 480px)")
     const dotRgb = parseHexColorToRgb(dotColor)
@@ -3413,6 +4267,7 @@ export function MassageLabCanvasRevealDotsBackground({
       }
 
       context.globalAlpha = 1
+      if (animate) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -3522,13 +4377,14 @@ export function MassageLabCanvasRevealDotsBackground({
 
     return () => {
       stopAnimation()
+      firstFrame?.reset()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [accentColor, animationSpeed, backgroundColor, dotColor, dotSize, dotSpacing, opacity])
+  }, [accentColor, animationSpeed, backgroundColor, dotColor, dotSize, dotSpacing, onRenderReadyChange, opacity])
 
   return (
     <div
@@ -3782,6 +4638,7 @@ function resolveBackgroundLinesOptions(
 
   return {
     paletteMode: backgroundLines?.paletteMode === "resolved" ? "resolved" : "source",
+    sourceBackdrop: backgroundLines?.sourceBackdrop === true,
     backgroundColor: normalizeHexColor(backgroundLines?.backgroundColor, DEFAULT_BACKGROUND_LINES.backgroundColor),
     colors,
     duration: clampNumber(backgroundLines?.duration, DEFAULT_BACKGROUND_LINES.duration, 4, 18),
@@ -3850,6 +4707,22 @@ function resolveMassageLabDottedGlowOptions(
     opacity: clampNumber(dottedGlow?.opacity, DEFAULT_MASSAGE_LAB_DOTTED_GLOW.opacity, 0.1, 1),
     glowStrength: clampNumber(dottedGlow?.glowStrength, DEFAULT_MASSAGE_LAB_DOTTED_GLOW.glowStrength, 0, 12),
   }
+}
+
+/** Checks resolved scene values so saved and newly selected defaults behave alike. */
+function isAuthoredBubblesDefault(options: Required<MassageLabBubbleOptions>) {
+  const source = DEFAULT_MASSAGE_LAB_BUBBLE
+  return options.paletteMode === source.paletteMode
+    && options.speed === source.speed && options.intensity === source.intensity && options.size === source.size
+    && options.blur === source.blur && options.blendStrength === source.blendStrength
+    && source.colors.every((color, index) => options.colors[index] === color)
+}
+
+/** Limits the legacy backing emulation to the physically registered authored preset. */
+function isBubblesViewportTilePreset(options: Required<MassageLabBubbleOptions>) {
+  return options.paletteMode === "source" && options.speed === 1.8 && options.intensity === 0.6
+    && options.size === 1.8 && options.blur === 80 && options.blendStrength === 10
+    && DEFAULT_MASSAGE_LAB_BUBBLE.colors.every((color, index) => options.colors[index] === color)
 }
 
 function resolveMassageLabBubbleOptions(

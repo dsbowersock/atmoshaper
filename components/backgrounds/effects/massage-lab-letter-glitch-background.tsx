@@ -3,7 +3,9 @@
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
+import { SMALL_CANVAS_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, MassageLabLetterGlitchOptions } from "./css-backgrounds"
 
 type LetterCell = {
@@ -36,6 +38,7 @@ const CHAR_HEIGHT = 20
 export default function MassageLabLetterGlitchBackground({
   className,
   massageLabLetterGlitch,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const lettersRef = useRef<LetterCell[]>([])
@@ -54,8 +57,9 @@ export default function MassageLabLetterGlitchBackground({
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
+    const compactViewportQuery = window.matchMedia(SMALL_CANVAS_STILL_VIEWPORT_QUERY)
     const colors = [options.colorOne, options.colorTwo, options.colorThree]
     const characters = Array.from(options.characters)
     let animationFrame = 0
@@ -116,6 +120,7 @@ export default function MassageLabLetterGlitchBackground({
       context.setTransform(dpr, 0, 0, dpr, 0, 0)
       initializeLetters(Math.ceil(width / CHAR_WIDTH), Math.ceil(height / CHAR_HEIGHT))
       drawLetters()
+      firstFrame?.painted()
     }
 
     const updateLetters = () => {
@@ -199,6 +204,7 @@ export default function MassageLabLetterGlitchBackground({
 
     return () => {
       disposed = true
+      firstFrame?.reset()
       window.cancelAnimationFrame(animationFrame)
       window.clearTimeout(resizeTimer)
       resizeObserver.disconnect()
@@ -211,7 +217,7 @@ export default function MassageLabLetterGlitchBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div className={cn(styles.massageLabLetterGlitch, className)} aria-hidden="true">

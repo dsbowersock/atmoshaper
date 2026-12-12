@@ -1,12 +1,14 @@
 "use client"
 
-import { useCallback, useId, useMemo, useState } from "react"
-import Particles, { ParticlesProvider } from "@tsparticles/react"
-import type { Container, Engine, ISourceOptions } from "@tsparticles/engine"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import Particles, { ParticlesProvider, useParticlesProvider } from "@tsparticles/react"
+import { tsParticles, type Container, type Engine, type ISourceOptions } from "@tsparticles/engine"
 import { loadSlim } from "@tsparticles/slim"
 import { cn } from "@/lib/utils"
 import type { BackgroundEffectProps, SparklesBackgroundOptions } from "./css-backgrounds"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { attachMeasuredFirefliesCap, stockFirefliesFpsLimit } from "./fireflies-clock-cap"
+import { observeFirefliesTrialFrame } from "./observe-fireflies-trial-frame"
 
 const DEFAULT_SPARKLES: Required<SparklesBackgroundOptions> = {
   maxSize: 2.8,
@@ -23,10 +25,13 @@ const initSparklesParticles = async (engine: Engine) => {
 // AtmoShaper Sparkles by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
 export default function MassageLabSparklesBackground({
   className,
+  onRenderReadyChange,
+  reduceMotion = false,
   sparkles,
+  installedFirefliesFullRefresh = false,
 }: BackgroundEffectProps) {
   const generatedId = useId()
-  const [hasLoaded, setHasLoaded] = useState(false)
+  const [container, setContainer] = useState<Container>()
   const sparklesMaxSize = sparkles?.maxSize
   const sparklesMinSize = sparkles?.minSize
   const sparklesParticleColor = sparkles?.particleColor
@@ -47,13 +52,14 @@ export default function MassageLabSparklesBackground({
   ])
   const particleId = `ml-sparkles-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`
   const options = useMemo<ISourceOptions>(() => ({
+    autoPlay: !reduceMotion,
     background: {
       color: {
         value: "transparent",
       },
     },
     detectRetina: true,
-    fpsLimit: 45,
+    fpsLimit: stockFirefliesFpsLimit,
     fullScreen: {
       enable: false,
       zIndex: 0,
@@ -82,7 +88,7 @@ export default function MassageLabSparklesBackground({
       },
       move: {
         direction: "none",
-        enable: true,
+        enable: !reduceMotion,
         outModes: {
           default: "out",
         },
@@ -111,7 +117,7 @@ export default function MassageLabSparklesBackground({
           decay: 0,
           delay: 0,
           destroy: "none",
-          enable: true,
+          enable: !reduceMotion,
           mode: "auto",
           speed: resolved.speed,
           startValue: "random",
@@ -136,28 +142,168 @@ export default function MassageLabSparklesBackground({
       },
     },
     pauseOnBlur: true,
-    pauseOnOutsideViewport: true,
-  }), [resolved])
+    // The intersection plugin otherwise calls play after initialization.
+    pauseOnOutsideViewport: !reduceMotion,
+  }), [reduceMotion, resolved])
 
   const handleParticlesLoaded = useCallback(async (container?: Container) => {
-    setHasLoaded(Boolean(container))
-  }, [])
+    setContainer(container)
+    if (container) watchParticleFieldCommit(container, reduceMotion)
+  }, [reduceMotion])
+
+  useEffect(() => {
+    if (!installedFirefliesFullRefresh || onRenderReadyChange || reduceMotion || !container
+      || resolved.maxSize !== DEFAULT_SPARKLES.maxSize || resolved.minSize !== DEFAULT_SPARKLES.minSize
+      || resolved.particleDensity !== DEFAULT_SPARKLES.particleDensity || resolved.speed !== DEFAULT_SPARKLES.speed
+      || resolved.particleColor.toUpperCase() !== DEFAULT_SPARKLES.particleColor) return
+    return attachMeasuredFirefliesCap(container)
+  }, [container, installedFirefliesFullRefresh, onRenderReadyChange, reduceMotion, resolved])
 
   return (
     <div
-      className={cn(styles.effectLayer, styles.massageLabSparklesLayer, hasLoaded && styles.massageLabSparklesLoaded, className)}
+      className={cn(styles.effectLayer, styles.massageLabSparklesLayer, container && styles.massageLabSparklesLoaded, className)}
       aria-hidden="true"
     >
       <ParticlesProvider init={initSparklesParticles}>
-        <Particles
-          id={particleId}
-          className={styles.massageLabSparklesCanvas}
-          options={options}
-          particlesLoaded={handleParticlesLoaded}
-        />
+        {onRenderReadyChange ? (
+          <TrialParticles
+            id={particleId}
+            options={options}
+            onLoaded={handleParticlesLoaded}
+            onReady={onRenderReadyChange}
+          />
+        ) : (
+          <Particles
+            id={particleId}
+            className={styles.massageLabSparklesCanvas}
+            options={options}
+            particlesLoaded={handleParticlesLoaded}
+          />
+        )}
       </ParticlesProvider>
     </div>
   )
+}
+
+/** Recover one missed transferred-canvas commit after the visible layout settles. */
+function watchParticleFieldCommit(container: Container, paused: boolean) {
+  let pendingRecovery: number | undefined
+  let recovered = false
+  let waitingForVisibility = false
+
+  const stopWaitingForVisibility = () => {
+    if (!waitingForVisibility) return
+    document.removeEventListener("visibilitychange", resumeRecovery)
+    waitingForVisibility = false
+  }
+  const resumeRecovery = () => {
+    if (document.hidden) return
+    stopWaitingForVisibility()
+    scheduleRecovery()
+  }
+  const recover = () => {
+    pendingRecovery = undefined
+    if (container.destroyed || recovered) return
+    if (document.hidden) {
+      if (!waitingForVisibility) document.addEventListener("visibilitychange", resumeRecovery)
+      waitingForVisibility = true
+      return
+    }
+    stopWaitingForVisibility()
+    if (!paused && !container.animationStatus) return
+    const { domElement, renderCanvas } = container.canvas
+    if (!domElement?.isConnected || !renderCanvas) return
+    const { width, height } = renderCanvas
+    const ratio = container.retina.pixelRatio
+    if (width < 2 || height < 2 ||
+        width !== Math.trunc(domElement.offsetWidth * ratio) ||
+        height !== Math.trunc(domElement.offsetHeight * ratio)) return
+    if (domElement.width === width && domElement.height === height) return
+
+    // Keep the backing size and particle state. A running engine will commit
+    // on its next natural frame. A paused field needs a single explicit draw.
+    recovered = true
+    renderCanvas.width = width
+    if (paused) container.draw(true)
+  }
+  const scheduleRecovery = () => {
+    if (recovered) return
+    // Let the entrance fade and any initial layout resize settle before
+    // reallocating an unpresented backing on older WebViews.
+    if (pendingRecovery !== undefined) clearTimeout(pendingRecovery)
+    pendingRecovery = window.setTimeout(recover, 1_000)
+  }
+  const afterLayout = () => {
+    if (paused) container.draw(true)
+    scheduleRecovery()
+  }
+  container.plugins.push({
+    resize: afterLayout,
+    destroy: () => {
+      if (pendingRecovery !== undefined) clearTimeout(pendingRecovery)
+      stopWaitingForVisibility()
+    },
+  })
+  container.canvas.initPlugins()
+  afterLayout()
+}
+
+let trialAttempt = 0
+
+/** Use the same loaded engine and options while owning the trial's startup and
+ * cleanup independently of the ordinary Particles component. */
+function TrialParticles({ id, options, onLoaded, onReady }: {
+  id: string
+  options: ISourceOptions
+  onLoaded: (container: Container) => void
+  onReady: (ready: boolean) => void
+}) {
+  const host = useRef<HTMLDivElement>(null)
+  const { loaded } = useParticlesProvider()
+
+  useEffect(() => {
+    const anchor = host.current
+    const layer = anchor?.parentElement
+    if (!loaded || !anchor || !layer) return
+
+    // A load reuses its host's first canvas. Give each attempt its own host so
+    // a slower, cancelled load cannot remove the current attempt's canvas.
+    const element = anchor.ownerDocument.createElement("div")
+    element.className = styles.massageLabSparklesCanvas
+    anchor.append(element)
+    const attemptId = `${id}-trial-${++trialAttempt}`
+    let removed = false
+    let current: Container | undefined
+    let stopObserving: (() => void) | undefined
+
+    void tsParticles.load({ id: attemptId, element, options }).then((container) => {
+      if (!container) {
+        element.remove()
+        return
+      }
+      if (removed || !element.isConnected) {
+        container.destroy()
+        return
+      }
+
+      current = container
+      onLoaded(container)
+      stopObserving = observeFirefliesTrialFrame(container, layer, onReady)
+    }).catch(() => {
+      // A rejected transfer can leave its just-created container in the engine.
+      tsParticles.items.find((item) => item.id.description === attemptId)?.destroy()
+      element.remove()
+    })
+
+    return () => {
+      removed = true
+      stopObserving?.()
+      current?.destroy()
+      element.remove()
+    }
+  }, [id, loaded, onLoaded, onReady, options])
+
+  return <div ref={host} className={styles.massageLabSparklesCanvas} />
 }
 
 function resolveSparklesOptions(

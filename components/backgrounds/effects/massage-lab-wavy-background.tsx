@@ -5,6 +5,7 @@ import { createNoise3D } from "simplex-noise"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, WavyBackgroundOptions } from "./css-backgrounds"
 
 const DEFAULT_WAVY: Required<WavyBackgroundOptions> = {
@@ -20,7 +21,7 @@ const WAVE_COUNT = 5
 const NOISE_Y_STEP = 0.3
 
 // AtmoShaper Wavy Background by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
-export default function MassageLabWavyBackground({ className, wavy }: BackgroundEffectProps) {
+export default function MassageLabWavyBackground({ className, wavy, onRenderReadyChange }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const wavyInputColors = Array.isArray(wavy?.colors) ? wavy.colors : []
   const wavyBackgroundFill = wavy?.backgroundFill
@@ -69,6 +70,7 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const noise = createNoise3D()
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 767px)")
@@ -79,6 +81,10 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
     let pixelRatio = 1
     let noiseTime = 0
     let shouldRun = false
+    let hasFrame = false
+
+    const showPausedClockFrame = () => !document.hidden
+      && document.documentElement.hasAttribute("data-packaged-clock-motion-off")
 
     const measureCanvasArea = () => {
       const containerRect = container.getBoundingClientRect()
@@ -105,12 +111,12 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
       canvas.width = Math.floor(width * pixelRatio)
       canvas.height = Math.floor(height * pixelRatio)
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      hasFrame = false
     }
 
     const getSpeedStep = () => (resolved.speed === "fast" ? 0.002 : 0.001)
 
     const drawWave = () => {
-      noiseTime += getSpeedStep()
 
       for (let waveIndex = 0; waveIndex < WAVE_COUNT; waveIndex += 1) {
         context.beginPath()
@@ -127,17 +133,30 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
       }
     }
 
-    const render = () => {
-      if (!shouldRun) {
-        return
-      }
-
-      resizeCanvas()
+    const paintFrame = () => {
       context.fillStyle = resolved.backgroundFill
       context.globalAlpha = resolved.waveOpacity
       context.fillRect(0, 0, canvasWidth, canvasHeight)
       drawWave()
       context.globalAlpha = 1
+      hasFrame = true
+      firstFrame?.painted()
+    }
+
+    const paintPausedFrame = () => {
+      if (hasFrame) return
+      // Start at the same first visible phase as animation. Resizing
+      // clears the backing store, so paint again without advancing time.
+      if (noiseTime === 0) noiseTime = getSpeedStep()
+      paintFrame()
+    }
+
+    const render = () => {
+      if (!shouldRun) return
+
+      resizeCanvas()
+      noiseTime += getSpeedStep()
+      paintFrame()
       animationFrame = window.requestAnimationFrame(render)
     }
 
@@ -152,7 +171,12 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
         window.cancelAnimationFrame(resizeFrame)
         resizeFrame = 0
       }
+    }
 
+    const hideCanvas = () => {
+      stopAnimation()
+      firstFrame?.reset()
+      hasFrame = false
       canvas.hidden = true
       context.clearRect(0, 0, canvasWidth, canvasHeight)
     }
@@ -176,26 +200,42 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
         documentHidden: document.hidden,
       })
 
-      if (shouldAnimate) {
+      if (showPausedClockFrame()) {
+        // The saved Android Clock switch stops animation but keeps the
+        // selected artwork visible. Other reduced-motion modes use the fallback.
+        stopAnimation()
+        canvas.hidden = false
+        resizeCanvas()
+        paintPausedFrame()
+      } else if (shouldAnimate) {
         startAnimation()
       } else {
-        stopAnimation()
+        hideCanvas()
       }
     }
 
     const handleResize = () => {
-      if (!shouldRun || resizeFrame) {
+      if (canvas.hidden || resizeFrame) {
         return
       }
 
       resizeFrame = window.requestAnimationFrame(() => {
         resizeFrame = 0
         resizeCanvas()
+        if (showPausedClockFrame()) paintPausedFrame()
       })
+    }
+
+    const handleContextRestored = () => {
+      // Restoration resets drawing state without changing the backing size.
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      hasFrame = false
+      if (showPausedClockFrame()) paintPausedFrame()
     }
 
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
+    canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
@@ -203,14 +243,16 @@ export default function MassageLabWavyBackground({ className, wavy }: Background
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      hideCanvas()
       resizeObserver.disconnect()
+      canvas.removeEventListener("contextrestored", handleContextRestored)
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
   }, [
+    onRenderReadyChange,
     resolved.backgroundFill,
     resolved.blur,
     resolved.speed,

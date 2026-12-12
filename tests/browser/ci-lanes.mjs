@@ -32,6 +32,7 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
   "class-waitlist.spec.ts",
   "client-booking-reschedule.spec.ts",
   "client-booking-self-service.spec.ts",
+  "clock-bubbles-website.spec.ts",
   "concurrent-packages.spec.ts",
   "control-system-review.spec.ts",
   "couples-booking.spec.ts",
@@ -66,10 +67,13 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
 
 // Rebalance only from exact-head hosted wall-clock evidence, not static test counts.
 // Run 34025979327 showed lane 1 owning both slow App Shell and Anatomime rows;
-// moving only mobile App Shell to lane 4 preserves coverage while restoring headroom.
+// moving mobile App Shell to lane 4 preserved headroom. Run 48287178867
+// reached 40 minutes in lane 4 after the Clock trial suite grew. Desktop
+// background commerce moves to lane 1, which finished in under 14 minutes.
 export const BROWSER_QA_LANES = {
   "1": {
     "desktop-chromium": [
+      "background-commerce.spec.ts",
       "public-routes.spec.ts",
       "local-first.spec.ts",
       "identity-method-safety.spec.ts",
@@ -194,7 +198,7 @@ export const BROWSER_QA_LANES = {
   },
   "4": {
     "desktop-chromium": [
-      "background-commerce.spec.ts",
+      "clock-bubbles-website.spec.ts",
       "control-system-review.spec.ts",
       "immersive-panel-shell.spec.ts",
       "music-visualizer.spec.ts",
@@ -203,6 +207,7 @@ export const BROWSER_QA_LANES = {
       "app-shell.spec.ts",
       "admin-user-operations.spec.ts",
       "background-commerce.spec.ts",
+      "clock-bubbles-website.spec.ts",
       "control-system-review.spec.ts",
       "immersive-panel-shell.spec.ts",
       "music-visualizer.spec.ts",

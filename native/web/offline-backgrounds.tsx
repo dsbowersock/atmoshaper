@@ -1,6 +1,9 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react"
 import { backgroundRegistry, getBackgroundDefinition, userCanUseBackground, type BackgroundAccessSnapshot } from "@/components/backgrounds/backgroundRegistry"
 import { resolveBackgroundEffectProps } from "@/components/backgrounds/resolveBackgroundEffectProps"
+import { backgroundPaletteRegistry } from "@/components/backgrounds/backgroundPaletteRegistry"
+import { resolveBackgroundRoleColors } from "@/lib/background-palette"
+import { isMeasuredNote8PrismaticHost } from "@/components/backgrounds/effects/prismatic-burst-demanding-clock"
 import { PATTERNED_ACTIVE_RENDERER_IDS } from "@/components/backgrounds/backgroundUnderlayPolicy"
 import type { BackgroundEffectProps } from "@/components/backgrounds/effects/css-backgrounds"
 import { useAmbientReducedMotion } from "@/components/backgrounds/use-ambient-reduced-motion"
@@ -13,6 +16,57 @@ import { OfflineReducedMotion } from "./offline-moving-background"
 import { resolveDnaTwistedCubesBackgroundHostProps } from "@/lib/dna-twisted-cubes-background-host"
 
 const structuredDefaults = resolveDnaTwistedCubesBackgroundHostProps({ settings: {}, category: "clock" })
+const installedDescentBounds = { width: 846, height: 412, dpr: 3.5 } as const
+const installedDescentViewport = {
+  ...installedDescentBounds,
+  query: `(width: ${installedDescentBounds.width}px) and (height: ${installedDescentBounds.height}px) and (resolution: ${installedDescentBounds.dpr}dppx)`,
+}
+
+const clockRolePaletteIds: ReadonlySet<string> = new Set([
+  "massage-lab-3d-globe",
+  "massage-lab-aerial-rays",
+  "massage-lab-aurora",
+  "massage-lab-aurora-bars",
+  "massage-lab-background-beams",
+  "massage-lab-background-lines",
+  "massage-lab-bubble",
+  "massage-lab-collision-beams",
+  "massage-lab-color-bends",
+  "massage-lab-dotted-glow",
+  "massage-lab-glowing-stars",
+  "massage-lab-lamp-effect",
+  "massage-lab-lightfall",
+  "massage-lab-meteors",
+  "massage-lab-photon-beam",
+  "massage-lab-pixel-liquid",
+  "massage-lab-retro-grid",
+  "massage-lab-reveal-dots",
+  "massage-lab-vortex",
+  "massage-lab-wave-current",
+  "massage-lab-wavy-background",
+])
+
+/** Home Clock stores the first two renderer roles, in the order used by
+ * projectClockAppearance. Restore the remaining roles from Source. */
+function packagedBackgroundPalette(id: string, firstColor: string, secondColor: string, clockRenderer: boolean) {
+  const palette = { mode: "custom", primaryColor: firstColor, swatches: [firstColor, secondColor] }
+  if (!clockRenderer || !clockRolePaletteIds.has(id)) return { palette }
+
+  const adapter = backgroundPaletteRegistry[id]
+  if (!adapter || adapter.status === "unsupported") return { palette }
+  const sourcePalette = { mode: "source" }
+  const sourceColors = resolveBackgroundRoleColors({ palette: sourcePalette, adapter, mapping: {}, canCustomize: true })
+  const roles = adapter.roles.map(role => role.id)
+  if (roles.slice(0, palette.swatches.length).every((role, index) => palette.swatches[index].toLowerCase() === sourceColors[role]?.toLowerCase())) {
+    return { palette: sourcePalette }
+  }
+
+  return {
+    palette: { ...palette, swatches: roles.map((role, index) => palette.swatches[index] ?? sourceColors[role]) },
+    mapping: Object.fromEntries(roles.map((role, index) => [role, index])),
+  }
+}
+
 
 /** A failed effect cannot take the clock/timer with it. A new selection retries. */
 class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => void }, { failed: boolean }> {
@@ -22,8 +76,12 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, installedConstellationsFullscreen, installedConvergenceFullscreen = false, installedFirefliesFullRefresh = false, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
+  clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean; installedPrismaticBurstFullscreen?: boolean
+  installedConstellationsFullscreen?: boolean
+  installedConvergenceFullscreen?: boolean
+  installedFirefliesFullRefresh?: boolean
   onFailed?: () => void; onReady?: () => void
 }) {
   const selected = getBackgroundDefinition(selectedId)
@@ -31,7 +89,32 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const [loaded, setLoaded] = useState<{ id: string; component: ComponentType<BackgroundEffectProps> } | null>(null)
   const reduce = useAmbientReducedMotion(motion ? "system" : "reduced")
   const compactViewport = useMediaQuery(BACKGROUND_COMPACT_VIEWPORT_QUERY)
-  const requiresFirstDraw = Boolean(onReady && PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id))
+  // The Note 8 instanced path is calibrated for this installed landscape
+  // viewport and the two measured saved color pairs.
+  const descentCompositorViewport = clockRenderer && entry.id === "massage-lab-hole" ? installedDescentViewport : undefined
+  const descentViewport = useMediaQuery(descentCompositorViewport?.query ?? null)
+  const descentColors = `${mainColor.toUpperCase()}:${orbColor.toUpperCase()}`
+  const descentClockCompositor = clockRenderer && installedDescentFullscreen && motion && !reduce
+    && entry.id === "massage-lab-hole" && descentViewport
+    && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
+    && (descentColors === "#737373:#FFFFFF" || descentColors === "#F083B7:#79E5FA")
+    ? "instanced" : undefined
+  const prismaticBurstInstalledProfile = installedPrismaticBurstFullscreen !== undefined && clockRenderer && entry.id === "massage-lab-prismatic-burst" && motion && !reduce
+    && (/Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
+      || isMeasuredNote8PrismaticHost(window.location, navigator.userAgent))
+    && mainColor.toLowerCase() === "#8a5cf6" && orbColor.toLowerCase() === "#ec4899"
+  // Keep false distinct from an unverified device so a fullscreen or motion
+  // change redraws the existing installed canvas rather than restarting it.
+  const installedConstellationsStock = installedConstellationsFullscreen !== undefined
+    && clockRenderer && entry.id === "massage-lab-galaxy"
+    && mainColor.toLowerCase() === "#00ff55" && orbColor.toLowerCase() === "#00ff55"
+  const note8Constellations = installedConstellationsStock && /\bSM-N950U1\b/.test(navigator.userAgent)
+    && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
+  const constellationsInstalledProfile = note8Constellations || (installedConstellationsStock
+    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent))
+  const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
+  const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
+  const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
     if (ready) onReady?.()
   }, [onReady])
@@ -42,12 +125,39 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     })
     return () => { current = false }
   }, [entry, onFailed])
-  const effectProps = useMemo(() => resolveBackgroundEffectProps({
-    selectedId: entry.id, canCustomize: true,
-    palette: { mode: "custom", primaryColor: mainColor, swatches: [mainColor, orbColor] },
-    effectProps: { ...structuredDefaults, mainColor, orbColor, solidColor: mainColor, reduceMotion: reduce, compactViewport,
-      staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
-  }), [entry.id, mainColor, orbColor, reduce, compactViewport])
+  const effectProps = useMemo(() => {
+    const resolved = resolveBackgroundEffectProps({
+      selectedId: entry.id, canCustomize: true,
+      ...packagedBackgroundPalette(entry.id, mainColor, orbColor, clockRenderer),
+      effectProps: { ...structuredDefaults, mainColor, orbColor, solidColor: mainColor, reduceMotion: reduce, compactViewport,
+        staticGradient: { type: "linear", angle: 145, colorCount: 2, colors: [mainColor, orbColor], stopPositions: [0, 100] } },
+    })
+    if (!clockRenderer) return resolved
+    const adapter = backgroundPaletteRegistry[entry.id]
+    const sourceBackdrop = adapter && adapter.status !== "unsupported"
+      ? adapter.roles.find(role => role.id === "background")?.sourceColor
+      : undefined
+    // The saved backdrop color represents an authored gradient in these
+    // effects. Preserve that gradient independently of foreground edits.
+    if (mainColor.toLowerCase() !== sourceBackdrop?.toLowerCase()) return resolved
+    const paletteMode = "source" as const
+    switch (entry.id) {
+      case "massage-lab-meteors":
+        return { ...resolved, massageLabMeteors: { ...resolved.massageLabMeteors, paletteMode } }
+      case "massage-lab-bubble":
+        return { ...resolved, massageLabBubble: { ...resolved.massageLabBubble, paletteMode } }
+      case "massage-lab-background-beams":
+        return { ...resolved, massageLabBackgroundBeams: { ...resolved.massageLabBackgroundBeams, paletteMode } }
+      case "massage-lab-background-lines":
+        return { ...resolved, backgroundLines: { ...resolved.backgroundLines, sourceBackdrop: true } }
+      case "massage-lab-collision-beams":
+        return { ...resolved, massageLabCollisionBeams: { ...resolved.massageLabCollisionBeams, paletteMode } }
+      case "massage-lab-glowing-stars":
+        return { ...resolved, massageLabGlowingStars: { ...resolved.massageLabGlowingStars, paletteMode } }
+      default:
+        return resolved
+    }
+  }, [entry.id, mainColor, orbColor, reduce, compactViewport, clockRenderer])
   const Effect = loaded?.id === entry.id ? loaded.component : null
   useEffect(() => {
     if (!Effect || !onReady || requiresFirstDraw) return
@@ -55,7 +165,28 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     return () => window.cancelAnimationFrame(frame)
   }, [Effect, onReady, requiresFirstDraw])
   return <div className={styles.background} data-offline-background={entry.id} style={entry.fallbackStyle}>
-    {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
+    {Effect && <OfflineReducedMotion.Provider value={reduce}><EffectBoundary key={entry.id} onFailed={onFailed}><Effect {...effectProps} className={styles.surface} enableRoamingSweepCanvas={clockRenderer && entry.id === "massage-lab-background-beams"} equalizerClockCanvas={clockRenderer && entry.id === "massage-lab-aurora-bars"} starlightClockWebGL={starlightClockWebGL}
+      onStarlightClockFailure={starlightClockWebGL ? onFailed : undefined}
+      descentClockCompositor={descentClockCompositor}
+      descentClockCompositorViewport={descentCompositorViewport}
+      skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
+      installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
+      installedConstellationsFullscreen={constellationsInstalledProfile ? installedConstellationsFullscreen && motion && !reduce : undefined}
+      installedConstellationsScatter={note8Constellations}
+      installedConvergenceFullscreen={clockRenderer && entry.id === "massage-lab-photon-beam"
+        && installedConvergenceFullscreen && motion && !reduce
+        && /\bSM-N950U1\b/.test(navigator.userAgent)
+        && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)}
+      installedFirefliesFullRefresh={clockRenderer && entry.id === "massage-lab-sparkles"
+        && installedFirefliesFullRefresh && motion && !reduce
+        && mainColor.toLowerCase() === "#eaf6ff" && orbColor.toLowerCase() === "#eaf6ff"
+        && window.location.href === "https://appassets.androidplatform.net/assets/core/clock-effect.html"}
+      signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
+      installedConstellationsClock={clockRenderer && entry.id === "massage-lab-galaxy"}
+      simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
+      dottedGlowClockWebGL={dottedGlowClockWebGL}
+      onDottedGlowClockFailure={dottedGlowClockWebGL ? onFailed : undefined}
+      onRenderReadyChange={requiresFirstDraw ? onRenderReadyChange : undefined} /></EffectBoundary></OfflineReducedMotion.Provider>}
   </div>
 }
 

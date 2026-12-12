@@ -260,20 +260,31 @@ export default function ChimerPage({
     useState<Partial<ChimerSettings> | null>(null)
   const [wakeLockMessage, setWakeLockMessage] = useState<string | null>(null)
   const commerceOwnedBackgroundIds = backgroundCommerceState.snapshot?.ownedBackgroundIds
+  const deviceBackgroundAccess = deviceRuntime?.backgroundAccess
   const backgroundAccess = useMemo<BackgroundAccessSnapshot>(
-    () => mergeBackgroundAccessOwnership({
-      featureKeys,
-      premiumBackgroundAccessSource,
-      // The account-preference response bridges initial hydration. Once the
-      // commerce provider has a snapshot, it is authoritative for revocation
-      // as well as acquisition and must replace the older ownership list.
-      ownedBackgroundIds: resolveAuthoritativeBackgroundOwnership(
-        permanentlyOwnedBackgroundIds,
-        commerceOwnedBackgroundIds,
-      ),
-    }, transientOwnedBackgroundIds),
+    () => {
+      // The packaged host verifies its own receipt. Its anonymous website
+      // shell has a guest cart snapshot with no authority over offline grants.
+      if (deviceBackgroundAccess) {
+        return {
+          ...deviceBackgroundAccess,
+          premiumBackgroundAccessSource: deviceBackgroundAccess.featureKeys.includes(FEATURE_KEYS.premiumBackgrounds)
+            ? "temporary" : null,
+        }
+      }
+      return mergeBackgroundAccessOwnership({
+        featureKeys,
+        premiumBackgroundAccessSource,
+        // Once hydrated, website commerce owns both acquisition and revocation.
+        ownedBackgroundIds: resolveAuthoritativeBackgroundOwnership(
+          permanentlyOwnedBackgroundIds,
+          commerceOwnedBackgroundIds,
+        ),
+      }, transientOwnedBackgroundIds)
+    },
     [
       commerceOwnedBackgroundIds,
+      deviceBackgroundAccess,
       featureKeys,
       premiumBackgroundAccessSource,
       permanentlyOwnedBackgroundIds,
@@ -710,17 +721,6 @@ export default function ChimerPage({
     reconcileBackgroundCommerceOwnership,
     storageKey,
   ])
-
-  // Only the verified native adapter can supply this local snapshot. Account
-  // reads/writes remain disabled; refresh/expiry replace rather than merge it.
-  const deviceAccessKey = deviceRuntime ? JSON.stringify(deviceRuntime.backgroundAccess) : ""
-  useEffect(() => {
-    if (!deviceMode) return
-    const access = JSON.parse(deviceAccessKey) as BackgroundAccessSnapshot
-    setFeatureKeys([...(access.featureKeys ?? [])])
-    setPremiumBackgroundAccessSource(access.featureKeys?.includes(FEATURE_KEYS.premiumBackgrounds) ? "temporary" : null)
-    setPermanentlyOwnedBackgroundIds([...access.ownedBackgroundIds])
-  }, [deviceMode, deviceAccessKey])
 
   const onDeviceChange = deviceRuntime?.onChange
   useEffect(() => {
@@ -1678,6 +1678,10 @@ export default function ChimerPage({
         ) : (
           <RunningTimer
             mode={immersiveMode}
+            websiteClockWebGL={!deviceMode && displayContext === "clock"}
+            compareLiveClockPicker={process.env.NODE_ENV === "development"
+              && developmentSubscriberReview
+              && searchParams.get("pickerPreview") === "live"}
             nativeBackgroundPanelRequest={nativeBackgroundPanelRequest}
             consumeNativeBackgroundPanelRequest={consumeNativeBackgroundPanelRequest}
             timeDisplay={timeDisplay}

@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -199,6 +200,7 @@ const fragmentShaderSource = `#version 300 es
 
 export default function MassageLabGrainientBackground({
   className,
+  onRenderReadyChange,
   massageLabGrainient,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -231,6 +233,9 @@ export default function MassageLabGrainientBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px)")
@@ -263,6 +268,7 @@ export default function MassageLabGrainientBackground({
       canvas.height = height
       gl.viewport(0, 0, width, height)
       renderGrainient(gl, resources, options, width, height, elapsedSeconds)
+      readiness?.drawn()
     }
 
     const draw = (now: number) => {
@@ -272,6 +278,7 @@ export default function MassageLabGrainientBackground({
         elapsedSeconds += deltaSeconds
       }
       renderGrainient(gl, resources, options, width, height, elapsedSeconds)
+      readiness?.drawn()
 
       if (!disposed && shouldAnimate) {
         frame = window.requestAnimationFrame(draw)
@@ -314,6 +321,7 @@ export default function MassageLabGrainientBackground({
     updateMotion()
 
     return () => {
+      readiness?.release()
       disposed = true
       if (frame) {
         window.cancelAnimationFrame(frame)
@@ -325,7 +333,7 @@ export default function MassageLabGrainientBackground({
       removeMediaListener(compactViewportQuery, updateMotion)
       disposeGrainientResources(gl, resources)
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div className={cn(styles.massageLabGrainient, className)} aria-hidden="true">

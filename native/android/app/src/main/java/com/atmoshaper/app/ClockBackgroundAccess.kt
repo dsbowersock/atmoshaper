@@ -11,7 +11,9 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import org.json.JSONObject
@@ -197,6 +199,29 @@ internal object ClockBackgroundAccessChanges {
     }
 }
 
+/** Retry only ambiguous exporter failures while the current reader still owns
+ * the resumed receipt generation. Exact signed or missing results are final. */
+internal suspend fun readClockBackgroundAccessWithRetry(
+    read: suspend () -> ClockBackgroundAccess?,
+    wait: suspend (Long) -> Unit = ::delay,
+): ClockBackgroundAccess {
+    val backoff = listOf(250L, 1_000L, 2_500L)
+    for (attempt in 0..backoff.size) {
+        currentCoroutineContext().ensureActive()
+        val snapshot = try {
+            read()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: RuntimeException) {
+            null
+        }
+        currentCoroutineContext().ensureActive()
+        if (snapshot != null && snapshot.status != ClockAccessStatus.Unavailable) return snapshot
+        if (attempt < backoff.size) wait(backoff[attempt])
+    }
+    return ClockBackgroundAccess.unavailable
+}
+
 @Composable
 internal fun rememberClockBackgroundAccess(activity: HomeActivity): ClockBackgroundAccess {
     var access by remember(activity) { mutableStateOf(ClockBackgroundAccess.unavailable) }
@@ -207,9 +232,12 @@ internal fun rememberClockBackgroundAccess(activity: HomeActivity): ClockBackgro
                 if (generation.mutating) return@collectLatest
                 try {
                     val guard = ClockBackgroundAccessChanges.ClockGuard(activity)
-                    var snapshot = readPackagedExport(activity, PackagedExport.BackgroundAccess, ClockBackgroundAccess::decode)
-                        ?: ClockBackgroundAccess.unavailable
+                    var snapshot = readClockBackgroundAccessWithRetry(read = {
+                        readPackagedExport(activity, PackagedExport.BackgroundAccess, ClockBackgroundAccess::decode)
+                    })
                     while (true) {
+                        // The generation can advance before collectLatest handles cancellation.
+                        if (ClockBackgroundAccessChanges.changes.value != generation) return@collectLatest
                         val wall = System.currentTimeMillis()
                         val elapsed = SystemClock.elapsedRealtime()
                         snapshot = guard.evaluate(snapshot, wall, elapsed)

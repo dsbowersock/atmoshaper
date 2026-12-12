@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -148,6 +149,7 @@ const fragmentShaderSource = `
 // keeps the source offset, rotation, speed, bend, and two-color wave uniforms.
 export default function MassageLabPlasmaWaveBackground({
   className,
+  onRenderReadyChange,
   massageLabPlasmaWave,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -188,6 +190,9 @@ export default function MassageLabPlasmaWaveBackground({
     const compactViewportQuery = window.matchMedia("(max-width: 480px)")
     const startTime = performance.now()
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
 
@@ -249,6 +254,7 @@ export default function MassageLabPlasmaWaveBackground({
       context.clear(context.COLOR_BUFFER_BIT)
       context.uniform1f(resources.uniforms.time, (time - startTime) * 0.001)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
     }
 
     const draw = (time: number) => {
@@ -317,6 +323,7 @@ export default function MassageLabPlasmaWaveBackground({
     startAnimation()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       if (resizeRetryFrame) {
         window.cancelAnimationFrame(resizeRetryFrame)
@@ -331,7 +338,7 @@ export default function MassageLabPlasmaWaveBackground({
       context.deleteShader(resources.vertexShader)
       context.deleteShader(resources.fragmentShader)
     }
-  }, [colors, options])
+  }, [onRenderReadyChange, colors, options])
 
   return (
     <div className={cn(styles.effectLayer, styles.massageLabPlasmaWave, className)} ref={containerRef}>
