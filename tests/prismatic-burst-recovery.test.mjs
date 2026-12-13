@@ -129,7 +129,11 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
       if (!same(hooks[id]?.deps, deps)) commits.push({ id, deps, setup })
     },
   }
-  const demanding = compile("prismatic-burst-demanding-clock.ts", globals)
+  const s22Profile = compile("s22-ultra-clock-profile.ts", globals)
+  const demanding = compile("prismatic-burst-demanding-clock.ts", globals, (id) => {
+    assert.equal(id, "./s22-ultra-clock-profile.ts")
+    return s22Profile
+  })
   const stubs = {
     react,
     "react/jsx-runtime": { jsx(_tag, { ref }) { ref.current = canvas } },
@@ -138,7 +142,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
       observeWebGLTrialFrame: (_context, _validate, report) => ({
         isPending: () => false, dispose() {}, sample() { report(true) },
       }) },
-    "./s22-ultra-clock-profile": {},
+    "./s22-ultra-clock-profile": s22Profile,
     "./prismatic-burst-demanding-clock": demanding,
     "./prismatic-burst-note8-r8": { createNote8PrismaticBurstRenderer() {
       note8Allocations++
