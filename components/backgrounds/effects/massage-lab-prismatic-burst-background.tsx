@@ -7,11 +7,17 @@ import {
   createDemandingPrismaticPacer,
   isMeasuredDemandingPrismaticOptions,
   isMeasuredNote8PrismaticHost,
+  isMeasuredNote8PrismaticScreenOptions,
+  isMeasuredNote8PreviousToolsHost,
   isMeasuredPackagedPrismaticHost,
   matchesDemandingPrismaticFullscreen,
   matchesNote8PrismaticViewport,
 } from "./prismatic-burst-demanding-clock"
 import { createNote8PrismaticBurstRenderer, type Note8PrismaticBurstRenderer } from "./prismatic-burst-note8-r8"
+import {
+  createNote8ScreenResolve, note8ScreenHeight, note8ScreenWidth,
+  note8ScreenOutputHeight, note8ScreenOutputWidth,
+} from "./prismatic-burst-note8-screen"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -31,6 +37,7 @@ type PrismaticBurstResources = {
   gradientTexture: WebGLTexture
   attributePosition: number
   uniforms: {
+    renderToFull: WebGLUniformLocation | null
     resolution: WebGLUniformLocation
     time: WebGLUniformLocation
     intensity: WebGLUniformLocation | null
@@ -67,7 +74,7 @@ const vertexShaderSource = `#version 300 es
   }
 `
 
-type PrismaticShader = "authored" | "stock" | "installedGradient" | "installedDemanding"
+type PrismaticShader = "authored" | "stock" | "installedGradient" | "installedDemanding" | "note8Screen"
 
 const rayColorSource = (stock: boolean) => `      vec3 spectralDefault = 1.0 + vec3(
         cos(marchT * 3.0 + 0.0),
@@ -85,7 +92,8 @@ const rayColorSource = (stock: boolean) => `      vec3 spectralDefault = 1.0 + v
 function createFragmentShaderSource(shader: PrismaticShader) {
   const stock = shader === "stock"
   const installedGradient = shader === "installedGradient"
-  const demanding = shader === "installedDemanding"
+  const compact = shader === "note8Screen"
+  const demanding = shader === "installedDemanding" || compact
   const rayColor = rayColorSource(stock)
 
   return `#version 300 es
@@ -95,6 +103,7 @@ function createFragmentShaderSource(shader: PrismaticShader) {
   out vec4 fragColor;
 
   uniform vec2 uResolution;
+  ${compact ? "uniform vec2 uRenderToFull;" : ""}
   uniform float uTime;
   ${demanding ? "const float uIntensity = 5.0;" : "uniform float uIntensity;"}
   ${demanding ? "const float uSpeed = 0.5;" : "uniform float uSpeed;"}
@@ -180,7 +189,7 @@ function createFragmentShaderSource(shader: PrismaticShader) {
   }
 
   void main() {${installedGradient ? "\n    if (uDistort != 0.0 || uRayCount != 0) discard;" : ""}
-    vec2 frag = gl_FragCoord.xy;
+    vec2 frag = gl_FragCoord.xy${compact ? " * uRenderToFull" : ""};
     float t = uTime * uSpeed;
     float jitterAmp = 0.1 * clamp(uNoiseAmount, 0.0, 1.0);
     vec3 dir = rayDir(frag, uResolution, uOffset, 1.0);
@@ -283,6 +292,9 @@ export default function MassageLabPrismaticBurstBackground({
   reduceMotion = false,
   prismaticBurstClockStockShader = false,
   prismaticBurstClockDemandingShader = false,
+  prismaticBurstNote8Screen = false,
+  note8ClockGlyphsReady = false,
+  onNote8ClockGlyphPreparation,
   installedPrismaticBurstFullscreen,
   massageLabPrismaticBurst,
 }: BackgroundEffectProps) {
@@ -300,6 +312,13 @@ export default function MassageLabPrismaticBurstBackground({
 
   const installedFullscreen = useRef(installedPrismaticBurstFullscreen)
   const refreshInstalled = useRef<(() => void) | null>(null)
+  const refreshNote8Screen = useRef<(() => void) | null>(null)
+  const preparedClockGlyphs = useRef(note8ClockGlyphsReady)
+
+  useEffect(() => {
+    preparedClockGlyphs.current = note8ClockGlyphsReady
+    refreshNote8Screen.current?.()
+  }, [note8ClockGlyphsReady])
   const mayUseInstalled = installedPrismaticBurstFullscreen !== undefined
   useEffect(() => {
     installedFullscreen.current = installedPrismaticBurstFullscreen
@@ -361,6 +380,14 @@ export default function MassageLabPrismaticBurstBackground({
     let demanding: PrismaticBurstResources | null | undefined
     let note8: Note8PrismaticBurstRenderer | null | undefined
     let note8Active = false
+    let compactScreen: { material: PrismaticBurstResources; resolve: NonNullable<ReturnType<typeof createNote8ScreenResolve>> } | null = null
+    let compactScreenFailed = false
+    const disposeCompactScreen = () => {
+      if (!compactScreen) return
+      compactScreen.resolve.dispose()
+      disposePrismaticBurstResources(gl, compactScreen.material)
+      compactScreen = null
+    }
     let checkedInstalledDraw = false
     let checkedDemandingDraw = false
     const pacer = createDemandingPrismaticPacer()
@@ -370,6 +397,9 @@ export default function MassageLabPrismaticBurstBackground({
     const mayUseNote8 = maySpecializeInstalled && isMeasuredNote8PrismaticHost(window.location, navigator.userAgent)
     const maySpecializeDemanding = prismaticBurstClockDemandingShader && isMeasuredDemandingPrismaticOptions(options)
       && isMeasuredPackagedPrismaticHost(window.location, navigator.userAgent)
+    const mayUseCompactScreen = prismaticBurstNote8Screen && Boolean(onNote8ClockGlyphPreparation)
+      && isMeasuredNote8PrismaticScreenOptions(options)
+      && isMeasuredNote8PreviousToolsHost(window.location, navigator.userAgent)
     const visualViewport = maySpecialize ? window.visualViewport : null
     let rendererReady = false
     let awaitingResizedFrame = false
@@ -417,6 +447,76 @@ export default function MassageLabPrismaticBurstBackground({
     })
     const willContinue = (animate: boolean) => animate && (options.speed > 1e-6 || options.animationType === "hover")
 
+    const resizeBacking = (backingWidth: number, backingHeight: number) => {
+      if (canvas.width !== backingWidth || canvas.height !== backingHeight) {
+        pacer.reset()
+        // A verified frame cannot establish readiness for a different backing,
+        // including when the animation keeps running through the resize.
+        const verifyReplacement = rendererReady || awaitingResizedFrame
+        const replaceBitmapSample = verifyReplacement || (mayUseCompactScreen && readiness !== undefined)
+        const replaceGpuSample = gpuReadiness && (verifyReplacement || gpuReadiness.isPending())
+        if (verifyReplacement) awaitingResizedFrame = true
+        if (replaceBitmapSample) readiness?.release()
+        if (replaceGpuSample) gpuReadiness?.dispose()
+        canvas.width = backingWidth
+        canvas.height = backingHeight
+        if (replaceGpuSample) gpuReadiness = createGpuReadiness()
+        if (replaceBitmapSample) {
+          readiness = gpuReadiness ? undefined : createBitmapReadiness()
+          if (!readiness && !gpuReadiness) gpuReadiness = createGpuReadiness()
+        }
+      }
+
+      gl.viewport(0, 0, backingWidth, backingHeight)
+    }
+
+    const originalCanvasOpacity = canvas.style.opacity
+    const originalCanvasWillChange = canvas.style.willChange
+    let preparingClock = false
+    let startupTimer = 0
+    let stableResolveCount = 0
+    let lastResolveAt: number | undefined
+
+    /** Keep one compositor surface through the reveal so the first visible frame can reuse it. */
+    const stopClockPreparation = () => {
+      if (!preparingClock) return
+      window.clearTimeout(startupTimer)
+      startupTimer = 0
+      stableResolveCount = 0
+      lastResolveAt = undefined
+      preparingClock = false
+      canvas.style.opacity = originalCanvasOpacity
+      canvas.style.willChange = originalCanvasWillChange
+      onNote8ClockGlyphPreparation?.(false)
+    }
+
+    const beginClockPreparation = () => {
+      if (preparingClock) return
+      preparingClock = true
+      canvas.style.opacity = "0.001"
+      canvas.style.willChange = "opacity"
+      onNote8ClockGlyphPreparation?.(true)
+      // Allocation failure or slow preparation must leave the Clock on its authored path.
+      startupTimer = window.setTimeout(() => {
+        compactScreenFailed = true
+        stopClockPreparation()
+        render()
+      }, 5500)
+    }
+
+    const observeClockStartup = () => {
+      if (!startupTimer) return
+      const at = performance.now()
+      stableResolveCount = lastResolveAt !== undefined && at - lastResolveAt <= 42
+        ? stableResolveCount + 1
+        : 0
+      lastResolveAt = at
+      if (stableResolveCount < 16) return
+      window.clearTimeout(startupTimer)
+      startupTimer = 0
+      canvas.style.opacity = originalCanvasOpacity
+    }
+
     const resize = () => {
       if (!authored) return
       const previousResources = resources
@@ -428,27 +528,48 @@ export default function MassageLabPrismaticBurstBackground({
       width = Math.max(1, Math.floor(cssWidth * dpr))
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
-      if (canvas.width !== width || canvas.height !== height) {
-        pacer.reset()
-        // A verified frame cannot establish readiness for a different backing,
-        // including when the animation keeps running through the resize.
-        const verifyReplacement = rendererReady || awaitingResizedFrame
-        const replaceGpuSample = gpuReadiness && (verifyReplacement || gpuReadiness.isPending())
-        if (verifyReplacement) {
-          awaitingResizedFrame = true
-          readiness?.release()
+      // Only an ordinary, visible Previous Tools Clock in DOM fullscreen can
+      // change its backing. Its existing Screen composition and settings stay put.
+      const compactEligible = mayUseCompactScreen && !compactScreenFailed && shouldAnimate(false)
+        && (window.location.hash === "#/clock" || window.location.hash === "#/clock?panel=background")
+        && document.fullscreenElement?.contains(canvas) === true
+        && canvas.closest("[data-native-shared-clock]:not([hidden])") !== null
+        && Math.abs(bounds.width - 846) < 0.1 && Math.abs(bounds.height - 412) < 0.1
+        && matchesNote8PrismaticViewport(bounds, width, height)
+      if (compactEligible && document.visibilityState !== "visible") {
+        // Keep a warmed Clock's surfaces while Android briefly covers the WebView.
+        // An interrupted startup gets a fresh budget on the next visible frame.
+        if (startupTimer) {
+          disposeCompactScreen()
+          stopClockPreparation()
         }
-        if (replaceGpuSample) gpuReadiness?.dispose()
-        canvas.width = width
-        canvas.height = height
-        if (replaceGpuSample) gpuReadiness = createGpuReadiness()
-        if (verifyReplacement) {
-          readiness = gpuReadiness ? undefined : createBitmapReadiness()
-          if (!readiness && !gpuReadiness) gpuReadiness = createGpuReadiness()
-        }
+        return false
       }
-
-      gl.viewport(0, 0, width, height)
+      if (compactEligible) {
+        beginClockPreparation()
+        if (!preparedClockGlyphs.current) return false
+      }
+      if (compactEligible && !compactScreen) {
+        let material: PrismaticBurstResources | null = null
+        try {
+          material = createPrismaticBurstResources(gl, options.colors, "note8Screen")
+          const resolve = material && createNote8ScreenResolve(gl, material.vertexShader, material.attributePosition, width, height)
+          if (material && resolve) compactScreen = { material, resolve }
+        } catch {
+          // The optional program can fail independently of the existing authored shader.
+        }
+        if (!compactScreen) {
+          if (material) disposePrismaticBurstResources(gl, material)
+          if (!gl.isContextLost()) gl.getError()
+          compactScreenFailed = true
+          stopClockPreparation()
+        }
+      } else if (!compactEligible) {
+        disposeCompactScreen()
+        stopClockPreparation()
+      }
+      if (compactEligible && gl.isContextLost()) return false
+      resizeBacking(compactScreen ? note8ScreenOutputWidth : width, compactScreen ? note8ScreenOutputHeight : height)
       // Profile checks run on resize/fullscreen notifications. Switching programs
       // leaves the component and its continuous elapsed-time clock in place.
       note8Active = false
@@ -476,6 +597,7 @@ export default function MassageLabPrismaticBurstBackground({
         resources = authored
       }
       if (resources !== previousResources || note8Active !== previousNote8Active) pacer.reset()
+      return true
     }
 
     const handlePointerMove = (event: PointerEvent) => {
@@ -515,7 +637,20 @@ export default function MassageLabPrismaticBurstBackground({
       smooth[1] += (target[1] - smooth[1]) * alpha
 
       const time = animate ? elapsedTime : 0
-      if (note8Active && note8) {
+      if (compactScreen) {
+        const { material, resolve } = compactScreen
+        try {
+          resolve.draw(time, () => renderPrismaticBurst(gl, material, width, height, time, smooth, options))
+          observeClockStartup()
+        } catch {
+          disposeCompactScreen()
+          compactScreenFailed = true
+          stopClockPreparation()
+          if (gl.isContextLost()) return
+          resizeBacking(width, height)
+          renderPrismaticBurst(gl, authored, width, height, time, smooth, options)
+        }
+      } else if (note8Active && note8) {
         try {
           note8.draw(time)
         } catch {
@@ -581,7 +716,7 @@ export default function MassageLabPrismaticBurstBackground({
     const render = () => {
       window.cancelAnimationFrame(frame)
       if (disposed || !resources) return
-      resize()
+      if (!resize()) return
       lastFrameTime = performance.now()
       draw(lastFrameTime)
     }
@@ -595,6 +730,7 @@ export default function MassageLabPrismaticBurstBackground({
     // change can give a healthy context another opportunity to allocate.
     let recoveryAttempts = 0
     const onContextLost = () => {
+      stopClockPreparation()
       clearRecoveryTimer()
       recoveryAttempts = 0
       pacer.reset()
@@ -606,6 +742,8 @@ export default function MassageLabPrismaticBurstBackground({
       gpuReadiness = undefined
       // All GL handles belong to the lost context.
       authored = resources = null
+      compactScreen = null
+      compactScreenFailed = true
       demanding = stock = installedGradient = undefined
       note8 = null
       note8Active = false
@@ -655,7 +793,20 @@ export default function MassageLabPrismaticBurstBackground({
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
     if (maySpecializeInstalled) refreshInstalled.current = render
-    if (maySpecialize || maySpecializeDemanding) document.addEventListener("fullscreenchange", render)
+    if (mayUseCompactScreen) refreshNote8Screen.current = render
+    if (maySpecialize || maySpecializeDemanding || mayUseCompactScreen) document.addEventListener("fullscreenchange", render)
+    const note8RouteEvents = ["hashchange", "popstate", "atmoshaper:native-route"]
+    let currentNote8Route = window.location.hash
+    const refreshNote8Route = () => {
+      const nextRoute = window.location.hash
+      if (nextRoute === currentNote8Route) return
+      currentNote8Route = nextRoute
+      render()
+    }
+    if (mayUseCompactScreen) {
+      // Previous Tools uses history state and its own event as well as ordinary hash navigation.
+      for (const event of note8RouteEvents) window.addEventListener(event, refreshNote8Route)
+    }
     if (maySpecialize) {
       visualViewport?.addEventListener("resize", render)
       visualViewport?.addEventListener("scroll", render, { passive: true })
@@ -683,7 +834,13 @@ export default function MassageLabPrismaticBurstBackground({
       document.removeEventListener("visibilitychange", render)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
-      if (maySpecialize || maySpecializeDemanding) document.removeEventListener("fullscreenchange", render)
+      if (maySpecialize || maySpecializeDemanding || mayUseCompactScreen) document.removeEventListener("fullscreenchange", render)
+      if (mayUseCompactScreen) {
+        for (const event of note8RouteEvents) window.removeEventListener(event, refreshNote8Route)
+        refreshNote8Screen.current = null
+      }
+      stopClockPreparation()
+      disposeCompactScreen()
       if (maySpecialize) {
         visualViewport?.removeEventListener("resize", render)
         visualViewport?.removeEventListener("scroll", render)
@@ -697,7 +854,7 @@ export default function MassageLabPrismaticBurstBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [mayUseInstalled, onRenderReadyChange, options, prismaticBurstClockDemandingShader, prismaticBurstClockStockShader, reduceMotion])
+  }, [mayUseInstalled, onNote8ClockGlyphPreparation, onRenderReadyChange, options, prismaticBurstClockDemandingShader, prismaticBurstClockStockShader, prismaticBurstNote8Screen, reduceMotion])
 
   const mixBlendMode = options.mixBlendMode === "none" ? undefined : options.mixBlendMode
 
@@ -747,7 +904,7 @@ function createPrismaticBurstResources(
   shader: PrismaticShader,
 ): PrismaticBurstResources | null {
   const stock = shader === "stock"
-  const demanding = shader === "installedDemanding"
+  const demanding = shader === "installedDemanding" || shader === "note8Screen"
   const specialized = shader !== "authored"
   const installed = shader === "installedGradient" || demanding
   const vertexShader = compileShader(gl, gl.VERTEX_SHADER, vertexShaderSource)
@@ -819,6 +976,7 @@ function createPrismaticBurstResources(
       ...handles,
       attributePosition,
       uniforms: {
+        renderToFull: shader === "note8Screen" ? getUniformLocation(gl, program, "uRenderToFull") : null,
         resolution: getUniformLocation(gl, program, "uResolution"),
         time: getUniformLocation(gl, program, "uTime"),
         intensity: demanding ? null : getUniformLocation(gl, program, "uIntensity"),
@@ -858,6 +1016,9 @@ function renderPrismaticBurst(
   gl.activeTexture(gl.TEXTURE0)
   gl.bindTexture(gl.TEXTURE_2D, resources.gradientTexture)
   gl.uniform2f(resources.uniforms.resolution, width, height)
+  if (resources.uniforms.renderToFull !== null) {
+    gl.uniform2f(resources.uniforms.renderToFull, width / note8ScreenWidth, height / note8ScreenHeight)
+  }
   gl.uniform1f(resources.uniforms.time, time)
   gl.uniform1f(resources.uniforms.intensity, options.intensity)
   gl.uniform1f(resources.uniforms.speed, options.speed)

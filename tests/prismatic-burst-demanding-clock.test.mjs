@@ -4,6 +4,7 @@ import {
   createDemandingPrismaticPacer,
   isMeasuredDemandingPrismaticOptions,
   isMeasuredPackagedPrismaticHost,
+  isMeasuredNote8PreviousToolsHost,
 } from "../components/backgrounds/effects/prismatic-burst-demanding-clock.ts"
 
 const measuredOptions = {
@@ -70,4 +71,22 @@ test("the measured cadence skips missed slots and resumes on a fresh anchor", ()
   assert.equal(pacer.shouldDraw(1200), true)
   assert.equal(pacer.shouldDraw(1216.7), false)
   assert.equal(pacer.shouldDraw(1233.3), true)
+})
+
+test("the Note 8 Screen branch uses only the attested Previous Tools origin and WebView", () => {
+  const packaged = "https://appassets.androidplatform.net/assets/core/index.html"
+  const webView = "Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36"
+  const marker = " AtmoShaperNote8Kaleidoscope/1 AtmoShaperNativeTimer/1"
+  assert.equal(isMeasuredNote8PreviousToolsHost(new URL(packaged + "#/clock"), webView + marker), true)
+  for (const location of [
+    "https://atmoshaper.com/assets/core/index.html#/clock",
+    packaged.replace("index.html", "clock-effect.html") + "#/clock",
+    packaged + "?other=asset#/clock",
+  ]) assert.equal(isMeasuredNote8PreviousToolsHost(new URL(location), webView + marker), false)
+  for (const agent of [
+    webView + " AtmoShaperNativeTimer/1",
+    webView + " AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1",
+    webView.replace("SM-N950U1", "SM-N950U") + marker,
+    webView.replace("6045.67", "6045.68") + marker,
+  ]) assert.equal(isMeasuredNote8PreviousToolsHost(new URL(packaged), agent), false)
 })

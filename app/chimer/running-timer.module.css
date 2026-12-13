@@ -518,6 +518,50 @@
   overflow: visible;
 }
 
+.preparedClockReadout {
+  position: relative;
+}
+
+/* The original row retains the clock text and determines layout. The visual
+   glyphs share its cell sizes and keep separate compositor surfaces. */
+.preparedClockReadout .currentTimeRow .currentTimeDigit,
+.preparedClockReadout .currentTimeRow .clockColon {
+  opacity: 0;
+}
+
+.preparedClockGlyphs {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(2, var(--chimer-clock-digit-width, 0.54em))
+    var(--chimer-clock-colon-width, 0.34em) repeat(2, var(--chimer-clock-digit-width, 0.54em));
+  place-items: center;
+  pointer-events: none;
+}
+
+.preparedClockGlyph,
+.preparedClockColon {
+  grid-row: 1;
+  will-change: opacity;
+}
+
+.preparedClockGlyph {
+  font-variant-numeric: tabular-nums;
+  /* Keep inactive digit surfaces rasterized for the next rollover. */
+  opacity: 0.001;
+}
+
+.preparedClockGlyph[data-clock-glyph-active="true"] {
+  opacity: 1;
+}
+
+/* Keep the unchanged punctuation above the digits during their opacity swap. */
+.preparedClockColon {
+  grid-column: 3;
+  transform: translateZ(0);
+  z-index: 2;
+}
+
 .timerUnitLabel {
   display: inline-flex;
   align-items: center;

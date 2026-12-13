@@ -40,7 +40,7 @@ import { getStaticGradientBackgroundOptionsFromChimerSettings, toStaticGradientC
 import { MASSAGE_LAB_ASTRAL_FLOW_DISPLAY_SPEED_MAX, MASSAGE_LAB_ASTRAL_FLOW_DISPLAY_SPEED_MIN, MASSAGE_LAB_ASTRAL_FLOW_DISPLAY_SPEED_STEP, MASSAGE_LAB_DEEP_SPACE_NEBULA_DISPLAY_SPEED_MAX, MASSAGE_LAB_DEEP_SPACE_NEBULA_DISPLAY_SPEED_MIN, MASSAGE_LAB_DEEP_SPACE_NEBULA_DISPLAY_SPEED_STEP, MASSAGE_LAB_GRID_BLOOM_DISPLAY_SPEED_MAX, MASSAGE_LAB_GRID_BLOOM_DISPLAY_SPEED_MIN, MASSAGE_LAB_GRID_BLOOM_DISPLAY_SPEED_STEP, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_FLOW_SPEED_MAX, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_FLOW_SPEED_MIN, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_FLOW_SPEED_STEP, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_TIME_SCALE_MAX, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_TIME_SCALE_MIN, MASSAGE_LAB_LIQUID_CHROME_DISPLAY_TIME_SCALE_STEP, MASSAGE_LAB_WAVES_DISPLAY_SPEED_MAX, MASSAGE_LAB_WAVES_DISPLAY_SPEED_MIN, MASSAGE_LAB_WAVES_DISPLAY_SPEED_STEP, MASSAGE_LAB_SYNTHESIS_DISPLAY_SPEED_MAX, MASSAGE_LAB_SYNTHESIS_DISPLAY_SPEED_MIN, MASSAGE_LAB_SYNTHESIS_DISPLAY_SPEED_STEP, MASSAGE_LAB_NOVATRIX_DISPLAY_AMPLITUDE_MAX, MASSAGE_LAB_NOVATRIX_DISPLAY_AMPLITUDE_MIN, MASSAGE_LAB_NOVATRIX_DISPLAY_AMPLITUDE_STEP, MASSAGE_LAB_NOVATRIX_DISPLAY_SPEED_MAX, MASSAGE_LAB_NOVATRIX_DISPLAY_SPEED_MIN, MASSAGE_LAB_NOVATRIX_DISPLAY_SPEED_STEP, MASSAGE_LAB_HACKER_DISPLAY_SPEED_MAX, MASSAGE_LAB_HACKER_DISPLAY_SPEED_MIN, MASSAGE_LAB_HACKER_DISPLAY_SPEED_STEP, MASSAGE_LAB_PHOTON_BEAM_DISPLAY_SPEED_MAX, MASSAGE_LAB_PHOTON_BEAM_DISPLAY_SPEED_MIN, MASSAGE_LAB_PHOTON_BEAM_DISPLAY_SPEED_STEP, getMassageLabAstralFlowDisplaySpeed, getMassageLabAstralFlowSourceSpeed, getMassageLabDeepSpaceNebulaDisplaySpeed, getMassageLabDeepSpaceNebulaSourceSpeed, getMassageLabGridBloomDisplaySpeed, getMassageLabGridBloomSourceSpeed, getMassageLabChromeFlowDisplayFlowSpeed, getMassageLabChromeFlowDisplayTimeScale, getMassageLabChromeFlowSourceFlowSpeed, getMassageLabChromeFlowSourceTimeScale, getMassageLabCatalogChromeFlowDisplaySpeed, getMassageLabCatalogChromeFlowSourceSpeed, getMassageLabWaveCurrentDisplaySpeed, getMassageLabWaveCurrentSourceSpeed, getMassageLabSynthesisDisplaySpeed, getMassageLabSynthesisSourceSpeed, getMassageLabNovatrixDisplayAmplitude, getMassageLabNovatrixDisplaySpeed, getMassageLabNovatrixSourceAmplitude, getMassageLabNovatrixSourceSpeed, getMassageLabMatrixRainDisplaySpeed, getMassageLabMatrixRainSourceSpeed, getMassageLab3DGlobeScaleDisplayPercent, getMassageLab3DGlobeScaleFromDisplayPercent, getMassageLabShapeGridSpeedDisplayPercent, getMassageLabShapeGridSpeedFromDisplayPercent, getMassageLabPhotonBeamDisplaySpeed, getMassageLabPhotonBeamSourceSpeed, type MassageLabPrismAnimationType, type MassageLabLightPillarBlendMode, type MassageLabFloatingLinesBlendMode, type MassageLabSideRaysOrigin, type MassageLabLightRaysOrigin, type MassageLabPixelBlastVariant, type MassageLabPlasmaDirection, type MassageLabGradientBlindsBlendMode, type MassageLabGradientBlindsShineDirection, type MassageLabGridScanDirection, type MassageLabGridScanLineStyle, type MassageLabPixelSnowVariant, type MassageLabPrismaticBurstAnimationType, type MassageLabPrismaticBurstMixBlendMode, type MassageLabLightPillarQuality, type ChimerSettings } from "./set-timer"
 import styles from "./running-timer.module.css"
 import { ClockBackgroundTrialFaceContext, usePublishClockBackgroundTrialFace } from "@/components/backgrounds/ClockBackgroundTrialFace"
-import { CurrentTimeDisplay } from "./current-time-display"
+import { canPrepareClockGlyphs, CurrentTimeDisplay } from "./current-time-display"
 import { GridMotionMantraEditor } from "./grid-motion-mantra-editor"
 import { ImmersivePanelShell, type ImmersivePanelId } from "./immersive-panel-shell"
 import { readVisualPanelOpened, writeVisualPanelOpened } from "./immersive-panel-visual-hint.js"
@@ -12607,8 +12607,19 @@ export function RunningTimer({
     )
   }
 
+  const [prepareNote8ClockGlyphs, setPrepareNote8ClockGlyphs] = useState(false)
+  const [note8ClockGlyphsReady, setNote8ClockGlyphsReady] = useState(false)
+  const note8PrismaticReadout = isClockMode && isCurrentTimePrimary
+    && timeFormat === "12h" && !showCurrentTimeSeconds && canPrepareClockGlyphs(currentTime, clockFontFamily)
+    && !clockRotationEnabled && !clockForwardGlowEnabled
   const renderCurrentTimeDisplay = (isPrimary: boolean) => (
-    <CurrentTimeDisplay currentTime={currentTime} isPrimary={isPrimary} fontFamily={clockFontFamily} />
+    <CurrentTimeDisplay
+      currentTime={currentTime}
+      isPrimary={isPrimary}
+      fontFamily={clockFontFamily}
+      prepareClockGlyphs={isPrimary && note8PrismaticReadout && prepareNote8ClockGlyphs}
+      onClockGlyphsReady={setNote8ClockGlyphsReady}
+    />
   )
 
   /**
@@ -12758,6 +12769,9 @@ export function RunningTimer({
           access={effectiveBackgroundAccess}
           category={backgroundCategory}
           websiteClockWebGL={isClockMode && websiteClockWebGL}
+          note8PrismaticScreenReadout={note8PrismaticReadout}
+          note8ClockGlyphsReady={note8ClockGlyphsReady}
+          onNote8ClockGlyphPreparation={setPrepareNote8ClockGlyphs}
           backgroundPalette={effectiveBackgroundPalette}
           staticGradient={effectiveStaticGradientOptions}
           {...effectiveDnaTwistedCubesHostProps}

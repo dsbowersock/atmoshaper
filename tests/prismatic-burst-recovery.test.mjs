@@ -24,13 +24,24 @@ function compile(file, globals, require) {
 
 /** Drive the public canvas and render callback with controlled animation,
  * WebGL allocation, and React effect commit boundaries. */
-function fixture({ hasContext = true, initialFailure = false, initialLoss = false, note8 = false } = {}) {
+function fixture({ hasContext = true, initialFailure = false, initialLoss = false, note8 = false, previousTools = false, attested = true, incompleteResolve = false, failFirstResolve = false } = {}) {
   const canvas = new EventTarget()
-  const bounds = { width: note8 ? 846 : 796, height: note8 ? 412 : 384, left: 0, top: 0 }
+  canvas.style = { opacity: "", willChange: "" }
+  const note8Viewport = note8 || previousTools
+  const bounds = { width: note8Viewport ? 846 : 796, height: note8Viewport ? 412 : 384, left: 0, top: 0 }
+  canvas.closest = () => previousTools ? canvas : null
+  let framebuffer
+  let framebufferCount = 0
+  let framebufferDeletes = 0
+  let error = 0
   let note8Allocations = 0
   let note8Disposals = 0
   let note8FrameError = false
-  canvas.getBoundingClientRect = () => bounds
+  canvas.getBoundingClientRect = () => ({
+    ...bounds,
+    width: previousTools && bounds.width === 846 ? 846.0000610351562 : bounds.width,
+    height: previousTools && bounds.height === 412 ? 412.0000305175781 : bounds.height,
+  })
   let lost = false
   let attempts = 0
   let denials = initialFailure ? 1 : 0
@@ -76,16 +87,32 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     getBufferParameter: () => boundBuffer?.size ?? 0,
     getAttribLocation: () => 0,
     getUniformLocation: (_, name) => name,
-    getError: () => 0,
-    texImage2D(...args) { gradient = [...args.at(-1)] },
-    useProgram(program) { currentShader = program.fragment; uniforms = {} },
+    getError() { const last = error; error = 0; return last },
+    texImage2D(...args) {
+      if (args.at(-1)) gradient = [...args.at(-1)]
+      else if (incompleteResolve) error = 1281
+    },
+    createFramebuffer() { return { id: ++framebufferCount } },
+    bindFramebuffer(_, target) { framebuffer = target },
+    FRAMEBUFFER_COMPLETE: 36053,
+    checkFramebufferStatus() { return incompleteResolve ? 36054 : 36053 },
+    deleteFramebuffer() { framebufferDeletes++ },
+    useProgram(program) {
+      currentShader = program?.fragment
+      // WebGL uniforms persist per linked program between useProgram calls.
+      uniforms = program ? (program.uniforms ??= {}) : {}
+    },
     uniform1f(key, value) { uniforms[key] = value },
     uniform1i(key, value) { uniforms[key] = value },
+    uniform2f(key, x, y) { uniforms[key] = [x, y] },
     drawArrays() {
       assert.equal(lost, false, "A lost canvas must not be drawn")
       if (!boundBuffer?.size) return
-      draws.push({ kind: currentShader.includes("const float uDistort = 50.0") ? "demanding" : "authored",
-        gradient, uniforms })
+      const kind = currentShader.includes("uRenderToFull") ? "compact-material"
+        : currentShader.includes("uniform sampler2D uInput") ? "compact-resolve"
+          : currentShader.includes("const float uDistort = 50.0") ? "demanding" : "authored"
+      if (kind === "compact-resolve" && failFirstResolve) error = 1282
+      draws.push({ kind, gradient, uniforms, framebuffer, backing: [canvas.width, canvas.height] })
     },
   }, { get(target, key) { return target[key] ?? (() => {}) } })
   canvas.getContext = () => hasContext ? gl : null
@@ -96,9 +123,9 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   const timers = new Map()
   const frames = new Map()
   const window = Object.assign(new EventTarget(), {
-    innerWidth: bounds.width, innerHeight: bounds.height, devicePixelRatio: note8 ? 3.5 : 3.75,
+    innerWidth: bounds.width, innerHeight: bounds.height, devicePixelRatio: note8Viewport ? 3.5 : 3.75,
     location: new URL(note8 ? "https://appassets.androidplatform.net/assets/core/clock-effect.html"
-      : "https://appassets.androidplatform.net/assets/core/index.html"),
+      : `https://appassets.androidplatform.net/assets/core/index.html${previousTools ? "#/clock" : ""}`),
     matchMedia: () => Object.assign(new EventTarget(), { matches: false }),
     requestAnimationFrame(fn) { frames.set(++rafId, fn); return rafId },
     cancelAnimationFrame(id) { frames.delete(id) },
@@ -109,7 +136,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false,
     fullscreenElement: note8 ? null : fullscreenElement })
   const globals = { window, document, performance: { now: () => now },
-    navigator: { userAgent: note8 ? "Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36"
+    navigator: { userAgent: note8Viewport ? `Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36${previousTools && attested ? " AtmoShaperNote8Kaleidoscope/1 AtmoShaperNativeTimer/1" : ""}`
       : "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
     ResizeObserver: class { observe() {} disconnect() {} } }
 
@@ -144,6 +171,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
       }) },
     "./s22-ultra-clock-profile": s22Profile,
     "./prismatic-burst-demanding-clock": demanding,
+    "./prismatic-burst-note8-screen": compile("prismatic-burst-note8-screen.ts", globals),
     "./prismatic-burst-note8-r8": { createNote8PrismaticBurstRenderer() {
       note8Allocations++
       return {
@@ -166,23 +194,44 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   }).default
   const readiness = []
   const report = ready => readiness.push(ready)
+  const glyphs = []
+  const prepareGlyphs = prepare => glyphs.push(prepare)
   return {
-    draws, readiness,
+    draws, readiness, glyphs, canvasStyle: canvas.style,
     setFullscreen(fullscreen) {
       document.fullscreenElement = fullscreen ? fullscreenElement : null
       document.dispatchEvent(new Event("fullscreenchange"))
     },
+    setVisible(visible) {
+      document.visibilityState = visible ? "visible" : "hidden"
+      document.hidden = !visible
+      document.dispatchEvent(new Event("visibilitychange"))
+    },
     get attempts() { return attempts },
+    get framebufferCount() { return framebufferCount },
+    get framebufferDeletes() { return framebufferDeletes },
+    get error() { return error },
+    setSize(width, height) {
+      Object.assign(bounds, { width, height })
+      Object.assign(window, { innerWidth: width, innerHeight: height })
+      window.dispatchEvent(new Event("resize"))
+    },
+    navigate(hash, event = "hashchange") {
+      window.location.hash = hash
+      window.dispatchEvent(new Event(event))
+    },
     get note8Allocations() { return note8Allocations },
     get note8Disposals() { return note8Disposals },
     failNote8Frame() { note8FrameError = true },
     deny(count) { denials = count },
     denyStorage(count) { storageDenials = count },
-    render(options = note8 ? installedStock : measured, installedPrismaticBurstFullscreen, reduceMotion = false) {
+    render(options = note8 ? installedStock : measured, installedPrismaticBurstFullscreen, reduceMotion = false,
+      note8Screen = previousTools, note8ClockGlyphsReady = true) {
       index = 0
       commits = []
       component({ massageLabPrismaticBurst: options, prismaticBurstClockDemandingShader: true, onRenderReadyChange: report,
-        installedPrismaticBurstFullscreen, reduceMotion })
+        installedPrismaticBurstFullscreen, reduceMotion, prismaticBurstNote8Screen: note8Screen,
+        note8ClockGlyphsReady, onNote8ClockGlyphPreparation: prepareGlyphs })
       for (const { id } of commits) hooks[id]?.cleanup?.()
       for (const { id, deps, setup } of commits) hooks[id] = { deps, cleanup: setup() }
     },
@@ -408,5 +457,183 @@ test("a lost Note 8 cube is not reused after authored recovery", () => {
   assert.equal(effect.draws.at(-1).uniforms.uTime, .217)
   assert.equal(effect.note8Allocations, 1)
   assert.equal(effect.note8Disposals, 0, "Context loss already invalidated the cube handles")
+  effect.unmount()
+})
+
+const screen = { ...measured, mixBlendMode: "screen" }
+
+test("Previous Tools Screen requires the measured fullscreen, readout, active motion and unmodified controls", () => {
+  for (const [fixtureOptions, options, reduced, admitted] of [
+    [{ attested: false }, screen, false, true],
+    [{}, measured, false, true],
+    [{}, { ...screen, rayCount: 63 }, false, true],
+    [{}, { ...screen, colors: ["#ff8c2a", "#4169e1", "#fb7185", "#13172a"] }, false, true],
+    [{}, screen, true, true],
+    [{}, screen, false, false],
+  ]) {
+    const effect = fixture({ previousTools: true, ...fixtureOptions })
+    effect.render(options, undefined, reduced, admitted)
+    assert.equal(effect.framebufferCount, 0)
+    assert.equal(effect.draws.at(-1).kind, "authored")
+    assert.deepEqual(effect.draws.at(-1).backing, [1692, 824])
+    effect.unmount()
+  }
+})
+
+test("Previous Tools Screen uses the measured backing and virtual coordinates without pacing", () => {
+  const effect = fixture({ previousTools: true })
+  effect.setFullscreen(false)
+  effect.render(screen)
+  assert.equal(effect.framebufferCount, 0)
+  effect.advance(100)
+  effect.setFullscreen(true)
+  assert.equal(effect.framebufferCount, 1)
+  let [material, resolved] = effect.draws.slice(-2)
+  assert.equal(material.kind, "compact-material")
+  assert.equal(material.uniforms.uTime, .100)
+  assert.deepEqual(material.uniforms.uResolution, [1692, 824])
+  assert.deepEqual(material.uniforms.uRenderToFull, [1692 / 560, 824 / 273])
+  assert.deepEqual(material.gradient, [255, 140, 42, 255, 65, 105, 225, 255, 251, 113, 133, 255, 15, 23, 42, 255])
+  assert.ok(material.framebuffer)
+  assert.equal(resolved.framebuffer, null)
+  assert.deepEqual(resolved.backing, [1120, 546])
+  assert.deepEqual(resolved.uniforms.uOutput, [1120, 546])
+  assert.equal(resolved.uniforms.uTime, material.uniforms.uTime)
+  for (let i = 0; i < 3; i++) {
+    const draws = effect.draws.length
+    effect.advanceFrame(16)
+    assert.equal(effect.draws.length, draws + 2)
+  }
+  assert.equal(effect.framebufferCount, 1)
+  effect.setSize(845, 412)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.deepEqual(effect.draws.at(-1).backing, [1690, 824])
+  assert.equal(effect.framebufferDeletes, 1)
+  effect.setSize(846, 412)
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  effect.navigate("#/clock?panel=background")
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  assert.equal(effect.framebufferCount, 2, "The native shortcut reuses the live fullscreen backing")
+  for (const route of [
+    "#/timer",
+    "#/clock?panel=other",
+    "#/clock?panel=background&extra=1",
+    "#/clock?extra=1&panel=background",
+  ]) {
+    effect.navigate(route)
+    assert.equal(effect.draws.at(-1).kind, "authored", route)
+  }
+  effect.navigate("#/clock")
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  effect.setFullscreen(false)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.deepEqual(effect.draws.at(-1).backing, [1692, 824])
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .148)
+  assert.equal(effect.framebufferDeletes, 3)
+  effect.unmount()
+})
+
+test("incomplete allocation and the first resolve error immediately draw authored without leaking GL state", () => {
+  for (const mode of [{ incompleteResolve: true }, { failFirstResolve: true }]) {
+    const effect = fixture({ previousTools: true, ...mode })
+    effect.setFullscreen(false)
+    effect.render(screen)
+    effect.advance(121)
+    effect.setFullscreen(true)
+    const actual = effect.draws.at(-1)
+    assert.equal(actual.kind, "authored")
+    assert.equal(actual.uniforms.uTime, .121)
+    assert.deepEqual(actual.backing, [1692, 824])
+    assert.equal(actual.framebuffer, null)
+    assert.equal(effect.framebufferDeletes, 1)
+    assert.equal(effect.error, 0)
+    assert.equal(effect.readiness.at(-1), true)
+    effect.setFullscreen(false)
+    effect.setFullscreen(true)
+    assert.equal(effect.framebufferCount, 1)
+    effect.unmount()
+  }
+})
+
+test("a lost Previous Tools Screen context returns to authored at the same elapsed clock", () => {
+  const effect = fixture({ previousTools: true })
+  effect.render(screen)
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  effect.advanceFrame(17)
+  assert.equal(effect.contextLoss(), true)
+  effect.advance(200)
+  effect.contextRestore()
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.draws.at(-1).uniforms.uTime, .217)
+  assert.equal(effect.readiness.at(-1), true)
+  assert.equal(effect.framebufferCount, 1)
+  effect.unmount()
+})
+
+
+test("Previous Tools prepares the Clock glyphs and warms the same hidden renderer before reveal", () => {
+  const effect = fixture({ previousTools: true })
+  effect.render(screen, undefined, false, true, false)
+  assert.deepEqual(effect.glyphs, [true])
+  assert.equal(effect.draws.length, 0)
+  assert.equal(effect.framebufferCount, 0)
+  assert.equal(effect.canvasStyle.opacity, "0.001")
+  effect.advance(1200)
+  effect.render(screen)
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  assert.equal(effect.canvasStyle.opacity, "0.001")
+  for (let i = 0; i < 15; i++) effect.advanceFrame(16)
+  assert.equal(effect.canvasStyle.opacity, "0.001")
+  effect.advanceFrame(16)
+  assert.equal(effect.canvasStyle.opacity, "")
+  assert.equal(effect.canvasStyle.willChange, "opacity")
+  assert.equal(effect.framebufferCount, 1)
+  effect.setFullscreen(false)
+  assert.equal(effect.canvasStyle.willChange, "")
+  assert.deepEqual(effect.glyphs, [true, false])
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  effect.unmount()
+})
+
+test("Previous Tools falls back to the visible authored renderer when preparation stalls", () => {
+  const effect = fixture({ previousTools: true })
+  effect.render(screen, undefined, false, true, false)
+  effect.advance(5500)
+  assert.equal(effect.canvasStyle.opacity, "")
+  assert.equal(effect.framebufferCount, 0)
+  assert.deepEqual(effect.glyphs, [true, false])
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  effect.render(screen)
+  assert.equal(effect.framebufferCount, 0)
+  effect.unmount()
+})
+
+test("Previous Tools route events stop the compact renderer on an unsupported native URL", () => {
+  const effect = fixture({ previousTools: true })
+  effect.render(screen)
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  effect.navigate("#/clock?panel=other", "atmoshaper:native-route")
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.canvasStyle.opacity, "")
+  assert.deepEqual(effect.glyphs, [true, false])
+  effect.navigate("#/clock?panel=background", "popstate")
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  effect.unmount()
+})
+
+test("Previous Tools resumes a warmed canvas after Android briefly covers it", () => {
+  const effect = fixture({ previousTools: true })
+  effect.render(screen)
+  for (let i = 0; i < 16; i++) effect.advanceFrame(16)
+  const count = effect.draws.length
+  effect.setVisible(false)
+  effect.advanceFrame(500)
+  assert.equal(effect.draws.length, count)
+  assert.equal(effect.framebufferDeletes, 0)
+  effect.setVisible(true)
+  assert.equal(effect.framebufferCount, 1)
+  assert.equal(effect.draws.at(-1).kind, "compact-resolve")
+  assert.equal(effect.canvasStyle.opacity, "")
+  assert.deepEqual(effect.glyphs, [true])
   effect.unmount()
 })

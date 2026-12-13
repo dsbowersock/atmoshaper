@@ -18,12 +18,28 @@ type DemandingPrismaticOptions = {
 }
 
 /** Check resolved controls and gradient texels after the host's normal access and palette decisions. */
-export function isMeasuredDemandingPrismaticOptions(options: DemandingPrismaticOptions): boolean {
+function matchesMeasuredDemandingControls(options: DemandingPrismaticOptions): boolean {
   return options.intensity === 5 && options.speed === 0.5 && options.animationType === "rotate3d"
     && options.distort === 50 && options.rayCount === 64 && options.offsetX === 0 && options.offsetY === 0
-    && options.hoverDampness === 0 && options.mixBlendMode === "lighten"
+    && options.hoverDampness === 0
     && options.colors.length === measuredPalette.length
     && options.colors.every((color, index) => color.toLowerCase() === measuredPalette[index])
+}
+
+export function isMeasuredDemandingPrismaticOptions(options: DemandingPrismaticOptions): boolean {
+  return options.mixBlendMode === "lighten" && matchesMeasuredDemandingControls(options)
+}
+
+export function isMeasuredNote8PrismaticScreenOptions(options: DemandingPrismaticOptions): boolean {
+  return options.mixBlendMode === "screen" && matchesMeasuredDemandingControls(options)
+}
+
+/** The Previous Tools marker comes from MainActivity's model, SDK and installed WebView package. */
+export function isMeasuredNote8PreviousToolsHost(location: Pick<Location, "origin" | "pathname" | "search">, userAgent: string): boolean {
+  return location.origin === "https://appassets.androidplatform.net" && location.pathname === "/assets/core/index.html"
+    && location.search === "" && /\bAndroid 9; SM-N950U1\b/.test(userAgent)
+    && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(userAgent)
+    && userAgent.endsWith(" AtmoShaperNote8Kaleidoscope/1 AtmoShaperNativeTimer/1")
 }
 
 /** The installed Clock additionally admits this exact device and WebView package in native code. */

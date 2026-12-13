@@ -59,6 +59,7 @@ public final class MainActivity extends ComponentActivity {
     private static final String OPEN_TIMER = "https://appassets.androidplatform.net/assets/core/open-native-timer";
     private static final String TIMER_HOST_MARKER = " AtmoShaperNativeTimer/1";
     private static final String S22_KALEIDOSCOPE_MARKER = " AtmoShaperS22Kaleidoscope/1";
+    private static final String NOTE8_KALEIDOSCOPE_MARKER = " AtmoShaperNote8Kaleidoscope/1";
     private WebView webView;
     private ClockBackgroundAccessChanges.MutationOwner backgroundAccessOwner;
     private String pendingReceipt;
@@ -383,12 +384,16 @@ public final class MainActivity extends ComponentActivity {
 
     /** Gate the packaged profile with the native model and actual WebView package. */
     private String measuredKaleidoscopeMarker() {
-        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER) || !"SM-S908U1".equals(Build.MODEL)
-                || Build.VERSION.SDK_INT != Build.VERSION_CODES.BAKLAVA) return "";
+        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER)) return "";
+        boolean s22 = "SM-S908U1".equals(Build.MODEL) && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA;
+        boolean note8 = "SM-N950U1".equals(Build.MODEL) && Build.VERSION.SDK_INT == Build.VERSION_CODES.P;
+        if (!s22 && !note8) return "";
         try {
             PackageInfo webViewPackage = WebViewCompat.getCurrentWebViewPackage(this);
-            return webViewPackage != null && "158.0.8127.92".equals(webViewPackage.versionName)
-                    ? S22_KALEIDOSCOPE_MARKER : "";
+            if (webViewPackage == null) return "";
+            if (s22 && "158.0.8127.92".equals(webViewPackage.versionName)) return S22_KALEIDOSCOPE_MARKER;
+            if (note8 && "119.0.6045.67".equals(webViewPackage.versionName)) return NOTE8_KALEIDOSCOPE_MARKER;
+            return "";
         } catch (RuntimeException unavailable) {
             return "";
         }
@@ -428,9 +433,9 @@ public final class MainActivity extends ComponentActivity {
         WebSettings settings = webView.getSettings();
         // Timer ownership follows the installed host, even when its WebView
         // cannot run the message listener used for legacy storage transfer.
-        String measuredS22Marker = measuredKaleidoscopeMarker();
-        measuredS22PreviousTools = !measuredS22Marker.isEmpty();
-        settings.setUserAgentString(settings.getUserAgentString() + measuredS22Marker + TIMER_HOST_MARKER);
+        String kaleidoscopeMarker = measuredKaleidoscopeMarker();
+        measuredS22PreviousTools = S22_KALEIDOSCOPE_MARKER.equals(kaleidoscopeMarker);
+        settings.setUserAgentString(settings.getUserAgentString() + kaleidoscopeMarker + TIMER_HOST_MARKER);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);

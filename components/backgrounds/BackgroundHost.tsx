@@ -89,7 +89,8 @@ const CLOCK_TRIAL_SYSTEM_STILL_IDS: ReadonlySet<BackgroundId> = new Set([
 
 interface BackgroundHostProps extends Omit<
   BackgroundEffectProps,
-  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "bubblesClockViewportTile" | "descentClockCompositor" | "floatingLinesClockAtlas" | "hexGridClockRaster" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster" | "prismaticBurstClockDemandingShader"
+  keyof BackgroundRendererLifecycleProps | "bubblesClockWebGL" | "bubblesClockViewportTile" | "descentClockCompositor" | "floatingLinesClockAtlas" | "hexGridClockRaster" | "signalCometsClockWebGL" | "simulationClockCellPass" | "skybreakClockRaster" | "prismaticBurstClockDemandingShader" | "prismaticBurstNote8Screen"
+    | "note8ClockGlyphsReady" | "onNote8ClockGlyphPreparation"
 > {
   selectedId?: BackgroundId | string | null
   access: BackgroundAccessSnapshot
@@ -114,6 +115,10 @@ interface BackgroundHostProps extends Omit<
   forceEffectMount?: boolean
   /** Enables eligible website Clock renderer upgrades after the selected background resolves. */
   websiteClockWebGL?: boolean
+  /** Matches the Clock readout used to measure the Note 8 Screen rendition. */
+  note8PrismaticScreenReadout?: boolean
+  note8ClockGlyphsReady?: boolean
+  onNote8ClockGlyphPreparation?: (prepare: boolean) => void
   /**
    * Development-only review aid that bypasses ambient reduced-motion settings
    * while preserving an explicit `motionEnabled={false}` pause. Production
@@ -147,6 +152,9 @@ export function BackgroundHost(props: BackgroundHostProps) {
     category,
     backgroundPalette,
     websiteClockWebGL = false,
+    note8PrismaticScreenReadout = false,
+    note8ClockGlyphsReady,
+    onNote8ClockGlyphPreparation,
     className,
     style,
     motionEnabled = true,
@@ -767,6 +775,10 @@ export function BackgroundHost(props: BackgroundHostProps) {
             && entry.id === "massage-lab-prismatic-burst"}
           prismaticBurstClockDemandingShader={category === "clock" && !trialEntry
             && entry.id === "massage-lab-prismatic-burst"}
+          {...(note8PrismaticScreenReadout && category === "clock" && !trialEntry
+            && entry.id === "massage-lab-prismatic-burst"
+            ? { prismaticBurstNote8Screen: true, note8ClockGlyphsReady, onNote8ClockGlyphPreparation }
+            : undefined)}
           bubblesClockViewportTile={websiteClockWebGL && category === "clock" && !trialEntry
             && entry.id === "massage-lab-bubble"}
           hexGridClockRaster={websiteClockWebGL && category === "clock" && !trialEntry
