@@ -506,6 +506,8 @@ export default function MassageLabPrismaticBurstBackground({
 
     const observeClockStartup = () => {
       if (!startupTimer) return
+      // The measured Note 8 reveal used 16 consecutive resolve intervals of
+      // at most 42 ms to let the initial raster and compositor work drain.
       const at = performance.now()
       stableResolveCount = lastResolveAt !== undefined && at - lastResolveAt <= 42
         ? stableResolveCount + 1
