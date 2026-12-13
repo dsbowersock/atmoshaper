@@ -412,15 +412,32 @@ export default function MassageLabPhotonBeamBackground({
         && matchesS22ConvergenceFullscreen(canvas, bounds, backingWidth, backingHeight)
         ? previousToolsLimits
         : undefined
-      if (hasPainted && limited === Boolean(limitedOptions)
-        && viewportWidth === width && viewportHeight === height && pixelRatio === nextRatio
-        && canvas.width === backingWidth && canvas.height === backingHeight) return true
+      const sameBacking = hasPainted && viewportWidth === width && viewportHeight === height
+        && pixelRatio === nextRatio && canvas.width === backingWidth && canvas.height === backingHeight
+      if (sameBacking && (!shouldRun || limited === Boolean(limitedOptions))) return true
 
       stopPreparedFrames(false)
-      // Change the painter locally when the verified geometry or refresh mode leaves or enters scope.
+      const previousLineCount = options.lineCount
       options = limitedOptions ?? authoredOptions
       limited = Boolean(limitedOptions)
       previousToolsPacer?.reset()
+
+      if (sameBacking) {
+        // Display mode can change without resizing. Keep the current wave phase and
+        // surviving signal progress. Resume a paused canvas before switching its painter.
+        signals.length = Math.min(signals.length, options.signalCount)
+        if (previousLineCount !== options.lineCount) {
+          for (const signal of signals) {
+            signal.laneIndex %= options.lineCount
+            signal.history.length = 0
+          }
+        }
+        if (signals.length < options.signalCount) {
+          signals.push(...buildSignals({ ...options, signalCount: options.signalCount - signals.length }, random))
+        }
+        return true
+      }
+
       preparedSurfacesUnavailable = false
       viewportWidth = width
       viewportHeight = height
