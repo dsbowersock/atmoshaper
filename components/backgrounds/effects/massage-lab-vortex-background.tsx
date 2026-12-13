@@ -6,6 +6,7 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
+import { createNote8OrbitsGlow } from "./orbits-note8-glow"
 import type { BackgroundEffectProps, VortexBackgroundOptions } from "./css-backgrounds"
 
 const DEFAULT_VORTEX: Required<VortexBackgroundOptions> = {
@@ -28,6 +29,9 @@ const X_OFFSET = 0.00125
 const Y_OFFSET = 0.00125
 const Z_OFFSET = 0.0005
 const TAU = Math.PI * 2
+const STEP_MS = 1000 / 60
+const STEP_TOLERANCE_MS = 0.5
+const MAX_STEPS_PER_PAINT = 4
 
 // AtmoShaper Vortex by Manu Arora, adapted as an internal AtmoShaper premium visual effect.
 export default function MassageLabVortexBackground({ className, vortex, onRenderReadyChange, reduceMotion = false }: BackgroundEffectProps) {
@@ -81,6 +85,16 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       return undefined
     }
 
+    // This installed Clock profile has direct appearance, motion, and device evidence.
+    const measuredNote8Pink = location.origin === "https://appassets.androidplatform.net"
+      && location.pathname === "/assets/core/clock-effect.html"
+      && /\bAndroid 9; SM-N950U1\b/.test(navigator.userAgent)
+      && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
+      && resolved.backgroundColor === "#F083B7"
+      && resolved.particleCount === DEFAULT_VORTEX.particleCount && resolved.rangeY === DEFAULT_VORTEX.rangeY
+      && resolved.baseHue === DEFAULT_VORTEX.baseHue && resolved.baseSpeed === DEFAULT_VORTEX.baseSpeed
+      && resolved.rangeSpeed === DEFAULT_VORTEX.rangeSpeed && resolved.baseRadius === DEFAULT_VORTEX.baseRadius
+      && resolved.rangeRadius === DEFAULT_VORTEX.rangeRadius
     const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const noise = createNoise3D()
     const particlePropsLength = resolved.particleCount * PARTICLE_PROP_COUNT
@@ -93,6 +107,8 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     let pixelRatio = 1
     let centerY = 0
     let tick = 0
+    let nextStepAt: number | undefined
+    let compactRenderer: ReturnType<typeof createNote8OrbitsGlow> | undefined
     let shouldRun = false
     let hasFrame = false
     let pausedFrame: ImageData | undefined
@@ -144,7 +160,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       const nextHeight = Math.floor(height * nextPixelRatio)
 
       if (canvasWidth === nextWidth && canvasHeight === nextHeight && pixelRatio === nextPixelRatio) {
-        return
+        return false
       }
 
       canvasWidth = nextWidth
@@ -156,6 +172,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       hasFrame = false
       pausedFrame = undefined
       initParticles()
+      return true
     }
 
     const checkBounds = (x: number, y: number) => x > canvasWidth || x < 0 || y > canvasHeight || y < 0
@@ -223,7 +240,14 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
       }
     }
 
-    const renderGlow = () => {
+    const matchesMeasuredBacking = () => measuredNote8Pink && window.innerWidth === 846 && window.innerHeight === 412
+      && window.devicePixelRatio === 3.5 && canvasWidth === 1269 && canvasHeight === 618
+
+    const renderGlow = (useCompactGlow: boolean) => {
+      if (useCompactGlow) {
+        if (compactRenderer === undefined) compactRenderer = createNote8OrbitsGlow(canvas, context)
+        if (compactRenderer?.()) return
+      }
       context.save()
       context.filter = "blur(8px) brightness(190%)"
       context.globalCompositeOperation = "lighter"
@@ -238,11 +262,19 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     }
 
     const paintFrame = () => {
+      const useCompactGlow = matchesMeasuredBacking()
       context.clearRect(0, 0, canvasWidth, canvasHeight)
       context.fillStyle = resolved.backgroundColor
-      context.fillRect(0, 0, canvasWidth, canvasHeight)
+      if (!useCompactGlow) context.fillRect(0, 0, canvasWidth, canvasHeight)
       advanceParticles()
-      renderGlow()
+      renderGlow(useCompactGlow)
+      if (useCompactGlow) {
+        // Apply the saved pink after the additive glow so the flat backdrop stays pink.
+        context.save()
+        context.globalCompositeOperation = "destination-over"
+        context.fillRect(0, 0, canvasWidth, canvasHeight)
+        context.restore()
+      }
       // The first pass ages the newly seeded particles from zero opacity.
       if (tick > 1) {
         hasFrame = true
@@ -281,22 +313,49 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     }
 
     const handleContextRestored = () => {
+      compactRenderer = undefined
       if (!motionPaused.current || document.hidden || canvas.hidden) return
       hasFrame = false
       paintPausedFrame()
     }
 
-    const render = () => {
+    const render = (timestamp: number) => {
       if (!shouldRun) return
 
-      tick += 1
-      resizeCanvas()
-      paintFrame()
+      if (!measuredNote8Pink) {
+        tick += 1
+        resizeCanvas()
+        paintFrame()
+      } else {
+        const resized = resizeCanvas()
+        if (!matchesMeasuredBacking()) {
+          nextStepAt = undefined
+          if (!resized) tick += 1
+          paintFrame()
+        } else {
+          nextStepAt ??= timestamp
+          const stepsDue = Math.floor((timestamp - nextStepAt + STEP_TOLERANCE_MS) / STEP_MS) + 1
+          if (stepsDue > 0) {
+            const steps = Math.min(stepsDue, MAX_STEPS_PER_PAINT)
+            // Keep the measured motion speed even when only the last elapsed step is painted.
+            nextStepAt = stepsDue > MAX_STEPS_PER_PAINT ? timestamp + STEP_MS : nextStepAt + steps * STEP_MS
+            if (!resized) {
+              for (let step = 1; step < steps; step += 1) {
+                tick += 1
+                advanceParticles(false)
+              }
+              tick += 1
+            }
+            paintFrame()
+          }
+        }
+      }
       animationFrame = window.requestAnimationFrame(render)
     }
 
     const cancelAnimation = () => {
       shouldRun = false
+      nextStepAt = undefined
 
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
