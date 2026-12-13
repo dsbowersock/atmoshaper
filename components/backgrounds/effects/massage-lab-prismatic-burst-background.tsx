@@ -383,8 +383,10 @@ export default function MassageLabPrismaticBurstBackground({
     let compactScreen: { material: PrismaticBurstResources; resolve: NonNullable<ReturnType<typeof createNote8ScreenResolve>> } | null = null
     let compactScreenFailed = false
     let compactScreenActive = false
+    let compactScreenWarmed = false
     const disposeCompactScreen = () => {
       compactScreenActive = false
+      compactScreenWarmed = false
       if (!compactScreen) return
       compactScreen.resolve.dispose()
       disposePrismaticBurstResources(gl, compactScreen.material)
@@ -518,6 +520,7 @@ export default function MassageLabPrismaticBurstBackground({
       if (stableResolveCount < 16) return
       window.clearTimeout(startupTimer)
       startupTimer = 0
+      compactScreenWarmed = true
       canvas.style.opacity = originalCanvasOpacity
     }
 
@@ -545,7 +548,7 @@ export default function MassageLabPrismaticBurstBackground({
         // Keep a warmed Clock's surfaces while Android briefly covers the WebView.
         // An interrupted startup gets a fresh budget on the next visible frame.
         if (startupTimer) {
-          disposeCompactScreen()
+          if (!compactScreenWarmed) disposeCompactScreen()
           stopClockPreparation()
         }
         return false
@@ -572,7 +575,7 @@ export default function MassageLabPrismaticBurstBackground({
       } else if (!compactEligible) {
         // The ordinary windowed Clock still draws authored artwork. Keep a
         // warmed resolve on this context so re-entry reuses its prepared programs.
-        if (!compactClockScope || fullscreen || startupTimer) disposeCompactScreen()
+        if (!compactClockScope || fullscreen || !compactScreenWarmed) disposeCompactScreen()
         stopClockPreparation()
       }
       if (compactEligible && gl.isContextLost()) return false
@@ -752,6 +755,7 @@ export default function MassageLabPrismaticBurstBackground({
       authored = resources = null
       compactScreen = null
       compactScreenActive = false
+      compactScreenWarmed = false
       compactScreenFailed = true
       demanding = stock = installedGradient = undefined
       note8 = null
