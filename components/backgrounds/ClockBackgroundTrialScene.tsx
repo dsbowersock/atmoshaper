@@ -6,6 +6,7 @@ import type { BackgroundDefinition, BackgroundAccessSnapshot } from "@/component
 import { ClockBackgroundTrialFace } from "@/components/backgrounds/ClockBackgroundTrialFace"
 import { clockTrialOptions } from "@/components/backgrounds/clock-background-trial-options"
 import { DEFAULT_BACKGROUND_PALETTE_STATE } from "@/lib/background-palette.js"
+import { DEFAULT_CHIMER_SETTINGS } from "@/lib/chimer-timer.js"
 import { useNativeAppMode } from "@/components/native/native-app-navigation"
 import { ColorPickerInput } from "@/components/chimer-controls/GlobalColorPicker"
 import { RangeControl } from "@/components/ui/range-control"
@@ -17,6 +18,9 @@ import { DialogDescription, DialogTitle } from "@/components/ui/dialog"
 const TRIAL_DURATION_MS = 30_000
 const TRIAL_LOAD_TIMEOUT_MS = 15_000
 const TRIAL_RENDER_ACCESS: BackgroundAccessSnapshot = { featureKeys: [], ownedBackgroundIds: [] }
+
+// Match the actual Clock setting where Convergence's component fallback differs.
+const CONVERGENCE_CLOCK_DEFAULTS = { spreadHeight: DEFAULT_CHIMER_SETTINGS.massageLabPhotonBeamSpreadHeight }
 
 class TrialRendererBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
   state = { failed: false }
@@ -135,6 +139,7 @@ export function ClockBackgroundTrialScene({
             testId="clock-trial-background"
             onClockTrialPresentation={handlePresentation}
             backgroundPalette={backgroundPalette}
+            massageLabPhotonBeam={background.id === "massage-lab-photon-beam" ? CONVERGENCE_CLOCK_DEFAULTS : undefined}
             {...options?.rendererProps(first, second)}
           />
         </TrialRendererBoundary>
