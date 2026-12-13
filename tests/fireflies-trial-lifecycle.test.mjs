@@ -132,6 +132,11 @@ function trialHarness(t) {
     "@/lib/utils": { cn: (...values) => values.filter(Boolean).join(" ") },
     "@/components/backgrounds/BackgroundHost.module.css": { massageLabSparklesCanvas: "sparkles-canvas" },
     "./fireflies-clock-cap": clockCap,
+    "./fireflies-stock-painter": {
+      attachStockFirefliesPainter() {
+        assert.fail("The installed Note 8 painter should not run in a Fireflies trial")
+      },
+    },
     "./observe-fireflies-trial-frame": {
       observeFirefliesTrialFrame(container, observedLayer, onReady) {
         assert.equal(observedLayer, layer)
