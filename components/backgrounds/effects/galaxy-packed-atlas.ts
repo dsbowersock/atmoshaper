@@ -275,7 +275,9 @@ function initialize(gl: WebGLRenderingContext, original: SharedGalaxyGeometry) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, widthOfAtlas, heightOfAtlas, 0, gl.RGBA, gl.FLOAT, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, atlas.framebuffer)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, atlas.texture, 0)
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError() !== gl.NO_ERROR)
+    // Keep an optional target allocation error out of the authored fallback draw.
+    const allocationError = gl.getError()
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || allocationError !== gl.NO_ERROR)
       throw Error("Atlas float framebuffer incomplete")
     atlas.bake = program(gl, original, bakeFragmentSource)
     atlas.visible = program(gl, original, displayFragmentSource)

@@ -293,7 +293,9 @@ function frameTarget(gl: WebGL2RenderingContext, width: number, height: number, 
       plane === "light" ? gl.RED : gl.RGBA, gl.FLOAT, null)
     gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0)
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || gl.getError() !== gl.NO_ERROR) {
+    // Keep an optional target allocation error out of the authored fallback draw.
+    const allocationError = gl.getError()
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE || allocationError !== gl.NO_ERROR) {
       throw Error("Constellations texture target unavailable")
     }
     return { texture, framebuffer }

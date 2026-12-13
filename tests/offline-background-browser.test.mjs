@@ -1255,6 +1255,68 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 })
           .toEqual(fallback === "draw" ? ["ready"] : ["failed"])
       }
+      // A failed optional float upload must not poison the first authored draw.
+      for (const note8 of [true, false]) {
+        const viewport = note8 ? { width: 846, height: 412 } : { width: 823, height: 384 }
+        await effectPage.setViewportSize(viewport)
+        await openEffectPage()
+        await effectPage.evaluate(note8 => {
+          Object.defineProperty(window, "devicePixelRatio", { value: note8 ? 3.5 : 3.75 })
+          Object.defineProperty(navigator, "userAgent", {
+            value: note8
+              ? "Mozilla/5.0 (Linux; Android 9; SM-N950U1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36"
+              : "Mozilla/5.0 (Linux; Android 16; SM-S908U1; wv) Version/4.0 Chrome/158.0.8127.92 Mobile Safari/537.36",
+          })
+          const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
+          const own = gl => gl.canvas instanceof HTMLCanvasElement && gl.canvas.matches(selector)
+          const prototype = note8 ? WebGL2RenderingContext.prototype : WebGLRenderingContext.prototype
+          const { texImage2D, checkFramebufferStatus, drawArrays, getError } = prototype
+          let rejectedUpload = false, incomplete = false, drainedBeforeDraw = false, firstDraw
+          prototype.texImage2D = function (...args) {
+            if (!rejectedUpload && own(this) && args.length === 9 && args[7] === this.FLOAT) {
+              rejectedUpload = true
+              // An invalid width queues a real GL error and leaves the attachment unallocated.
+              args[3] = -1
+            }
+            return texImage2D.apply(this, args)
+          }
+          prototype.checkFramebufferStatus = function (target) {
+            const status = checkFramebufferStatus.call(this, target)
+            if (rejectedUpload && own(this)) incomplete ||= status !== this.FRAMEBUFFER_COMPLETE
+            return status
+          }
+          prototype.getError = function () {
+            const error = getError.call(this)
+            if (rejectedUpload && !firstDraw && own(this) && error === this.INVALID_VALUE) drainedBeforeDraw = true
+            return error
+          }
+          prototype.drawArrays = function (...args) {
+            const result = drawArrays.apply(this, args)
+            if (incomplete && !firstDraw && own(this) && this.getParameter(this.FRAMEBUFFER_BINDING) === null) {
+              const { drawingBufferWidth: width, drawingBufferHeight: height } = this
+              const row = new Uint8Array(width * 4)
+              this.readPixels(0, Math.floor(height / 2), width, 1, this.RGBA, this.UNSIGNED_BYTE, row)
+              firstDraw = {
+                viewport: [...this.getParameter(this.VIEWPORT)],
+                visible: row.some((channel, index) => index % 4 !== 3 && channel > 0 && row[index - index % 4 + 3] > 0),
+              }
+            }
+            return result
+          }
+          window.readConstellationsAllocationFallback = () => ({ rejectedUpload, incomplete, drainedBeforeDraw, firstDraw })
+          return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
+            false, false, false, null, true)
+        }, note8)
+        const readFallback = () => effectPage.evaluate(() => window.readConstellationsAllocationFallback())
+        await expect.poll(async () => (await readFallback()).firstDraw, { timeout: 12_000 })
+          .toEqual({ viewport: [0, 0, viewport.width * 2, viewport.height * 2], visible: true })
+        await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 }).toEqual(["ready"])
+        assert.deepEqual(await readFallback(), {
+          rejectedUpload: true, incomplete: true, drainedBeforeDraw: true,
+          firstDraw: { viewport: [0, 0, viewport.width * 2, viewport.height * 2], visible: true },
+        })
+      }
+      await effectPage.setViewportSize({ width: 846, height: 412 })
       // A failed seed pass must restore the viewport before the authored draw.
       await openEffectPage()
       await effectPage.evaluate(() => {
