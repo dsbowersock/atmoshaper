@@ -27,6 +27,7 @@ const expectedSignedInCartTriggerName = isBrowserQaDatabaseTargetAuthorized(proc
 async function expectStockNote8KaleidoscopeGuidance(observation: Locator) {
   await expect(observation).toContainText("about 31 distinct background updates per second at five checkpoints during a 20-minute fullscreen landscape test at stock background settings with Motion On")
   await expect(observation).toContainText("the stock Clock readout appearance, including its default glow, 12-hour digital digits and seconds hidden, at an 846 × 412 CSS-pixel viewport at DPR 3.5")
+  await expect(observation).toContainText("One used 24-hour time with seconds hidden. The other used 12-hour time with seconds shown.")
 }
 
 type CartItem = {
@@ -811,7 +812,8 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119), the updated renderer at default settings averaged about 60 compositor presentations per second in the ending sample")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("updated animation drew 33 distinct background frames per second")
-  await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Previous Tools limits the Source palette to 12 lines, eight signals, bloom strength 1 and radius 0.35")
+  await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Previous Tools uses 12 lines, eight signals, bloom strength 1 and radius 0.35 with the Source palette")
+  await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("all four saved controls are at or above the listed values")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Saved settings remain available on other setups.")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock)")
@@ -3951,7 +3953,8 @@ test("Clock reviews the exact permanent background collection before requesting 
   await expect(limitations.getByText(/DNA showed uneven motion with its original renderer/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119), the updated renderer at default settings averaged about 60 compositor presentations per second in the ending sample")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Galaxy Note 8 (Android 9, WebView 119)")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("updated animation drew 33 distinct background frames per second")
-  await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Previous Tools limits the Source palette to 12 lines, eight signals, bloom strength 1 and radius 0.35")
+  await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Previous Tools uses 12 lines, eight signals, bloom strength 1 and radius 0.35 with the Source palette")
+  await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("If any is lower, the renderer uses the saved values for all four controls.")
   await expect(limitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Saved settings remain available on other setups.")
   await expect(limitations).toContainText("Signal Comets moved unevenly with long gaps at default settings")
   const signalCometsObservation = limitations.getByText(/Signal Comets moved unevenly with long gaps/)
