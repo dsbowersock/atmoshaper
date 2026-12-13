@@ -41,6 +41,7 @@ private const val prismaticBurstId = "massage-lab-prismatic-burst"
 private const val constellationsId = "massage-lab-galaxy"
 private const val convergenceId = "massage-lab-photon-beam"
 private const val firefliesId = "massage-lab-sparkles"
+private const val orbitsId = "massage-lab-vortex"
 
 private fun isMeasuredNote8Android9(): Boolean =
     Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
@@ -49,6 +50,9 @@ private fun isMeasuredNote8Android9(): Boolean =
 private fun isMeasuredS22UltraAndroid16(): Boolean =
     Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
         Build.MODEL == "SM-S908U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA
+
+private fun orbitsFullscreenScript(enabled: Boolean) =
+    "document.documentElement.toggleAttribute('data-note8-orbits-fullscreen',$enabled);"
 
 /** A packaged effect is a decorative, disposable surface. Its bridge returns
  * readiness only and its web content cannot navigate or intercept Clock input. */
@@ -92,7 +96,7 @@ internal fun PackagedClockEffect(
                 }
             },
             update = { view ->
-                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId || id == convergenceId || id == firefliesId)) {
+                if (view is DecorativeClockWebView && (id == signalCometsId || id == skybreakId || id == descentId || id == prismaticBurstId || id == constellationsId || id == convergenceId || id == firefliesId || id == orbitsId)) {
                     val enabled = fullscreen && style.motion && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
                     when (id) {
                         signalCometsId -> view.updateSignalCometsFullscreen(enabled && Build.MODEL == "SM-S908U1")
@@ -109,6 +113,10 @@ internal fun PackagedClockEffect(
                         )
                         convergenceId -> view.updateConvergenceFullscreen(
                             enabled && view.supportsConvergenceAcceleration,
+                        )
+                        orbitsId -> view.updateNote8OrbitsFullscreen(
+                            fullscreen && Build.MANUFACTURER.equals("samsung", ignoreCase = true) &&
+                                Build.MODEL == "SM-N950U1" && Build.VERSION.SDK_INT == Build.VERSION_CODES.P,
                         )
                         firefliesId -> {
                             view.updateFirefliesFullRefresh(enabled && view.supportsFirefliesFullRefresh)
@@ -138,6 +146,9 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     var constellationsFullscreen = false
         private set
     var convergenceFullscreen = false
+        private set
+
+    var note8OrbitsFullscreen = false
         private set
 
     var firefliesNote8Stock = false
@@ -242,6 +253,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         convergenceFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetConvergenceFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Full-size edge-to-edge geometry alone cannot distinguish the two native Clock modes. */
+    fun updateNote8OrbitsFullscreen(enabled: Boolean) {
+        if (released || enabled == note8OrbitsFullscreen) return
+        note8OrbitsFullscreen = enabled
+        if (url == effectPage) {
+            evaluateJavascript(orbitsFullscreenScript(enabled), null)
         }
     }
 
@@ -413,8 +433,9 @@ private fun configureClockEffectView(
             } else null
             val firefliesFullRefresh = id == firefliesId && clock?.firefliesFullRefresh == true
             val firefliesNote8Stock = id == firefliesId && clock?.firefliesNote8Stock == true
+            val orbitsAdmission = if (id == orbitsId) orbitsFullscreenScript(clock?.note8OrbitsFullscreen == true) else ""
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh,$firefliesNote8Stock)",
+                "${orbitsAdmission}window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh,$firefliesNote8Stock)",
                 null,
             )
         }

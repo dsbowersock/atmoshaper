@@ -242,6 +242,8 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
 
     const matchesMeasuredBacking = () => measuredNote8Pink && window.innerWidth === 846 && window.innerHeight === 412
       && window.devicePixelRatio === 3.5 && canvasWidth === 1269 && canvasHeight === 618
+    const compactFullscreen = () => matchesMeasuredBacking()
+      && document.documentElement.hasAttribute("data-note8-orbits-fullscreen")
 
     const renderGlow = (useCompactGlow: boolean) => {
       if (useCompactGlow) {
@@ -262,13 +264,13 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
     }
 
     const paintFrame = () => {
-      const useCompactGlow = matchesMeasuredBacking()
+      const separatePinkBackdrop = matchesMeasuredBacking()
       context.clearRect(0, 0, canvasWidth, canvasHeight)
       context.fillStyle = resolved.backgroundColor
-      if (!useCompactGlow) context.fillRect(0, 0, canvasWidth, canvasHeight)
+      if (!separatePinkBackdrop) context.fillRect(0, 0, canvasWidth, canvasHeight)
       advanceParticles()
-      renderGlow(useCompactGlow)
-      if (useCompactGlow) {
+      renderGlow(compactFullscreen())
+      if (separatePinkBackdrop) {
         // Apply the saved pink after the additive glow so the flat backdrop stays pink.
         context.save()
         context.globalCompositeOperation = "destination-over"
@@ -328,7 +330,7 @@ export default function MassageLabVortexBackground({ className, vortex, onRender
         paintFrame()
       } else {
         const resized = resizeCanvas()
-        if (!matchesMeasuredBacking()) {
+        if (!compactFullscreen()) {
           nextStepAt = undefined
           if (!resized) tick += 1
           paintFrame()
