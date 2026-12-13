@@ -538,10 +538,11 @@ export default function MassageLabPrismaticBurstBackground({
       // Only an ordinary, visible Previous Tools Clock in DOM fullscreen can
       // change its backing. Its existing Screen composition and settings stay put.
       const fullscreen = document.fullscreenElement
+      const ownsFullscreen = fullscreen?.contains(canvas) === true
       const compactClockScope = mayUseCompactScreen && !compactScreenFailed && shouldAnimate(false)
         && (window.location.hash === "#/clock" || window.location.hash === "#/clock?panel=background")
         && canvas.closest("[data-native-shared-clock]:not([hidden])") !== null
-      const compactEligible = compactClockScope && fullscreen?.contains(canvas) === true
+      const compactEligible = compactClockScope && ownsFullscreen
         && Math.abs(bounds.width - 846) < 0.1 && Math.abs(bounds.height - 412) < 0.1
         && matchesNote8PrismaticViewport(bounds, width, height)
       if (compactEligible && document.visibilityState !== "visible") {
@@ -573,9 +574,9 @@ export default function MassageLabPrismaticBurstBackground({
           stopClockPreparation()
         }
       } else if (!compactEligible) {
-        // The ordinary windowed Clock still draws authored artwork. Keep a
-        // warmed resolve on this context so re-entry reuses its prepared programs.
-        if (!compactClockScope || fullscreen || !compactScreenWarmed) disposeCompactScreen()
+        // Android can report fullscreen before the final viewport arrives.
+        // Draw authored artwork until it matches, keeping the warmed program.
+        if (!compactClockScope || !compactScreenWarmed || (fullscreen && !ownsFullscreen)) disposeCompactScreen()
         stopClockPreparation()
       }
       if (compactEligible && gl.isContextLost()) return false
