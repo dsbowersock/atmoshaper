@@ -31,3 +31,12 @@ export function matchesS22UltraClockFullscreen(
     && Math.floor(bounds.width) === 796 && Math.floor(bounds.height) === 384
     && Math.abs(bounds.left) < 0.1 && Math.abs(bounds.top) < 0.1 && width === 1592 && height === 768
 }
+
+/** The packaged native host supplies the model, OS and WebView package attestation. */
+export function isMeasuredS22PreviousToolsHost(
+  location: Pick<Location, "origin" | "pathname">, userAgent: string,
+): boolean {
+  return location.origin === "https://appassets.androidplatform.net" && location.pathname === "/assets/core/index.html"
+    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(userAgent)
+    && userAgent.endsWith(" AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1")
+}

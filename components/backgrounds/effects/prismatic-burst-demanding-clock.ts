@@ -1,3 +1,5 @@
+export { isMeasuredS22PreviousToolsHost as isMeasuredPackagedPrismaticHost } from "./s22-ultra-clock-profile.ts"
+
 const measuredPalette = ["#ff8c2a", "#4169e1", "#fb7185", "#0f172a"]
 const periodMs = 32
 const toleranceMs = 0.5
@@ -22,15 +24,6 @@ export function isMeasuredDemandingPrismaticOptions(options: DemandingPrismaticO
     && options.hoverDampness === 0 && options.mixBlendMode === "lighten"
     && options.colors.length === measuredPalette.length
     && options.colors.every((color, index) => color.toLowerCase() === measuredPalette[index])
-}
-
-/** The packaged native host supplies the model, OS and WebView package attestation. */
-export function isMeasuredPackagedPrismaticHost(
-  location: Pick<Location, "origin" | "pathname">, userAgent: string,
-): boolean {
-  return location.origin === "https://appassets.androidplatform.net" && location.pathname === "/assets/core/index.html"
-    && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(userAgent)
-    && userAgent.endsWith(" AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1")
 }
 
 /** The installed Clock additionally admits this exact device and WebView package in native code. */

@@ -12,6 +12,8 @@ import { createOpaqueConvergenceLaneTail } from "./convergence/opaque-lanes"
 import { createConvergencePublishedState } from "./convergence/published-state"
 import { convergenceFrameSlot, copyConvergenceScene, createConvergenceTimeline, type ConvergencePoint, type ConvergenceScene, type ConvergenceSignal } from "./convergence/timeline"
 import { createConvergenceTrailAtlas, type ConvergenceTrailSegment } from "./convergence/trail-atlas"
+import { convergenceDisplayChange, createS22ConvergencePacer, matchesS22ConvergenceFullscreen, resolveS22ConvergenceLimits } from "./convergence/s22-fullscreen"
+import { isMeasuredS22PreviousToolsHost } from "./s22-ultra-clock-profile"
 import type { BackgroundEffectProps, MassageLabPhotonBeamOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
@@ -97,7 +99,7 @@ export default function MassageLabPhotonBeamBackground({
     bloomStrength,
     bloomRadius,
   } = massageLabPhotonBeam ?? {}
-  const options = useMemo(
+  const authoredOptions = useMemo(
     () => resolvePhotonBeamOptions({
       colorBg,
       colorLine,
@@ -145,7 +147,7 @@ export default function MassageLabPhotonBeamBackground({
       waveSpeed,
     ],
   )
-  const lineRgb = useMemo(() => parseHexColorToRgb(options.colorLine), [options.colorLine])
+  const lineRgb = useMemo(() => parseHexColorToRgb(authoredOptions.colorLine), [authoredOptions.colorLine])
 
   useEffect(() => {
     const container = containerRef.current
@@ -155,6 +157,13 @@ export default function MassageLabPhotonBeamBackground({
     if (!container || !canvas || !mainContext) {
       return undefined
     }
+
+    const previousToolsLimits = isMeasuredS22PreviousToolsHost(location, navigator.userAgent)
+      ? resolveS22ConvergenceLimits(authoredOptions)
+      : undefined
+    const previousToolsPacer = previousToolsLimits ? createS22ConvergencePacer() : undefined
+    let options = authoredOptions
+    let limited = false
 
     const primary = mainContext
     let context = primary
@@ -399,10 +408,19 @@ export default function MassageLabPhotonBeamBackground({
       const nextRatio = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
       const backingWidth = Math.floor(width * nextRatio)
       const backingHeight = Math.floor(height * nextRatio)
-      if (hasPainted && viewportWidth === width && viewportHeight === height && pixelRatio === nextRatio
+      const limitedOptions = previousToolsLimits && /^#\/?clock(?:[?]|$)/.test(location.hash)
+        && matchesS22ConvergenceFullscreen(canvas, bounds, backingWidth, backingHeight)
+        ? previousToolsLimits
+        : undefined
+      if (hasPainted && limited === Boolean(limitedOptions)
+        && viewportWidth === width && viewportHeight === height && pixelRatio === nextRatio
         && canvas.width === backingWidth && canvas.height === backingHeight) return true
 
       stopPreparedFrames(false)
+      // Change the painter locally when the verified geometry or refresh mode leaves or enters scope.
+      options = limitedOptions ?? authoredOptions
+      limited = Boolean(limitedOptions)
+      previousToolsPacer?.reset()
       preparedSurfacesUnavailable = false
       viewportWidth = width
       viewportHeight = height
@@ -553,6 +571,7 @@ export default function MassageLabPhotonBeamBackground({
     }
 
     function recoverPrimaryCanvas() {
+      previousToolsPacer?.reset()
       const restoredImage = releaseRetainedLayers(true) === "copied"
       // The browser can clear the primary backing while the background is paused.
       // Repaint its stored phase if no alternate survived to supply the image.
@@ -574,7 +593,10 @@ export default function MassageLabPhotonBeamBackground({
         return
       }
 
-      if (timestamp - lastDrawTimestamp >= TARGET_FRAME_MS) {
+      const due = limited && previousToolsPacer
+        ? previousToolsPacer.shouldDraw(timestamp, lastDrawTimestamp)
+        : timestamp - lastDrawTimestamp >= TARGET_FRAME_MS
+      if (due) {
         drawFrame(timestamp, true)
         lastDrawTimestamp = timestamp
       }
@@ -584,6 +606,7 @@ export default function MassageLabPhotonBeamBackground({
 
     const stopAnimation = () => {
       shouldRun = false
+      previousToolsPacer?.reset()
       stopPreparedFrames(true)
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
@@ -636,6 +659,11 @@ export default function MassageLabPhotonBeamBackground({
     const resizeObserver = new ResizeObserver(handleResize)
     resizeObserver.observe(container)
     window.addEventListener("resize", handleResize)
+    if (previousToolsLimits) {
+      window.addEventListener(convergenceDisplayChange, handleResize)
+      window.addEventListener("hashchange", handleResize)
+      document.addEventListener("fullscreenchange", handleResize)
+    }
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
@@ -650,6 +678,9 @@ export default function MassageLabPhotonBeamBackground({
       firstFrame?.reset()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
+      window.removeEventListener(convergenceDisplayChange, handleResize)
+      window.removeEventListener("hashchange", handleResize)
+      document.removeEventListener("fullscreenchange", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
@@ -658,7 +689,7 @@ export default function MassageLabPhotonBeamBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lineRgb, onRenderReadyChange, options])
+  }, [authoredOptions, lineRgb, onRenderReadyChange])
 
   return (
     <div
