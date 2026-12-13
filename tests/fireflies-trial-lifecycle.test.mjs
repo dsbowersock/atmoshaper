@@ -75,6 +75,9 @@ function trialHarness(t) {
   const readiness = []
   const loaded = []
   let effect
+  let renderedContainer
+  const attachedStockPainters = []
+  const detachedStockPainters = []
   const items = []
   const { default: Fireflies } = load(source, "massage-lab-sparkles.tsx", {
     "react/jsx-runtime": { jsx: createJSXElement },
@@ -84,7 +87,7 @@ function trialHarness(t) {
       useId: () => ":fireflies:",
       useMemo: callback => callback(),
       useRef: () => ({ current: host }),
-      useState: initial => [initial, value => loaded.push(value)],
+      useState: initial => [renderedContainer ?? initial, value => loaded.push(value)],
     },
     "@tsparticles/react": { default: "Particles", ParticlesProvider: "ParticlesProvider", useParticlesProvider: () => ({ loaded: true }) },
     "@tsparticles/engine": {
@@ -133,8 +136,9 @@ function trialHarness(t) {
     "@/components/backgrounds/BackgroundHost.module.css": { massageLabSparklesCanvas: "sparkles-canvas" },
     "./fireflies-clock-cap": clockCap,
     "./fireflies-stock-painter": {
-      attachStockFirefliesPainter() {
-        assert.fail("The installed Note 8 painter should not run in a Fireflies trial")
+      attachStockFirefliesPainter(container) {
+        attachedStockPainters.push(container)
+        return () => detachedStockPainters.push(container)
       },
     },
     "./observe-fireflies-trial-frame": {
@@ -147,12 +151,37 @@ function trialHarness(t) {
     },
   })
 
-  function start(color, reduceMotion = false) {
-    const tree = Fireflies({ sparkles: { particleColor: color }, reduceMotion, onRenderReadyChange: ready => readiness.push(ready) })
+  function renderParent(props, container) {
+    renderedContainer = container
+    const tree = Fireflies(props)
+    const attachEffect = effect
+    renderedContainer = undefined
+    return { tree, attachEffect }
+  }
+
+  function start(color, reduceMotion = false, installedFirefliesNote8Stock = false) {
+    const props = {
+      sparkles: { particleColor: color }, reduceMotion, installedFirefliesNote8Stock,
+      onRenderReadyChange: ready => readiness.push(ready),
+    }
+    const { tree, attachEffect } = renderParent(props)
+    attachEffect()
     const trial = findElement(tree, node => typeof node.type === "function")
     trial.type(trial.props)
     const cleanup = effect()
-    return { ...requests.at(-1), cleanup }
+    const request = requests.at(-1)
+    return { ...request, cleanup,
+      attachAfterLoad: () => renderParent(props, request.container).attachEffect() }
+  }
+
+  async function attachInstalled(container) {
+    const props = { installedFirefliesNote8Stock: true }
+    const { tree, attachEffect } = renderParent(props)
+    assert.equal(attachEffect(), undefined)
+    const particles = findElement(tree, node => typeof node.props?.particlesLoaded === "function")
+    assert.ok(particles)
+    await particles.props.particlesLoaded(container)
+    return renderParent(props, loaded.at(-1)).attachEffect()
   }
 
   function runRecoveryTimer() {
@@ -168,8 +197,28 @@ function trialHarness(t) {
     visibility.dispatchEvent(new Event("visibilitychange"))
   }
 
-  return { start, readiness, loaded, items, recoveries, runRecoveryTimer, setHidden }
+  return {
+    start, readiness, loaded, items, recoveries, runRecoveryTimer, setHidden,
+    attachInstalled, attachedStockPainters, detachedStockPainters,
+  }
 }
+
+it("attaches the stock Note 8 painter after loading only in the installed Clock", async t => {
+  const { start, attachInstalled, attachedStockPainters, detachedStockPainters } = trialHarness(t)
+  const trial = start("#EAF6FF", false, true)
+  trial.resolve(trial.container)
+  await trial.promise
+
+  assert.equal(trial.attachAfterLoad(), undefined)
+  assert.deepEqual(attachedStockPainters, [])
+
+  const detachInstalled = await attachInstalled(trial.container)
+  assert.deepEqual(attachedStockPainters, [trial.container])
+  assert.equal(typeof detachInstalled, "function")
+  detachInstalled()
+  assert.deepEqual(detachedStockPainters, [trial.container])
+  trial.cleanup()
+})
 
 it("keeps the current Fireflies canvas visible when a previous palette load resolves last", async t => {
   const { start, readiness, loaded, items, recoveries } = trialHarness(t)
