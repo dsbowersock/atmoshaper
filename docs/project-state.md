@@ -1,5 +1,9 @@
 # AtmoShaper Project State
 
+## December 13 Clock renderer acceptance
+
+PR #262 remains draft. The installed Note 8 Home Clock Orbits update passed the measured saved-pink fullscreen landscape profile. It recorded 35.45 distinct background updates per second at minute 20 and kept the intended speed, readable digits and saved settings through native fullscreen exit and reentry. The guide and purchase notice name the exact profile. Demanding Note 8 Kaleidoscope Rays and several Moto X Chrome profiles remain open. [Physical proof](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)
+
 ## December 11 Clock renderer acceptance
 
 PR #262 remains draft. The installed Note 8 Kaleidoscope Rays timer experiment exceeded 30 distinct draws per second, but the presentation gaps remained uneven. The best measured S22 Ultra demanding Convergence profile still drew about 22 distinct frames per second. Moto X Hypercube and Kaleidoscope Rays cadence, DNA opening cadence, and the remaining stock catalog visuals also remain open. The Android guidance applies to the individual renderer, device, host and settings actually measured. [Current physical gaps](audits/2026-12-08-clock-release-gate-audit.md#december-11-cadence-diagnostics-and-moto-x-catalog-gaps)

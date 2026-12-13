@@ -676,3 +676,19 @@ The candidate draws the stock circles directly on the engine's existing Canvas w
 | 20 | 54.27 | 44.88 | 41 | 30.76 ms | 57.79 ms |
 
 The owner watched the warmed Clock around minute 15 and described smooth motion with readable digits and no visible hitch. Some measured Viz intervals exceeded 40 ms. Within the five sampled windows those intervals did not occur consecutively. The renderer and compositor measurements are independent. The scoped physical proof SHA-256 is `54a2aff99dd0e70766c2b9163ffa04a8d6f3472928e1b89cb5a50733112bd693`. The renderer process stayed the same, with PSS of 163,211 KiB at opening and 159,992 KiB at the end. The separate fixture was removed and the original phone state restored. This result applies to the specified stock fullscreen profile. Remaining Fireflies profiles and any wider device compatibility claim require scoped evidence.
+
+### December 13 Note 8 Orbits with the saved pink backdrop
+
+The measured installed Home Clock on the SM-N950U1 used Android 9, WebView 119.0.6045.67, the saved bright pink backdrop (`#F083B7`), stock effect controls, Motion On and the 12-hour digital readout with seconds hidden. The native fullscreen landscape CSS viewport was 846 × 412 at DPR 3.5. The candidate kept the 1269 × 618 foreground particle backing and used 1015 × 494 intermediate glow surfaces. The same saved pink rendered properly after fullscreen exit and reentry. The windowed mode used the full-size glow on the same Canvas.
+
+| Minute | Distinct geometry updates per second | Compositor presentations per second | Fewest presentations in a rolling second | Longest compositor gap |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 41.86 | 43.28 | 42 | 32.83 ms |
+| 5 | 42.19 | 42.54 | 41 | 33.92 ms |
+| 10 | 41.45 | 42.22 | 41 | 38.03 ms |
+| 15 | 34.62 | 41.75 | 41 | 36.32 ms |
+| 20 | 35.45 | 38.37 | 37 | 49.98 ms |
+
+The matched artwork stayed within six RGB channel units of the corrected full-resolution renderer. The movement witness matched intended speed within 0.2% in all five windows. Native captures showed moving artwork and readable digits in each window. The final trace had five gaps above 40 ms, all isolated. Continuous renderer activity recorded at least 30 completed paints in every full second, including time outside the traces. A separate continuous callback recorded a 129.8 ms gap. The harness's stricter zero-long-gap flag remained false. The trace, distinct geometry, continuous callback and visual results support the required steady-motion floor for this measured profile.
+
+The signed candidate source was `eb47c32d88ca27e29b82e0c53b7422397044e33e`. The APK SHA-256 was `a9b07a5a2ce52030c7b5d789b302afd6510f7ec004614b8f03e891cad46fa901`. The proof SHA-256 is `683f6933d083a3c5d894f54155cbae563d4b61bc98deb5d8986d371127139634`. The fixture was removed and the original phone state was verified.

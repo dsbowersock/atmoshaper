@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-13 — Note 8 Orbits and installed evidence
+
+Scoped the compact Orbits glow and elapsed motion to actual native fullscreen at the measured dimensions. The 20-minute packaged test kept the saved pink backdrop, stock effect settings, and readable digits. Exit returned to full-size glow and reentry restored the compact painter on the same Canvas. The guide and purchase warning now report both the earlier white field and the measured replacement. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)
+
 
 ## 2026-12-11 — Installed Convergence and demanding S22 Ultra profiles
 

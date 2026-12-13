@@ -198,6 +198,8 @@ describe("background checkout review", () => {
       assert.ok(notice)
       const warning = elementText(notice)
       assert.match(warning, /Orbits appeared as an unchanging white field/)
+      assert.match(warning, /about 35 distinct background frames per second in the ending sample of a 20-minute test/)
+      assert.match(warning, /WebView 119[.]0[.]6045[.]67, stock effect controls and an 846 × 412 CSS-pixel viewport at DPR 3[.]5/)
       assert.match(warning, /bright pink backdrop \(#F083B7\) and Motion On/)
       assert.match(warning, /fullscreen landscape.*installed Clock.*Galaxy Note 8 \(Android 9, WebView 119\)/)
       assert.match(warning, /You can still buy for another device/)
