@@ -182,12 +182,20 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
             selected?.id == "massage-lab-prismatic-burst" && packagedStyle?.motion == true &&
             packagedStyle.firstColor.equals("#8A5CF6", ignoreCase = true) &&
             packagedStyle.secondColor.equals("#EC4899", ignoreCase = true) &&
-            shown?.hasStockKaleidoscopeReadout() == true
+            shown?.hasMeasuredStockClockReadout() == true
+        val note8StockFireflies = measuredReadoutDevice && landscape && fullscreen &&
+            selected?.id == "massage-lab-sparkles" && packagedStyle?.motion == true &&
+            packagedStyle.firstColor.equals("#EAF6FF", ignoreCase = true) &&
+            packagedStyle.secondColor.equals("#EAF6FF", ignoreCase = true) &&
+            shown?.hasMeasuredStockClockReadout() == true
         val rendererStatus = remember(selected?.id, packagedStyle) { mutableStateOf(ClockEffectStatus.Starting) }
         if (packagedStyle != null && selected != null) {
-            PackagedClockEffect(selected.id, packagedStyle, rendererStatus, fullscreen, note8StockKaleidoscope, onStatus = {
-                if (rendererStatus.value != ClockEffectStatus.Failed) rendererStatus.value = it
-            })
+            PackagedClockEffect(
+                selected.id, packagedStyle, rendererStatus, fullscreen, note8StockKaleidoscope, note8StockFireflies,
+                onStatus = {
+                    if (rendererStatus.value != ClockEffectStatus.Failed) rendererStatus.value = it
+                },
+            )
         } else if (shown != null) ClockBackdrop(shown)
         ClockSystemBarProtection()
         Column(
@@ -437,7 +445,7 @@ private fun reflectionOffset(length: Float) = 0.45f + 0.11f * length
 
 /** Check the active glyph styling from the measured Note 8 Clock without treating
  * inactive saved effects or unrelated controls as changes to the readout. */
-internal fun ClockAppearance.hasStockKaleidoscopeReadout(): Boolean =
+internal fun ClockAppearance.hasMeasuredStockClockReadout(): Boolean =
     !twentyFourHour && !seconds && font == ClockTypeface.Digital && color.equals("#FFFFFF", ignoreCase = true) &&
         glow && glowColor.equals("#FF7A1A", ignoreCase = true) && glowStrength == 0.72f &&
         shadow && shadowColor.equals("#000000", ignoreCase = true) && shadowStrength == 0.42f &&

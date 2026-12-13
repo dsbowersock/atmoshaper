@@ -59,6 +59,7 @@ internal fun PackagedClockEffect(
     status: State<ClockEffectStatus>,
     fullscreen: Boolean,
     note8StockKaleidoscope: Boolean,
+    note8StockFireflies: Boolean,
     onStatus: (ClockEffectStatus) -> Unit,
 ) {
     LaunchedEffect(id, style) {
@@ -109,9 +110,12 @@ internal fun PackagedClockEffect(
                         convergenceId -> view.updateConvergenceFullscreen(
                             enabled && view.supportsConvergenceAcceleration,
                         )
-                        firefliesId -> view.updateFirefliesFullRefresh(
-                            enabled && view.supportsFirefliesFullRefresh,
-                        )
+                        firefliesId -> {
+                            view.updateFirefliesFullRefresh(enabled && view.supportsFirefliesFullRefresh)
+                            view.updateFirefliesNote8Stock(
+                                enabled && note8StockFireflies && view.supportsFirefliesNote8Stock,
+                            )
+                        }
                         else -> Unit
                     }
                 }
@@ -136,6 +140,9 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     var convergenceFullscreen = false
         private set
 
+    var firefliesNote8Stock = false
+        private set
+
     var firefliesFullRefresh = false
         private set
 
@@ -153,6 +160,12 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     val supportsFirefliesFullRefresh by lazy {
         isMeasuredS22UltraAndroid16() &&
             WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "158.0.8127.92"
+    }
+
+    /** The inline Fireflies painter requires the exact measured installed WebView. */
+    val supportsFirefliesNote8Stock by lazy {
+        isMeasuredNote8Android9() &&
+            WebViewCompat.getCurrentWebViewPackage(context)?.versionName == "119.0.6045.67"
     }
 
     /** The optional Convergence painter is calibrated to this installed WebView. */
@@ -229,6 +242,15 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         convergenceFullscreen = enabled
         if (url == effectPage) {
             evaluateJavascript("window.atmoSetConvergenceFullscreen?.($enabled)", null)
+        }
+    }
+
+    /** Keep one signed WebView and restore the authored painter on fullscreen exit. */
+    fun updateFirefliesNote8Stock(enabled: Boolean) {
+        if (released || enabled == firefliesNote8Stock) return
+        firefliesNote8Stock = enabled
+        if (url == effectPage) {
+            evaluateJavascript("window.atmoSetFirefliesNote8Stock?.($enabled)", null)
         }
     }
 
@@ -390,8 +412,9 @@ private fun configureClockEffectView(
                 clock.convergenceFullscreen
             } else null
             val firefliesFullRefresh = id == firefliesId && clock?.firefliesFullRefresh == true
+            val firefliesNote8Stock = id == firefliesId && clock?.firefliesNote8Stock == true
             view.evaluateJavascript(
-                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh)",
+                "window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh,$firefliesNote8Stock)",
                 null,
             )
         }

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import type { BackgroundEffectProps, SparklesBackgroundOptions } from "./css-backgrounds"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import { attachMeasuredFirefliesCap, stockFirefliesFpsLimit } from "./fireflies-clock-cap"
+import { attachStockFirefliesPainter } from "./fireflies-stock-painter"
 import { observeFirefliesTrialFrame } from "./observe-fireflies-trial-frame"
 
 const DEFAULT_SPARKLES: Required<SparklesBackgroundOptions> = {
@@ -29,6 +30,7 @@ export default function MassageLabSparklesBackground({
   reduceMotion = false,
   sparkles,
   installedFirefliesFullRefresh = false,
+  installedFirefliesNote8Stock = false,
 }: BackgroundEffectProps) {
   const generatedId = useId()
   const [container, setContainer] = useState<Container>()
@@ -152,12 +154,14 @@ export default function MassageLabSparklesBackground({
   }, [reduceMotion])
 
   useEffect(() => {
-    if (!installedFirefliesFullRefresh || onRenderReadyChange || reduceMotion || !container
+    if (!(installedFirefliesFullRefresh || installedFirefliesNote8Stock) || onRenderReadyChange || reduceMotion || !container
       || resolved.maxSize !== DEFAULT_SPARKLES.maxSize || resolved.minSize !== DEFAULT_SPARKLES.minSize
       || resolved.particleDensity !== DEFAULT_SPARKLES.particleDensity || resolved.speed !== DEFAULT_SPARKLES.speed
       || resolved.particleColor.toUpperCase() !== DEFAULT_SPARKLES.particleColor) return
-    return attachMeasuredFirefliesCap(container)
-  }, [container, installedFirefliesFullRefresh, onRenderReadyChange, reduceMotion, resolved])
+    return installedFirefliesNote8Stock
+      ? attachStockFirefliesPainter(container)
+      : attachMeasuredFirefliesCap(container)
+  }, [container, installedFirefliesFullRefresh, installedFirefliesNote8Stock, onRenderReadyChange, reduceMotion, resolved])
 
   return (
     <div

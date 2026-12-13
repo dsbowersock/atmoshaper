@@ -9,7 +9,7 @@ class ClockKaleidoscopeReadoutProfileTest {
 
     @Test
     fun acceptsOnlyTheMeasuredActiveNativeReadout() {
-        assertTrue(stock.hasStockKaleidoscopeReadout())
+        assertTrue(stock.hasMeasuredStockClockReadout())
         listOf(
             stock.copy(twentyFourHour = true),
             stock.copy(seconds = true),
@@ -27,7 +27,7 @@ class ClockKaleidoscopeReadoutProfileTest {
             stock.copy(stroke = true),
             stock.copy(rotation = true),
             stock.copy(forwardGlow = true),
-        ).forEach { assertFalse(it.hasStockKaleidoscopeReadout()) }
+        ).forEach { assertFalse(it.hasMeasuredStockClockReadout()) }
     }
 
     @Test
@@ -40,7 +40,7 @@ class ClockKaleidoscopeReadoutProfileTest {
                 strokeWidth = 2f,
                 rotationRange = 20f,
                 forwardGlowLength = 1.5f,
-            ).hasStockKaleidoscopeReadout(),
+            ).hasMeasuredStockClockReadout(),
         )
     }
 }

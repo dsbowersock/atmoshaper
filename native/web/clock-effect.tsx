@@ -7,7 +7,7 @@ import { OfflineBackgroundSurface } from "./offline-backgrounds"
 
 type EffectHost = Window & {
   AtmoShaperClockEffect?: { postMessage: (status: string) => void }
-  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean, skybreakFullscreen?: boolean, descentFullscreen?: boolean, prismaticBurstFullscreen?: boolean | null, constellationsFullscreen?: boolean | null, convergenceFullscreen?: boolean | null, firefliesFullRefresh?: boolean) => Promise<void>
+  atmoShowClockEffect?: (id: string, primary: string, secondary: string, motion: boolean, signalCometsFullscreen?: boolean, skybreakFullscreen?: boolean, descentFullscreen?: boolean, prismaticBurstFullscreen?: boolean | null, constellationsFullscreen?: boolean | null, convergenceFullscreen?: boolean | null, firefliesFullRefresh?: boolean, firefliesNote8Stock?: boolean) => Promise<void>
   atmoSetSignalCometsFullscreen?: (enabled: boolean) => void
   atmoSetSkybreakFullscreen?: (enabled: boolean) => void
   atmoSetDescentFullscreen?: (enabled: boolean) => void
@@ -15,6 +15,7 @@ type EffectHost = Window & {
   atmoSetConstellationsFullscreen?: (enabled: boolean) => void
   atmoSetConvergenceFullscreen?: (enabled: boolean) => void
   atmoSetFirefliesFullRefresh?: (enabled: boolean) => void
+  atmoSetFirefliesNote8Stock?: (enabled: boolean) => void
 }
 
 const host = window as EffectHost
@@ -32,6 +33,7 @@ if (root && channel) {
   let installedConstellationsFullscreen: boolean | undefined
   let installedConvergenceFullscreen: boolean | undefined
   let installedFirefliesFullRefresh = false
+  let installedFirefliesNote8Stock = false
   let renderEffect: (() => void) | undefined
   // Native fullscreen can change while receipt verification is still pending.
   host.atmoSetSignalCometsFullscreen = (enabled) => {
@@ -70,6 +72,11 @@ if (root && channel) {
   host.atmoSetFirefliesFullRefresh = (enabled) => {
     if (typeof enabled !== "boolean" || enabled === installedFirefliesFullRefresh) return
     installedFirefliesFullRefresh = enabled
+    renderEffect?.()
+  }
+  host.atmoSetFirefliesNote8Stock = (enabled) => {
+    if (typeof enabled !== "boolean" || enabled === installedFirefliesNote8Stock) return
+    installedFirefliesNote8Stock = enabled
     renderEffect?.()
   }
   const reportFailure = () => {
@@ -137,13 +144,14 @@ if (root && channel) {
       settle()
     }, 0)
   }, true)
-  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen, skybreakFullscreen, descentFullscreen, prismaticBurstFullscreen, constellationsFullscreen, convergenceFullscreen, firefliesFullRefresh) => {
+  host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen, skybreakFullscreen, descentFullscreen, prismaticBurstFullscreen, constellationsFullscreen, convergenceFullscreen, firefliesFullRefresh, firefliesNote8Stock) => {
     if (started) return
     started = true
     installedSignalCometsFullscreen = signalCometsFullscreen === true
     installedSkybreakFullscreen = skybreakFullscreen === true
     installedDescentFullscreen = descentFullscreen === true
     installedFirefliesFullRefresh = firefliesFullRefresh === true
+    installedFirefliesNote8Stock = firefliesNote8Stock === true
     if (!/^[a-z0-9-]{1,100}$/.test(id) || !hexColor.test(primary) || !hexColor.test(secondary) || typeof motion !== "boolean") return reportFailure()
     installedPrismaticBurstFullscreen = typeof prismaticBurstFullscreen === "boolean" ? prismaticBurstFullscreen : undefined
     installedConstellationsFullscreen = typeof constellationsFullscreen === "boolean" ? constellationsFullscreen : undefined
@@ -169,6 +177,7 @@ if (root && channel) {
       installedConstellationsFullscreen={installedConstellationsFullscreen}
       installedConvergenceFullscreen={installedConvergenceFullscreen}
       installedFirefliesFullRefresh={installedFirefliesFullRefresh}
+      installedFirefliesNote8Stock={installedFirefliesNote8Stock}
       onFailed={reportFailure} onReady={reportReady} />)
     renderEffect()
   }
