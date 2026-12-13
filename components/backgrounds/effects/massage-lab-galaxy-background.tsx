@@ -257,6 +257,7 @@ export default function MassageLabGalaxyBackground({
   onRenderReadyChange,
   constellationClockPackedAtlas = false,
   installedConstellationsClock = false,
+  onInstalledConstellationsFailure,
   installedConstellationsFullscreen,
   installedConstellationsScatter = false,
   reduceMotion = false,
@@ -392,6 +393,7 @@ export default function MassageLabGalaxyBackground({
     const gl = scatterContext ?? (canvas?.getContext("webgl", contextOptions) as WebGLRenderingContext | null | undefined)
 
     if (!canvas || !gl) {
+      onInstalledConstellationsFailure?.()
       return undefined
     }
 
@@ -405,9 +407,10 @@ export default function MassageLabGalaxyBackground({
     const awaitingRestore = recovery && (gl.isContextLost() || recovery.visibility !== undefined)
     let resources = awaitingRestore ? null : createGalaxyResources(gl)
     if (!resources && !awaitingRestore) {
+      onInstalledConstellationsFailure?.()
       return undefined
     }
-    const readiness = onRenderReadyChange
+    const readiness = !installedConstellationsClock && onRenderReadyChange
       ? observeWebGlFirstDraw(gl, onRenderReadyChange)
       : undefined
 
@@ -451,6 +454,7 @@ export default function MassageLabGalaxyBackground({
     let width = 1
     let height = 1
     let lastFrameTime = startTime
+    let pendingInstalledDraw = Boolean(installedConstellationsClock && onRenderReadyChange)
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
@@ -602,6 +606,12 @@ export default function MassageLabGalaxyBackground({
           if (note8Context && measuredScatterViewport && animate && !savedMotionOff.current) scatter = undefined
         }
       }
+      // Confirm one real draw for the native bridge without a per-frame GPU query.
+      if (pendingInstalledDraw && width > 1 && height > 1 && !gl.isContextLost()) {
+        pendingInstalledDraw = false
+        if (gl.getError() === gl.NO_ERROR) onRenderReadyChange?.(true)
+        else onInstalledConstellationsFailure?.()
+      }
       const shouldContinue = animate && (options.speed > 1e-6 || options.rotationSpeed !== 0 || options.mouseInteraction)
       readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
@@ -715,7 +725,7 @@ export default function MassageLabGalaxyBackground({
       canvas.height = 1
     }
   }, [constellationClockPackedAtlas, awaitingMotoDetection, installedConstellationsClock, installedConstellationsScatter, mayUseInstalled,
-    mayUseMoto, measuredOptions, onRenderReadyChange, options, useMotoContext, useNote8Context, useScatterContext])
+    mayUseMoto, measuredOptions, onInstalledConstellationsFailure, onRenderReadyChange, options, useMotoContext, useNote8Context, useScatterContext])
 
   return (
     <canvas

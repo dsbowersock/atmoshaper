@@ -53,6 +53,8 @@ export default function MassageLabSparklesBackground({
     sparklesSpeed,
   ])
   const particleId = `ml-sparkles-${generatedId.replace(/[^a-zA-Z0-9_-]/g, "")}`
+  const trialUsesCustomColor = Boolean(onRenderReadyChange)
+    && resolved.particleColor.toUpperCase() !== DEFAULT_SPARKLES.particleColor
   const options = useMemo<ISourceOptions>(() => ({
     autoPlay: !reduceMotion,
     background: {
@@ -82,9 +84,9 @@ export default function MassageLabSparklesBackground({
       },
     },
     particles: {
-      color: {
-        value: resolved.particleColor,
-      },
+      // The engine defaults to white. Keep the measured stock paint while
+      // giving a trial's temporary Theme color to the active Paint updater.
+      paint: trialUsesCustomColor ? { color: { value: resolved.particleColor } } : undefined,
       links: {
         enable: false,
       },
@@ -146,7 +148,7 @@ export default function MassageLabSparklesBackground({
     pauseOnBlur: true,
     // The intersection plugin otherwise calls play after initialization.
     pauseOnOutsideViewport: !reduceMotion,
-  }), [reduceMotion, resolved])
+  }), [reduceMotion, resolved, trialUsesCustomColor])
 
   const handleParticlesLoaded = useCallback(async (container?: Container) => {
     setContainer(container)

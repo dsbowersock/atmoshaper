@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { it } from "node:test"
-import { createCompiledModuleLoader, createElement as createJSXElement, findElement } from "./helpers/compiled-module.mjs"
+import { runInNewContext } from "node:vm"
+import { compileCommonJsModule, createCompiledModuleLoader, createElement as createJSXElement, findElement } from "./helpers/compiled-module.mjs"
 
 const load = createCompiledModuleLoader(import.meta.url)
 const source = readFileSync(new URL(
@@ -126,7 +127,7 @@ function trialHarness(t) {
           }
           items.push(container)
           const completion = Promise.withResolvers()
-          requests.push({ ...completion, element, container, color: options.particles.color.value })
+          requests.push({ ...completion, element, container, color: options.particles.paint?.color?.value })
           return completion.promise
         },
       },
@@ -206,6 +207,7 @@ function trialHarness(t) {
 it("attaches the stock Note 8 painter after loading only in the installed Clock", async t => {
   const { start, attachInstalled, attachedStockPainters, detachedStockPainters } = trialHarness(t)
   const trial = start("#EAF6FF", false, true)
+  assert.equal(trial.color, undefined, "Source uses the engine's stock white paint")
   trial.resolve(trial.container)
   await trial.promise
 
@@ -332,6 +334,72 @@ it("removes the hidden Fireflies recovery listener when the trial closes", async
   setHidden(false)
   assert.equal(recoveries.size, 0)
   assert.equal(trial.container.backingResets, 0)
+})
+
+it("only starts a Fireflies trial after the visible backing matches a painted field", () => {
+  const callbacks = new Map()
+  let nextCallback = 0
+  const schedule = callback => {
+    callbacks.set(++nextCallback, callback)
+    return nextCallback
+  }
+  const tick = () => {
+    for (const [id, callback] of [...callbacks]) {
+      callbacks.delete(id)
+      callback()
+    }
+  }
+  const backing = Object.assign(new EventTarget(), { width: 400, height: 195 })
+  const canvas = { width: 300, height: 150, isConnected: true }
+  const reads = []
+  const sampleContext = {
+    clearRect() {},
+    drawImage(source) { reads.push(source) },
+    getImageData: () => ({ data: [255, 255, 255, 255] }),
+  }
+  const layer = {
+    contains: child => child === canvas,
+    ownerDocument: { createElement: () => ({ getContext: () => sampleContext }) },
+  }
+  const exports = {}
+  const observerSource = readFileSync(new URL(
+    "../components/backgrounds/effects/observe-fireflies-trial-frame.ts",
+    import.meta.url,
+  ), "utf8")
+  runInNewContext(compileCommonJsModule(observerSource, "observe-fireflies-trial-frame.ts"), {
+    exports,
+    document: { hidden: false },
+    getComputedStyle: () => ({ opacity: "1" }),
+    window: {
+      setTimeout: schedule,
+      clearTimeout: id => callbacks.delete(id),
+      requestAnimationFrame: schedule,
+      cancelAnimationFrame: id => callbacks.delete(id),
+    },
+  })
+
+  const readiness = []
+  const release = exports.observeFirefliesTrialFrame(
+    { canvas: { renderCanvas: backing, domElement: canvas } },
+    layer,
+    ready => readiness.push(ready),
+  )
+  tick()
+  tick()
+  assert.deepEqual(reads, [], "the mismatch masks even a painted render backing")
+  assert.deepEqual(readiness, [])
+
+  Object.assign(canvas, { width: 400, height: 195 })
+  tick()
+  tick()
+  assert.deepEqual(reads, [backing])
+  assert.deepEqual(readiness, [true])
+  assert.equal(callbacks.size, 0)
+
+  backing.dispatchEvent(new Event("contextlost"))
+  assert.deepEqual(readiness, [true, false])
+  release()
+  assert.deepEqual(readiness, [true, false])
 })
 
 it("applies the measured Fireflies cap only while the owned Canvas is visible at the tested geometry", t => {

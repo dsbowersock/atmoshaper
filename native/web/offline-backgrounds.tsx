@@ -115,7 +115,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     && /Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent))
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
   const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
-  const requiresFirstDraw = Boolean(onReady && (starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
+  const installedConstellationsClock = clockRenderer && entry.id === "massage-lab-galaxy"
+  const requiresFirstDraw = Boolean(onReady && (installedConstellationsClock || starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
     if (ready) onReady?.()
   }, [onReady])
@@ -188,7 +189,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
         && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
         && window.location.href === "https://appassets.androidplatform.net/assets/core/clock-effect.html"}
       signalCometsClockWebGL={clockRenderer && installedSignalCometsFullscreen && entry.id === "massage-lab-background-lines" ? "installed-s22" : undefined}
-      installedConstellationsClock={clockRenderer && entry.id === "massage-lab-galaxy"}
+      installedConstellationsClock={installedConstellationsClock}
+      onInstalledConstellationsFailure={installedConstellationsClock ? onFailed : undefined}
       simulationClockCellPass={clockRenderer && entry.id === "massage-lab-pixel-liquid"}
       dottedGlowClockWebGL={dottedGlowClockWebGL}
       onDottedGlowClockFailure={dottedGlowClockWebGL ? onFailed : undefined}

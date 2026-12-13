@@ -1210,29 +1210,35 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect.poll(() => effectPage.evaluate(() => window.readAlternateConstellationsContexts()),
         { timeout: 12_000 }).toEqual(["webgl"])
       await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 }).toEqual(["ready"])
-      for (const allowWebgl of [true, false]) {
+      for (const fallback of ["draw", "unavailable", "program-failure"]) {
         // A WebView may reject only the optional WebGL2 context. Its native
         // bridge should still report the authored WebGL scene as ready.
         await openEffectPage()
-        await effectPage.evaluate(allowWebgl => {
+        await effectPage.evaluate(fallback => {
           Object.defineProperty(window, "devicePixelRatio", { value: 3.5 })
           Object.defineProperty(navigator, "userAgent", {
             value: "Mozilla/5.0 (Linux; Android 9; SM-N950U1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36",
           })
           const selector = '[data-offline-background="massage-lab-galaxy"] canvas'
           const getContext = HTMLCanvasElement.prototype.getContext
+          const createProgram = WebGLRenderingContext.prototype.createProgram
           const draw = WebGLRenderingContext.prototype.drawArrays
           const attempts = []
           let draws = 0
           HTMLCanvasElement.prototype.getContext = function (type, ...options) {
             if (this.matches(selector) && (type === "webgl2" || type === "webgl")) {
               attempts.push(type)
-              if (type === "webgl2" || !allowWebgl) {
+              if (type === "webgl2" || fallback === "unavailable") {
                 this.dispatchEvent(new WebGLContextEvent("webglcontextcreationerror"))
                 return null
               }
             }
             return Reflect.apply(getContext, this, [type, ...options])
+          }
+          WebGLRenderingContext.prototype.createProgram = function () {
+            if (fallback === "program-failure" && this.canvas instanceof HTMLCanvasElement
+              && this.canvas.matches(selector)) return null
+            return createProgram.call(this)
           }
           WebGLRenderingContext.prototype.drawArrays = function (...args) {
             const result = draw.apply(this, args)
@@ -1242,12 +1248,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           window.readConstellationsFallback = () => ({ attempts, drew: draws > 0 })
           return window.atmoShowClockEffect("massage-lab-galaxy", "#00ff55", "#00ff55", true,
             false, false, false, null, true)
-        }, allowWebgl)
+        }, fallback)
         await expect.poll(() => effectPage.evaluate(() => window.readConstellationsFallback()), {
           timeout: 12_000,
-        }).toEqual({ attempts: ["webgl2", "webgl"], drew: allowWebgl })
+        }).toEqual({ attempts: ["webgl2", "webgl"], drew: fallback === "draw" })
         await expect.poll(readClockStatusesAfterTimers, { timeout: 12_000 })
-          .toEqual(allowWebgl ? ["ready"] : ["failed"])
+          .toEqual(fallback === "draw" ? ["ready"] : ["failed"])
       }
       // A failed seed pass must restore the viewport before the authored draw.
       await openEffectPage()
@@ -2063,6 +2069,22 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await effectPage.evaluate(() => {
         Reflect.deleteProperty(document, "hidden")
         document.dispatchEvent(new Event("visibilitychange"))
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
+      await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
+
+      await openEffectPage()
+      await effectPage.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
+      await shimmerGpu.evaluate(canvas => {
+        const fallback = canvas.previousElementSibling.getContext("2d")
+        Object.defineProperty(fallback, "isContextLost", { value: () => true })
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 })
+        window.dispatchEvent(new Event("resize"))
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
       await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])

@@ -161,6 +161,7 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   constellationClockPackedAtlas?: boolean
   /** Native Home Clock passes its saved Motion Off preference to Constellations. */
   installedConstellationsClock?: boolean
+  onInstalledConstellationsFailure?: () => void
   /** Native bridge eligibility for the measured stock Constellations profile. */
   installedConstellationsFullscreen?: boolean
   /** Allows the measured Note 8 WebView to use bounded star geometry on its shared Clock canvas. */
@@ -2159,6 +2160,8 @@ export function MassageLabDottedGlowBackground({
     const leaveClockBatchProfile = () => {
       clockBatchAttempt = undefined
       if (clockBatch) hasFrame = false
+      // Leaving the GPU profile still requires a painted Canvas handoff.
+      if (batchSurface?.isConnected) clockBatchRecoveryPending = true
       releaseClockBatch()
     }
 
@@ -2472,7 +2475,8 @@ export function MassageLabDottedGlowBackground({
     updateAnimationState()
 
     return () => {
-      leaveClockBatchProfile()
+      clockBatchAttempt = undefined
+      releaseClockBatch()
       reconcileMotion.current = null
       hideCanvas()
       if (dottedGlowClockWebGL) delete container.dataset.activeRenderer
@@ -4298,9 +4302,7 @@ export function MassageLabCanvasRevealDotsBackground({
 
       resizeRetryFrame = window.requestAnimationFrame(() => {
         resizeRetryFrame = 0
-        if (!resizeCanvas() && shouldRun) {
-          requestResizeRetry()
-        }
+        startSizedAnimation()
       })
     }
 
@@ -4332,19 +4334,20 @@ export function MassageLabCanvasRevealDotsBackground({
       paintFrame(performance.now(), false)
     }
 
-    const startAnimation = () => {
-      if (shouldRun) {
+    // Retry and initial layout both need to start the loop after the first paint.
+    const startSizedAnimation = () => {
+      if (!resizeCanvas()) {
+        if (shouldRun) requestResizeRetry()
         return
       }
+      if (shouldRun && !animationFrame) animationFrame = window.requestAnimationFrame(draw)
+    }
 
+    const startAnimation = () => {
+      if (shouldRun) return
       shouldRun = true
       lastPaint = 0
-      if (!resizeCanvas()) {
-        requestResizeRetry()
-        return
-      }
-
-      animationFrame = window.requestAnimationFrame(draw)
+      startSizedAnimation()
     }
 
     const updateAnimationState = () => {
