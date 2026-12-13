@@ -692,3 +692,21 @@ The measured installed Home Clock on the SM-N950U1 used Android 9, WebView 119.0
 The matched artwork stayed within six RGB channel units of the corrected full-resolution renderer. The movement witness matched intended speed within 0.2% in all five windows. Native captures showed moving artwork and readable digits in each window. The final trace had five gaps above 40 ms, all isolated. Continuous renderer activity recorded at least 30 completed paints in every full second, including time outside the traces. A separate continuous callback recorded a 129.8 ms gap. The harness's stricter zero-long-gap flag remained false. The trace, distinct geometry, continuous callback and visual results support the required steady-motion floor for this measured profile.
 
 The signed candidate source was `eb47c32d88ca27e29b82e0c53b7422397044e33e`. The APK SHA-256 was `a9b07a5a2ce52030c7b5d789b302afd6510f7ec004614b8f03e891cad46fa901`. The proof SHA-256 is `683f6933d083a3c5d894f54155cbae563d4b61bc98deb5d8986d371127139634`. The fixture was removed and the original phone state was verified.
+
+### December 13 S22 Ultra Previous Tools Convergence
+
+The S22 Ultra SM-S908U1 ran Android 16, WebView 158.0.8127.92, and Previous Tools with an active 60 Hz display. The fullscreen landscape viewport was 796 × 384 CSS pixels at DPR 3.75, with a 1592 × 768 Canvas backing. The exact build started from the stock Source settings. Its renderer drew 12 lines and eight signals with bloom strength 1 and radius 0.35 in this profile. This is the appearance the owner watched and approved on the measured setup. The synthetic 64-line and 64-signal stress case is outside the approved acceptance scope.
+
+| Minute | Completed Canvas paints per second | Compositor presentations per second | Fewest presentations in a rolling second | Compositor p95 gap |
+| ---: | ---: | ---: | ---: | ---: |
+| 0 | 31.16 | 31.26 | 30 | 39.15 ms |
+| 5 | 31.14 | 31.29 | 30 | 40.15 ms |
+| 10 | 31.17 | 31.26 | 30 | 41.45 ms |
+| 15 | 31.11 | 31.30 | 30 | 42.25 ms |
+| 20 | 31.19 | 31.25 | 30 | 42.11 ms |
+
+The actual moving signal trajectories retained the intended speed and the digits stayed readable. The longest compositor gap was 55.53 ms in the opening window. At minutes 10 and 15 some gaps above 40 ms were adjacent. The warmed longest gap was 49.12 ms. This run supplies distinct renderer and compositor measurements and supports the approved motion floor on the measured profile. After all five windows, the harness waited for a paused Canvas that the existing Clock replaces with its still fallback. The timing evidence completed and phone restoration passed.
+
+The signed source was `98478d52c9ef0a52504aff2354d7ce8596079c30`. The sustained timing proof SHA-256 is `e13a462ba47d0604616dd2fc53169907065434bc4b13f1504eb2c592d77ebbcd`. The same exact build passed the separate locked Convergence trial. The real theme control changed the signal colors, Reset restored Source, and the trial ended 29.97 seconds after the observer confirmed playback. The prior Clock selection and synthetic entitlement matched after exit. The trial proof SHA-256 is `76c3569c3c32fe6389789bb10e1e2be1307a470a934944489811d73f113d2467`. Both test fixtures were removed and the original phone state restored.
+
+The exact APK passed the separate controls follow-up. Motion Off showed the authored still fallback and retained it through the diagnostic display marker change. Motion On restored the Canvas. Switching the marker during live rendering changed the active count from 12 to eight signals on the same Canvas with forward progress on all surviving paths. Fullscreen exit restored the saved controls and the fixture was removed. The controls proof SHA-256 is `c244d39cc3f42fb0a70d154b73fc45d1582a08b3a94a520e54dd2faad2cba62a`.

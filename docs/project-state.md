@@ -2,7 +2,7 @@
 
 ## December 13 Clock renderer acceptance
 
-PR #262 remains draft. The installed Note 8 Home Clock Orbits update passed the measured saved-pink fullscreen landscape profile. It recorded 35.45 distinct background updates per second at minute 20 and kept the intended speed, readable digits and saved settings through native fullscreen exit and reentry. The guide and purchase notice name the exact profile. Demanding Note 8 Kaleidoscope Rays and several Moto X Chrome profiles remain open. [Physical proof](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)
+PR #262 remains draft. The installed Note 8 Home Clock Orbits update passed the measured saved-pink fullscreen landscape profile. It recorded 35.45 distinct background updates per second at minute 20 and kept the intended speed, readable digits and saved settings through native fullscreen exit and reentry. The guide and purchase notice name the exact profile. The S22 Ultra Previous Tools stock Source Convergence profile also passed its 20-minute hold at about 31 presentations per second, its locked trial, and its native fullscreen and motion controls. Demanding Note 8 Kaleidoscope Rays and several Moto X Chrome profiles remain open. [Physical proof](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)
 
 ## December 11 Clock renderer acceptance
 

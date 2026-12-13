@@ -814,6 +814,7 @@ test("guest Clock trial starts on request and restores the previous selection af
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("updated animation drew 33 distinct background frames per second")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Previous Tools uses 12 lines, eight signals, bloom strength 1 and radius 0.35 with the Source palette")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("all four saved controls are at or above the listed values")
+  await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("about 31 compositor presentations per second at all five checkpoints in a 20-minute fullscreen test")
   await expect(guideLimitations.getByText(/Convergence showed long pauses with alternate colors/)).toContainText("Saved settings remain available on other setups.")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly with long gaps at default settings/)).toContainText("Moto X Pure Edition (Android 7, Chrome 119)")
   await expect(guideLimitations.getByText(/Signal Comets moved unevenly/)).toContainText("Galaxy S22 Ultra (Android 16, installed Clock)")
