@@ -1,4 +1,4 @@
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import styles from "./running-timer.module.css"
 
 type ClockTime = { time: string, meridiem: string }
@@ -10,6 +10,38 @@ const preparedGlyphCells = [
   { column: 4, digits: "012345" },
   { column: 5, digits: "0123456789" },
 ]
+
+/** Keep the visible and next minute's glyph layers ready. Keep the old pair
+ * briefly after each tick so changing the digits does not rebuild those layers. */
+function PreparedClockGlyphs({ time }: { time: string }) {
+  const activeGlyphs = time.replace(":", "").padStart(4, "0")
+  const [retainedGlyphs, setRetainedGlyphs] = useState(activeGlyphs)
+
+  useEffect(() => {
+    if (retainedGlyphs === activeGlyphs) return
+    const nextPreparation = window.setTimeout(() => setRetainedGlyphs(activeGlyphs), 1000)
+    return () => window.clearTimeout(nextPreparation)
+  }, [activeGlyphs, retainedGlyphs])
+
+  const retainedHour = Number(retainedGlyphs.slice(0, 2))
+  const retainedMinute = Number(retainedGlyphs.slice(2))
+  const nextHour = retainedMinute === 59 ? retainedHour % 12 + 1 : retainedHour
+  const nextMinute = (retainedMinute + 1) % 60
+  const nextGlyphs = String(nextHour).padStart(2, "0") + String(nextMinute).padStart(2, "0")
+
+  return <span className={styles.preparedClockGlyphs} aria-hidden="true" data-clock-prepared-glyphs="true">
+    {preparedGlyphCells.map(({ column, digits }, cell) => Array.from(digits, (glyph) => {
+      const canShow = cell !== 0 || glyph !== "0"
+      return <span key={`${column}-${glyph}`} className={`${styles.currentTimeDigit} ${styles.preparedClockGlyph}`}
+        data-clock-glyph-active={canShow && activeGlyphs[cell] === glyph}
+        data-clock-glyph-retained={canShow && (retainedGlyphs[cell] === glyph || nextGlyphs[cell] === glyph)}
+        style={{ gridColumn: column }}>
+        {glyph}
+      </span>
+    }))}
+    <span className={`${styles.colon} ${styles.clockColon} ${styles.preparedClockColon}`}>:</span>
+  </span>
+}
 
 /** The measured readout covers a digital 12-hour time with inset AM/PM. */
 export function canPrepareClockGlyphs(currentTime: ClockTime, fontFamily: ClockFont) {
@@ -64,7 +96,6 @@ export function CurrentTimeDisplay({ currentTime, isPrimary, fontFamily, prepare
   ))
   const label = currentTime.meridiem ? <span className={styles.currentTimeMeridiem}>{currentTime.meridiem}</span> : null
   const container = isPrimary ? styles.currentTimeStack : styles.currentTimeInline
-  const activeGlyphs = hour.padStart(2, "0") + minute
 
   return <span className={prepared ? `${container} ${styles.preparedClockReadout}` : container}>
     <span className={styles.currentTimeRow} data-clock-label-placement={inset ? "leading" : "trailing"}>
@@ -79,15 +110,6 @@ export function CurrentTimeDisplay({ currentTime, isPrimary, fontFamily, prepare
       </> : <span className={styles.currentTimeValue}>{currentTime.time}</span>}
       {inset ? <span className={styles.currentTimeLeadingMeridiem}>{label}</span> : label}
     </span>
-    {prepared ? <span className={styles.preparedClockGlyphs} aria-hidden="true" data-clock-prepared-glyphs="true">
-      {preparedGlyphCells.map(({ column, digits }, cell) => Array.from(digits, (glyph) => (
-        <span key={`${column}-${glyph}`} className={`${styles.currentTimeDigit} ${styles.preparedClockGlyph}`}
-          data-clock-glyph-active={activeGlyphs[cell] === glyph && !(cell === 0 && glyph === "0")}
-          style={{ gridColumn: column }}>
-          {glyph}
-        </span>
-      )))}
-      <span className={`${styles.colon} ${styles.clockColon} ${styles.preparedClockColon}`}>:</span>
-    </span> : null}
+    {prepared ? <PreparedClockGlyphs time={currentTime.time} /> : null}
   </span>
 }

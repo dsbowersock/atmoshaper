@@ -522,8 +522,7 @@
   position: relative;
 }
 
-/* The original row retains the clock text and determines layout. The visual
-   glyphs share its cell sizes and keep separate compositor surfaces. */
+/* Keep the semantic row and reuse its cell sizes for the prepared glyphs. */
 .preparedClockReadout .currentTimeRow .currentTimeDigit,
 .preparedClockReadout .currentTimeRow .clockColon {
   opacity: 0;
@@ -542,12 +541,17 @@
 .preparedClockGlyph,
 .preparedClockColon {
   grid-row: 1;
+}
+
+.preparedClockGlyph[data-clock-glyph-active="true"],
+.preparedClockGlyph[data-clock-glyph-retained="true"],
+.preparedClockColon {
   will-change: opacity;
 }
 
 .preparedClockGlyph {
   font-variant-numeric: tabular-nums;
-  /* Keep inactive digit surfaces rasterized for the next rollover. */
+  /* Keep the next promoted digit almost transparent until it is needed. */
   opacity: 0.001;
 }
 

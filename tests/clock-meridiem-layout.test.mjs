@@ -90,7 +90,7 @@ test("digital AM/PM uses the spare leading cell without shifting time or overlap
       assert.equal(await page.locator(".currentTimeRow").getAttribute("data-clock-label-placement"), "leading")
       await page.goto(`${origin}/?time=23:51:42`)
       assert.equal(await page.locator(".currentTimeMeridiem").count(), 0)
-      for (const [time, active] of [["1:59", "159"], ["2:00", "200"], ["10:00", "1000"]]) {
+      for (const [time, active, promoted] of [["1:59", "159", "120509"], ["2:00", "200", "2001"], ["10:00", "1000", "10001"], ["12:59", "1259", "1120509"]]) {
         await page.goto(`${origin}/?time=${time}&period=PM&prepared=1`)
         await page.evaluate(() => document.fonts.ready)
         const readout = await page.evaluate(() => {
@@ -106,6 +106,9 @@ test("digital AM/PM uses the spare leading cell without shifting time or overlap
             semantic: row.textContent,
             ariaHidden: prepared.getAttribute("aria-hidden"),
             layers: prepared.querySelectorAll(".preparedClockGlyph").length,
+            promoted: Array.from(prepared.querySelectorAll(".preparedClockGlyph"))
+              .filter((digit) => getComputedStyle(digit).willChange === "opacity")
+              .map((digit) => digit.textContent).join(""),
             active: Array.from(prepared.querySelectorAll('[data-clock-glyph-active="true"]'), (digit) => digit.textContent).join(""),
             colon: bounds(colon),
             preparedColon: bounds(preparedColon),
@@ -115,6 +118,7 @@ test("digital AM/PM uses the spare leading cell without shifting time or overlap
         assert.equal(readout.semantic, `${time.padStart(5, "0")}PM`)
         assert.equal(readout.ariaHidden, "true")
         assert.equal(readout.layers, 28)
+        assert.equal(readout.promoted, promoted)
         assert.equal(readout.active, active)
         assert.deepEqual(readout.preparedColon, readout.colon)
         assert.deepEqual(readout.colonOpacities, ["0", "0.82"])
