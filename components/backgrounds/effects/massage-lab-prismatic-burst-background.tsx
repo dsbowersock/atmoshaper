@@ -382,7 +382,9 @@ export default function MassageLabPrismaticBurstBackground({
     let note8Active = false
     let compactScreen: { material: PrismaticBurstResources; resolve: NonNullable<ReturnType<typeof createNote8ScreenResolve>> } | null = null
     let compactScreenFailed = false
+    let compactScreenActive = false
     const disposeCompactScreen = () => {
+      compactScreenActive = false
       if (!compactScreen) return
       compactScreen.resolve.dispose()
       disposePrismaticBurstResources(gl, compactScreen.material)
@@ -532,10 +534,11 @@ export default function MassageLabPrismaticBurstBackground({
 
       // Only an ordinary, visible Previous Tools Clock in DOM fullscreen can
       // change its backing. Its existing Screen composition and settings stay put.
-      const compactEligible = mayUseCompactScreen && !compactScreenFailed && shouldAnimate(false)
+      const fullscreen = document.fullscreenElement
+      const compactClockScope = mayUseCompactScreen && !compactScreenFailed && shouldAnimate(false)
         && (window.location.hash === "#/clock" || window.location.hash === "#/clock?panel=background")
-        && document.fullscreenElement?.contains(canvas) === true
         && canvas.closest("[data-native-shared-clock]:not([hidden])") !== null
+      const compactEligible = compactClockScope && fullscreen?.contains(canvas) === true
         && Math.abs(bounds.width - 846) < 0.1 && Math.abs(bounds.height - 412) < 0.1
         && matchesNote8PrismaticViewport(bounds, width, height)
       if (compactEligible && document.visibilityState !== "visible") {
@@ -567,11 +570,14 @@ export default function MassageLabPrismaticBurstBackground({
           stopClockPreparation()
         }
       } else if (!compactEligible) {
-        disposeCompactScreen()
+        // The ordinary windowed Clock still draws authored artwork. Keep a
+        // warmed resolve on this context so re-entry reuses its prepared programs.
+        if (!compactClockScope || fullscreen || startupTimer) disposeCompactScreen()
         stopClockPreparation()
       }
       if (compactEligible && gl.isContextLost()) return false
-      resizeBacking(compactScreen ? note8ScreenOutputWidth : width, compactScreen ? note8ScreenOutputHeight : height)
+      compactScreenActive = compactEligible && compactScreen !== null
+      resizeBacking(compactScreenActive ? note8ScreenOutputWidth : width, compactScreenActive ? note8ScreenOutputHeight : height)
       // Profile checks run on resize/fullscreen notifications. Switching programs
       // leaves the component and its continuous elapsed-time clock in place.
       note8Active = false
@@ -639,7 +645,7 @@ export default function MassageLabPrismaticBurstBackground({
       smooth[1] += (target[1] - smooth[1]) * alpha
 
       const time = animate ? elapsedTime : 0
-      if (compactScreen) {
+      if (compactScreenActive && compactScreen) {
         const { material, resolve } = compactScreen
         try {
           resolve.draw(time, () => renderPrismaticBurst(gl, material, width, height, time, smooth, options))
@@ -745,6 +751,7 @@ export default function MassageLabPrismaticBurstBackground({
       // All GL handles belong to the lost context.
       authored = resources = null
       compactScreen = null
+      compactScreenActive = false
       compactScreenFailed = true
       demanding = stock = installedGradient = undefined
       note8 = null
