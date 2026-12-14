@@ -25,6 +25,7 @@ const hexColor = /^#[a-f\d]{6}$/i
 
 if (root && channel) {
   let started = false
+  let ready = false
   let failed = false
   let installedSignalCometsFullscreen = false
   let installedSkybreakFullscreen = false
@@ -88,8 +89,11 @@ if (root && channel) {
     channel.postMessage("failed")
   }
   const reportReady = () => {
-    if (!failed && root.querySelector("[data-offline-background] > *")) channel.postMessage("ready")
-    else reportFailure()
+    if (failed || ready) return
+    if (!root.querySelector("[data-offline-background] > *")) return reportFailure()
+    // Recovery may repaint the same native effect after startup has already completed.
+    ready = true
+    channel.postMessage("ready")
   }
   window.addEventListener("webglcontextcreationerror", event => {
     const canvas = event.target

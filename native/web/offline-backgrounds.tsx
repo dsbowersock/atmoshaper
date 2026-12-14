@@ -117,7 +117,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const starlightClockWebGL = clockRenderer && entry.id === "massage-lab-light-speed"
   const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
   const installedConstellationsClock = clockRenderer && entry.id === "massage-lab-galaxy"
-  const requiresFirstDraw = Boolean(onReady && (installedConstellationsClock || starlightClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
+  const requiresFirstDraw = Boolean(onReady && (installedConstellationsClock || starlightClockWebGL
+    || dottedGlowClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
     if (ready) onReady?.()
   }, [onReady])
@@ -172,6 +173,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       onStarlightClockFailure={starlightClockWebGL ? onFailed : undefined}
       descentClockCompositor={descentClockCompositor}
       descentClockCompositorViewport={descentCompositorViewport}
+      onDescentClockFailure={descentCompositorViewport ? onFailed : undefined}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
       note8TwentyFourHourPacing={prismaticBurstInstalledProfile && note8TwentyFourHourPacing

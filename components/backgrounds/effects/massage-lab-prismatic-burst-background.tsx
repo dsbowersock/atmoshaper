@@ -517,7 +517,9 @@ export default function MassageLabPrismaticBurstBackground({
     const beginClockPreparation = () => {
       if (preparingClock) return
       preparingClock = true
-      canvas.style.opacity = "0.001"
+      // Preserve the cold startup paint drain. A retained renderer can keep
+      // showing the authored layer while the glyphs prepare on reentry.
+      if (!compactScreenWarmed) canvas.style.opacity = "0.001"
       canvas.style.willChange = "opacity"
       onNote8ClockGlyphPreparation?.(true)
       // Allocation failure or slow preparation must leave the Clock on its authored path.
@@ -576,9 +578,10 @@ export default function MassageLabPrismaticBurstBackground({
         && matchesNote8PrismaticViewport(bounds, width, height)
       if (compactEligible) {
         beginClockPreparation()
-        if (!preparedClockGlyphs.current) return false
+        if (!preparedClockGlyphs.current && !compactScreenWarmed) return false
       }
-      if (compactEligible && !compactScreen) {
+      const compactReady = compactEligible && preparedClockGlyphs.current
+      if (compactReady && !compactScreen) {
         let material: PrismaticBurstResources | null = null
         try {
           material = createPrismaticBurstResources(gl, options.colors, "note8Screen")
@@ -600,7 +603,7 @@ export default function MassageLabPrismaticBurstBackground({
         stopClockPreparation()
       }
       if (compactEligible && gl.isContextLost()) return false
-      compactScreenActive = compactEligible && compactScreen !== null
+      compactScreenActive = compactReady && compactScreen !== null
       resizeBacking(compactScreenActive ? note8ScreenOutputWidth : width, compactScreenActive ? note8ScreenOutputHeight : height)
       // Profile checks run on resize/fullscreen notifications. Switching programs
       // leaves the component and its continuous elapsed-time clock in place.
