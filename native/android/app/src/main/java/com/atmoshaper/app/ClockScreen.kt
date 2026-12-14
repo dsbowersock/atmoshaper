@@ -615,6 +615,30 @@ private fun ClockReadout(
     }
 }
 
+/** One initial capture and one retry per glyph key and size. A failed capture
+ * invalidates the draw so it can record again even when the clock is still. */
+internal class ClockGlyphCaptureRequests {
+    class Request(val size: Size, val retry: Boolean)
+
+    private var latest: Request? = null
+    private var failed by mutableStateOf<Request?>(null)
+
+    fun begin(size: Size): Request? {
+        // Observe failure even on the initial draw, when there is no request yet.
+        val failure = failed
+        val previous = latest
+        val retry = previous?.size == size
+        if (retry && (previous !== failure || previous?.retry == true)) return null
+        return Request(size, retry).also { latest = it }
+    }
+
+    fun isCurrent(request: Request): Boolean = latest === request
+
+    fun fail(request: Request) {
+        if (isCurrent(request)) failed = request
+    }
+}
+
 /** Capture the existing glyph drawing on appearance, bounds or time changes. While
  * the replacement bitmap is in flight, keep drawing the original readout. */
 @Composable
@@ -622,22 +646,24 @@ private fun cachedClockGlyphs(time: String, period: String, appearance: ClockApp
     val density = LocalDensity.current
     val direction = LocalLayoutDirection.current
     val layer = rememberGraphicsLayer()
-    val captures = remember(time, period, appearance, density, direction, captureBounds) { Channel<Size>(Channel.CONFLATED) }
-    var bitmap by remember(captures) { mutableStateOf<Pair<Size, ImageBitmap>?>(null) }
+    val requests = remember(time, period, appearance, density, direction, captureBounds) { ClockGlyphCaptureRequests() }
+    val captures = remember(requests) { Channel<ClockGlyphCaptureRequests.Request>(Channel.CONFLATED) }
+    var bitmap by remember(requests) { mutableStateOf<Pair<Size, ImageBitmap>?>(null) }
     LaunchedEffect(captures) {
-        for (captureSize in captures) {
+        for (request in captures) {
+            if (!requests.isCurrent(request)) continue
             val snapshot = try {
                 layer.toImageBitmap()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: IllegalStateException) {
+                requests.fail(request)
                 continue
             }
-            bitmap = captureSize to snapshot
+            if (requests.isCurrent(request)) bitmap = request.size to snapshot
         }
     }
     return remember(captures, layer) {
-        var requestedSize: Size? = null
         Modifier.drawWithContent {
             val previous = bitmap
             if (previous?.first == size) {
@@ -651,13 +677,15 @@ private fun cachedClockGlyphs(time: String, period: String, appearance: ClockApp
                     drawImage(previous.second, srcOffset = cropOffset, srcSize = cropSize,
                         dstOffset = cropOffset, dstSize = cropSize)
                 } else drawImage(previous.second)
-            } else if (requestedSize != size) {
-                requestedSize = size
-                layer.record { this@drawWithContent.drawContent() }
-                drawLayer(layer)
-                captures.trySend(size)
             } else {
-                drawContent()
+                val request = requests.begin(size)
+                if (request == null) {
+                    drawContent()
+                } else {
+                    layer.record { this@drawWithContent.drawContent() }
+                    drawLayer(layer)
+                    captures.trySend(request)
+                }
             }
         }
     }
