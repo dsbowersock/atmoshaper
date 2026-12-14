@@ -22,11 +22,29 @@ The initial audit compared application and test head `f49320620969f018ef3ebd5f10
 | [#260](https://github.com/dsbowersock/atmoshaper/issues/260) | **Passed** Android 9 installation floor, separate below-Android-9 browser guidance, measured Android 9 browser and Android 16 installed profiles, available live preview, and synthetic purchase continuation with unchanged entitlements. | Observations apply to the tested device, renderer, effect, and settings. The guide and affected purchase review disclose the scoped 20-minute Note 8 web Hex grid retests at default and demanding settings and distinguish them from the earlier short results. The guide directs customers with other configurations to the fullscreen browser preview when available and explains that installed Clock performance can differ. |
 | [#261](https://github.com/dsbowersock/atmoshaper/issues/261) | **Passed** 84-ID accounting, full-catalog two-orientation browser sweep, CI pinned signed offline browser check, 81 expiry/restoration cases, picker/trial/acquisition integration, and the measured installed Note 8 fullscreen Skybreak profile. | **Passed** sustained exact-build demanding Note 8 Bubbles from startup through the measured 20-minute preset hold. **Failed** the measured older-device profiles listed in the parent row. **Passed** the measured Note 8 Convergence and S22 Ultra demanding DNA and Hypercube profiles. [December 11 installed physical retests](#december-11-installed-convergence-and-demanding-s22-ultra-profiles). **Needs evidence** broader sustained physical and installed renderer verification, including warm profiles across the Note 8 and S22 Ultra. |
 
+## December 14 approved Moto X Chrome exceptions
+
+The owner accepted the following measured limits for the Moto X Pure Edition on Android 7, Chrome 119.0.6045.193. These dispositions apply to the listed browser profiles at default effect settings in fullscreen landscape. The guide and affected purchase previews keep the same device scope. The recorded picker, live previews, artwork, motion settings, ownership, and acquisition remain available.
+
+| Effect and host | Measured limit |
+| --- | --- |
+| Kaleidoscope Rays, ordinary web Clock | The authored renderer averaged about 3 compositor presentations per second. Appearance-matched prototypes reached about 7–8. |
+| Hypercube, ordinary web Clock | The 20-minute test averaged about 23–25 displayed updates per second in the warmed samples with uneven pacing. |
+| DNA, ordinary web Clock startup | Warmed samples approached 60 compositor presentations per second. Opening had long pauses, including a 762 ms gap in a later comparison. |
+| Pale Blue Dot, ordinary web Clock | The globe was dark with readable digits. Chrome closed during a separate fullscreen attempt with motion paused. |
+| Scanline, ordinary web Clock | Earlier fullscreen captures were black, including the digits. Chrome closed in a later fullscreen attempt. |
+| Nomad, ordinary web Clock | Earlier stock fullscreen captured no visible motion with readable digits. Chrome closed during later fullscreen tests. |
+| Signal Comets, guest live preview | Chrome closed in the default fullscreen live trial. A separate ordinary Clock WebGL hold recorded about 50 compositor presentations per second in the ending sample. |
+
+The 30 fps steady-motion floor and the intended-speed and smoothness checks continue to apply to the other measured profiles. The accepted limitations are **allowed exceptions**, with the original failure evidence preserved in this audit.
+
+The owner also observed the stock Note 8 installed Kaleidoscope Rays with 12-hour digital digits and seconds shown through two minute changes and reported smooth motion. The exact signed Clock kept the readout readable and verified settings and access after reopening. Its prior sustained test measured about 31 distinct renderer updates per second.
+
 ## Physical evidence needed for release
 
 Keep the production Clock, installed Compose Clock, packaged WebView, and Previous Tools observations identifiable. For each remaining animated profile, capture actual presentations and Clock visibility at fixed viewport, settings, refresh, orientation, and power conditions. Record any long pauses and verify intended speed with comparable captures. Pair any candidate change with the same baseline and a static control. The gate requires visually smooth sustained motion at the intended speed and at least 30 fps in the measured setup on older and newer devices.
 
-- Moto X browser: investigate the measured Hypercube cadence failure and verify other demanding renderer profiles where applicable.
+- Moto X browser: the [seven measured Chrome 119 limitations](#december-14-approved-moto-x-chrome-exceptions) have scoped owner exceptions. Other device and renderer results retain their own evidence requirements.
 - Galaxy Note 8 browser: verify early fullscreen pacing beyond the passing integrated demanding Bubbles hold, saved controls and CSS handoffs. The [Descent correction-range retest](#descent-correction-range-retest) covers the forced 96-line, 96-disc Canvas profile in Chrome 119 landscape. The two installed recovery results apply to the measured palettes and trusted context-loss path.
 - Galaxy Note 8 and S22 Ultra installed app: fill the sustained packaged and Previous Tools host matrix; verify moving and motion-off frames, all Clock digits, saved controls, fullscreen, and restoration. Existing fixture mounts and selected warm cases cover only their listed effects and profiles.
 - Newer physical reference: verify sustained renderer recovery and finish any required host or settings checks. The cold and warm picker results apply to the measured local-media profiles.

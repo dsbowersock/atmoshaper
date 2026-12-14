@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-14 — Scoped Moto X Clock limits
+
+Recorded the owner-approved exceptions for seven measured Moto X Pure Edition profiles on Android 7 and Chrome 119. Updated the affected picker and purchase guidance with the observed fullscreen and trial behavior. The owner also confirmed smooth stock Note 8 Kaleidoscope Rays motion through two minute changes with seconds showing. [Measured profiles](audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions)
+
 ## 2026-12-14 — Stock Note 8 Kaleidoscope Rays with 24-hour time
 
 Kept a hardware-retained native digit layer for the measured stock landscape Clock and gave the paired WebView renderer enough scheduling headroom for the readout change. The signed package met the cadence floor at six checkpoints through 20 minutes and at two live minute changes, with matched artwork and readable digits. The compatibility guide now names the measured 24-hour profile. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#stock-note-8-with-24-hour-time-and-seconds-hidden)
