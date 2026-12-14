@@ -3156,6 +3156,48 @@ test("Clock redeems one explicit permanent credit and keeps the nested dialog fo
   })).toBeVisible()
 })
 
+test("Clock keeps the compatibility warning and live preview after a credit is exhausted", async ({ context, page }, testInfo) => {
+  const baseURL = String(testInfo.project.use.baseURL)
+  const fixture = await installCommerceFixture({ context, page, baseURL, projectName: testInfo.project.name })
+  if (!isBrowserQaDatabaseTargetAuthorized(process.env)) {
+    await page.route(url => url.origin === new URL(baseURL).origin && url.pathname === "/clock", async route => {
+      if (route.request().resourceType() !== "document") return route.fallback()
+      const response = await route.fetch()
+      await route.fulfill({
+        response,
+        body: projectDatabaseFreeAccountBootstrap(await response.text(), { user: fixture.sessionIdentity }),
+      })
+    })
+  }
+  await page.route("**/api/background-commerce/credits/redeem", async route => {
+    if (route.request().method() !== "POST") return route.fallback()
+    // Another client redeemed the last credit after the confirmation opened.
+    fixture.snapshot.creditBalance = 0
+    await route.fulfill({ status: 409, json: { error: "NO_CREDITS_REMAINING" } })
+  })
+
+  await openClockBackground(page, "/clock?panel=background")
+  await centerPremium(page, EQUALIZER_ID)
+  const backgroundPanel = page.getByRole("dialog", { name: "Background", exact: true })
+  await backgroundPanel.getByRole("button", { name: `Unlock ${EQUALIZER_NAME} background` }).click()
+  const acquisition = page.getByRole("dialog", { name: `Unlock ${EQUALIZER_NAME}` })
+  await acquisition.getByRole("button", { name: "Use free credit" }).click()
+
+  const confirmation = page.getByRole("dialog", { name: `Keep ${EQUALIZER_NAME} permanently` })
+  const acknowledgement = confirmation.getByRole("checkbox", { name: /permanent, non-swappable/i })
+  const redeem = confirmation.getByRole("button", { name: "Use credit", exact: true })
+  await acknowledgement.check()
+  await expect(redeem).toBeEnabled()
+  await redeem.click()
+  await expect(confirmation.getByRole("alert")).toHaveText("No purchase credits remain.")
+  await expect(redeem).toBeDisabled()
+  await expect(acknowledgement).toBeDisabled()
+  await expect(confirmation.getByText("You can still use a credit for another device.")).toHaveCount(0)
+  await expect(confirmation.getByText(/Equalizer’s fallback animation repeatedly stalled/)).toBeVisible()
+  await confirmation.getByRole("button", { name: "Try fullscreen preview" }).click()
+  await expect(page.getByRole("dialog", { name: `Preview ${EQUALIZER_NAME}` })).toBeVisible()
+})
+
 test("Chimer selects a newly redeemed background before account ownership reloads", async ({ context, page }, testInfo) => {
   const baseURL = String(testInfo.project.use.baseURL)
   await installCommerceFixture({ context, page, baseURL, projectName: testInfo.project.name })
