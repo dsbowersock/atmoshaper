@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -12,6 +13,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.webkit.WebViewCompat
@@ -182,7 +184,7 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
             selected?.id == "massage-lab-prismatic-burst" && packagedStyle?.motion == true &&
             packagedStyle.firstColor.equals("#8A5CF6", ignoreCase = true) &&
             packagedStyle.secondColor.equals("#EC4899", ignoreCase = true) &&
-            shown?.hasMeasuredStockClockReadout() == true
+            shown?.hasMeasuredStockClockReadout(allowSeconds = true) == true
         val note8StockFireflies = measuredReadoutDevice && landscape && fullscreen &&
             selected?.id == "massage-lab-sparkles" && packagedStyle?.motion == true &&
             packagedStyle.firstColor.equals("#EAF6FF", ignoreCase = true) &&
@@ -445,8 +447,8 @@ private fun reflectionOffset(length: Float) = 0.45f + 0.11f * length
 
 /** Check the active glyph styling from the measured Note 8 Clock without treating
  * inactive saved effects or unrelated controls as changes to the readout. */
-internal fun ClockAppearance.hasMeasuredStockClockReadout(): Boolean =
-    !twentyFourHour && !seconds && font == ClockTypeface.Digital && color.equals("#FFFFFF", ignoreCase = true) &&
+internal fun ClockAppearance.hasMeasuredStockClockReadout(allowSeconds: Boolean = false): Boolean =
+    !twentyFourHour && (!seconds || allowSeconds) && font == ClockTypeface.Digital && color.equals("#FFFFFF", ignoreCase = true) &&
         glow && glowColor.equals("#FF7A1A", ignoreCase = true) && glowStrength == 0.72f &&
         shadow && shadowColor.equals("#000000", ignoreCase = true) && shadowStrength == 0.42f &&
         shadowDirection == 45f && shadowDistance == 10f && shadowFeather == 8f &&
@@ -512,7 +514,9 @@ private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = f
     }
     var readoutOrigin by remember { mutableStateOf(Offset.Zero) }
     var glyphBounds by remember { mutableStateOf<Rect?>(null) }
-    val captureBounds = if (cachedReadout) {
+    val retainLiveSeconds = cachedReadout && appearance.seconds && LocalView.current.isHardwareAccelerated
+    val useBitmap = cachedReadout && !retainLiveSeconds
+    val captureBounds = if (useBitmap) {
         val margin = with(density) {
             val glowBlur = if (appearance.glow) 4f * 16f * appearance.glowStrength else 0f
             val shadow = if (appearance.shadow) appearance.shadowDistance + 4f * appearance.shadowFeather else 0f
@@ -521,8 +525,13 @@ private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = f
         }
         glyphBounds?.translate(-readoutOrigin)?.inflate(margin)
     } else null
-    val observeOrigin = if (cachedReadout) Modifier.onGloballyPositioned { readoutOrigin = it.positionInRoot() } else Modifier
-    val capture = if (captureBounds != null) cachedClockGlyphs(time, period, appearance, captureBounds) else Modifier
+    val observeOrigin = if (useBitmap) Modifier.onGloballyPositioned { readoutOrigin = it.positionInRoot() } else Modifier
+    val capture = when {
+        // Keep the existing native glyph layer through live second changes, avoiding a new bitmap snapshot each second.
+        retainLiveSeconds -> Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        captureBounds != null -> cachedClockGlyphs(time, period, appearance, captureBounds)
+        else -> Modifier
+    }
     BoxWithConstraints(
         modifier = Modifier.fillMaxSize().then(observeOrigin).then(capture)
             .padding(horizontal = 8.dp).clearAndSetSemantics { contentDescription = spoken },
@@ -552,7 +561,7 @@ private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = f
                 label = "Clock yaw",
             )
         } else null
-        val observeGlyphs = if (cachedReadout) Modifier.onGloballyPositioned { glyphBounds = it.boundsInRoot() } else Modifier
+        val observeGlyphs = if (useBitmap) Modifier.onGloballyPositioned { glyphBounds = it.boundsInRoot() } else Modifier
         val orientation = observeGlyphs.graphicsLayer { rotationY = rotation?.value ?: 0f }
         if (leadingPeriod) {
             // DSEG uses fixed Latin digits and AM/PM. Mirror the surrounding

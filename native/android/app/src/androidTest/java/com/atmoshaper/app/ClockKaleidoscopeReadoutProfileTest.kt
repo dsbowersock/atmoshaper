@@ -31,6 +31,16 @@ class ClockKaleidoscopeReadoutProfileTest {
     }
 
     @Test
+    fun kaleidoscopeCanIncludeLiveSecondsWithoutWideningOtherReadoutSettings() {
+        val seconds = stock.copy(seconds = true)
+        assertFalse(seconds.hasMeasuredStockClockReadout())
+        assertTrue(seconds.hasMeasuredStockClockReadout(allowSeconds = true))
+        assertFalse(seconds.copy(twentyFourHour = true).hasMeasuredStockClockReadout(allowSeconds = true))
+        assertFalse(seconds.copy(font = ClockTypeface.Sans).hasMeasuredStockClockReadout(allowSeconds = true))
+        assertFalse(seconds.copy(glow = false).hasMeasuredStockClockReadout(allowSeconds = true))
+    }
+
+    @Test
     fun keepsInactiveSavedEffectsAndOtherPreferencesEligible() {
         assertTrue(
             stock.copy(

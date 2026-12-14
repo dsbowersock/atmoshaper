@@ -27,7 +27,8 @@ const expectedSignedInCartTriggerName = isBrowserQaDatabaseTargetAuthorized(proc
 async function expectStockNote8KaleidoscopeGuidance(observation: Locator) {
   await expect(observation).toContainText("about 31 distinct background updates per second at five checkpoints during a 20-minute fullscreen landscape test at stock background settings with Motion On")
   await expect(observation).toContainText("the stock Clock readout appearance, including its default glow, 12-hour digital digits and seconds hidden, at an 846 × 412 CSS-pixel viewport at DPR 3.5")
-  await expect(observation).toContainText("One used 24-hour time with seconds hidden. The other used 12-hour time with seconds shown.")
+  await expect(observation).toContainText("12-hour digital digits with seconds shown, the updated renderer drew about 31 distinct background updates per second at six checkpoints through 20 minutes")
+  await expect(observation).toContainText("A separate short test with 24-hour time and seconds hidden drew about eight background frames per second.")
 }
 
 type CartItem = {

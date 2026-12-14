@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-14 — Stock Note 8 Kaleidoscope Rays with seconds shown
+
+Retained the installed native digit layer on the measured stock profile to avoid copying a new digit bitmap each second. At startup and minutes 1, 5, 10, 15 and 20 on Android 9 and WebView 119.0.6045.67, the signed build drew 31.13–31.32 distinct updates per second. Shared glyph shapes matched in the native captures, settings and access survived reopen, and the original Clock was restored.
+
 ## 2026-12-14 — Demanding Note 8 Kaleidoscope Rays and compatibility
 
 Prepared the current and upcoming Clock glyphs before revealing the dispersed Screen renderer, while preserving the preset and elapsed motion. The signed `dd5d43b6` build completed the demanding 20-minute Note 8 profile and the observed Eastern hour rollover. Updated the picker and acquisition guidance with the measured profile and identified the six-presentation result as the original renderer. Scoped review corrections and their own acceptance checks are ongoing. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-demanding-kaleidoscope-rays)
