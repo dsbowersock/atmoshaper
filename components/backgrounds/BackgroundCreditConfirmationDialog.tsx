@@ -35,7 +35,7 @@ export function BackgroundCreditConfirmationDialog({
   clockTrialBackground?: BackgroundDefinition
   trial: ReturnType<typeof useClockBackgroundTrial>
 }) {
-  const { state, redeemCredit } = useBackgroundCommerce()
+  const { state, signedIn, redeemCredit } = useBackgroundCommerce()
   const [confirmed, setConfirmed] = useState(false)
   const [errorMessage, setErrorMessage] = useState("")
   const idempotencyKey = useRef("")
@@ -50,9 +50,11 @@ export function BackgroundCreditConfirmationDialog({
 
   if (!background) return null
   const pending = state.pendingAction?.action === "redeem-credit"
+  const creditBalance = state.snapshot?.creditBalance
+  const canUseCredit = signedIn && typeof creditBalance === "number" && creditBalance > 0
 
   const submit = async () => {
-    if (!confirmed || !idempotencyKey.current) return
+    if (!confirmed || !canUseCredit || pending || !idempotencyKey.current) return
     setErrorMessage("")
     try {
       await redeemCredit(background.id, idempotencyKey.current)
@@ -83,7 +85,7 @@ export function BackgroundCreditConfirmationDialog({
         <ClockBackgroundPurchaseNotice
           backgrounds={[background]}
           canTry={Boolean(clockTrialBackground)}
-          continuation="You can still use a credit for another device."
+          continuation={canUseCredit ? "You can still use a credit for another device." : undefined}
         />
         {clockTrialBackground && (
           <Button type="button" variant="outline" disabled={pending}
@@ -95,6 +97,7 @@ export function BackgroundCreditConfirmationDialog({
           <input
             type="checkbox"
             checked={confirmed}
+            disabled={!canUseCredit || pending}
             onChange={(event) => setConfirmed(event.target.checked)}
             className="mt-0.5 size-4"
           />
@@ -102,6 +105,8 @@ export function BackgroundCreditConfirmationDialog({
         </label>
         {errorMessage ? (
           <p role="alert" className="text-sm text-destructive">{errorMessage}</p>
+        ) : creditBalance === 0 ? (
+          <p role="status" className="text-sm text-muted-foreground">No purchase credits remain.</p>
         ) : null}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -109,7 +114,7 @@ export function BackgroundCreditConfirmationDialog({
           </Button>
           <Button
             type="button"
-            disabled={!confirmed || pending}
+            disabled={!confirmed || !canUseCredit || pending}
             onClick={() => void submit()}
           >
             {pending ? "Using credit..." : "Use credit"}
