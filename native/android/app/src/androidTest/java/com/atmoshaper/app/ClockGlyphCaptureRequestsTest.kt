@@ -39,4 +39,19 @@ class ClockGlyphCaptureRequestsTest {
         assertTrue(captures.isCurrent(current))
         assertNull(captures.begin(resized))
     }
+
+    @Test
+    fun staleFailureDoesNotEraseTheCurrentCaptureRetry() {
+        val captures = ClockGlyphCaptureRequests()
+        val superseded = checkNotNull(captures.begin(size))
+        val current = checkNotNull(captures.begin(resized))
+
+        captures.fail(current)
+        captures.fail(superseded)
+
+        val retry = checkNotNull(captures.begin(resized))
+        assertTrue(retry.retry)
+        assertTrue(captures.isCurrent(retry))
+        assertNull(captures.begin(resized))
+    }
 }
