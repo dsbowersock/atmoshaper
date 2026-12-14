@@ -9,13 +9,38 @@ const path = "app/calendar/handoffs/actions.ts"
 const git = {
   tree: (sha) => new Map([[path, sha === base ? "before" : sha === skipped ? "unreviewed" : "after"]]),
   isAncestor: (from, to) => [base, skipped, head].indexOf(from) <= [base, skipped, head].indexOf(to),
+  resolveCommit: (prefix) => [base, skipped, head].find((sha) => sha.startsWith(prefix)),
 }
 const codexUser = { login: "chatgpt-codex-connector[bot]", type: "Bot" }
 const rabbitUser = { login: "coderabbitai[bot]", type: "Bot" }
 
-function codexComment({ sha = head, unresolved = false, user = codexUser } = {}) {
-  const state = { code_review: { commit_sha: sha, has_unresolved_findings: unresolved, status: "completed" } }
-  return { user, updated_at: "2026-12-03T16:39:00Z", body: `<!-- codex-review-state:v1 ${JSON.stringify(state)} -->` }
+const codexApp = { slug: "chatgpt-codex-connector" }
+
+function codexComment({ sha = head, unresolved = false, anyFindings, status = "completed", user = codexUser } = {}) {
+  const state = { code_review: { commit_sha: sha, has_unresolved_findings: unresolved, has_any_findings: anyFindings, status } }
+  return {
+    user,
+    performed_via_github_app: codexApp,
+    updated_at: "2026-12-03T16:39:00Z",
+    body: `<!-- codex-review-state:v1 ${JSON.stringify(state)} -->`,
+  }
+}
+
+function codexPublicComment({ sha = head, ...metadata } = {}) {
+  return {
+    id: 401,
+    user: codexUser,
+    performed_via_github_app: codexApp,
+    created_at: "2026-12-03T16:38:58Z",
+    updated_at: "2026-12-03T16:38:58Z",
+    body: [
+      "<!-- codex-review-receipt:v1 -->",
+      "Codex Review: Didn't find any major issues. Keep it up!",
+      "**Reviewed commit:** `" + sha.slice(0, 10) + "`",
+      "<details><summary>About Codex</summary></details>",
+    ].join("\n\n"),
+    ...metadata,
+  }
 }
 
 function rabbitComment({ from = base, to = head, note = "" } = {}) {
@@ -33,8 +58,10 @@ function rabbitComment({ from = base, to = head, note = "" } = {}) {
   }
 }
 
-function verify(comments, paths = [path]) {
-  return evaluateReviews({ pr: { number: 176, head: { sha: head } }, mergeBase: base, paths, comments, reviews: [] }, git)
+function verify(comments, paths = [path], { reviewThreads, reviews = [], evidenceGit = git } = {}) {
+  return evaluateReviews({
+    pr: { number: 176, head: { sha: head } }, mergeBase: base, paths, comments, reviews, reviewThreads,
+  }, evidenceGit)
 }
 
 test("an unresolved current Codex finding blocks a PR despite completed CodeRabbit", () => {
@@ -46,6 +73,65 @@ test("an unresolved current Codex finding blocks a PR despite completed CodeRabb
 test("stale or impersonated Codex metadata cannot clear the gate", () => {
   assert.equal(verify([codexComment({ sha: skipped }), rabbitComment()]).passed, false)
   assert.equal(verify([codexComment({ user: { ...codexUser, type: "User" } }), rabbitComment()]).passed, false)
+})
+
+test("a fresh authenticated public Codex receipt corroborates a null exact machine disposition", () => {
+  const machine = codexComment({ unresolved: null, anyFindings: null })
+  const receipt = codexPublicComment()
+  const result = verify([machine, receipt, rabbitComment()], [path], { reviewThreads: [] })
+  assert.equal(result.passed, true)
+  assert.equal(result.codexReviewCommentId, receipt.id)
+  assert.match(formatReviewSummary({ head, mergeBase: base, result }), /Codex completed state corroborated/)
+  const gap = verify([machine, receipt], [path], { reviewThreads: [] })
+  assert.equal(gap.passed, false)
+  assert.deepEqual(gap.uncovered, [path])
+})
+
+test("a null disposition blocks on missing evidence, wrong app, edits, stale receipts or ambiguous commits", () => {
+  const machine = codexComment({ unresolved: null, anyFindings: null })
+  const receipt = codexPublicComment()
+  const evidence = { reviewThreads: [] }
+  const cases = [
+    [machine, null],
+    [codexComment({ unresolved: null }), receipt],
+    [codexComment({ unresolved: null, anyFindings: true }), receipt],
+    [codexComment({ unresolved: null, anyFindings: null, status: "running" }), receipt],
+    [{ ...machine, performed_via_github_app: undefined }, receipt],
+    [machine, codexPublicComment({ sha: skipped })],
+    [machine, codexPublicComment({ performed_via_github_app: { slug: "other-app" } })],
+    [machine, codexPublicComment({ user: { ...codexUser, type: "User" } })],
+    [machine, codexPublicComment({ updated_at: "2026-12-03T16:38:59Z" })],
+    [machine, codexPublicComment({ created_at: "2026-12-03T16:31:00Z", updated_at: "2026-12-03T16:31:00Z" })],
+    [machine, codexPublicComment({ body: receipt.body.replace("Didn't find any major issues.", "Found an issue.") })],
+  ]
+  for (const [state, publicComment] of cases) {
+    assert.equal(verify([state, ...(publicComment ? [publicComment] : []), rabbitComment()], [path], evidence).passed, false)
+  }
+  assert.equal(verify([machine, receipt, rabbitComment()]).passed, false, "Inline review evidence was never collected")
+  assert.equal(verify([machine, receipt, rabbitComment()], [path], {
+    ...evidence, evidenceGit: { ...git, resolveCommit: () => undefined },
+  }).passed, false)
+})
+
+test("an exact Codex finding cannot be overridden by an otherwise valid public receipt", () => {
+  const receipt = codexPublicComment()
+  const machine = codexComment({ unresolved: null, anyFindings: null })
+  assert.equal(verify([codexComment({ unresolved: true }), receipt, rabbitComment()], [path], {
+    reviewThreads: [],
+  }).passed, false)
+  const thread = (original, isResolved) => ({
+    isResolved,
+    comments: { nodes: [{ author: { __typename: "Bot", login: codexApp.slug }, originalCommit: { oid: original } }] },
+  })
+  for (const finding of [thread(head, false), thread(head, true), thread(skipped, false)]) {
+    assert.equal(verify([machine, receipt, rabbitComment()], [path], { reviewThreads: [finding] }).passed, false)
+  }
+  assert.equal(verify([machine, receipt, rabbitComment()], [path], {
+    reviewThreads: [], reviews: [{ user: codexUser, commit_id: head, state: "CHANGES_REQUESTED" }],
+  }).passed, false)
+  assert.equal(verify([machine, receipt, rabbitComment()], [path], {
+    reviewThreads: [thread(skipped, true)],
+  }).passed, true)
 })
 
 test("pending CodeRabbit and a correction with an unreviewed starting blob leave gaps", () => {
