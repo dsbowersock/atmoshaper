@@ -2266,9 +2266,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       })
       await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
       await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
-      await shimmerGpu.evaluate(canvas => {
-        const fallback = canvas.previousElementSibling.getContext("2d")
-        Object.defineProperty(fallback, "isContextLost", { value: () => true })
+      const healthyShimmerGpu = await shimmerGpu.elementHandle()
+      await healthyShimmerGpu.evaluate(canvas => {
+        const fallback = canvas.previousElementSibling
+        Object.defineProperty(fallback.getContext("2d"), "isContextLost", { value: () => true })
+        fallback.dispatchEvent(new Event("contextlost", { cancelable: true }))
+      })
+      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+      await expect(shimmerGpu).toBeVisible()
+      assert.equal(await healthyShimmerGpu.evaluate(canvas => canvas.isConnected), true)
+      assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Shimmer keeps its healthy GPU frame when the hidden Canvas is lost")
+      await effectPage.evaluate(() => {
         Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 })
         window.dispatchEvent(new Event("resize"))
       })
