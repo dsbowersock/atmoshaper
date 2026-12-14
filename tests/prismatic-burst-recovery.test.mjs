@@ -24,7 +24,8 @@ function compile(file, globals, require) {
 
 /** Drive the public canvas and render callback with controlled animation,
  * WebGL allocation, and React effect commit boundaries. */
-function fixture({ hasContext = true, initialFailure = false, initialLoss = false, note8 = false, previousTools = false, attested = true, incompleteResolve = false, failFirstResolve = false } = {}) {
+function fixture({ hasContext = true, initialFailure = false, initialLoss = false, gpuFences = false, installed = false,
+  note8 = false, previousTools = false, attested = true, incompleteResolve = false, failFirstResolve = false } = {}) {
   const canvas = new EventTarget()
   canvas.style = { opacity: "", willChange: "" }
   const note8Viewport = note8 || previousTools
@@ -48,12 +49,20 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   let storageDenials = 0
   let gradientDenials = 0
   let boundBuffer
+  let fenceCount = 0
+  let fencesSignaled = false
   let currentShader
   let gradient
   let uniforms = {}
   const draws = []
   const gl = new Proxy({
-    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, NO_ERROR: 0,
+    VERTEX_SHADER: 1, FRAGMENT_SHADER: 2, NO_ERROR: 0, TIMEOUT_EXPIRED: 3, ALREADY_SIGNALED: 4,
+    canvas,
+    get drawingBufferWidth() { return canvas.width },
+    get drawingBufferHeight() { return canvas.height },
+    fenceSync() { return { id: ++fenceCount } },
+    clientWaitSync() { return fencesSignaled ? this.ALREADY_SIGNALED : this.TIMEOUT_EXPIRED },
+    getBufferSubData(_target, _offset, pixels) { pixels.fill(255) },
     isContextLost: () => lost,
     createShader(type) {
       if (lost) return null
@@ -87,6 +96,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
       boundBuffer.size = vertices.byteLength
     },
     getBufferParameter: () => boundBuffer?.size ?? 0,
+    getParameter: () => boundBuffer ?? null,
     getAttribLocation: () => 0,
     getUniformLocation: (_, name) => name,
     getError() { const last = error; error = 0; return last },
@@ -141,6 +151,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   const document = Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false,
     fullscreenElement: note8 ? null : fullscreenElement })
   const globals = { window, document, performance: { now: () => now },
+    requestAnimationFrame: window.requestAnimationFrame, cancelAnimationFrame: window.cancelAnimationFrame,
     navigator: { userAgent: note8Viewport ? `Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36${previousTools && attested ? " AtmoShaperNote8Kaleidoscope/1 AtmoShaperNativeTimer/1" : ""}`
       : "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
     ResizeObserver: class { observe() {} disconnect() {} } }
@@ -170,7 +181,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     react,
     "react/jsx-runtime": { jsx(_tag, { ref }) { ref.current = canvas } },
     "./observe-webgl-first-draw": { canObserveWebGlBitmap: () => false },
-    "./observe-webgl-trial-frame": { hasVisibleWebGLTrialPixels: () => true,
+    "./observe-webgl-trial-frame": gpuFences ? compile("observe-webgl-trial-frame.ts", globals) : { hasVisibleWebGLTrialPixels: () => true,
       observeWebGLTrialFrame: (_context, _validate, report) => ({
         isPending: () => false, dispose() {}, sample() { report(true) },
       }) },
@@ -198,11 +209,18 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     return stubs[id]
   }).default
   const readiness = []
-  const report = ready => readiness.push(ready)
+  const installedStatuses = []
+  const report = ready => {
+    readiness.push(ready)
+    if (installed && ready) installedStatuses.push({ status: "ready", draws: draws.length })
+  }
+  const reportInstalledFailure = () => installedStatuses.push({ status: "failed", draws: draws.length })
   const glyphs = []
   const prepareGlyphs = prepare => glyphs.push(prepare)
   return {
-    draws, readiness, glyphs, canvasStyle: canvas.style,
+    draws, readiness, installedStatuses, glyphs, canvasStyle: canvas.style,
+    get fenceCount() { return fenceCount },
+    signalFences() { fencesSignaled = true },
     setFullscreen(fullscreen) {
       document.fullscreenElement = fullscreen ? fullscreenElement : null
       document.dispatchEvent(new Event("fullscreenchange"))
@@ -232,12 +250,13 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     denyStorage(count) { storageDenials = count },
     denyGradient(count) { gradientDenials = count },
     render(options = note8 ? installedStock : measured, installedPrismaticBurstFullscreen, reduceMotion = false,
-      note8Screen = previousTools, note8ClockGlyphsReady = true) {
+      note8Screen = previousTools, note8ClockGlyphsReady = true, note8TwentyFourHourPacing = false) {
       index = 0
       commits = []
       component({ massageLabPrismaticBurst: options, prismaticBurstClockDemandingShader: true, onRenderReadyChange: report,
         installedPrismaticBurstFullscreen, reduceMotion, prismaticBurstNote8Screen: note8Screen,
-        note8ClockGlyphsReady, onNote8ClockGlyphPreparation: prepareGlyphs })
+        note8ClockGlyphsReady, note8TwentyFourHourPacing, onNote8ClockGlyphPreparation: prepareGlyphs,
+        onInstalledPrismaticBurstFailure: installed ? reportInstalledFailure : undefined })
       for (const { id } of commits) hooks[id]?.cleanup?.()
       for (const { id, deps, setup } of commits) hooks[id] = { deps, cleanup: setup() }
     },
@@ -468,6 +487,49 @@ test("the Note 8 cube uses native fullscreen, preserves the timeline, and paces 
   assert.equal(effect.draws.at(-1).kind, "authored")
   assert.equal(effect.note8Allocations, 1)
   effect.unmount()
+})
+
+test("the installed Clock reports a completed first draw or terminal buffer allocation failure", () => {
+  const healthy = fixture({ installed: true })
+  healthy.render(undefined, undefined, true)
+  assert.deepEqual(healthy.installedStatuses, [{ status: "ready", draws: 1 }])
+  healthy.unmount()
+
+  const allocationFailure = fixture({ installed: true })
+  allocationFailure.denyStorage(1)
+  allocationFailure.render()
+  assert.deepEqual(allocationFailure.installedStatuses, [{ status: "failed", draws: 0 }])
+  assert.deepEqual(allocationFailure.readiness, [])
+  allocationFailure.unmount()
+})
+
+test("a real resize can verify a still after the first GPU fence expires", () => {
+  const effect = fixture({ gpuFences: true })
+  effect.render(undefined, undefined, true)
+  assert.equal(effect.fenceCount, 1)
+  effect.advanceFrame(3501)
+  assert.deepEqual(effect.readiness, [])
+
+  effect.setSize(795, 384)
+  assert.equal(effect.fenceCount, 2, "The new backing samples even though the old verifier stopped")
+  effect.signalFences()
+  effect.advanceFrame(16)
+  assert.deepEqual(effect.readiness, [true])
+  effect.unmount()
+})
+
+test("the 24-hour Note 8 renderer draws at 31 ms without changing elapsed shader time", () => {
+  for (const paceTwentyFourHour of [false, true]) {
+    const effect = fixture({ note8: true })
+    effect.render(undefined, true, false, false, true, paceTwentyFourHour)
+    effect.advanceFrame(16)
+    const afterAnchor = effect.draws.length
+    effect.advanceFrame(31)
+    assert.equal(effect.draws.length, afterAnchor + Number(paceTwentyFourHour))
+    assert.equal(effect.draws.at(-1).kind, "note8")
+    assert.equal(effect.draws.at(-1).uniforms.uTime, paceTwentyFourHour ? 0.047 : 0.016)
+    effect.unmount()
+  }
 })
 
 test("a Note 8 cube draw error restores the authored path on the same frame", () => {

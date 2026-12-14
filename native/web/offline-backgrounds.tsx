@@ -101,7 +101,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
     && /Version\/4\.0 Chrome\/119\.0\.6045\.67(?:\s|$)/.test(navigator.userAgent)
     && (descentColors === "#737373:#FFFFFF" || descentColors === "#F083B7:#79E5FA")
     ? "instanced" : undefined
-  const prismaticBurstInstalledProfile = installedPrismaticBurstFullscreen !== undefined && clockRenderer && entry.id === "massage-lab-prismatic-burst" && motion && !reduce
+  const installedPrismaticBurstClock = clockRenderer && entry.id === "massage-lab-prismatic-burst"
+  const prismaticBurstInstalledProfile = installedPrismaticBurstFullscreen !== undefined && installedPrismaticBurstClock && motion && !reduce
     && (/Version\/4\.0 Chrome\/158\.0\.8127\.92(?:\s|$)/.test(navigator.userAgent)
       || isMeasuredNote8PrismaticHost(window.location, navigator.userAgent))
     && mainColor.toLowerCase() === "#8a5cf6" && orbColor.toLowerCase() === "#ec4899"
@@ -118,7 +119,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
   const dottedGlowClockWebGL = clockRenderer && entry.id === "massage-lab-dotted-glow"
   const installedConstellationsClock = clockRenderer && entry.id === "massage-lab-galaxy"
   const requiresFirstDraw = Boolean(onReady && (installedConstellationsClock || starlightClockWebGL
-    || dottedGlowClockWebGL || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
+    || dottedGlowClockWebGL || installedPrismaticBurstClock || PATTERNED_ACTIVE_RENDERER_IDS.has(entry.id)))
   const onRenderReadyChange = useCallback((ready: boolean) => {
     if (ready) onReady?.()
   }, [onReady])
@@ -176,6 +177,7 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       onDescentClockFailure={descentCompositorViewport ? onFailed : undefined}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
+      onInstalledPrismaticBurstFailure={installedPrismaticBurstClock ? onFailed : undefined}
       note8TwentyFourHourPacing={prismaticBurstInstalledProfile && note8TwentyFourHourPacing
         && isMeasuredNote8PrismaticHost(window.location, navigator.userAgent)}
       installedConstellationsFullscreen={constellationsInstalledProfile ? installedConstellationsFullscreen && motion && !reduce : undefined}

@@ -175,6 +175,8 @@ export interface BackgroundEffectProps extends BackgroundRendererLifecycleProps 
   onNote8ClockGlyphPreparation?: (prepare: boolean) => void
   /** Present only for the measured installed host and saved palette, including its windowed state. */
   installedPrismaticBurstFullscreen?: boolean
+  /** Reports terminal setup failure for installed Kaleidoscope Rays. */
+  onInstalledPrismaticBurstFailure?: () => void
   /** Cadence for stock 24-hour Seconds Off in the measured installed Note 8 Clock. */
   note8TwentyFourHourPacing?: boolean
   /** Exact Note 8 native fullscreen profile verified by the Android Clock bridge. */

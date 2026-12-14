@@ -290,6 +290,7 @@ ${demanding ? `      if (rayPattern != 0.0) {
 export default function MassageLabPrismaticBurstBackground({
   className,
   onRenderReadyChange,
+  onInstalledPrismaticBurstFailure,
   reduceMotion = false,
   prismaticBurstClockStockShader = false,
   prismaticBurstClockDemandingShader = false,
@@ -365,6 +366,7 @@ export default function MassageLabPrismaticBurstBackground({
     })
 
     if (!canvas || !gl) {
+      onInstalledPrismaticBurstFailure?.()
       return undefined
     }
 
@@ -377,7 +379,10 @@ export default function MassageLabPrismaticBurstBackground({
       authored = null
       recovery.status = "lost"
     }
-    if (!authored && recovery.status === "healthy") return undefined
+    if (!authored && recovery.status === "healthy") {
+      onInstalledPrismaticBurstFailure?.()
+      return undefined
+    }
     let resources = authored
     let stock: PrismaticBurstResources | null | undefined
     let installedGradient: PrismaticBurstResources | null | undefined
@@ -432,12 +437,15 @@ export default function MassageLabPrismaticBurstBackground({
       if (ready) awaitingResizedFrame = false
       onRenderReadyChange?.(ready)
     }
-    const createGpuReadiness = () => onRenderReadyChange
+    // Trials additionally prove visible pixels. Installed Clock only needs
+    // the first accepted draw and does not sample its measured animation.
+    const verifyTrialFrame = onRenderReadyChange && !onInstalledPrismaticBurstFailure
+    const createGpuReadiness = () => verifyTrialFrame
       ? observeWebGLTrialFrame(gl, pixels => hasVisibleWebGLTrialPixels(pixels, { minimumChannel: 1 }), reportReady)
       : undefined
     let gpuReadiness: ReturnType<typeof createGpuReadiness>
     let fallbackFrame = 0
-    const createBitmapReadiness = () => onRenderReadyChange && canObserveWebGlBitmap()
+    const createBitmapReadiness = () => verifyTrialFrame && canObserveWebGlBitmap()
       ? observeWebGlFirstDraw(gl, reportReady, {
         fallbackOnResize: true,
         fallbackOnDrawError: true,
@@ -478,7 +486,9 @@ export default function MassageLabPrismaticBurstBackground({
         // including when the animation keeps running through the resize.
         const verifyReplacement = rendererReady || awaitingResizedFrame
         const replaceBitmapSample = verifyReplacement || (mayUseCompactScreen && readiness !== undefined)
-        const replaceGpuSample = gpuReadiness && (verifyReplacement || gpuReadiness.isPending())
+        // A stopped fence cannot accept the new backing even when the
+        // old backing never became ready and no longer has a pending sample.
+        const replaceGpuSample = gpuReadiness !== undefined
         if (verifyReplacement) awaitingResizedFrame = true
         if (replaceBitmapSample) readiness?.release()
         if (replaceGpuSample) gpuReadiness?.dispose()
@@ -726,6 +736,9 @@ export default function MassageLabPrismaticBurstBackground({
           renderPrismaticBurst(gl, authored, width, height, time, smooth, options)
         }
       }
+      if (onInstalledPrismaticBurstFailure && !rendererReady && !gl.isContextLost() && gl.getError() === gl.NO_ERROR) {
+        reportReady(true)
+      }
       const shouldContinue = willContinue(animate)
       // Bitmap verification can install the GPU observer after a failed draw.
       // The new observer must wait for a separate frame.
@@ -895,7 +908,7 @@ export default function MassageLabPrismaticBurstBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [mayUseInstalled, onNote8ClockGlyphPreparation, onRenderReadyChange, options, prismaticBurstClockDemandingShader, prismaticBurstClockStockShader, prismaticBurstNote8Screen, reduceMotion])
+  }, [mayUseInstalled, onInstalledPrismaticBurstFailure, onNote8ClockGlyphPreparation, onRenderReadyChange, options, prismaticBurstClockDemandingShader, prismaticBurstClockStockShader, prismaticBurstNote8Screen, reduceMotion])
 
   const mixBlendMode = options.mixBlendMode === "none" ? undefined : options.mixBlendMode
 
