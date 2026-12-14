@@ -41,7 +41,11 @@ resolved review conversations, and passing `qa` on main. The
 status to the checked PR head. It verifies a completed Codex receipt for that
 head and CodeRabbit's reviewed source transitions starting at the actual merge
 base. Open **Details** on the status for the Actions summary with the checked
-head and merge base, any uncovered paths and the next action. The step log
+head and merge base, any uncovered paths and the next action. If a completed
+Codex machine receipt leaves both findings fields null, the check requires the
+same GitHub app’s fresh public receipt for the exact commit and verifies that
+Codex left no findings on that commit or unresolved review threads. Missing or conflicting evidence keeps
+the gate closed. The step log
 has the full lists. Rerun from GitHub Actions if a receipt or correction has
 arrived without triggering a check. Prose-only changes are exempt from app receipts
 under this check.

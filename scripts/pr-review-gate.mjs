@@ -7,7 +7,8 @@ import {
 
 const repository = "dsbowersock/atmoshaper"
 const context = "AtmoShaper review coverage"
-const codex = "chatgpt-codex-connector[bot]"
+const codexApp = "chatgpt-codex-connector"
+const codex = `${codexApp}[bot]`
 const rabbit = "coderabbitai[bot]"
 const clockSnapshotPaths = new Set([
   "tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-desktop-chromium-linux.png",
@@ -37,9 +38,63 @@ function codexReviewFor(comments, head) {
     const marker = /<!-- codex-review-state:v1 (\{[^\n]+\}) -->/.exec(comment.body ?? "")
     if (!marker) continue
     const review = JSON.parse(marker[1]).code_review
-    if (review?.commit_sha === head) return review
+    if (review?.commit_sha === head) return { review, comment }
   }
   return null
+}
+
+function isCodexAppComment(comment) {
+  return isBot(comment, codex) && comment.performed_via_github_app?.slug === codexApp
+}
+
+function needsCodexPublicReceipt(state) {
+  return state?.review.status === "completed" && state.review.has_unresolved_findings === null
+    && state.review.has_any_findings === null && isCodexAppComment(state.comment)
+}
+
+/** Corroborate a missing disposition with the same app's fresh, unedited receipt.
+ * The machine comment supplies the full commit and the public comment must
+ * resolve to that exact commit. Any exact-commit Codex finding blocks this path.
+ */
+function codexPublicReceipt({ state, head, comments, reviews, reviewThreads, resolveCommit }) {
+  if (!needsCodexPublicReceipt(state) || !Array.isArray(reviewThreads)) return null
+  const hasInlineFinding = reviewThreads.some((thread) => {
+    const first = thread.comments.nodes[0]
+    if (first?.author?.__typename !== "Bot" || first.author.login !== codexApp) return false
+    // GitHub can attach an old comment to the current diff. Its original
+    // commit and the thread's resolution describe the actual finding.
+    const original = first.originalCommit?.oid
+    return thread.isResolved !== true || !original || original === head
+  })
+  const hasReviewFinding = reviews.some((item) =>
+    isBot(item, codex) && item.commit_id === head && (item.state === "CHANGES_REQUESTED" || item.body?.trim()))
+  if (hasInlineFinding || hasReviewFinding) return null
+
+  const completedAt = Date.parse(state.comment.updated_at)
+  // The connector publishes the public receipt immediately before updating
+  // machine state. Bind receipts from retries of the same SHA to that completion.
+  const maximumPublicationDelayMs = 60_000
+  const candidates = []
+  for (const comment of comments) {
+    if (!isCodexAppComment(comment)) continue
+    const delay = completedAt - Date.parse(comment.created_at)
+    if (!(delay >= 0 && delay <= maximumPublicationDelayMs)) continue
+    const blocks = comment.body?.trim().split(/\r?\n\r?\n/)
+    if (blocks?.[0] !== "<!-- codex-review-receipt:v1 -->") continue
+    const receiptHead = /^\*\*Reviewed commit:\*\* `([a-f0-9]{10})`$/.exec(blocks[2])?.[1]
+    if (receiptHead !== head.slice(0, 10)) continue
+    candidates.push({ comment, conclusion: blocks[1] })
+  }
+  // Two receipts inside the same short window cannot be paired to this
+  // completion because the connector does not expose a shared review ID.
+  if (candidates.length !== 1 || resolveCommit?.(head.slice(0, 10)) !== head) return null
+  const [{ comment, conclusion }] = candidates
+  return comment.created_at === comment.updated_at
+    && /^Codex Review: Didn't find any major issues\.[^\r\n]*$/.test(conclusion) ? comment : null
+}
+
+function resolveCommit(prefix) {
+  return readGit(["rev-parse", "--verify", `${prefix}^{commit}`]).trim()
 }
 
 function isProse(path) {
@@ -47,20 +102,28 @@ function isProse(path) {
 }
 
 /** Compare reviewed file transitions from the actual merge base to PR head. */
-export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git = {
+export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, reviewThreads }, git = {
   isAncestor: isGitAncestor,
   tree: (sha) => readGitTree(sha, { states: true, optional: true }),
+  resolveCommit,
 }) {
   const head = pr.head.sha
   const sourcePaths = paths.filter((path) => !isProse(path))
   if (!sourcePaths.length) return { passed: true, code: "prose-only", uncovered: [] }
 
   const currentCodex = codexReviewFor(comments, head)
-  if (currentCodex?.status !== "completed") {
+  if (currentCodex?.review.status !== "completed") {
     return { passed: false, code: "Codex review missing or unfinished for this head", uncovered: [] }
   }
-  if (currentCodex.has_unresolved_findings !== false) {
+  const unresolved = currentCodex.review.has_unresolved_findings
+  if (unresolved === true) {
     return { passed: false, code: "Codex still reports unresolved findings", uncovered: [] }
+  }
+  const publicReceipt = unresolved === false ? null : codexPublicReceipt({
+    state: currentCodex, head, comments, reviews, reviewThreads, resolveCommit: git.resolveCommit,
+  })
+  if (unresolved !== false && !publicReceipt) {
+    return { passed: false, code: "Codex review conclusion unverified for this head", uncovered: [] }
   }
 
   const trees = new Map()
@@ -112,6 +175,7 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews }, git
     code: uncovered.length ? "CodeRabbit coverage incomplete" : "Review coverage verified",
     uncovered,
     reviewedRanges: [...reviewedRanges].sort(),
+    ...(publicReceipt ? { codexReviewCommentId: publicReceipt.id } : {}),
     ...(visuallyReviewed.length ? { visuallyReviewed, visualReviewCommentId: approval.id } : {}),
   }
 }
@@ -140,7 +204,9 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
   } else if (!result.reviewedRanges) {
     const nextAction = result.code === "Codex still reports unresolved findings"
       ? "Resolve the Codex findings and request a review of the final head."
-      : "Request a Codex review of the current head and wait for its completed receipt."
+      : result.code === "Codex review conclusion unverified for this head"
+        ? "Check the current Codex receipt and review conversations, then rerun the trusted workflow."
+        : "Request a Codex review of the current head and wait for its completed receipt."
     lines.push(result.code + ".", "", nextAction, "CodeRabbit coverage is evaluated after Codex clears this gate.")
   } else {
     const { uncovered, reviewedRanges } = result
@@ -149,6 +215,9 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
       "",
       `Accepted CodeRabbit commit ranges: **${reviewedRanges.length}**.`,
     )
+    if (result.codexReviewCommentId) {
+      lines.push("", `Codex completed state corroborated by its exact-commit review receipt (comment ${result.codexReviewCommentId}).`)
+    }
     if (reviewedRanges.length) lines.push("", textBlock(reviewedRanges.slice(0, 20)))
     if (result.visuallyReviewed?.length) {
       lines.push("", `Owner visual review on PR #262 (comment ${result.visualReviewCommentId}).`, textBlock(result.visuallyReviewed))
@@ -193,12 +262,48 @@ async function pages(path, token) {
   }
 }
 
-function gitEvidence(pr, comments, reviews) {
+/** Read the actual conversation resolution and original commit for Codex findings. */
+async function codexReviewThreads(number, head, token) {
+  const query = `query CodexReviewThreads($owner: String!, $name: String!, $number: Int!, $cursor: String) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        headRefOid
+        reviewThreads(first: 100, after: $cursor) {
+          pageInfo { hasNextPage endCursor }
+          nodes { isResolved comments(first: 1) { nodes { author { __typename login } originalCommit { oid } } } }
+        }
+      }
+    }
+  }`
+  const [owner, name] = repository.split("/")
+  const threads = []
+  let cursor = null
+  for (;;) {
+    const response = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ query, variables: { owner, name, number: Number(number), cursor } }),
+    })
+    if (!response.ok) throw new Error(`GitHub review thread lookup failed (${response.status})`)
+    const { data, errors } = await response.json()
+    const pullRequest = data?.repository?.pullRequest
+    if (errors?.length || pullRequest?.headRefOid !== head || !pullRequest.reviewThreads) {
+      throw new Error("Could not verify Codex review threads for the exact head")
+    }
+    const { nodes, pageInfo } = pullRequest.reviewThreads
+    threads.push(...nodes)
+    if (!pageInfo.hasNextPage) return threads
+    if (!pageInfo.endCursor || pageInfo.endCursor === cursor) throw new Error("Invalid GitHub review thread cursor")
+    cursor = pageInfo.endCursor
+  }
+}
+
+function gitEvidence(pr, comments, reviews, reviewThreads) {
   const base = pr.base.sha
   const head = pr.head.sha
   if (![base, head].every((sha) => /^[a-f0-9]{40}$/.test(sha))) throw new Error("Invalid PR commit identity")
   const mergeBase = readGit(["merge-base", base, head]).trim()
-  return { pr, mergeBase, paths: readGitDiffPaths(mergeBase, head), comments, reviews }
+  return { pr, mergeBase, paths: readGitDiffPaths(mergeBase, head), comments, reviews, reviewThreads }
 }
 
 /** A failed evidence read must not leave a head waiting on a finished job. */
@@ -226,8 +331,8 @@ export async function reportReviewStatus(write, evaluate) {
 async function run() {
   const [mode, filename] = process.argv.slice(2)
   if (mode === "--evidence" && filename) {
-    const { pr, comments, reviews } = JSON.parse(await readFile(filename, "utf8"))
-    const result = evaluateReviews(gitEvidence(pr, comments, reviews))
+    const { pr, comments, reviews, reviewThreads } = JSON.parse(await readFile(filename, "utf8"))
+    const result = evaluateReviews(gitEvidence(pr, comments, reviews, reviewThreads))
     console.log(JSON.stringify(result, null, 2))
     process.exitCode = result.passed ? 0 : 1
     return
@@ -263,7 +368,10 @@ async function run() {
       pages(`issues/${number}/comments`, token),
       pages(`pulls/${number}/reviews`, token),
     ])
-    const inputs = gitEvidence(pr, comments, reviews)
+    const reviewThreads = needsCodexPublicReceipt(codexReviewFor(comments, pr.head.sha))
+      ? await codexReviewThreads(number, pr.head.sha, token)
+      : undefined
+    const inputs = gitEvidence(pr, comments, reviews, reviewThreads)
     mergeBase = inputs.mergeBase
     const evidence = evaluateReviews(inputs)
     const latest = await github(`pulls/${number}`, { token })
