@@ -1492,6 +1492,70 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         assert.ok(delayedAcquisitions.includes(846), "The held gate started from an eligible viewport")
         assert.ok(!delayedAcquisitions.includes(847), "A stale installed gate cannot acquire WebGL at 847 px")
         await expectAuthoredDescent()
+
+        for (const recover of [true, false]) {
+          await setDescentViewport(846)
+          await showDescent("#737373", "#FFFFFF", true, true)
+          await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-webgl-instanced")
+          await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
+          await effectPage.evaluate(() => {
+            const isContextLost = CanvasRenderingContext2D.prototype.isContextLost
+            const schedule = window.setTimeout
+            const clear = window.clearTimeout
+            const deadlines = new Map()
+            let nextDeadline = 0
+            CanvasRenderingContext2D.prototype.isContextLost = function () {
+              return this.canvas.hasAttribute?.("data-descent-authored-surface") || isContextLost.call(this)
+            }
+            // Hold only the native handoff deadline while the actual resized
+            // Canvas is unavailable and the renderer continues attempting draws.
+            window.setTimeout = (callback, delay, ...args) => {
+              if (delay !== 750) return schedule(callback, delay, ...args)
+              const id = --nextDeadline
+              deadlines.set(id, () => callback(...args))
+              return id
+            }
+            window.clearTimeout = id => {
+              if (id < 0) deadlines.delete(id)
+              else clear(id)
+            }
+            window.clockDescentPendingDeadlines = () => deadlines.size
+            window.clockRestoreDescentContext = () => {
+              CanvasRenderingContext2D.prototype.isContextLost = isContextLost
+              document.querySelector("canvas[data-descent-authored-surface]").dispatchEvent(new Event("contextrestored"))
+            }
+            window.clockExpireDescentFallback = () => {
+              for (const [id, expire] of deadlines) {
+                deadlines.delete(id)
+                expire()
+              }
+            }
+            window.clockResetDescentProbe = () => {
+              CanvasRenderingContext2D.prototype.isContextLost = isContextLost
+              window.setTimeout = schedule
+              window.clearTimeout = clear
+            }
+          })
+          try {
+            await setDescentViewport(847)
+            await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
+            await expect(descentGpu).toHaveCount(0)
+            await expect.poll(() => effectPage.evaluate(() => window.clockDescentPendingDeadlines())).toBe(1)
+            assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Descent waits for the resized authored Canvas")
+            if (recover) {
+              await effectPage.evaluate(() => window.clockRestoreDescentContext())
+              await expectAuthoredDescent()
+              await expect.poll(() => effectPage.evaluate(() => window.clockDescentPendingDeadlines())).toBe(0)
+              assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Resized Descent paints before its native recovery deadline")
+            } else {
+              await effectPage.evaluate(() => window.clockExpireDescentFallback())
+              assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"], "The unavailable resized Descent Canvas reaches the native recovery deadline")
+            }
+          } finally {
+            await settlesWithin(effectPage.evaluate(() => window.clockResetDescentProbe()), 12_000,
+              "Descent resize probe cleanup did not settle")
+          }
+        }
       } catch (error) {
         descentFailed = true
         throw error
