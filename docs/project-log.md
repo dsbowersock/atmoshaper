@@ -2,7 +2,7 @@
 
 ## 2026-12-14 — Stock Note 8 Kaleidoscope Rays with seconds shown
 
-Retained the installed native digit layer on the measured stock profile to avoid copying a new digit bitmap each second. At startup and minutes 1, 5, 10, 15 and 20 on Android 9 and WebView 119.0.6045.67, the signed build drew 31.13–31.32 distinct updates per second. Shared glyph shapes matched in the native captures, settings and access survived reopen, and the original Clock was restored.
+Retained the installed native digit layer on the measured stock profile to avoid copying a new digit bitmap each second. At the initial fullscreen checkpoint and minutes 1, 5, 10, 15 and 20 on Android 9 and WebView 119.0.6045.67, the signed build drew 31.13–31.32 distinct updates per second. Shared glyph shapes matched in the native captures, settings and access survived reopen, and the original Clock was restored.
 
 ## 2026-12-14 — Demanding Note 8 Kaleidoscope Rays and compatibility
 
