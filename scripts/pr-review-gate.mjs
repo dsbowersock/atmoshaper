@@ -74,18 +74,23 @@ function codexPublicReceipt({ state, head, comments, reviews, reviewThreads, res
   // The connector publishes the public receipt immediately before updating
   // machine state. Bind receipts from retries of the same SHA to that completion.
   const maximumPublicationDelayMs = 60_000
+  const candidates = []
   for (const comment of comments) {
-    if (!isCodexAppComment(comment) || comment.created_at !== comment.updated_at) continue
+    if (!isCodexAppComment(comment)) continue
     const delay = completedAt - Date.parse(comment.created_at)
     if (!(delay >= 0 && delay <= maximumPublicationDelayMs)) continue
     const blocks = comment.body?.trim().split(/\r?\n\r?\n/)
-    if (blocks?.[0] !== "<!-- codex-review-receipt:v1 -->"
-      || !/^Codex Review: Didn't find any major issues\.[^\r\n]*$/.test(blocks[1])) continue
+    if (blocks?.[0] !== "<!-- codex-review-receipt:v1 -->") continue
     const receiptHead = /^\*\*Reviewed commit:\*\* `([a-f0-9]{10})`$/.exec(blocks[2])?.[1]
-    if (receiptHead !== head.slice(0, 10) || resolveCommit?.(receiptHead) !== head) continue
-    return comment
+    if (receiptHead !== head.slice(0, 10)) continue
+    candidates.push({ comment, conclusion: blocks[1] })
   }
-  return null
+  // Two receipts inside the same short window cannot be paired to this
+  // completion because the connector does not expose a shared review ID.
+  if (candidates.length !== 1 || resolveCommit?.(head.slice(0, 10)) !== head) return null
+  const [{ comment, conclusion }] = candidates
+  return comment.created_at === comment.updated_at
+    && /^Codex Review: Didn't find any major issues\.[^\r\n]*$/.test(conclusion) ? comment : null
 }
 
 function resolveCommit(prefix) {
@@ -199,7 +204,9 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
   } else if (!result.reviewedRanges) {
     const nextAction = result.code === "Codex still reports unresolved findings"
       ? "Resolve the Codex findings and request a review of the final head."
-      : "Request a Codex review of the current head and wait for its completed receipt."
+      : result.code === "Codex review conclusion unverified for this head"
+        ? "Check the current Codex receipt and review conversations, then rerun the trusted workflow."
+        : "Request a Codex review of the current head and wait for its completed receipt."
     lines.push(result.code + ".", "", nextAction, "CodeRabbit coverage is evaluated after Codex clears this gate.")
   } else {
     const { uncovered, reviewedRanges } = result

@@ -113,6 +113,22 @@ test("a null disposition blocks on missing evidence, wrong app, edits, stale rec
   }).passed, false)
 })
 
+test("two recent same-head receipts cannot supply a unique Codex conclusion", () => {
+  const machine = codexComment({ unresolved: null, anyFindings: null })
+  const receipt = codexPublicComment()
+  const conflicting = codexPublicComment({
+    id: 402,
+    created_at: "2026-12-03T16:38:57Z",
+    updated_at: "2026-12-03T16:38:57Z",
+    body: receipt.body.replace("Didn't find any major issues.", "Found an issue."),
+  })
+  for (const other of [conflicting, { ...conflicting, body: receipt.body }]) {
+    const result = verify([machine, receipt, other, rabbitComment()], [path], { reviewThreads: [] })
+    assert.equal(result.passed, false)
+    assert.match(formatReviewSummary({ head, mergeBase: base, result }), /Check the current Codex receipt/)
+  }
+})
+
 test("an exact Codex finding cannot be overridden by an otherwise valid public receipt", () => {
   const receipt = codexPublicComment()
   const machine = codexComment({ unresolved: null, anyFindings: null })
