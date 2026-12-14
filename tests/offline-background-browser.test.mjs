@@ -1897,7 +1897,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmerGpu).toHaveCount(0)
       await expect(shimmer.locator("canvas[hidden]")).toHaveCount(1)
       await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
-      await effectPage.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 850)))
+      await settlesWithin(effectPage.evaluate(() => new Promise(resolve => window.setTimeout(resolve, 850))),
+        12_000, "Hidden Shimmer recovery wait did not settle")
       await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
       assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Hidden recovery stays pending past the visible deadline")
       await effectPage.evaluate(() => {
