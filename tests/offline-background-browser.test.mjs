@@ -592,10 +592,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         await new Promise(resolve => window.setTimeout(resolve, 0))
         return window.clockEffectStatuses.map(({ status }) => status)
       }), 12_000, "Native Clock status receipts did not settle")
-      const statuses = await effectPage.evaluate(async () => {
+      const statuses = await settlesWithin(effectPage.evaluate(async () => {
         await new Promise(resolve => window.setTimeout(resolve, 0))
         return window.clockEffectStatuses
-      })
+      }), 12_000, "Starlight native status receipts did not settle")
       assert.deepEqual(statuses, [{ status: "ready", renderer: "canvas-2d-webgl-rays" }])
 
       for (const lostCanvas of [false, true]) {
@@ -1536,6 +1536,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               window.clearTimeout = clear
             }
           })
+          let resizeAssertionFailed = false
           try {
             await setDescentViewport(847)
             await expect(descent).toHaveAttribute("data-active-renderer", "canvas-2d-pending")
@@ -1551,9 +1552,17 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               await effectPage.evaluate(() => window.clockExpireDescentFallback())
               assert.deepEqual(await readClockStatusesAfterTimers(), ["ready", "failed"], "The unavailable resized Descent Canvas reaches the native recovery deadline")
             }
+          } catch (error) {
+            resizeAssertionFailed = true
+            throw error
           } finally {
-            await settlesWithin(effectPage.evaluate(() => window.clockResetDescentProbe()), 12_000,
-              "Descent resize probe cleanup did not settle")
+            try {
+              await settlesWithin(effectPage.evaluate(() => window.clockResetDescentProbe()), 12_000,
+                "Descent resize probe cleanup did not settle")
+            } catch (error) {
+              if (!resizeAssertionFailed) throw error
+              console.warn("Descent resize probe cleanup unavailable", error instanceof Error ? error.message : String(error))
+            }
           }
         }
       } catch (error) {
@@ -2028,10 +2037,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         const pixels = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data
         return pixels.some((value, index) => index % 4 === 3 && value > 0)
       }), true, "Visibility restores painted dots after WebGL context loss")
-      const hiddenRecovery = await effectPage.evaluate(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0))
-        return window.clockEffectStatuses.map(receipt => receipt.status)
-      })
+      const hiddenRecovery = await readClockStatusesAfterTimers()
       assert.ok(hiddenRecovery.includes("ready"))
       assert.ok(!hiddenRecovery.includes("failed"))
 
@@ -2269,7 +2275,11 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
       await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
 
-      for (const motion of [true, false]) {
+      for (const { motion, recover } of [
+        { motion: true, recover: true },
+        { motion: false, recover: true },
+        { motion: false, recover: false },
+      ]) {
         await openEffectPage()
         await effectPage.evaluate(motion => {
           Object.defineProperty(window, "devicePixelRatio", { value: 2 })
@@ -2288,7 +2298,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             ...(includeBitmap && { bitmap: canvas.toDataURL() }),
           }
         }, includeBitmap)
-        await fallback.evaluate(canvas => {
+        await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
+        await fallback.evaluate((canvas, motion) => {
           const context = canvas.getContext("2d")
           let lost = true
           Object.defineProperty(context, "isContextLost", { value: () => lost })
@@ -2298,10 +2309,44 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             lost = false
             canvas.dispatchEvent(new Event("contextrestored"))
           }
-        })
-        await expect(shimmer).toHaveAttribute("data-active-renderer", motion ? "unavailable" : "canvas-2d")
+          if (!motion) {
+            // A paused Canvas has no animation tick to notice the loss. Hold
+            // only the native bridge deadline and let the event drive recovery.
+            const schedule = window.setTimeout
+            const clear = window.clearTimeout
+            let expire
+            window.setTimeout = (callback, delay, ...args) => {
+              if (delay !== 750) return schedule(callback, delay, ...args)
+              if (expire) throw new Error("Paused Shimmer scheduled duplicate recovery deadlines")
+              expire = () => callback(...args)
+              return -1
+            }
+            window.clearTimeout = timer => {
+              if (timer === -1) expire = undefined
+              else clear(timer)
+            }
+            window.hasPausedShimmerDeadline = () => Boolean(expire)
+            window.expirePausedShimmerDeadline = () => {
+              const callback = expire
+              expire = undefined
+              callback()
+            }
+            canvas.dispatchEvent(new Event("contextlost", { cancelable: true }))
+          }
+        }, motion)
+        await expect(shimmer).toHaveAttribute("data-active-renderer", motion ? "unavailable" : "canvas-2d-pending")
         assert.deepEqual(await readDots(), { scaled: false, visible: false })
+        if (!motion) {
+          await expect.poll(() => effectPage.evaluate(() => window.hasPausedShimmerDeadline())).toBe(true)
+          assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Paused Shimmer waits for Canvas recovery")
+          if (!recover) {
+            await effectPage.evaluate(() => window.expirePausedShimmerDeadline())
+            await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
+            continue
+          }
+        }
         await effectPage.evaluate(() => window.restoreShimmerContext())
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
         let restoredBitmap
         await expect.poll(async () => {
           const { scaled, visible, bitmap } = await readDots(motion)
@@ -2325,6 +2370,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }), 12_000, "Restored Shimmer still frame check did not settle")
           assert.deepEqual(still, { unchangedPixels: true, continuedDraws: 0 },
             "Restored Shimmer stays still without drawing again with Motion Off")
+          assert.equal(await effectPage.evaluate(() => window.hasPausedShimmerDeadline()), false)
+          assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Restored paused Shimmer cancels native failure")
         }
       }
 
