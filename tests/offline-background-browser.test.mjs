@@ -588,10 +588,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         loseContext.loseContext()
       })
       await expect(effect).toHaveAttribute("data-active-renderer", "canvas-2d")
-      const readClockStatusesAfterTimers = () => effectPage.evaluate(async () => {
+      const readClockStatusesAfterTimers = () => settlesWithin(effectPage.evaluate(async () => {
         await new Promise(resolve => window.setTimeout(resolve, 0))
         return window.clockEffectStatuses.map(({ status }) => status)
-      })
+      }), 12_000, "Native Clock status receipts did not settle")
       const statuses = await effectPage.evaluate(async () => {
         await new Promise(resolve => window.setTimeout(resolve, 0))
         return window.clockEffectStatuses
@@ -1805,11 +1805,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             }), "Custom Wave flow paints visible authored strokes")
           }
           if (motion) {
-            await expect.poll(() => effectPage.evaluate(async () => {
+            await settlesWithin(expect.poll(() => effectPage.evaluate(async () => {
               const initial = window.clockTargetDraws
               await new Promise(resolve => setTimeout(resolve, 180))
               return window.clockTargetDraws > initial
-            }), { message: id + " keeps drawing with Motion On" }).toBe(true)
+            }), { message: id + " keeps drawing with Motion On" }).toBe(true),
+            12_000, `${id} Motion On draw check did not settle`)
           } else {
             if (id === "massage-lab-vortex") {
               // Clearing a hidden canvas counts as a draw in the probe. Prove
@@ -1819,12 +1820,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               await expect.poll(() => effectPage.evaluate(effect =>
                 window.clockPaintedBackdrops[effect], id)).toBe("#f083b7")
             }
-            const continuingDraws = await effectPage.evaluate(async () => {
+            const continuingDraws = await settlesWithin(effectPage.evaluate(async () => {
               await new Promise(resolve => setTimeout(resolve, 150))
               const initial = window.clockTargetDraws
               await new Promise(resolve => setTimeout(resolve, 650))
               return window.clockTargetDraws - initial
-            })
+            }), 12_000, `${id} Motion Off draw check did not settle`)
             assert.equal(continuingDraws, 0, id + " stays quiet through the full Motion Off interval")
             if (id === "massage-lab-vortex" || id === "massage-lab-wavy-background") {
               const recovery = await settlesWithin(canvas.evaluate(async element => {
@@ -1904,10 +1905,13 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }, motion)
         await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
         await expect.poll(() => effectPage.evaluate(() => typeof window.releaseShimmerAtlas)).toBe("function")
+        assert.deepEqual(await readClockStatusesAfterTimers(), [],
+          "Shimmer leaves the native Clock pending while the only usable renderer is loading")
         // Batch completion is the only trigger after the authored Canvas fails.
         await effectPage.evaluate(() => window.releaseShimmerAtlas())
         await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
         await expect(shimmerGpu).toBeVisible()
+        await expect.poll(readClockStatusesAfterTimers, { timeout: 8_000 }).toEqual(["ready"])
         if (motion) {
           const draws = await settlesWithin(shimmerGpu.evaluate(async canvas => {
             const instancing = canvas.getContext("webgl").getExtension("ANGLE_instanced_arrays")
@@ -1928,6 +1932,8 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }), 12_000, "Shimmer batch frames did not settle")
           assert.ok(draws > 1, "Shimmer keeps drawing after the delayed atlas becomes available")
         }
+        assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"],
+          "Shimmer stays ready for the native Clock after the first GPU frame")
       }
 
       await openEffectPage()
@@ -2244,7 +2250,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             return frame.visible && frame.bitmap !== restoredBitmap
           }, { timeout: 3_000 }).toBe(true)
         } else {
-          const still = await fallback.evaluate(async canvas => {
+          const still = await settlesWithin(fallback.evaluate(async canvas => {
             const before = canvas.toDataURL()
             const beforeDraws = window.clockTargetDraws
             await new Promise(resolve => setTimeout(resolve, 200))
@@ -2252,7 +2258,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               unchangedPixels: canvas.toDataURL() === before,
               continuedDraws: window.clockTargetDraws - beforeDraws,
             }
-          })
+          }), 12_000, "Restored Shimmer still frame check did not settle")
           assert.deepEqual(still, { unchangedPixels: true, continuedDraws: 0 },
             "Restored Shimmer stays still without drawing again with Motion Off")
         }
@@ -2312,11 +2318,11 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               message: "Ember Iris must paint after one zero measurement and follow its saved motion setting",
             }).toBe(true)
             if (!motion) {
-              const continuedDraws = await effectPage.evaluate(async () => {
+              const continuedDraws = await settlesWithin(effectPage.evaluate(async () => {
                 const before = window.emberColdBounds.draws
                 await new Promise(resolve => window.setTimeout(resolve, 200))
                 return window.emberColdBounds.draws - before
-              })
+              }), 12_000, "Ember Iris Motion Off draw check did not settle")
               assert.equal(continuedDraws, 0, "Ember Iris must stop drawing after its recovered Motion Off frame")
             }
           }
@@ -2345,7 +2351,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             const artwork = surface.locator(":scope > *")
             await expect.poll(() => artwork.evaluate(element => element.getAnimations({ subtree: true }).length))
               .toBeGreaterThan(0)
-            const readArtwork = waitForSelection => artwork.evaluate(async (element, { id, motion, waitForSelection }) => {
+            const readArtwork = waitForSelection => settlesWithin(artwork.evaluate(async (element, { id, motion, waitForSelection }) => {
               const animations = () => element.getAnimations({ subtree: true })
               const visible = selector => [...element.querySelectorAll(selector)]
                 .some(layer => Number(getComputedStyle(layer).opacity) > 0)
@@ -2376,7 +2382,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
                     && Number(getComputedStyle(layer).opacity) > 0)),
                 selectedIndices: later.map(({ index }) => index),
               }
-            }, { id, motion, waitForSelection })
+            }, { id, motion, waitForSelection }), 12_000, `${id} artwork check did not settle`)
             const expected = { paused: !motion, hasAnimations: true, visibleArt: true }
             const { selectedIndices, ...beforeMedia } = await readArtwork(!motion)
             assert.deepEqual(beforeMedia, expected,

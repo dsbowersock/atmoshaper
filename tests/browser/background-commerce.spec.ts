@@ -2076,14 +2076,10 @@ test("Scanline Clock trial replaces a sample interrupted by hiding the document"
   const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
   const originalCanvas = await canvas.elementHandle()
   await setTrialDocumentHidden(page, true)
-  // Allow a stale reply to arrive while the document is hidden, well before
-  // the normal probe timeout can switch to a different renderer.
-  await setTrialBitmapHold(page, false)
-  await expect.poll(async () => {
-    const report = await proof()
-    return report.discarded.includes(first) || report.replies.some(sample => sample.id === first)
-  }).toBe(true)
+  // Keep the sample held so only retiring the worker can discard it.
+  await expect.poll(async () => (await proof()).discarded).toContain(first)
   await expect(status).toHaveText("Loading preview…")
+  await setTrialBitmapHold(page, false)
   await setTrialDocumentHidden(page, false)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   expect((await proof()).replies.some(sample => sample.id > first && sample.visible)).toBe(true)
@@ -2622,6 +2618,13 @@ for (const bumpFails of [false, true]) {
       await Promise.all([earthResponse, bumpRequest])
       await page.clock.fastForward(9_900)
       await expect(status).toHaveText("Loading preview…")
+      if (bumpFails) {
+        // A pending texture would hit the same startup timeout. Prove it failed first.
+        const request = await bumpRequest
+        const failure = page.waitForEvent("requestfailed", failed => failed === request)
+        releaseBumpTexture()
+        await failure
+      }
     } finally {
       releaseBumpTexture()
     }
