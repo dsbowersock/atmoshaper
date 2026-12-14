@@ -2204,7 +2204,13 @@ export function MassageLabDottedGlowBackground({
         batchSurface = surface
         clockBatch = batch
         surface.addEventListener("webglcontextlost", handleBatchContextLoss)
-        if (motionPaused.current && !canvas.hidden && !document.hidden) paintFrame(lastPaintTime ?? performance.now())
+        if (canvas.hidden || document.hidden) return
+        if (motionPaused.current) {
+          paintFrame(lastPaintTime ?? performance.now())
+        } else if (!shouldRun) {
+          // The Canvas may have stopped the loop while the GPU atlas was pending.
+          updateAnimationState()
+        }
       }).catch(() => undefined)
     }
 
