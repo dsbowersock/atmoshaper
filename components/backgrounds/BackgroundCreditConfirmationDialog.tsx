@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import type { BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
-import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
+import { BackgroundCommerceClientError, useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
 import { CLOCK_TRIAL_DIALOG_CLASS, type useClockBackgroundTrial } from "@/components/backgrounds/use-clock-background-trial"
 import { ClockBackgroundPurchaseNotice } from "@/components/backgrounds/ClockBackgroundCompatibility"
 import { ClockBackgroundTrialScene } from "@/components/backgrounds/ClockBackgroundTrialScene"
@@ -15,6 +15,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+
+function isExhaustedCreditError(error: Error | null) {
+  return error instanceof BackgroundCommerceClientError && error.code === "NO_CREDITS_REMAINING"
+}
 
 /**
  * Requires explicit consent before spending a credit because the resulting
@@ -37,31 +41,38 @@ export function BackgroundCreditConfirmationDialog({
 }) {
   const { state, signedIn, redeemCredit } = useBackgroundCommerce()
   const [confirmed, setConfirmed] = useState(false)
-  const [errorMessage, setErrorMessage] = useState("")
+  const [redemptionError, setRedemptionError] = useState<Error | null>(null)
   const idempotencyKey = useRef("")
   const { background: activeTrial, attachDialog, end: endTrial, start: startTrial } = trial
 
   useEffect(() => {
     if (!open || !background) return
     setConfirmed(false)
-    setErrorMessage("")
+    setRedemptionError(null)
     idempotencyKey.current = crypto.randomUUID()
   }, [background, open])
 
-  if (!background) return null
-  const pending = state.pendingAction?.action === "redeem-credit"
   const creditBalance = state.snapshot?.creditBalance
   const canUseCredit = signedIn && typeof creditBalance === "number" && creditBalance > 0
+  const errorMessage = canUseCredit && isExhaustedCreditError(redemptionError) ? undefined : redemptionError?.message
+
+  useEffect(() => {
+    // A successful account refresh can restore eligibility without closing the dialog.
+    if (canUseCredit) setRedemptionError(error => isExhaustedCreditError(error) ? null : error)
+  }, [canUseCredit])
+
+  if (!background) return null
+  const pending = state.pendingAction?.action === "redeem-credit"
 
   const submit = async () => {
     if (!confirmed || !canUseCredit || pending || !idempotencyKey.current) return
-    setErrorMessage("")
+    setRedemptionError(null)
     try {
       await redeemCredit(background.id, idempotencyKey.current)
       onOpenChange(false)
       onAcquired(background)
     } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : "Credit redemption failed. Try again.")
+      setRedemptionError(error instanceof Error ? error : new Error("Credit redemption failed. Try again."))
     }
   }
 

@@ -3197,7 +3197,21 @@ test("Clock keeps the compatibility warning and live preview after a credit is e
   await expect(acknowledgement).toBeDisabled()
   await expect(confirmation.getByText("You can still use a credit for another device.")).toHaveCount(0)
   await expect(confirmation.getByText(/Equalizer’s fallback animation repeatedly stalled/)).toBeVisible()
-  await confirmation.getByRole("button", { name: "Try fullscreen preview" }).click()
+  const previewButton = confirmation.getByRole("button", { name: "Try fullscreen preview" })
+  await expect(previewButton).toBeEnabled()
+
+  // A later authoritative refresh can restore the balance in this same confirmation.
+  fixture.snapshot.creditBalance = 1
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await expect(acknowledgement).toBeEnabled()
+  await expect(redeem).toBeEnabled()
+  await expect(confirmation.getByRole("alert")).toHaveCount(0)
+  await expect(confirmation.getByText("You can still use a credit for another device.")).toBeVisible()
+
+  await redeem.click()
+  await expect(redeem).toBeDisabled()
+  await expect(confirmation.getByRole("alert")).toHaveText("No purchase credits remain.")
+  await previewButton.click()
   await expect(page.getByRole("dialog", { name: `Preview ${EQUALIZER_NAME}` })).toBeVisible()
 })
 

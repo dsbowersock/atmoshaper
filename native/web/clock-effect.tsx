@@ -100,16 +100,13 @@ if (root && channel) {
     if (canvas instanceof HTMLCanvasElement && canvas.hasAttribute("data-clock-optional-webgl2")) return
     reportFailure()
   }, true)
-  window.addEventListener("webglcontextlost", (event) => {
-    const canvas = event.target
-    if (!(canvas instanceof HTMLCanvasElement)) return reportFailure()
-    const fallback = canvas.dataset.webglContextFallback
-    if (!fallback) return reportFailure()
+  const waitForRendererRecovery = (canvas: HTMLCanvasElement, fallback: string) => {
     const scene = canvas.closest<HTMLElement>("[data-active-renderer]")
     const hasRecovered = () => {
       if (scene?.dataset.activeRenderer === fallback) return true
-      if (scene?.dataset.activeRenderer !== "webgl" || !canvas.hasAttribute("data-dotted-glow-clock-webgl")) return false
-      // Eligible Shimmer resizes can finish a new batch before Canvas paints.
+      const shimmer = canvas.hasAttribute("data-dotted-glow-clock-webgl") || canvas.hasAttribute("data-dotted-glow-clock-canvas")
+      if (scene?.dataset.activeRenderer !== "webgl" || !shimmer) return false
+      // Shimmer may recover by painting a replacement GPU batch before Canvas can paint.
       const replacement = scene.querySelector("canvas[data-dotted-glow-clock-webgl]")
       return Boolean(replacement?.isConnected && replacement !== canvas)
     }
@@ -150,6 +147,21 @@ if (root && channel) {
       document.addEventListener("visibilitychange", settle)
       settle()
     }, 0)
+  }
+  window.addEventListener("webglcontextlost", event => {
+    const canvas = event.target
+    if (!(canvas instanceof HTMLCanvasElement)) return reportFailure()
+    const fallback = canvas.dataset.webglContextFallback
+    if (!fallback) return reportFailure()
+    waitForRendererRecovery(canvas, fallback)
+  }, true)
+  window.addEventListener("contextlost", event => {
+    const canvas = event.target
+    if (!(canvas instanceof HTMLCanvasElement) || !canvas.hasAttribute("data-dotted-glow-clock-canvas")) return
+    // Only the visible authored Canvas needs recovery. A healthy GPU batch remains visible.
+    if (canvas.closest<HTMLElement>("[data-active-renderer]")?.dataset.activeRenderer === "canvas-2d") {
+      waitForRendererRecovery(canvas, "canvas-2d")
+    }
   }, true)
   host.atmoShowClockEffect = async (id, primary, secondary, motion, signalCometsFullscreen, skybreakFullscreen, descentFullscreen, prismaticBurstFullscreen, constellationsFullscreen, convergenceFullscreen, firefliesFullRefresh, firefliesNote8Stock, paceTwentyFourHour) => {
     if (started) return

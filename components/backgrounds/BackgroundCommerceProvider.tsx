@@ -85,7 +85,7 @@ const PUBLIC_ERROR_MESSAGES: Record<string, string> = {
   INVALID_CHECKOUT_URL: "Checkout could not be opened safely. Try again.",
 }
 
-class BackgroundCommerceClientError extends Error {
+export class BackgroundCommerceClientError extends Error {
   readonly code: string
 
   constructor(error: PublicCommerceError) {

@@ -2140,6 +2140,7 @@ export function MassageLabDottedGlowBackground({
 
     let clockBatchAttempt: { dots: DottedGlowDot[] } | undefined
     let clockBatchRecoveryPending = false
+    let authoredContextRecoveryPending = false
     let clockBatch: DottedGlowClockBatch | undefined
     let batchSurface: HTMLCanvasElement | undefined
     const clockBatchControls = dottedGlowClockWebGL && gap === 14 && radius === 1.7
@@ -2360,14 +2361,12 @@ export function MassageLabDottedGlowBackground({
       const paintedOnGpu = paintClockBatch(now)
       if (!paintedOnGpu) {
         if (context.isContextLost?.()) {
-          if (dottedGlowClockWebGL) container.dataset.activeRenderer = "unavailable"
-          hasFrame = false
-          if (reportedReady) {
-            reportedReady = false
-            onRenderReadyChange?.(false)
+          if (dottedGlowClockWebGL && !authoredContextRecoveryPending) {
+            container.dataset.activeRenderer = "unavailable"
           }
+          invalidateFrame()
           cancelAnimation()
-          if (clockBatchRecoveryPending && !document.hidden && !canvas.hidden) {
+          if (clockBatchRecoveryPending && !authoredContextRecoveryPending && !document.hidden && !canvas.hidden) {
             // A detached surface's loss event cannot reach the native bridge.
             onDottedGlowClockFailure?.()
           }
@@ -2376,6 +2375,7 @@ export function MassageLabDottedGlowBackground({
         paintAuthoredFrame(now)
       }
       clockBatchRecoveryPending = false
+      authoredContextRecoveryPending = false
       if (dottedGlowClockWebGL) container.dataset.activeRenderer = paintedOnGpu ? "webgl" : "canvas-2d"
       hasFrame = true
       lastPaintTime = now
@@ -2411,14 +2411,18 @@ export function MassageLabDottedGlowBackground({
       }
     }
 
-    const hideCanvas = () => {
-      cancelAnimation()
-      detachBatchSurface()
+    const invalidateFrame = () => {
       hasFrame = false
       if (reportedReady) {
         reportedReady = false
         onRenderReadyChange?.(false)
       }
+    }
+
+    const hideCanvas = () => {
+      cancelAnimation()
+      detachBatchSurface()
+      invalidateFrame()
       canvas.hidden = true
       context.clearRect(0, 0, canvas.width / pixelRatio, canvas.height / pixelRatio)
     }
@@ -2475,6 +2479,15 @@ export function MassageLabDottedGlowBackground({
       handleResize()
     })
 
+    const handleContextLost = () => {
+      // A visible GPU batch still owns the frame when its hidden fallback is lost.
+      if (batchSurface?.isConnected) return
+      authoredContextRecoveryPending = true
+      if (dottedGlowClockWebGL) container.dataset.activeRenderer = "canvas-2d-pending"
+      invalidateFrame()
+      cancelAnimation()
+    }
+
     const handleContextRestored = () => {
       // Restored contexts start with default drawing state and a blank backing.
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
@@ -2483,6 +2496,7 @@ export function MassageLabDottedGlowBackground({
     }
 
     resizeObserver.observe(container)
+    canvas.addEventListener("contextlost", handleContextLost)
     canvas.addEventListener("contextrestored", handleContextRestored)
     window.addEventListener("resize", handleResize)
     clockBatchResolution?.addEventListener("change", handleResize)
@@ -2498,6 +2512,7 @@ export function MassageLabDottedGlowBackground({
       reconcileMotion.current = null
       hideCanvas()
       if (dottedGlowClockWebGL) delete container.dataset.activeRenderer
+      canvas.removeEventListener("contextlost", handleContextLost)
       canvas.removeEventListener("contextrestored", handleContextRestored)
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -2515,7 +2530,8 @@ export function MassageLabDottedGlowBackground({
       style={{ backgroundColor: resolved.backgroundColor }}
       aria-hidden="true"
     >
-      <canvas ref={canvasRef} className={styles.dottedGlowCanvas} />
+      <canvas ref={canvasRef} className={styles.dottedGlowCanvas}
+        data-dotted-glow-clock-canvas={dottedGlowClockWebGL ? "" : undefined} />
     </div>
   )
 }
