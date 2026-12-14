@@ -771,6 +771,10 @@ export default function MassageLabPrismaticBurstBackground({
       const retryDelay = retryDelays[recoveryAttempts++]
       let restored
       try {
+        while (!gl.isContextLost() && gl.getError() !== gl.NO_ERROR) {
+          // An earlier partial allocation must not fail this attempt's upload check.
+        }
+        if (gl.isContextLost()) return
         restored = createPrismaticBurstResources(gl, options.colors, "authored", { verifyGradientUpload: true })
       } catch {
         restored = null

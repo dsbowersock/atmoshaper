@@ -81,6 +81,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     bufferData(_target, vertices) {
       if (storageDenials > 0) {
         storageDenials--
+        error = 1285
         return
       }
       boundBuffer.size = vertices.byteLength
@@ -345,6 +346,23 @@ test("a restored authored buffer without storage is retried before readiness", (
   effect.advance(2_000)
   assert.equal(effect.draws.at(-1).kind, "authored")
   assert.equal(effect.readiness.at(-1), true)
+})
+
+test("stale buffer errors do not reject the last successful authored recovery attempt", () => {
+  const effect = fixture()
+  effect.render()
+  const count = effect.draws.length
+  effect.contextLoss()
+  effect.denyStorage(3)
+  effect.contextRestore()
+  effect.advance(849)
+  assert.equal(effect.draws.length, count)
+  assert.equal(effect.readiness.at(-1), false)
+  effect.advance(1)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.readiness.at(-1), true)
+  assert.equal(effect.error, 0)
+  effect.unmount()
 })
 
 test("retry exhaustion, subsequent context loss and unmount never draw or retry stale setup", () => {
