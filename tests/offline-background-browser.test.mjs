@@ -1883,31 +1883,52 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       }
       const shimmer = effectPage.locator('[data-offline-background="massage-lab-dotted-glow"] > *')
       const shimmerGpu = shimmer.locator("canvas[data-dotted-glow-clock-webgl]")
-      await openEffectPage()
-      await effectPage.evaluate(() => {
-        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
-        const createBitmap = window.createImageBitmap
-        const isContextLost = CanvasRenderingContext2D.prototype.isContextLost
-        CanvasRenderingContext2D.prototype.isContextLost = function () {
-          return this.canvas.matches('[data-offline-background="massage-lab-dotted-glow"] canvas')
-            || isContextLost.call(this)
-        }
-        window.createImageBitmap = async (source, ...args) => {
-          const bitmap = await createBitmap.call(window, source, ...args)
-          if (source instanceof HTMLCanvasElement && !source.isConnected && args[0]?.premultiplyAlpha === "premultiply") {
-            await new Promise(resolve => { window.releaseShimmerAtlas = resolve })
+      for (const motion of [false, true]) {
+        await openEffectPage()
+        await effectPage.evaluate(motionEnabled => {
+          Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3.5 })
+          const createBitmap = window.createImageBitmap
+          const isContextLost = CanvasRenderingContext2D.prototype.isContextLost
+          CanvasRenderingContext2D.prototype.isContextLost = function () {
+            return this.canvas.matches('[data-offline-background="massage-lab-dotted-glow"] canvas')
+              || isContextLost.call(this)
           }
-          return bitmap
+          window.createImageBitmap = async (source, ...args) => {
+            const bitmap = await createBitmap.call(window, source, ...args)
+            if (source instanceof HTMLCanvasElement && !source.isConnected && args[0]?.premultiplyAlpha === "premultiply") {
+              await new Promise(resolve => { window.releaseShimmerAtlas = resolve })
+            }
+            return bitmap
+          }
+          return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", motionEnabled)
+        }, motion)
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
+        await expect.poll(() => effectPage.evaluate(() => typeof window.releaseShimmerAtlas)).toBe("function")
+        // Batch completion is the only trigger after the authored Canvas fails.
+        await effectPage.evaluate(() => window.releaseShimmerAtlas())
+        await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
+        await expect(shimmerGpu).toBeVisible()
+        if (motion) {
+          const draws = await settlesWithin(shimmerGpu.evaluate(async canvas => {
+            const instancing = canvas.getContext("webgl").getExtension("ANGLE_instanced_arrays")
+            const paint = instancing.drawArraysInstancedANGLE
+            let count = 0
+            instancing.drawArraysInstancedANGLE = function (...args) {
+              count++
+              return paint.apply(this, args)
+            }
+            try {
+              for (let frame = 0; frame < 6; frame++) {
+                await new Promise(resolve => requestAnimationFrame(resolve))
+              }
+              return count
+            } finally {
+              instancing.drawArraysInstancedANGLE = paint
+            }
+          }), 12_000, "Shimmer batch frames did not settle")
+          assert.ok(draws > 1, "Shimmer keeps drawing after the delayed atlas becomes available")
         }
-        return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", false)
-      })
-      await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
-      await expect.poll(() => effectPage.evaluate(() => typeof window.releaseShimmerAtlas)).toBe("function")
-      // Do not trigger resize, restore or visibility events. Batch completion
-      // must start the loop after the authored Canvas has stopped it.
-      await effectPage.evaluate(() => window.releaseShimmerAtlas())
-      await expect(shimmer).toHaveAttribute("data-active-renderer", "webgl")
-      await expect(shimmerGpu).toBeVisible()
+      }
 
       await openEffectPage()
       await effectPage.evaluate(() => {
