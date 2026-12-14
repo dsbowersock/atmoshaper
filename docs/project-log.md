@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-14 — Demanding Note 8 Kaleidoscope Rays and compatibility
+
+Prepared the current and upcoming Clock glyphs before revealing the dispersed Screen renderer, while preserving the preset and elapsed motion. The signed `dd5d43b6` build completed the demanding 20-minute Note 8 profile and the observed Eastern hour rollover. Updated the picker and acquisition guidance with the measured profile and identified the six-presentation result as the original renderer. Scoped review corrections and their own acceptance checks are ongoing. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-demanding-kaleidoscope-rays)
+
 ## 2026-12-13 — Note 8 Orbits and installed evidence
 
 Scoped the compact Orbits glow and elapsed motion to actual native fullscreen at the measured dimensions. The 20-minute packaged test kept the saved pink backdrop, stock effect settings, and readable digits. Exit returned to full-size glow and reentry restored the compact painter on the same Canvas. The guide and purchase warning now report both the earlier white field and the measured replacement. The S22 Ultra Previous Tools Convergence correction passed sustained fullscreen with the approved signal and bloom limits, preserved saved values after fullscreen exit, and kept the configurable locked trial. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)

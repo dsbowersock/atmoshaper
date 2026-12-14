@@ -1,8 +1,12 @@
 # AtmoShaper Project State
 
+## December 14 Clock renderer acceptance
+
+The demanding Galaxy Note 8 Previous Tools Kaleidoscope Rays Screen profile passed the measured 20-minute hold on the signed `dd5d43b6` candidate. The ending sample recorded 57.10 display presentations and 59.75 distinct background updates per second at intended speed. The owner saw the actual hour change and reported that it looked good. A separate gap during preparation for the following minute is recorded in the audit. PR #262 remains draft while the newer corrections and other Moto X Chrome profiles are verified. [Measured Screen profile](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-demanding-kaleidoscope-rays)
+
 ## December 13 Clock renderer acceptance
 
-PR #262 remains draft. The installed Note 8 Home Clock Orbits update passed the measured saved-pink fullscreen landscape profile. It recorded 35.45 distinct background updates per second at minute 20 and kept the intended speed, readable digits and saved settings through native fullscreen exit and reentry. The guide and purchase notice name the exact profile. The S22 Ultra Previous Tools stock Source Convergence profile also passed its 20-minute hold at about 31 presentations per second, its locked trial, and its native fullscreen and motion controls. Demanding Note 8 Kaleidoscope Rays and several Moto X Chrome profiles remain open. [Physical proof](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)
+PR #262 remains draft. The installed Note 8 Home Clock Orbits update passed the measured saved-pink fullscreen landscape profile. It recorded 35.45 distinct background updates per second at minute 20 and kept the intended speed, readable digits and saved settings through native fullscreen exit and reentry. The guide and purchase notice name the exact profile. The S22 Ultra Previous Tools stock Source Convergence profile also passed its 20-minute hold at about 31 presentations per second, its locked trial, and its native fullscreen and motion controls. Several Moto X Chrome profiles remain open. The separate demanding Note 8 Screen measurement is recorded above. [Physical proof](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-orbits-with-the-saved-pink-backdrop)
 
 ## December 11 Clock renderer acceptance
 
