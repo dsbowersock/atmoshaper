@@ -41,6 +41,16 @@ class ClockKaleidoscopeReadoutProfileTest {
     }
 
     @Test
+    fun measuredTwentyFourHourProfileKeepsItsOwnClockScope() {
+        val twentyFourHour = stock.copy(twentyFourHour = true)
+        assertTrue(twentyFourHour.hasMeasuredStockTwentyFourHourReadout())
+        assertFalse(stock.hasMeasuredStockTwentyFourHourReadout())
+        assertFalse(twentyFourHour.copy(seconds = true).hasMeasuredStockTwentyFourHourReadout())
+        assertFalse(twentyFourHour.copy(font = ClockTypeface.Sans).hasMeasuredStockTwentyFourHourReadout())
+        assertFalse(twentyFourHour.copy(glow = false).hasMeasuredStockTwentyFourHourReadout())
+    }
+
+    @Test
     fun keepsInactiveSavedEffectsAndOtherPreferencesEligible() {
         assertTrue(
             stock.copy(

@@ -87,3 +87,19 @@ export function createDemandingPrismaticPacer() {
     },
   }
 }
+
+/** Leave headroom for measured native digit updates without changing shader time. */
+export function createNote8TwentyFourHourPrismaticPacer() {
+  const period = 30.5
+  let nextDeadline: number | undefined
+  return {
+    shouldDraw(timestamp: number): boolean {
+      if (nextDeadline !== undefined && timestamp + toleranceMs < nextDeadline) return false
+      nextDeadline = nextDeadline === undefined ? timestamp + period : Math.max(nextDeadline + period, timestamp)
+      return true
+    },
+    reset() {
+      nextDeadline = undefined
+    },
+  }
+}

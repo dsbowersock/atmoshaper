@@ -5,6 +5,7 @@ import { hasVisibleWebGLTrialPixels, observeWebGLTrialFrame } from "./observe-we
 import { isMeasuredS22UltraClockBrowser, matchesS22UltraClockFullscreen } from "./s22-ultra-clock-profile"
 import {
   createDemandingPrismaticPacer,
+  createNote8TwentyFourHourPrismaticPacer,
   isMeasuredDemandingPrismaticOptions,
   isMeasuredNote8PrismaticHost,
   isMeasuredNote8PrismaticScreenOptions,
@@ -296,6 +297,7 @@ export default function MassageLabPrismaticBurstBackground({
   note8ClockGlyphsReady = false,
   onNote8ClockGlyphPreparation,
   installedPrismaticBurstFullscreen,
+  note8TwentyFourHourPacing = false,
   massageLabPrismaticBurst,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -311,6 +313,7 @@ export default function MassageLabPrismaticBurstBackground({
   )
 
   const installedFullscreen = useRef(installedPrismaticBurstFullscreen)
+  const paceTwentyFourHour = useRef(note8TwentyFourHourPacing)
   const refreshInstalled = useRef<(() => void) | null>(null)
   const refreshNote8Screen = useRef<(() => void) | null>(null)
   const preparedClockGlyphs = useRef(note8ClockGlyphsReady)
@@ -322,8 +325,9 @@ export default function MassageLabPrismaticBurstBackground({
   const mayUseInstalled = installedPrismaticBurstFullscreen !== undefined
   useEffect(() => {
     installedFullscreen.current = installedPrismaticBurstFullscreen
+    paceTwentyFourHour.current = note8TwentyFourHourPacing
     refreshInstalled.current?.()
-  }, [installedPrismaticBurstFullscreen])
+  }, [installedPrismaticBurstFullscreen, note8TwentyFourHourPacing])
 
   // The same canvas can outlive an options effect while its context is lost.
   useEffect(() => {
@@ -394,7 +398,23 @@ export default function MassageLabPrismaticBurstBackground({
     }
     let checkedInstalledDraw = false
     let checkedDemandingDraw = false
-    const pacer = createDemandingPrismaticPacer()
+    const measuredPacer = createDemandingPrismaticPacer()
+    const twentyFourHourPacer = createNote8TwentyFourHourPrismaticPacer()
+    let activePacer = measuredPacer
+    const pacer = {
+      shouldDraw(timestamp: number) {
+        const next = note8Active && paceTwentyFourHour.current ? twentyFourHourPacer : measuredPacer
+        if (next !== activePacer) {
+          next.reset()
+          activePacer = next
+        }
+        return activePacer.shouldDraw(timestamp)
+      },
+      reset() {
+        measuredPacer.reset()
+        twentyFourHourPacer.reset()
+      },
+    }
     let measuredBrowser = false
     const maySpecialize = prismaticBurstClockStockShader && isMeasuredStockOptions(options)
     const maySpecializeInstalled = mayUseInstalled && isMeasuredInstalledOptions(options)

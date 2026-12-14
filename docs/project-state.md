@@ -2,7 +2,9 @@
 
 ## December 14 Clock renderer acceptance
 
-The stock installed Galaxy Note 8 Kaleidoscope Rays profile with 12-hour digital time and seconds shown met the numeric cadence floor at six sampled checkpoints through 20 minutes. It held 31.13–31.32 distinct background updates per second at the intended speed and kept the native readout and access on reopen. The live visual check for this readout, the 24-hour readout and the Moto X profiles remain open.
+The scoped installed Galaxy Note 8 stock Kaleidoscope Rays profile with 24-hour digital time and seconds hidden passed six measured fullscreen checkpoints through 20 minutes and two natural minute changes. The sampled rolling minima were at least 30 distinct renderer updates and 30 compositor presentations per second. The renderer kept its intended speed, the native digits stayed readable, and the saved appearance and synthetic access survived reopening. [Measured 24-hour profile](audits/2026-12-08-clock-release-gate-audit.md#stock-note-8-with-24-hour-time-and-seconds-hidden)
+
+The stock installed Galaxy Note 8 Kaleidoscope Rays profile with 12-hour digital time and seconds shown met the numeric cadence floor at six sampled checkpoints through 20 minutes. It held 31.13–31.32 distinct background updates per second at the intended speed and kept the native readout and access on reopen. The separate live visual check for the 12-hour readout with seconds shown and the Moto X profiles remain open.
 
 The demanding Galaxy Note 8 Previous Tools Kaleidoscope Rays Screen profile passed the measured 20-minute hold on the signed `dd5d43b6` candidate. The ending sample recorded 57.10 display presentations and 59.75 distinct background updates per second at intended speed. The owner saw the actual hour change and reported that it looked good. A separate gap during preparation for the following minute is recorded in the audit. PR #262 remains draft while the newer corrections and other Moto X Chrome profiles are verified. [Measured Screen profile](audits/2026-12-08-clock-release-gate-audit.md#december-13-note-8-demanding-kaleidoscope-rays)
 

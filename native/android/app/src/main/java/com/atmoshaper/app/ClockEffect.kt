@@ -64,6 +64,7 @@ internal fun PackagedClockEffect(
     fullscreen: Boolean,
     note8StockKaleidoscope: Boolean,
     note8StockFireflies: Boolean,
+    note8TwentyFourHourPacing: Boolean,
     onStatus: (ClockEffectStatus) -> Unit,
 ) {
     LaunchedEffect(id, style) {
@@ -107,6 +108,7 @@ internal fun PackagedClockEffect(
                         prismaticBurstId -> view.updatePrismaticBurstFullscreen(
                             enabled && view.supportsPrismaticBurstAcceleration &&
                                 (isMeasuredS22UltraAndroid16() || note8StockKaleidoscope),
+                            note8TwentyFourHourPacing,
                         )
                         constellationsId -> view.updateConstellationsFullscreen(
                             enabled && view.supportsConstellationsAcceleration,
@@ -142,6 +144,8 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
     var descentFullscreen = false
         private set
     var prismaticBurstFullscreen = false
+        private set
+    var note8TwentyFourHourPacing = false
         private set
     var constellationsFullscreen = false
         private set
@@ -229,12 +233,14 @@ private class DecorativeClockWebView(context: Context) : WebView(context) {
         }
     }
 
-    /** Swap only the optional program in the existing installed WebView. */
-    fun updatePrismaticBurstFullscreen(enabled: Boolean) {
-        if (released || enabled == prismaticBurstFullscreen) return
+    /** Update the installed renderer's fullscreen and pacing flags on the current WebView. */
+    fun updatePrismaticBurstFullscreen(enabled: Boolean, useNote8TwentyFourHourPacing: Boolean) {
+        val paced = enabled && useNote8TwentyFourHourPacing
+        if (released || (enabled == prismaticBurstFullscreen && paced == note8TwentyFourHourPacing)) return
         prismaticBurstFullscreen = enabled
+        note8TwentyFourHourPacing = paced
         if (url == effectPage) {
-            evaluateJavascript("window.atmoSetPrismaticBurstFullscreen?.($enabled)", null)
+            evaluateJavascript("window.atmoSetPrismaticBurstFullscreen?.($enabled,$paced)", null)
         }
     }
 
@@ -433,9 +439,10 @@ private fun configureClockEffectView(
             } else null
             val firefliesFullRefresh = id == firefliesId && clock?.firefliesFullRefresh == true
             val firefliesNote8Stock = id == firefliesId && clock?.firefliesNote8Stock == true
+            val note8TwentyFourHourPacing = prismaticBurstFullscreen == true && clock?.note8TwentyFourHourPacing == true
             val orbitsAdmission = if (id == orbitsId) orbitsFullscreenScript(clock?.note8OrbitsFullscreen == true) else ""
             view.evaluateJavascript(
-                "${orbitsAdmission}window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh,$firefliesNote8Stock)",
+                "${orbitsAdmission}window.atmoShowClockEffect?.($arguments,${style.motion},$signalCometsFullscreen,$skybreakFullscreen,$descentFullscreen,$prismaticBurstFullscreen,$constellationsFullscreen,$convergenceFullscreen,$firefliesFullRefresh,$firefliesNote8Stock,$note8TwentyFourHourPacing)",
                 null,
             )
         }

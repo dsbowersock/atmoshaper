@@ -180,11 +180,12 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
         val packagedStyle = if (shown?.background == ClockBackground.Packaged) {
             shown.backgroundStyle.copy(motion = systemMotionEnabled() && shown.motion)
         } else null
+        val note8TwentyFourHourReadout = shown?.hasMeasuredStockTwentyFourHourReadout() == true
         val note8StockKaleidoscope = measuredReadoutDevice && landscape && fullscreen &&
             selected?.id == "massage-lab-prismatic-burst" && packagedStyle?.motion == true &&
             packagedStyle.firstColor.equals("#8A5CF6", ignoreCase = true) &&
             packagedStyle.secondColor.equals("#EC4899", ignoreCase = true) &&
-            shown?.hasMeasuredStockClockReadout(allowSeconds = true) == true
+            (shown?.hasMeasuredStockClockReadout(allowSeconds = true) == true || note8TwentyFourHourReadout)
         val note8StockFireflies = measuredReadoutDevice && landscape && fullscreen &&
             selected?.id == "massage-lab-sparkles" && packagedStyle?.motion == true &&
             packagedStyle.firstColor.equals("#EAF6FF", ignoreCase = true) &&
@@ -194,6 +195,7 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
         if (packagedStyle != null && selected != null) {
             PackagedClockEffect(
                 selected.id, packagedStyle, rendererStatus, fullscreen, note8StockKaleidoscope, note8StockFireflies,
+                note8TwentyFourHourPacing = note8StockKaleidoscope && note8TwentyFourHourReadout,
                 onStatus = {
                     if (rendererStatus.value != ClockEffectStatus.Failed) rendererStatus.value = it
                 },
@@ -243,7 +245,10 @@ internal fun ClockScreen(activity: HomeActivity, onClose: () -> Unit, onOpenTime
                         packagedStyle.secondColor.equals("#79E5FA", ignoreCase = true) &&
                         shown.font == ClockTypeface.Digital && shown.glow && shown.shadow &&
                         !shown.seconds && !shown.rotation && !shown.forwardGlow
-                    ClockReadout(shown, note8StockKaleidoscope || cachedConvergence)
+                    ClockReadout(
+                        shown, note8StockKaleidoscope || cachedConvergence,
+                        retainTwentyFourHourReadout = note8StockKaleidoscope && note8TwentyFourHourReadout,
+                    )
                 } else if (!appearanceLoading) {
                     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.weight(1f)) { ClockReadout(ClockAppearance.readOnly) }
@@ -448,7 +453,14 @@ private fun reflectionOffset(length: Float) = 0.45f + 0.11f * length
 /** Check the active glyph styling from the measured Note 8 Clock without treating
  * inactive saved effects or unrelated controls as changes to the readout. */
 internal fun ClockAppearance.hasMeasuredStockClockReadout(allowSeconds: Boolean = false): Boolean =
-    !twentyFourHour && (!seconds || allowSeconds) && font == ClockTypeface.Digital && color.equals("#FFFFFF", ignoreCase = true) &&
+    !twentyFourHour && (!seconds || allowSeconds) && hasMeasuredStockClockGlyphStyle()
+
+/** The 24-hour pacing profile was checked with seconds hidden. */
+internal fun ClockAppearance.hasMeasuredStockTwentyFourHourReadout(): Boolean =
+    twentyFourHour && !seconds && hasMeasuredStockClockGlyphStyle()
+
+private fun ClockAppearance.hasMeasuredStockClockGlyphStyle(): Boolean =
+    font == ClockTypeface.Digital && color.equals("#FFFFFF", ignoreCase = true) &&
         glow && glowColor.equals("#FF7A1A", ignoreCase = true) && glowStrength == 0.72f &&
         shadow && shadowColor.equals("#000000", ignoreCase = true) && shadowStrength == 0.42f &&
         shadowDirection == 45f && shadowDistance == 10f && shadowFeather == 8f &&
@@ -457,7 +469,11 @@ internal fun ClockAppearance.hasMeasuredStockClockReadout(allowSeconds: Boolean 
 /** Measure stable hour cells with each selected font. Fit to both axes so
  * digits, leading day period and controls remain visible in short windows. */
 @Composable
-private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = false) {
+private fun ClockReadout(
+    appearance: ClockAppearance,
+    cachedReadout: Boolean = false,
+    retainTwentyFourHourReadout: Boolean = false,
+) {
     var now by remember { mutableStateOf(Date()) }
     LaunchedEffect(Unit) {
         while (true) {
@@ -514,8 +530,9 @@ private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = f
     }
     var readoutOrigin by remember { mutableStateOf(Offset.Zero) }
     var glyphBounds by remember { mutableStateOf<Rect?>(null) }
-    val retainLiveSeconds = cachedReadout && appearance.seconds && LocalView.current.isHardwareAccelerated
-    val useBitmap = cachedReadout && !retainLiveSeconds
+    val retainLiveReadout = cachedReadout && (appearance.seconds || retainTwentyFourHourReadout) &&
+        LocalView.current.isHardwareAccelerated
+    val useBitmap = cachedReadout && !retainLiveReadout
     val captureBounds = if (useBitmap) {
         val margin = with(density) {
             val glowBlur = if (appearance.glow) 4f * 16f * appearance.glowStrength else 0f
@@ -527,8 +544,8 @@ private fun ClockReadout(appearance: ClockAppearance, cachedReadout: Boolean = f
     } else null
     val observeOrigin = if (useBitmap) Modifier.onGloballyPositioned { readoutOrigin = it.positionInRoot() } else Modifier
     val capture = when {
-        // Keep the existing native glyph layer through live second changes, avoiding a new bitmap snapshot each second.
-        retainLiveSeconds -> Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+        // Keep the native glyph layer across digit changes without reading it back into a bitmap.
+        retainLiveReadout -> Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
         captureBounds != null -> cachedClockGlyphs(time, period, appearance, captureBounds)
         else -> Modifier
     }

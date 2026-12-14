@@ -76,9 +76,10 @@ class EffectBoundary extends Component<{ children: ReactNode; onFailed?: () => v
   render() { return this.state.failed ? null : this.props.children }
 }
 
-export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, installedConstellationsFullscreen, installedConvergenceFullscreen = false, installedFirefliesFullRefresh = false, installedFirefliesNote8Stock = false, onFailed, onReady }: {
+export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbColor, motion, clockRenderer = false, installedSignalCometsFullscreen = false, installedSkybreakFullscreen = false, installedDescentFullscreen = false, installedPrismaticBurstFullscreen, note8TwentyFourHourPacing = false, installedConstellationsFullscreen, installedConvergenceFullscreen = false, installedFirefliesFullRefresh = false, installedFirefliesNote8Stock = false, onFailed, onReady }: {
   selectedId: string; access: BackgroundAccessSnapshot; mainColor: string; orbColor: string; motion: boolean
   clockRenderer?: boolean; installedSignalCometsFullscreen?: boolean; installedSkybreakFullscreen?: boolean; installedDescentFullscreen?: boolean; installedPrismaticBurstFullscreen?: boolean
+  note8TwentyFourHourPacing?: boolean
   installedConstellationsFullscreen?: boolean
   installedConvergenceFullscreen?: boolean
   installedFirefliesFullRefresh?: boolean
@@ -173,6 +174,8 @@ export function OfflineBackgroundSurface({ selectedId, access, mainColor, orbCol
       descentClockCompositorViewport={descentCompositorViewport}
       skybreakClockRaster={clockRenderer && installedSkybreakFullscreen && entry.id === "massage-lab-aerial-rays"}
       installedPrismaticBurstFullscreen={prismaticBurstInstalledProfile ? installedPrismaticBurstFullscreen : undefined}
+      note8TwentyFourHourPacing={prismaticBurstInstalledProfile && note8TwentyFourHourPacing
+        && isMeasuredNote8PrismaticHost(window.location, navigator.userAgent)}
       installedConstellationsFullscreen={constellationsInstalledProfile ? installedConstellationsFullscreen && motion && !reduce : undefined}
       installedConstellationsScatter={note8Constellations}
       installedConvergenceFullscreen={clockRenderer && entry.id === "massage-lab-photon-beam"

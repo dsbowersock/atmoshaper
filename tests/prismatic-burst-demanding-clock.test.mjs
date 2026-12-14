@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import {
   createDemandingPrismaticPacer,
+  createNote8TwentyFourHourPrismaticPacer,
   isMeasuredDemandingPrismaticOptions,
   isMeasuredPackagedPrismaticHost,
   isMeasuredNote8PreviousToolsHost,
@@ -71,6 +72,16 @@ test("the measured cadence skips missed slots and resumes on a fresh anchor", ()
   assert.equal(pacer.shouldDraw(1200), true)
   assert.equal(pacer.shouldDraw(1216.7), false)
   assert.equal(pacer.shouldDraw(1233.3), true)
+})
+
+test("the Note 8 24-hour pace retains one overdue slot after a long callback gap", () => {
+  const pacer = createNote8TwentyFourHourPrismaticPacer()
+  assert.deepEqual([0, 16.7, 33.4, 100, 116.7, 125, 133.4].map(t => pacer.shouldDraw(t)),
+    [true, false, true, true, true, false, true])
+  pacer.reset()
+  assert.equal(pacer.shouldDraw(1200), true)
+  assert.equal(pacer.shouldDraw(1217), false)
+  assert.equal(pacer.shouldDraw(1230.6), true)
 })
 
 test("the Note 8 Screen branch uses only the attested Previous Tools origin and WebView", () => {

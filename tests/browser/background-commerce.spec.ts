@@ -30,7 +30,7 @@ async function expectStockNote8KaleidoscopeGuidance(observation: Locator) {
   await expect(observation).toContainText("12-hour digital digits with seconds shown, the updated renderer drew about 31 distinct background updates per second at six checkpoints through 20 minutes")
   await expect(observation).toContainText("The seconds advanced, and the time was readable in three captured images.")
   await expect(observation).toContainText("Smooth playback across a live minute change still needs visual confirmation.")
-  await expect(observation).toContainText("The 24-hour readout with seconds hidden still needs sustained playback and rollover verification.")
+  await expect(observation).toContainText("The same stock Clock appearance with 24-hour digital time and seconds hidden held at least 30 distinct background updates and 30 compositor presentations in every sampled rolling second at six checkpoints through 20 minutes and across two actual minute changes.")
 }
 
 type CartItem = {

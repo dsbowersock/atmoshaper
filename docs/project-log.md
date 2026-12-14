@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-14 — Stock Note 8 Kaleidoscope Rays with 24-hour time
+
+Kept a hardware-retained native digit layer for the measured stock landscape Clock and gave the paired WebView renderer enough scheduling headroom for the readout change. The signed package met the cadence floor at six checkpoints through 20 minutes and at two live minute changes, with matched artwork and readable digits. The compatibility guide now names the measured 24-hour profile. [Physical audit](audits/2026-12-08-clock-release-gate-audit.md#stock-note-8-with-24-hour-time-and-seconds-hidden)
+
 ## 2026-12-14 — Stock Note 8 Kaleidoscope Rays with seconds shown
 
 Retained the installed native digit layer on the measured stock profile to avoid copying a new digit bitmap each second. At the initial fullscreen checkpoint and minutes 1, 5, 10, 15 and 20 on Android 9 and WebView 119.0.6045.67, the signed build drew 31.13–31.32 distinct updates per second. Shared glyph shapes matched in the native captures, settings and access survived reopen, and the original Clock was restored.
