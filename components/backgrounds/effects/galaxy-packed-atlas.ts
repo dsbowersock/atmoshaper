@@ -146,7 +146,7 @@ const displayFragmentSource = `
     uv *= MAT45;
     rays = smoothstep(0.0, 1.0, 1.0 - abs(uv.x * uv.y * 1000.0));
     m += rays * 0.3 * flare * uGlowIntensity;
-    m *= smoothstep(1.0, 0.2, d);
+    m *= smoothstep(0.0, 1.0, (1.0 - d) / (1.0 - 0.2));
     return m;
   }
 
@@ -204,7 +204,7 @@ const displayFragmentSource = `
     for (float i = 0.0; i < 1.0; i += 1.0 / NUM_LAYER) {
       float depth = fract(i + uStarSpeed * uSpeed);
       float scale = mix(20.0 * uDensity, 0.5 * uDensity, depth);
-      float fade = depth * smoothstep(1.0, 0.9, depth);
+      float fade = depth * smoothstep(0.0, 1.0, (1.0 - depth) / (1.0 - 0.9));
       col += StarLayer(uv * scale + i * 453.32, i * 4.0) * fade;
     }
 
