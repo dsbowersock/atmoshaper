@@ -4171,6 +4171,7 @@ export function MassageLabCanvasRevealDotsBackground({
   className,
   canvasRevealDots,
   onRenderReadyChange,
+  respectSystemReducedMotionInTrial,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -4203,6 +4204,8 @@ export function MassageLabCanvasRevealDotsBackground({
 
     const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const presentsTrialStill = () =>
+      respectSystemReducedMotionInTrial && reducedMotionQuery.matches && !document.hidden
     const compactViewportQuery = window.matchMedia("(max-width: 640px), (max-height: 480px)")
     const dotRgb = parseHexColorToRgb(dotColor)
     const accentRgb = parseHexColorToRgb(accentColor)
@@ -4281,7 +4284,8 @@ export function MassageLabCanvasRevealDotsBackground({
       }
 
       context.globalAlpha = 1
-      if (animate) firstFrame?.painted()
+      // The trial countdown starts only after the still or animated field has painted.
+      if (animate || presentsTrialStill()) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -4365,12 +4369,14 @@ export function MassageLabCanvasRevealDotsBackground({
         compactViewport: compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
+        respectSystemReducedMotion: respectSystemReducedMotionInTrial,
       })
 
       if (shouldAnimate) {
         startAnimation()
       } else {
         stopAnimation()
+        if (presentsTrialStill() && !canvasWidth) startSizedAnimation()
       }
     }
 
@@ -4397,7 +4403,7 @@ export function MassageLabCanvasRevealDotsBackground({
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [accentColor, animationSpeed, backgroundColor, dotColor, dotSize, dotSpacing, onRenderReadyChange, opacity])
+  }, [accentColor, animationSpeed, backgroundColor, dotColor, dotSize, dotSpacing, onRenderReadyChange, opacity, respectSystemReducedMotionInTrial])
 
   return (
     <div

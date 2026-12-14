@@ -436,9 +436,13 @@ const compactStillTrialEffects = [
   { id: "massage-lab-silk", label: "Silk", context: "webgl", landscapeWidth: 720 },
 ] as const
 
-async function openCompactTrial(page: Page, effect: { id: string; label: string }) {
+async function openCompactTrial(
+  page: Page,
+  effect: { id: string; label: string },
+  reducedMotion: "reduce" | "no-preference" = "no-preference",
+) {
   await page.setViewportSize({ width: 760, height: 640 })
-  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.emulateMedia({ reducedMotion })
   await installGuestFixture(page)
   await page.addInitScript(() => {
     // The supported fullscreen fallback lets the test resize the open scene.
@@ -573,6 +577,41 @@ test("Speckled Veil continues animating after its initial layout retry", async (
   expect(next).not.toBe(first)
   await page.clock.runFor(500)
   expect(await canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL())).not.toBe(next)
+})
+
+test("Speckled Veil Clock trial paints a still when the OS requests reduced motion", async ({ page }) => {
+  const preview = await openCompactTrial(page, { id: "massage-lab-reveal-dots", label: "Speckled Veil" }, "reduce")
+  const status = preview.getByRole("status")
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Still preview")
+  const canvas = preview.getByTestId("clock-trial-background").locator("canvas")
+  // The opening dialog scales its measured bounds until its CSS animation ends.
+  await preview.evaluate(async (dialog) => {
+    const transitions = dialog.getAnimations({ subtree: true })
+      .filter(animation => animation.playState === "running" && Number.isFinite(animation.effect?.getTiming().iterations))
+    await Promise.allSettled(transitions.map(animation => animation.finished))
+  })
+  await page.clock.runFor(100)
+  const surface = () => canvas.evaluate((element: HTMLCanvasElement) => {
+    const bytes = element.getContext("2d")?.getImageData(0, 0, element.width, element.height).data ?? []
+    let hash = 2166136261
+    for (const value of bytes) hash = Math.imul(hash ^ value, 16777619)
+    return { width: element.width, height: element.height, hash }
+  })
+  const still = await surface()
+  const paintedDotField = await canvas.evaluate((element: HTMLCanvasElement) => {
+    const context = element.getContext("2d")
+    const pixels = context?.getImageData(0, 0, element.width, element.height).data
+    return Boolean(pixels?.some((value, index) => index % 4 < 3 && value !== pixels[index % 4]))
+  })
+  expect(paintedDotField).toBe(true)
+  await page.clock.runFor(500)
+  expect(await surface()).toEqual(still)
+
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
+  const moving = await surface()
+  await page.clock.runFor(500)
+  expect(await surface()).not.toEqual(moving)
 })
 
 test("compact Constellations Clock trial resamples its final fullscreen size", async ({ page }) => {
