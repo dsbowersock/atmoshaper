@@ -526,6 +526,23 @@ export default function MassageLabPrismaticBurstBackground({
 
     const resize = () => {
       if (!authored) return
+      // Only an ordinary, visible Previous Tools Clock in DOM fullscreen can
+      // change its backing. Its existing Screen composition and settings stay put.
+      const fullscreen = document.fullscreenElement
+      const ownsFullscreen = fullscreen?.contains(canvas) === true
+      const compactClockScope = mayUseCompactScreen && !compactScreenFailed && shouldAnimate(false)
+        && (window.location.hash === "#/clock" || window.location.hash === "#/clock?panel=background")
+        && canvas.closest("[data-native-shared-clock]:not([hidden])") !== null
+      const canRetainCompactClock = compactClockScope && (!fullscreen || ownsFullscreen)
+      if (mayUseCompactScreen && document.visibilityState !== "visible") {
+        // Android can report intermediate viewport sizes while covering the
+        // WebView. Defer geometry and drawing until it becomes visible again.
+        if (!canRetainCompactClock || startupTimer) {
+          if (!canRetainCompactClock || !compactScreenWarmed) disposeCompactScreen()
+          stopClockPreparation()
+        }
+        return false
+      }
       const previousResources = resources
       const previousNote8Active = note8Active
       const bounds = canvas.getBoundingClientRect()
@@ -534,26 +551,9 @@ export default function MassageLabPrismaticBurstBackground({
       const dpr = Math.min(window.devicePixelRatio || 1, compactViewportQuery.matches ? 1 : 2)
       width = Math.max(1, Math.floor(cssWidth * dpr))
       height = Math.max(1, Math.floor(cssHeight * dpr))
-
-      // Only an ordinary, visible Previous Tools Clock in DOM fullscreen can
-      // change its backing. Its existing Screen composition and settings stay put.
-      const fullscreen = document.fullscreenElement
-      const ownsFullscreen = fullscreen?.contains(canvas) === true
-      const compactClockScope = mayUseCompactScreen && !compactScreenFailed && shouldAnimate(false)
-        && (window.location.hash === "#/clock" || window.location.hash === "#/clock?panel=background")
-        && canvas.closest("[data-native-shared-clock]:not([hidden])") !== null
       const compactEligible = compactClockScope && ownsFullscreen
         && Math.abs(bounds.width - 846) < 0.1 && Math.abs(bounds.height - 412) < 0.1
         && matchesNote8PrismaticViewport(bounds, width, height)
-      if (compactEligible && document.visibilityState !== "visible") {
-        // Keep a warmed Clock's surfaces while Android briefly covers the WebView.
-        // An interrupted startup gets a fresh budget on the next visible frame.
-        if (startupTimer) {
-          if (!compactScreenWarmed) disposeCompactScreen()
-          stopClockPreparation()
-        }
-        return false
-      }
       if (compactEligible) {
         beginClockPreparation()
         if (!preparedClockGlyphs.current) return false
@@ -576,7 +576,7 @@ export default function MassageLabPrismaticBurstBackground({
       } else if (!compactEligible) {
         // Android can report fullscreen before the final viewport arrives.
         // Draw authored artwork until it matches, keeping the warmed program.
-        if (!compactClockScope || !compactScreenWarmed || (fullscreen && !ownsFullscreen)) disposeCompactScreen()
+        if (!canRetainCompactClock || !compactScreenWarmed) disposeCompactScreen()
         stopClockPreparation()
       }
       if (compactEligible && gl.isContextLost()) return false
@@ -626,7 +626,7 @@ export default function MassageLabPrismaticBurstBackground({
       ]
     }
 
-    const draw = (timestamp: number) => {
+    const draw = (timestamp: number, scheduled = false) => {
       if (disposed || !authored || !resources) {
         return
       }
@@ -653,7 +653,7 @@ export default function MassageLabPrismaticBurstBackground({
         const { material, resolve } = compactScreen
         try {
           resolve.draw(time, () => renderPrismaticBurst(gl, material, width, height, time, smooth, options))
-          observeClockStartup()
+          if (scheduled) observeClockStartup()
         } catch {
           disposeCompactScreen()
           compactScreenFailed = true
@@ -722,7 +722,7 @@ export default function MassageLabPrismaticBurstBackground({
         frame = window.requestAnimationFrame(drawScheduled)
         return
       }
-      draw(timestamp)
+      draw(timestamp, true)
     }
 
     const render = () => {
@@ -771,7 +771,7 @@ export default function MassageLabPrismaticBurstBackground({
       const retryDelay = retryDelays[recoveryAttempts++]
       let restored
       try {
-        restored = createPrismaticBurstResources(gl, options.colors, "authored")
+        restored = createPrismaticBurstResources(gl, options.colors, "authored", { verifyGradientUpload: true })
       } catch {
         restored = null
       }
@@ -916,6 +916,7 @@ function createPrismaticBurstResources(
   gl: WebGL2RenderingContext,
   colors: string[],
   shader: PrismaticShader,
+  { verifyGradientUpload = false }: { verifyGradientUpload?: boolean } = {},
 ): PrismaticBurstResources | null {
   const stock = shader === "stock"
   const demanding = shader === "installedDemanding" || shader === "note8Screen"
@@ -977,7 +978,8 @@ function createPrismaticBurstResources(
   }
   try {
     updateGradientTexture(gl, gradientTexture, colors)
-    if (installed && gl.getError() !== gl.NO_ERROR) {
+    // A restored texture handle does not guarantee its image storage exists.
+    if ((installed || verifyGradientUpload) && gl.getError() !== gl.NO_ERROR) {
       disposePrismaticBurstResources(gl, handles)
       return null
     }

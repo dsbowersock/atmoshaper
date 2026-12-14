@@ -12609,7 +12609,7 @@ export function RunningTimer({
 
   const [prepareNote8ClockGlyphs, setPrepareNote8ClockGlyphs] = useState(false)
   const [note8ClockGlyphsReady, setNote8ClockGlyphsReady] = useState(false)
-  const note8PrismaticReadout = isClockMode && isCurrentTimePrimary
+  const note8PrismaticReadout = isClockMode && mode.showClock && isCurrentTimePrimary
     && timeFormat === "12h" && !showCurrentTimeSeconds && canPrepareClockGlyphs(currentTime, clockFontFamily)
     && !clockRotationEnabled && !clockForwardGlowEnabled
   const renderCurrentTimeDisplay = (isPrimary: boolean) => (

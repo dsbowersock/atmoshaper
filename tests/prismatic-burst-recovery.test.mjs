@@ -46,6 +46,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   let attempts = 0
   let denials = initialFailure ? 1 : 0
   let storageDenials = 0
+  let gradientDenials = 0
   let boundBuffer
   let currentShader
   let gradient
@@ -89,7 +90,10 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     getUniformLocation: (_, name) => name,
     getError() { const last = error; error = 0; return last },
     texImage2D(...args) {
-      if (args.at(-1)) gradient = [...args.at(-1)]
+      if (args.at(-1) && gradientDenials > 0) {
+        gradientDenials--
+        error = 1285
+      } else if (args.at(-1)) gradient = [...args.at(-1)]
       else if (incompleteResolve) error = 1281
     },
     createFramebuffer() { return { id: ++framebufferCount } },
@@ -225,6 +229,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     failNote8Frame() { note8FrameError = true },
     deny(count) { denials = count },
     denyStorage(count) { storageDenials = count },
+    denyGradient(count) { gradientDenials = count },
     render(options = note8 ? installedStock : measured, installedPrismaticBurstFullscreen, reduceMotion = false,
       note8Screen = previousTools, note8ClockGlyphsReady = true) {
       index = 0
@@ -310,6 +315,22 @@ test("a transient authored allocation denial retries then preserves the elapsed 
     assert.ok(effect.draws.length > beforeTransition, fullscreen ? "Fullscreen re-entry draws again" : "Fullscreen exit draws again")
     assert.ok(effect.draws.slice(beforeTransition).every(draw => draw.kind === "authored"))
   }
+})
+
+test("a failed restored authored gradient upload retries before drawing", () => {
+  const effect = fixture()
+  effect.render()
+  const count = effect.draws.length
+  assert.equal(effect.contextLoss(), true)
+  effect.denyGradient(1)
+  effect.contextRestore()
+  assert.equal(effect.draws.length, count)
+  assert.equal(effect.readiness.at(-1), false)
+  assert.equal(effect.error, 0)
+  effect.advance(100)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.equal(effect.readiness.at(-1), true)
+  effect.unmount()
 })
 
 test("a restored authored buffer without storage is retried before readiness", () => {
@@ -582,7 +603,12 @@ test("Previous Tools prepares the Clock glyphs and warms the same hidden rendere
   effect.render(screen)
   assert.equal(effect.draws.at(-1).kind, "compact-resolve")
   assert.equal(effect.canvasStyle.opacity, "0.001")
-  for (let i = 0; i < 15; i++) effect.advanceFrame(16)
+  for (let i = 0; i < 18; i++) {
+    effect.advance(16)
+    effect.setSize(846, 412)
+  }
+  assert.equal(effect.canvasStyle.opacity, "0.001", "Resize draws are not scheduled animation intervals")
+  for (let i = 0; i < 16; i++) effect.advanceFrame(16)
   assert.equal(effect.canvasStyle.opacity, "0.001")
   effect.advanceFrame(16)
   assert.equal(effect.canvasStyle.opacity, "")
@@ -624,41 +650,52 @@ test("Previous Tools route events stop the compact renderer on an unsupported na
 test("Previous Tools resumes a warmed canvas after Android briefly covers it", () => {
   const effect = fixture({ previousTools: true })
   effect.render(screen)
-  for (let i = 0; i < 16; i++) effect.advanceFrame(16)
+  for (let i = 0; i < 17; i++) effect.advanceFrame(16)
   const count = effect.draws.length
   effect.setVisible(false)
+  effect.setSize(845, 412)
   effect.advanceFrame(500)
   assert.equal(effect.draws.length, count)
   assert.equal(effect.framebufferDeletes, 0)
   effect.setVisible(true)
+  assert.equal(effect.draws.at(-1).kind, "authored")
+  assert.deepEqual(effect.draws.at(-1).backing, [1690, 824])
+  effect.setSize(846, 412)
   assert.equal(effect.framebufferCount, 1)
   assert.equal(effect.draws.at(-1).kind, "compact-resolve")
-  assert.equal(effect.canvasStyle.opacity, "")
-  assert.deepEqual(effect.glyphs, [true])
+  assert.equal(effect.glyphs.at(-1), true)
   effect.unmount()
 })
 
 test("Previous Tools reuses warmed fullscreen programs after a windowed Clock visit", () => {
   const effect = fixture({ previousTools: true })
   effect.render(screen)
-  for (let i = 0; i < 16; i++) effect.advanceFrame(16)
+  for (let i = 0; i < 17; i++) effect.advanceFrame(16)
   assert.equal(effect.canvasStyle.opacity, "")
   effect.setFullscreen(false)
   assert.equal(effect.draws.at(-1).kind, "authored")
   assert.deepEqual(effect.draws.at(-1).backing, [1692, 824])
   assert.equal(effect.framebufferDeletes, 0)
+  effect.render(screen, undefined, false, true, false)
   effect.advance(2000)
   effect.setSize(798, 388)
   effect.setFullscreen(true)
   assert.equal(effect.draws.at(-1).kind, "authored")
   assert.deepEqual(effect.draws.at(-1).backing, [1596, 776])
   assert.equal(effect.framebufferDeletes, 0, "Fullscreen entry can precede the final native viewport")
+  const beforePreparation = effect.draws.length
   effect.setSize(846, 412)
+  assert.equal(effect.draws.length, beforePreparation)
+  assert.equal(effect.framebufferDeletes, 0)
+  assert.equal(effect.canvasStyle.opacity, "0.001")
+  effect.advance(1200)
+  assert.equal(effect.draws.length, beforePreparation)
+  effect.render(screen)
   assert.equal(effect.draws.at(-1).kind, "compact-resolve")
   assert.equal(effect.framebufferCount, 1)
   assert.equal(effect.glyphs.at(-1), true)
   assert.deepEqual(effect.draws.at(-1).backing, [1120, 546])
-  assert.equal(effect.draws.at(-1).uniforms.uTime, 2.256)
+  assert.equal(effect.draws.at(-1).uniforms.uTime, 3.472)
   effect.setFullscreen(false)
   assert.equal(effect.framebufferDeletes, 0, "An interrupted reveal keeps the already warmed programs")
   effect.setFullscreen(true)
