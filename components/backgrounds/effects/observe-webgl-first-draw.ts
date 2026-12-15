@@ -323,6 +323,7 @@ export function observeWebGlFirstDraw(
       }
     },
     isPending() { return pending && !stopped },
+    isStopped() { return stopped },
     release,
   }
 }

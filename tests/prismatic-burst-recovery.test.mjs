@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import test from "node:test"
+import { setImmediate as nextTurn } from "node:timers/promises"
 import { runInNewContext } from "node:vm"
 import ts from "typescript"
 
@@ -18,13 +19,14 @@ function compile(file, globals, require) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   })
   const exports = {}
-  runInNewContext(outputText, { exports, require, ...globals }, { filename: file })
+  const moduleUrl = JSON.stringify(new URL(file, effectDirectory).href)
+  runInNewContext(outputText.replace("import.meta.url", moduleUrl), { exports, require, ...globals }, { filename: file })
   return exports
 }
 
 /** Drive the public canvas and render callback with controlled animation,
  * WebGL allocation, and React effect commit boundaries. */
-function fixture({ hasContext = true, initialFailure = false, initialLoss = false, gpuFences = false, installed = false,
+function fixture({ hasContext = true, initialFailure = false, initialLoss = false, bitmapFrames = false, gpuFences = false, installed = false,
   note8 = false, previousTools = false, attested = true, incompleteResolve = false, failFirstResolve = false } = {}) {
   const canvas = new EventTarget()
   canvas.style = { opacity: "", willChange: "" }
@@ -51,6 +53,8 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   let boundBuffer
   let fenceCount = 0
   let fencesSignaled = false
+  let bitmapCount = 0
+  let bitmapVisible = false
   let currentShader
   let gradient
   let uniforms = {}
@@ -127,7 +131,7 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
         : currentShader.includes("uniform sampler2D uInput") ? "compact-resolve"
           : currentShader.includes("const float uDistort = 50.0") ? "demanding" : "authored"
       if (kind === "compact-resolve" && failFirstResolve) error = 1282
-      draws.push({ kind, gradient, uniforms, framebuffer, backing: [canvas.width, canvas.height] })
+      draws.push({ kind, gradient, uniforms: { ...uniforms }, framebuffer, backing: [canvas.width, canvas.height] })
     },
   }, { get(target, key) { return target[key] ?? (() => {}) } })
   canvas.getContext = () => hasContext ? gl : null
@@ -155,6 +159,26 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
     navigator: { userAgent: note8Viewport ? `Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36${previousTools && attested ? " AtmoShaperNote8Kaleidoscope/1 AtmoShaperNativeTimer/1" : ""}`
       : "Version/4.0 Chrome/158.0.8127.92 AtmoShaperS22Kaleidoscope/1 AtmoShaperNativeTimer/1" },
     ResizeObserver: class { observe() {} disconnect() {} } }
+  const trialFrame = gpuFences || bitmapFrames ? compile("observe-webgl-trial-frame.ts", globals) : {
+    hasVisibleWebGLTrialPixels: () => true,
+    observeWebGLTrialFrame: (_context, _validate, report) => ({
+      isPending: () => false, dispose() {}, sample() { report(true) },
+    }),
+  }
+  const bitmapObserver = bitmapFrames ? compile("observe-webgl-first-draw.ts", {
+    ...globals, URL, OffscreenCanvas: class {},
+    Worker: class {
+      postMessage() { this.onmessage({ data: bitmapVisible }) }
+      terminate() {}
+    },
+    async createImageBitmap(_canvas, { resizeWidth, resizeHeight }) {
+      bitmapCount++
+      return { width: resizeWidth, height: resizeHeight, close() {} }
+    },
+  }, id => {
+    assert.equal(id, "./observe-webgl-trial-frame.ts")
+    return trialFrame
+  }) : { canObserveWebGlBitmap: () => false }
 
   const hooks = []
   let index = 0
@@ -180,11 +204,8 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   const stubs = {
     react,
     "react/jsx-runtime": { jsx(_tag, { ref }) { ref.current = canvas } },
-    "./observe-webgl-first-draw": { canObserveWebGlBitmap: () => false },
-    "./observe-webgl-trial-frame": gpuFences ? compile("observe-webgl-trial-frame.ts", globals) : { hasVisibleWebGLTrialPixels: () => true,
-      observeWebGLTrialFrame: (_context, _validate, report) => ({
-        isPending: () => false, dispose() {}, sample() { report(true) },
-      }) },
+    "./observe-webgl-first-draw": bitmapObserver,
+    "./observe-webgl-trial-frame": trialFrame,
     "./s22-ultra-clock-profile": s22Profile,
     "./prismatic-burst-demanding-clock": demanding,
     "./prismatic-burst-note8-screen": compile("prismatic-burst-note8-screen.ts", globals),
@@ -220,6 +241,8 @@ function fixture({ hasContext = true, initialFailure = false, initialLoss = fals
   return {
     draws, readiness, installedStatuses, glyphs, canvasStyle: canvas.style,
     get fenceCount() { return fenceCount },
+    get bitmapCount() { return bitmapCount },
+    showBitmapPixels() { bitmapVisible = true },
     signalFences() { fencesSignaled = true },
     setFullscreen(fullscreen) {
       document.fullscreenElement = fullscreen ? fullscreenElement : null
@@ -328,6 +351,9 @@ test("a transient authored allocation denial retries then preserves the elapsed 
   assert.equal(recovered.kind, "authored")
   assert.ok(Math.abs(recovered.uniforms.uTime - 0.140) < 1e-6, "Recovery preserves the original shader clock")
   assert.equal(recovered.uniforms.uSpeed, 0.5)
+  effect.advanceFrame(34)
+  assert.ok(Math.abs(effect.draws.at(-1).uniforms.uTime - 0.174) < 1e-6)
+  assert.ok(Math.abs(recovered.uniforms.uTime - 0.140) < 1e-6, "Later draws cannot rewrite the first recovery frame")
   assert.equal(effect.readiness.at(-1), true)
   for (const fullscreen of [false, true]) {
     const beforeTransition = effect.draws.length
@@ -514,6 +540,28 @@ test("a real resize can verify a still after the first GPU fence expires", () =>
   assert.equal(effect.fenceCount, 2, "The new backing samples even though the old verifier stopped")
   effect.signalFences()
   effect.advanceFrame(16)
+  assert.deepEqual(effect.readiness, [true])
+  effect.unmount()
+})
+
+test("only a changed backing restarts an exhausted bitmap verifier", async () => {
+  const effect = fixture({ bitmapFrames: true })
+  effect.render(undefined, undefined, true)
+  await nextTurn()
+  for (let sample = 1; sample < 4; sample++) {
+    effect.advance(180)
+    await nextTurn()
+  }
+  assert.equal(effect.bitmapCount, 4)
+  assert.deepEqual(effect.readiness, [])
+  effect.setSize(796, 384)
+  await nextTurn()
+  assert.equal(effect.bitmapCount, 4, "Same-size redraws cannot refill the sample budget")
+
+  effect.showBitmapPixels()
+  effect.setSize(795, 384)
+  await nextTurn()
+  assert.equal(effect.bitmapCount, 5, "The replacement backing qualifies using its own sample")
   assert.deepEqual(effect.readiness, [true])
   effect.unmount()
 })

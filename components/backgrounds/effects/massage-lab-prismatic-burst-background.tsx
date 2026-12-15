@@ -485,7 +485,10 @@ export default function MassageLabPrismaticBurstBackground({
         // A verified frame cannot establish readiness for a different backing,
         // including when the animation keeps running through the resize.
         const verifyReplacement = rendererReady || awaitingResizedFrame
-        const replaceBitmapSample = verifyReplacement || (mayUseCompactScreen && readiness !== undefined)
+        // Keep ordinary in-flight captures on their revision checks, but give a
+        // new backing its own bounded samples when the old verifier has stopped.
+        const replaceBitmapSample = verifyReplacement
+          || (readiness !== undefined && (mayUseCompactScreen || readiness.isStopped()))
         // A stopped fence cannot accept the new backing even when the
         // old backing never became ready and no longer has a pending sample.
         const replaceGpuSample = gpuReadiness !== undefined
