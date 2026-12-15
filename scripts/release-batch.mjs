@@ -34,6 +34,21 @@ export async function inspectBatchArtifacts(directory, isRoot = true) {
   return count
 }
 
+/** Confirm both identity and type after a child has finished writing. */
+async function assertOwnedDirectory(path, original) {
+  const current = await lstat(path)
+  if (!current.isDirectory() || current.dev !== original.dev || current.ino !== original.ino
+      || await realpath(path) !== path) {
+    throw new Error("A batch directory was replaced. Scratch was preserved.")
+  }
+}
+
+export function validBatchMetadata(metadata) {
+  return typeof metadata?.commit === "string" && /^[a-f0-9]{40}$/.test(metadata.commit)
+    && typeof metadata.buildId === "string" && metadata.buildId.trim().length > 0
+    && metadata.settings !== null && typeof metadata.settings === "object" && !Array.isArray(metadata.settings)
+}
+
 async function main([scratchRoot, evidenceDir, separator, command, ...args]) {
   if (!isAbsolute(scratchRoot ?? "") || !isAbsolute(evidenceDir ?? "") || separator !== "--" || !command) {
     throw new Error("Usage: release:batch -- <persistent-scratch-root> <new-evidence-directory> -- <command> [args]")
@@ -44,6 +59,7 @@ async function main([scratchRoot, evidenceDir, separator, command, ...args]) {
   const evidencePath = await realpath(evidenceDir)
   const before = disk(root, evidencePath)
   const scratch = await mkdtemp(join(root, "release-"))
+  const [evidenceIdentity, scratchIdentity] = await Promise.all([lstat(evidencePath), lstat(scratch)])
   const output = createWriteStream(join(evidencePath, "run.log"), { flags: "wx" })
   const finished = once(output, "finish")
   const child = spawn(command, args, {
@@ -62,9 +78,7 @@ async function main([scratchRoot, evidenceDir, separator, command, ...args]) {
   }
   output.end()
   await finished
-  if (await realpath(evidencePath) !== evidencePath || await realpath(scratch) !== scratch) {
-    throw new Error("A batch directory was replaced. Scratch was preserved.")
-  }
+  await Promise.all([assertOwnedDirectory(evidencePath, evidenceIdentity), assertOwnedDirectory(scratch, scratchIdentity)])
   const after = disk(root, evidencePath)
   const usedBytes = Number(execFileSync("du", ["-s", "-B1", scratch], { encoding: "utf8" }).split(/\s+/)[0])
   // Evidence is supplied by the test runner. A zero code alone cannot justify removing the build.
@@ -76,12 +90,18 @@ async function main([scratchRoot, evidenceDir, separator, command, ...args]) {
     if (error.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error
   }
   const retainedFiles = await inspectBatchArtifacts(evidencePath)
-  const verified = exitCode === 0 && !signal && retainedFiles > 0 && /^[a-f0-9]{40}$/.test(metadata?.commit)
-    && typeof metadata.buildId === "string" && metadata.buildId.length > 0
-    && typeof metadata.settings === "object" && metadata.settings !== null
-  if (verified) await rm(scratch, { recursive: true })
-  const report = { evidence: evidencePath, before, after, afterCleanup: disk(root, evidencePath), scratch, usedBytes, retainedFiles, cleaned: verified, exitCode, signal }
-  await writeFile(join(evidencePath, "batch.json"), JSON.stringify(report, null, 2) + "\n", { flag: "wx" })
+  const verified = exitCode === 0 && !signal && retainedFiles > 0 && validBatchMetadata(metadata)
+  const report = { evidence: evidencePath, before, after, afterCleanup: after, scratch, usedBytes, retainedFiles, cleaned: false, exitCode, signal }
+  const receipt = join(evidencePath, "batch.json")
+  // Reserve the tool-owned receipt before cleanup. A child-created collision must keep scratch.
+  await writeFile(receipt, JSON.stringify(report, null, 2) + "\n", { flag: "wx" })
+  if (verified) {
+    await assertOwnedDirectory(scratch, scratchIdentity)
+    await rm(scratch, { recursive: true })
+    report.cleaned = true
+    report.afterCleanup = disk(root, evidencePath)
+    await writeFile(receipt, JSON.stringify(report, null, 2) + "\n")
+  }
   console.log(JSON.stringify(report, null, 2))
   process.exitCode = exitCode || (verified ? 0 : 2)
 }

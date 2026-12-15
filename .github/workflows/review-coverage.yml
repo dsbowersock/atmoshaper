@@ -28,10 +28,7 @@ jobs:
       (github.event.issue.pull_request &&
        (github.actor == 'chatgpt-codex-connector[bot]' || github.actor == 'coderabbitai[bot]' ||
         (github.event.comment.user.login == github.repository_owner &&
-         github.event.comment.author_association == 'OWNER' &&
-         (github.event.issue.number == 262 ||
-          startsWith(github.event.comment.body, '@atmoshaper-review approve-clock-snapshots-for-pr ') ||
-          startsWith(github.event.changes.body.from, '@atmoshaper-review approve-clock-snapshots-for-pr ')))))
+         github.event.comment.author_association == 'OWNER')))
     concurrency:
       group: review-coverage-${{ github.event.pull_request.number || github.event.issue.number || inputs.pr }}
       cancel-in-progress: false

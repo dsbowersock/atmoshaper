@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { evaluateReviews, formatReviewSummary, reportReviewStatus, selectSnapshotRun, verifiedSnapshotJob, clockSnapshotAssertionsPassed } from "../scripts/pr-review-gate.mjs"
+import { evaluateReviews, formatReviewSummary, reportReviewStatus, selectSnapshotRun, verifiedSnapshotJob, clockSnapshotAssertionsPassed, browserQaStepLog } from "../scripts/pr-review-gate.mjs"
 
 const base = "a".repeat(40)
 const skipped = "b".repeat(40)
@@ -334,4 +334,11 @@ test("a successful snapshot lane must have both actual assertions, excluding ski
   assert.equal(clockSnapshotAssertionsPassed(withMobile(mobile)), false)
   assert.equal(clockSnapshotAssertionsPassed(withMobile(verified(mobile.replace("✓", "-"), "mobile-chromium"))), false)
   assert.equal(clockSnapshotAssertionsPassed(withMobile(verified(mobile.replace("phase6-preview-rebrand", "another"), "mobile-chromium"))), false)
+})
+
+test("only output timed inside the Browser QA step feeds snapshot verification", () => {
+  const log = "2026-12-15T12:00:00.100Z setup\n2026-12-15T12:00:01.500Z assert\n2026-12-15T12:00:03.000Z after"
+  const step = { started_at: "2026-12-15T12:00:01Z", completed_at: "2026-12-15T12:00:03Z" }
+  assert.equal(browserQaStepLog(log, step), "2026-12-15T12:00:01.500Z assert")
+  assert.equal(browserQaStepLog(log, {}), "")
 })

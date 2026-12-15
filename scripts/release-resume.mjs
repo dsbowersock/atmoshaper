@@ -6,6 +6,7 @@ import { pathToFileURL } from "node:url"
 const shaPattern = /^[a-f0-9]{40}$/
 const repoPattern = /^[\w.-]+\/[\w.-]+$/
 const requirementStates = new Set(["pending", "failed", "passed", "exception"])
+const reviewContext = "AtmoShaper review coverage"
 
 function positiveInteger(value) {
   return Number.isSafeInteger(value) && value > 0
@@ -117,7 +118,7 @@ export function resumeRelease(input, live) {
       : { phase: "complete", next: [] }
   }
   if (live.state !== "OPEN") return { phase: "closed", next: ["Verify the PR disposition before continuing"] }
-  const missingChecks = ["qa", "AtmoShaper review coverage"].filter(name => {
+  const missingChecks = ["qa", reviewContext].filter(name => {
     const matches = live.checks?.filter(check => check.name === name) ?? []
     return matches.length !== 1 || matches[0].bucket !== "pass"
   })
@@ -169,15 +170,39 @@ function ghIssuePages(resource) {
   return lines ? lines.split("\n").map(line => JSON.parse(line)) : []
 }
 
+/** Only a commit status targeting this repository's trusted coverage run is evidence. */
+export function reviewCoverageRunId(repo, head, combined) {
+  if (combined.sha !== head) return null
+  const status = combined.statuses?.find(item => item.context === reviewContext)
+  if (status?.state !== "success") return null
+  const prefix = `https://github.com/${repo}/actions/runs/`
+  if (!status.target_url?.startsWith(prefix)) return null
+  const id = status.target_url.slice(prefix.length)
+  return /^[1-9]\d*$/.test(id) ? id : null
+}
+
+export function isTrustedReviewCoverageRun(repo, id, run) {
+  return String(run.id) === id && run.path === ".github/workflows/review-coverage.yml"
+    && run.head_repository?.full_name === repo && run.head_branch === "main"
+    && ["pull_request_target", "issue_comment", "workflow_dispatch"].includes(run.event)
+    && run.status === "completed" && run.conclusion === "success"
+}
+
 /** Read the PR, its checks, and relevant native issues, then confirm the PR identity still matches. */
 export function readReleaseGitHub(record) {
   const { repo, pr } = validateRelease(record)
   const live = gh(["pr", "view", String(pr), "-R", repo, "--json", "headRefOid,state,isDraft,mergeable,mergeStateStatus,mergeCommit"])
   if (live.headRefOid !== record.head) return live
   if (live.state === "OPEN") {
-    // Review coverage may be configured as an advisory status while a repository
-    // adopts the gate. GitHub's separate merge status still enforces its ruleset.
+    // Workflow checks and the separately posted trusted commit status can share names.
+    // Read the exact-head commit status directly so an advisory check cannot impersonate it.
     live.checks = gh(["pr", "checks", String(pr), "-R", repo, "--json", "name,bucket"], [1, 8])
+      .filter(check => check.name !== reviewContext)
+    const status = gh(["api", `repos/${repo}/commits/${record.head}/status`])
+    const runId = reviewCoverageRunId(repo, record.head, status)
+    if (runId && isTrustedReviewCoverageRun(repo, runId, gh(["api", `repos/${repo}/actions/runs/${runId}`]))) {
+      live.checks.push({ name: reviewContext, bucket: "pass" })
+    }
   } else if (live.state === "MERGED" && shaPattern.test(live.mergeCommit?.oid)) {
     live.runs = gh(["run", "list", "-R", repo, "--commit", live.mergeCommit.oid, "--limit", "40",
       "--json", "name,event,headSha,status,conclusion,databaseId,url"])

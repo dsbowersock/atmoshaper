@@ -15,6 +15,8 @@ const snapshotProofInputs = new Set([
   "package.json",
   "package-lock.json",
   "playwright.config.ts",
+  "scripts/assert-browser-qa-database-target.mjs",
+  "scripts/browser-qa-environment.mjs",
   "tests/browser/carousel-test-helpers.ts",
   "tests/browser/ci-lanes.mjs",
   "tests/browser/phase6-preview-rebrand.spec.ts",
@@ -393,6 +395,17 @@ export function clockSnapshotAssertionsPassed(log) {
   )
 }
 
+/** Ignore output from setup, build, upload, and other steps in the same job. */
+export function browserQaStepLog(log, step) {
+  const start = Date.parse(step?.started_at)
+  const end = Date.parse(step?.completed_at)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return ""
+  return log.split("\n").filter((line) => {
+    const timestamp = Date.parse(line.split(" ", 1)[0])
+    return timestamp >= start && timestamp < end
+  }).join("\n")
+}
+
 async function readSnapshotQa(pr, token) {
   const response = await github(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${pr.head.sha}&per_page=50`, { token })
   const run = selectSnapshotRun(pr, response.workflow_runs)
@@ -403,16 +416,18 @@ async function readSnapshotQa(pr, token) {
     github(`actions/runs/${run.id}/artifacts?per_page=100`, { token }),
   ])
   // Lane diagnostics identify the actual test merge, including a lane-only retry.
-  const expectedDiagnostics = `browser-diagnostics-${pr.merge_commit_sha}-${run.run_attempt}-lane-3`
-  const builtMerge = artifacts.some(({ name }) => name === expectedDiagnostics)
   const lane = verifiedSnapshotJob(run, jobs)
-  if (!builtMerge || !Number.isSafeInteger(lane?.id)) return null
+  if (!Number.isSafeInteger(lane?.id) || !Number.isSafeInteger(lane.run_attempt)) return null
+  const expectedDiagnostics = `browser-diagnostics-${pr.merge_commit_sha}-${lane.run_attempt}-lane-3`
+  if (!artifacts.some(({ name }) => name === expectedDiagnostics)) return null
   const logResponse = await fetch(`https://api.github.com/repos/${repository}/actions/jobs/${lane.id}/logs`, {
     headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
   })
   if (logResponse.status === 404 || logResponse.status === 410) return null
   if (!logResponse.ok) throw new Error(`GitHub snapshot job log lookup failed (${logResponse.status})`)
-  return clockSnapshotAssertionsPassed(await logResponse.text())
+  const step = lane.steps.find((item) => item.name === "Browser QA" && item.conclusion === "success")
+  const stepLog = browserQaStepLog(await logResponse.text(), step)
+  return clockSnapshotAssertionsPassed(stepLog)
     ? { head: pr.head.sha, base: pr.base.sha, merge: pr.merge_commit_sha, runId: run.id } : null
 }
 

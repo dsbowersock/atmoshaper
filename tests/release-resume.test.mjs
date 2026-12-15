@@ -4,10 +4,10 @@ import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
-import { issueCloseout, resumeRelease, validateRelease } from "../scripts/release-resume.mjs"
+import { issueCloseout, resumeRelease, validateRelease, reviewCoverageRunId, isTrustedReviewCoverageRun } from "../scripts/release-resume.mjs"
 import { readDevice, summarizeDevice } from "../scripts/clock-device-preflight.mjs"
 import { publishReviewReceipt } from "../scripts/archive-review-receipts.mjs"
-import { inspectBatchArtifacts } from "../scripts/release-batch.mjs"
+import { inspectBatchArtifacts, validBatchMetadata } from "../scripts/release-batch.mjs"
 import { productionState } from "../scripts/verify-release-production.mjs"
 
 const head = "a".repeat(40)
@@ -182,4 +182,24 @@ test("review archives preserve a valid receipt and surface corruption rather tha
   } finally {
     await rm(directory, { recursive: true })
   }
+})
+
+test("release cleanup requires typed, nonblank build metadata", () => {
+  const metadata = { commit: head, buildId: "fixture", settings: {} }
+  assert.equal(validBatchMetadata(metadata), true)
+  assert.equal(validBatchMetadata({ ...metadata, commit: [head] }), false)
+  assert.equal(validBatchMetadata({ ...metadata, buildId: "  " }), false)
+  assert.equal(validBatchMetadata({ ...metadata, settings: [] }), false)
+})
+
+test("the exact trusted coverage workflow is required independently of passing named check runs", () => {
+  const target = "https://github.com/example/clock/actions/runs/123"
+  const status = { context: "AtmoShaper review coverage", state: "success", target_url: target }
+  assert.equal(reviewCoverageRunId(record.repo, head, { sha: head, statuses: [status] }), "123")
+  assert.equal(reviewCoverageRunId(record.repo, head, { sha: commit, statuses: [status] }), null)
+  assert.equal(reviewCoverageRunId(record.repo, head, { sha: head, statuses: [{ ...status, target_url: "https://example.org/123" }] }), null)
+  const run = { id: 123, path: ".github/workflows/review-coverage.yml", head_repository: { full_name: record.repo },
+    head_branch: "main", event: "workflow_dispatch", status: "completed", conclusion: "success" }
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", run), true)
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", { ...run, path: ".github/workflows/ci.yml" }), false)
 })
