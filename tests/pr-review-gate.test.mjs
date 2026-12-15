@@ -281,7 +281,7 @@ test("snapshot approval cannot cross heads or PRs, impersonate an owner, or over
 test("explicit PR-scoped snapshot receipts carry forward only with identical tree and exact CI", () => {
   const approval = { ...ownerApproval, body: `@atmoshaper-review approve-clock-snapshots-for-pr 263 ${skipped}` }
   const pr = { number: 263, head: { sha: head }, base: { sha: base } }
-  const snapshotQa = { head, base, runId: 42 }
+  const snapshotQa = { head, base, merge: "d".repeat(40), runId: 42 }
   const evaluate = (input = {}, sameTree = true) => evaluateReviews({
     pr, snapshotQa, mergeBase: base, paths: [path, ...clockSnapshotPaths],
     reviews: [], comments: [codexComment(), rabbitComment(), approval], ...input,
@@ -293,6 +293,10 @@ test("explicit PR-scoped snapshot receipts carry forward only with identical tre
   const result = evaluate()
   assert.equal(result.passed, true)
   assert.equal(result.visualApprovalCommit, skipped)
+  const summary = formatReviewSummary({ head, mergeBase: base, result })
+  assert.match(summary, /Owner visual review on PR #263/)
+  assert.match(summary, /actions\/runs\/42/)
+  assert.match(summary, new RegExp(snapshotQa.merge))
   assert.equal(evaluate({}, false).passed, false)
   assert.equal(evaluate({ snapshotQa: { ...snapshotQa, head: skipped } }).passed, false)
   assert.equal(evaluate({ snapshotQa: { ...snapshotQa, base: skipped } }).passed, false)
@@ -322,7 +326,12 @@ test("a successful snapshot lane must have both actual assertions, excluding ski
   const suffix = "› tests/browser/phase6-preview-rebrand.spec.ts:488:1 › shows the three approved background labels without changing free or premium ownership (2.6s)"
   const desktop = `2026-12-15T02:39:06Z   ✓  112 [desktop-chromium] ${suffix}`
   const mobile = `2026-12-15T02:45:58Z   ✓  216 [mobile-chromium] ${suffix}`
-  assert.equal(clockSnapshotAssertionsPassed(desktop + "\n" + mobile), true)
-  assert.equal(clockSnapshotAssertionsPassed(desktop + "\n" + mobile.replace("✓", "-")), false)
-  assert.equal(clockSnapshotAssertionsPassed(desktop + "\n" + mobile.replace("phase6-preview-rebrand", "another")), false)
+  const marker = "ATMO_CLOCK_SNAPSHOT_VERIFIED background-labels.png "
+  const verified = (line, project) => marker + project + "\n" + line
+  const desktopVerified = verified(desktop, "desktop-chromium")
+  const withMobile = (line) => desktopVerified + "\n" + line
+  assert.equal(clockSnapshotAssertionsPassed(withMobile(verified(mobile, "mobile-chromium"))), true)
+  assert.equal(clockSnapshotAssertionsPassed(withMobile(mobile)), false)
+  assert.equal(clockSnapshotAssertionsPassed(withMobile(verified(mobile.replace("✓", "-"), "mobile-chromium"))), false)
+  assert.equal(clockSnapshotAssertionsPassed(withMobile(verified(mobile.replace("phase6-preview-rebrand", "another"), "mobile-chromium"))), false)
 })

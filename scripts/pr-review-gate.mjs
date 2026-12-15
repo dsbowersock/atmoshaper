@@ -10,6 +10,15 @@ const context = "AtmoShaper review coverage"
 const codexApp = "chatgpt-codex-connector"
 const codex = `${codexApp}[bot]`
 const rabbit = "coderabbitai[bot]"
+const snapshotProofInputs = new Set([
+  ".github/workflows/ci.yml",
+  "package.json",
+  "package-lock.json",
+  "playwright.config.ts",
+  "tests/browser/carousel-test-helpers.ts",
+  "tests/browser/ci-lanes.mjs",
+  "tests/browser/phase6-preview-rebrand.spec.ts",
+])
 const clockSnapshotPaths = new Set([
   "tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-desktop-chromium-linux.png",
   "tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-mobile-chromium-linux.png",
@@ -36,9 +45,10 @@ function clockSnapshotApproval(pr, comments, snapshotQa, git) {
     if (legacy) return { comment: legacy, commit: head }
   }
   if (snapshotQa?.head !== head || snapshotQa?.base !== pr.base?.sha || !snapshotQa.runId) return null
-  return reusableSnapshotApprovals(pr, comments).find(({ commit }) =>
+  const accepted = reusableSnapshotApprovals(pr, comments).find(({ commit }) =>
     commit === head || (git.tree(commit) && git.isAncestor(commit, head) && git.sameTree?.(commit, head)),
-  ) ?? null
+  )
+  return accepted ? { ...accepted, snapshotQa } : null
 }
 
 function sameGitTree(from, to) {
@@ -194,7 +204,11 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, revie
     uncovered,
     reviewedRanges: [...reviewedRanges].sort(),
     ...(publicReceipt ? { codexReviewCommentId: publicReceipt.id } : {}),
-    ...(visuallyReviewed.length ? { visuallyReviewed, visualReviewCommentId: approval.comment.id, ...(approval.commit !== head ? { visualApprovalCommit: approval.commit } : {}) } : {}),
+    ...(visuallyReviewed.length ? {
+      visuallyReviewed, visualReviewPr: pr.number, visualReviewCommentId: approval.comment.id,
+      visualApprovalCommit: approval.commit,
+      ...(approval.snapshotQa ? { visualSnapshotQa: approval.snapshotQa } : {}),
+    } : {}),
   }
 }
 
@@ -238,7 +252,12 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
     }
     if (reviewedRanges.length) lines.push("", textBlock(reviewedRanges.slice(0, 20)))
     if (result.visuallyReviewed?.length) {
-      lines.push("", `Owner visual review on PR #262 (comment ${result.visualReviewCommentId}).`, textBlock(result.visuallyReviewed))
+      lines.push("", `Owner visual review on PR #${result.visualReviewPr} (comment ${result.visualReviewCommentId}) for \`${result.visualApprovalCommit}\`.`)
+      if (result.visualSnapshotQa) {
+        const { runId, merge } = result.visualSnapshotQa
+        lines.push(`[Browser QA run ${runId}](https://github.com/${repository}/actions/runs/${runId}) verified test merge \`${merge}\`.`)
+      }
+      lines.push(textBlock(result.visuallyReviewed))
     }
     if (uncovered.length) {
       lines.push("", textBlock(uncovered.slice(0, 40)))
@@ -366,8 +385,10 @@ export function verifiedSnapshotJob(run, jobs) {
 /** The CI lane must actually run both assertions; a successful lane can contain skips. */
 export function clockSnapshotAssertionsPassed(log) {
   const sameTest = "shows the three approved background labels without changing free or premium ownership"
+  const lines = log.split("\n")
   return ["desktop-chromium", "mobile-chromium"].every((project) =>
-    log.split("\n").some((line) => line.includes(`[${project}] › tests/browser/phase6-preview-rebrand.spec.ts:`)
+    lines.some((line) => line.trimEnd().endsWith(`ATMO_CLOCK_SNAPSHOT_VERIFIED background-labels.png ${project}`))
+    && lines.some((line) => line.includes(`[${project}] › tests/browser/phase6-preview-rebrand.spec.ts:`)
       && /(?:^|\s)✓\s+\d+\s+\[/.test(line) && line.includes(` › ${sameTest} (`)),
   )
 }
@@ -381,8 +402,9 @@ async function readSnapshotQa(pr, token) {
     github(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`, { token }),
     github(`actions/runs/${run.id}/artifacts?per_page=100`, { token }),
   ])
-  // The existing CI build stamps its actual checkout (GitHub's test merge) on the archive.
-  const builtMerge = artifacts.some(({ name }) => name === `next-runtime-${pr.merge_commit_sha}-${run.run_attempt}`)
+  // Lane diagnostics identify the actual test merge, including a lane-only retry.
+  const expectedDiagnostics = `browser-diagnostics-${pr.merge_commit_sha}-${run.run_attempt}-lane-3`
+  const builtMerge = artifacts.some(({ name }) => name === expectedDiagnostics)
   const lane = verifiedSnapshotJob(run, jobs)
   if (!builtMerge || !Number.isSafeInteger(lane?.id)) return null
   const logResponse = await fetch(`https://api.github.com/repos/${repository}/actions/jobs/${lane.id}/logs`, {
@@ -391,7 +413,7 @@ async function readSnapshotQa(pr, token) {
   if (logResponse.status === 404 || logResponse.status === 410) return null
   if (!logResponse.ok) throw new Error(`GitHub snapshot job log lookup failed (${logResponse.status})`)
   return clockSnapshotAssertionsPassed(await logResponse.text())
-    ? { head: pr.head.sha, base: pr.base.sha, runId: run.id } : null
+    ? { head: pr.head.sha, base: pr.base.sha, merge: pr.merge_commit_sha, runId: run.id } : null
 }
 
 async function run() {
@@ -441,8 +463,8 @@ async function run() {
     mergeBase = inputs.mergeBase
     const hasReusableApproval = inputs.paths.some((path) => clockSnapshotPaths.has(path))
       && reusableSnapshotApprovals(pr, comments).length > 0
-    // A changed workflow cannot attest to itself. Preserve the existing exact legacy check separately.
-    if (hasReusableApproval && !readGitDiffPaths(pr.base.sha, pr.head.sha).includes(".github/workflows/ci.yml")) {
+    // A changed proof producer cannot attest to itself. The exact legacy receipt remains separate.
+    if (hasReusableApproval && !readGitDiffPaths(pr.base.sha, pr.head.sha).some(path => snapshotProofInputs.has(path))) {
       inputs.snapshotQa = await readSnapshotQa(pr, token)
     }
     const evidence = evaluateReviews(inputs)

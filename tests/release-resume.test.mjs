@@ -1,11 +1,13 @@
 import assert from "node:assert/strict"
 import { createServer } from "node:net"
-import { mkdtemp, rm } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import test from "node:test"
 import { issueCloseout, resumeRelease, validateRelease } from "../scripts/release-resume.mjs"
 import { readDevice, summarizeDevice } from "../scripts/clock-device-preflight.mjs"
+import { publishReviewReceipt } from "../scripts/archive-review-receipts.mjs"
+import { inspectBatchArtifacts } from "../scripts/release-batch.mjs"
 import { productionState } from "../scripts/verify-release-production.mjs"
 
 const head = "a".repeat(40)
@@ -123,4 +125,61 @@ test("resume ends when every native issue is completed and reports catalog misma
   assert.equal(resumeRelease({ ...record, production }, {
     ...complete, childIssues: [{ number: 20, state: "closed", state_reason: "not_planned" }],
   }).phase, "issue reconciliation")
+})
+
+test("an ADB preflight classifies a fragmented server failure without printing the device serial", async (t) => {
+  if (process.platform === "win32") return t.skip("Unix forward is hosted on DAKS")
+  const directory = await mkdtemp(join(tmpdir(), "clock-preflight-failure-"))
+  const path = join(directory, "adb.sock")
+  const server = createServer((client) => {
+    client.once("data", () => {
+      const reason = "device device-123 unauthorized"
+      client.write("FAIL" + Buffer.byteLength(reason).toString(16).padStart(4, "0"))
+      setImmediate(() => client.end(reason))
+    })
+  })
+  await new Promise(resolve => server.listen(path, resolve))
+  try {
+    await assert.rejects(readDevice(path, "device-123", "getprop ro.product.model"), {
+      message: "Device authorization is pending. Unlock it and accept the debugging prompt.",
+    })
+  } finally {
+    await new Promise(resolve => server.close(resolve))
+    await rm(directory, { recursive: true })
+  }
+})
+
+test("batch artifacts require a nonempty retained file and no link to disposable data", async (t) => {
+  if (process.platform === "win32") return t.skip("The DAKS runner checks Unix artifact links")
+  const directory = await mkdtemp(join(tmpdir(), "batch-evidence-test-"))
+  try {
+    const nested = join(directory, "captures")
+    await mkdir(nested)
+    await writeFile(join(directory, "run.log"), "runner output")
+    assert.equal(await inspectBatchArtifacts(directory), 0)
+    await writeFile(join(nested, "frame.png"), "retained trace")
+    assert.equal(await inspectBatchArtifacts(directory), 1)
+    await symlink(join(nested, "frame.png"), join(directory, "trace-link.png"))
+    assert.equal(await inspectBatchArtifacts(directory), null)
+  } finally {
+    await rm(directory, { recursive: true })
+  }
+})
+
+test("review archives preserve a valid receipt and surface corruption rather than ignoring it", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "review-archive-test-"))
+  try {
+    const content = '{"example":"complete receipt"}\n'
+    assert.equal(await publishReviewReceipt(directory, 42, content), true)
+    assert.equal(await publishReviewReceipt(directory, 42, content), false)
+    const files = await readdir(directory)
+    assert.equal(files.length, 1)
+    const receipt = join(directory, files[0])
+    assert.equal(await readFile(receipt, "utf8"), content)
+    await writeFile(receipt, "partial")
+    await assert.rejects(publishReviewReceipt(directory, 42, content), /digest check/)
+    assert.equal(await readFile(receipt, "utf8"), "partial")
+  } finally {
+    await rm(directory, { recursive: true })
+  }
 })

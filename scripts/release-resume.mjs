@@ -28,6 +28,7 @@ function nonempty(value) {
   return typeof value === "string" && value.trim().length > 0
 }
 
+/** Validate the record structure and evidence links. Live acceptance is assessed separately. */
 export function validateRelease(record) {
   if (record?.version !== 1 || !repoPattern.test(record.repo) || !positiveInteger(record.pr)
       || !shaPattern.test(record.head) || !positiveInteger(record.parent)
@@ -56,6 +57,9 @@ export function validateRelease(record) {
     if (record[field] !== undefined && (!shaPattern.test(record[field]?.head) || !link(record[field].evidence))) {
       throw new Error(`${field} needs an exact revision and approval link`)
     }
+  }
+  if (record.review !== undefined && (!shaPattern.test(record.review?.head) || !evidence(record.review.evidence))) {
+    throw new Error("Review verification needs the exact PR head and evidence links")
   }
   if (record.production !== undefined && (!shaPattern.test(record.production?.commit)
       || !evidence(record.production.evidence) || !nonempty(record.production.domain))) {
@@ -126,6 +130,7 @@ export function resumeRelease(input, live) {
     : { phase: "merge approval", next: ["Get approval to merge this exact head"] }
 }
 
+/** Generate comment text for a verified open issue. This helper does not write to GitHub. */
 export function issueCloseout(input, live, issue) {
   const record = validateRelease(input)
   const state = resumeRelease(record, live)
@@ -151,11 +156,12 @@ function gh(args, acceptedExit = [0]) {
   } catch (error) {
     // gh pr checks exits nonzero for pending or failed checks while still returning JSON.
     if (acceptedExit.includes(error.status) && error.stdout?.trim()) return JSON.parse(error.stdout)
-    if (args[0] === "pr" && args[1] === "checks" && /^no required checks reported /m.test(error.stderr ?? "")) return []
+    if (args[0] === "pr" && args[1] === "checks" && /^no (?:required )?checks reported /m.test(error.stderr ?? "")) return []
     throw new Error(error.stderr?.trim() || error.message)
   }
 }
 
+/** Read all pages as individual JSON objects with older GitHub CLI versions. */
 function ghIssuePages(resource) {
   const lines = execFileSync("gh", ["api", "--paginate", `${resource}?per_page=100`, "--jq", ".[] | @json"], {
     encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
@@ -163,14 +169,15 @@ function ghIssuePages(resource) {
   return lines ? lines.split("\n").map(line => JSON.parse(line)) : []
 }
 
+/** Read the PR, its checks, and relevant native issues, then confirm the PR identity still matches. */
 export function readReleaseGitHub(record) {
   const { repo, pr } = validateRelease(record)
   const live = gh(["pr", "view", String(pr), "-R", repo, "--json", "headRefOid,state,isDraft,mergeable,mergeStateStatus,mergeCommit"])
   if (live.headRefOid !== record.head) return live
   if (live.state === "OPEN") {
-    live.checks = gh(["pr", "checks", String(pr), "-R", repo, "--required", "--json", "name,bucket"], [1, 8])
-    // Drop the check URLs from CLI output to avoid publishing provider access parameters.
-    live.checks = live.checks.map(({ name, bucket }) => ({ name, bucket }))
+    // Review coverage may be configured as an advisory status while a repository
+    // adopts the gate. GitHub's separate merge status still enforces its ruleset.
+    live.checks = gh(["pr", "checks", String(pr), "-R", repo, "--json", "name,bucket"], [1, 8])
   } else if (live.state === "MERGED" && shaPattern.test(live.mergeCommit?.oid)) {
     live.runs = gh(["run", "list", "-R", repo, "--commit", live.mergeCommit.oid, "--limit", "40",
       "--json", "name,event,headSha,status,conclusion,databaseId,url"])

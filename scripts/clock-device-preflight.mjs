@@ -29,10 +29,20 @@ export async function readDevice(socketPath, serial, command) {
       if (reply.length > 1_048_576) throw new Error("ADB response exceeded the preflight limit")
       if (phase === 2 || reply.length < 4) continue
       const result = reply.subarray(0, 4).toString()
+      if (result === "FAIL") {
+        if (reply.length < 8) continue
+        const length = reply.subarray(4, 8).toString()
+        if (!/^[a-f0-9]{4}$/i.test(length)) throw new Error("The forwarded ADB server returned an invalid failure frame")
+        const end = 8 + Number.parseInt(length, 16)
+        if (reply.length < end) continue
+        const reason = reply.subarray(8, end).toString()
+        if (/unauthorized/i.test(reason)) throw new Error("Device authorization is pending. Unlock it and accept the debugging prompt.")
+        if (/offline/i.test(reason)) throw new Error("The authorized device transport is offline. Check its USB or wireless connection.")
+        if (/not found|no devices/i.test(reason)) throw new Error("The authorized device is absent from the forwarded ADB server.")
+        throw new Error(phase === 0 ? "The forward rejected the explicit device transport." : "The device rejected the read-only preflight command.")
+      }
+      if (result !== "OKAY") throw new Error("The forwarded ADB server returned an invalid status frame")
       reply = reply.subarray(4)
-      if (result !== "OKAY") throw new Error(phase === 0
-        ? "The forward rejected the explicit device transport. Check connection and debugging authorization."
-        : "The device rejected the read-only preflight command")
       phase += 1
       if (phase === 1) send(connection, `shell:${command}`)
     }

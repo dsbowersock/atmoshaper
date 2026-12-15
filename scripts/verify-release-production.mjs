@@ -16,6 +16,11 @@ export function productionState(publicAlias, build, expected) {
   return typeof build.id === "string" && publicAlias.id === build.id ? "serving requested commit" : "production build staged"
 }
 
+function unverified(commit, domain, status, detail = {}) {
+  console.log(JSON.stringify({ commit, domain, status, ...detail }, null, 2))
+  process.exitCode = 2
+}
+
 async function main([repo, commit, scope, domain, route = "/clock", extra]) {
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "") || !/^[a-f0-9]{40}$/.test(commit ?? "")
       || !/^[\w-]+$/.test(scope ?? "") || !domainPattern.test(domain ?? "")
@@ -25,7 +30,7 @@ async function main([repo, commit, scope, domain, route = "/clock", extra]) {
 
   const deploys = commandJson("gh", ["api", `repos/${repo}/deployments?sha=${commit}&environment=Production&per_page=100`])
   const deployments = deploys.filter(deployment => deployment.sha === commit && deployment.environment === "Production")
-  if (!deployments.length) throw new Error("GitHub has no Production deployment for the requested commit")
+  if (!deployments.length) return unverified(commit, domain, "GitHub has no Production deployment for the requested commit")
   const inspect = (host) => commandJson("vercel", ["inspect", host, "--scope", scope, "--json"])
   const alias = inspect(domain)
   const verified = []
@@ -41,13 +46,12 @@ async function main([repo, commit, scope, domain, route = "/clock", extra]) {
     if (state !== "serving requested commit") continue
     const response = await fetch(`https://${domain}${route}`, { redirect: "manual", signal: AbortSignal.timeout(20_000) })
     await response.body?.cancel()
-    if (!response.ok) throw new Error(`The public route returned HTTP ${response.status}`)
-    if (inspect(domain).id !== build.id) throw new Error("Production alias moved during verification")
+    if (!response.ok) return unverified(commit, domain, "The public route failed its HTTP check", { route, http: response.status })
+    if (inspect(domain).id !== build.id) return unverified(commit, domain, "Production alias moved during verification")
     console.log(JSON.stringify({ commit, domain, route, http: response.status, ...verified.at(-1) }, null, 2))
     return
   }
-  console.log(JSON.stringify({ commit, domain, verified, status: "public alias not verified for requested commit" }, null, 2))
-  process.exitCode = 2
+  return unverified(commit, domain, "public alias not verified for requested commit", { verified })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
