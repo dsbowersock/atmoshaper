@@ -485,7 +485,7 @@ test("publishes the v3 legal identity and keeps general, digital, and acceptance
   expect(acceptedValues.join("\n")).not.toContain(DIGITAL_LEGAL_VERSION)
 })
 
-test("shows the three approved background labels without changing free or premium ownership", async ({ page }) => {
+test("shows the three approved background labels without changing free or premium ownership", async ({ page }, testInfo) => {
   await gotoReady(page, "/clock")
   await expect(page.getByRole("region", { name: "Chimer clock", exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Background", exact: true }).click()
@@ -530,6 +530,8 @@ test("shows the three approved background labels without changing free or premiu
   expect(trayFit.horizontalOverflow).toBeLessThanOrEqual(1)
   expect(trayFit.outsideTray).toBeLessThanOrEqual(1)
   await expect(panel).toHaveScreenshot("background-labels.png", { animations: "disabled" })
+  // The trusted review gate reads this receipt after the assertion actually runs.
+  console.log(`ATMO_CLOCK_SNAPSHOT_VERIFIED background-labels.png ${testInfo.project.name}`)
   await panel.getByRole("button", { name: "Unlock Tile grid background" }).click()
   await expect(page.getByRole("dialog", { name: "Unlock Tile grid" })).toBeVisible()
   await page.keyboard.press("Escape")

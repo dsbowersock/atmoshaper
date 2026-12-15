@@ -5,7 +5,8 @@
       "codex/spec-178": false,
       "codex/clock-snapshot-review-gate": false,
       "codex/clock-review-codex-receipt": false,
-      "codex/clock-background-247": false
+      "codex/clock-background-247": false,
+      "codex/resumable-release": false
     }
   }
 }
