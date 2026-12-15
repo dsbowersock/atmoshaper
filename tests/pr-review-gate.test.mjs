@@ -337,8 +337,8 @@ test("a successful snapshot lane must have both actual assertions, excluding ski
 })
 
 test("only output timed inside the Browser QA step feeds snapshot verification", () => {
-  const log = "2026-12-15T12:00:00.100Z setup\n2026-12-15T12:00:01.500Z assert\n2026-12-15T12:00:03.000Z after"
+  const log = "2026-12-15T12:00:00.100Z setup\n2026-12-15T12:00:01.500Z assert\n2026-12-15T12:00:03.200Z final assertion\n2026-12-15T12:00:04.000Z after"
   const step = { started_at: "2026-12-15T12:00:01Z", completed_at: "2026-12-15T12:00:03Z" }
-  assert.equal(browserQaStepLog(log, step), "2026-12-15T12:00:01.500Z assert")
+  assert.equal(browserQaStepLog(log, step), "2026-12-15T12:00:01.500Z assert\n2026-12-15T12:00:03.200Z final assertion")
   assert.equal(browserQaStepLog(log, {}), "")
 })

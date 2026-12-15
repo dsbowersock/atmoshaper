@@ -402,7 +402,8 @@ export function browserQaStepLog(log, step) {
   if (!Number.isFinite(start) || !Number.isFinite(end) || start >= end) return ""
   return log.split("\n").filter((line) => {
     const timestamp = Date.parse(line.split(" ", 1)[0])
-    return timestamp >= start && timestamp < end
+    // GitHub job steps record whole seconds, while the log records fractions.
+    return timestamp >= start && timestamp < end + 1_000
   }).join("\n")
 }
 
