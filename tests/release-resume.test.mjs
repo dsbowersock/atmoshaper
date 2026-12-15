@@ -161,6 +161,10 @@ test("batch artifacts require a nonempty retained file and no link to disposable
     assert.equal(await inspectBatchArtifacts(directory), 1)
     await symlink(join(nested, "frame.png"), join(directory, "trace-link.png"))
     assert.equal(await inspectBatchArtifacts(directory), null)
+    await rm(join(directory, "trace-link.png"))
+    await rm(join(directory, "run.log"))
+    await symlink(join(nested, "frame.png"), join(directory, "run.log"))
+    assert.equal(await inspectBatchArtifacts(directory), null)
   } finally {
     await rm(directory, { recursive: true })
   }
@@ -198,8 +202,14 @@ test("the exact trusted coverage workflow is required independently of passing n
   assert.equal(reviewCoverageRunId(record.repo, head, { sha: head, statuses: [status] }), "123")
   assert.equal(reviewCoverageRunId(record.repo, head, { sha: commit, statuses: [status] }), null)
   assert.equal(reviewCoverageRunId(record.repo, head, { sha: head, statuses: [{ ...status, target_url: "https://example.org/123" }] }), null)
-  const run = { id: 123, path: ".github/workflows/review-coverage.yml", head_repository: { full_name: record.repo },
+  const repository = { full_name: record.repo }
+  const run = { id: 123, path: ".github/workflows/review-coverage.yml", repository, head_repository: repository,
     head_branch: "main", event: "workflow_dispatch", status: "completed", conclusion: "success" }
-  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", run), true)
-  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", { ...run, path: ".github/workflows/ci.yml" }), false)
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", run, record.pr), true)
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", { ...run, path: ".github/workflows/ci.yml" }, record.pr), false)
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", { ...run, head_branch: "codex/release" }, record.pr), false)
+  const targetRun = { ...run, event: "pull_request_target", head_branch: "codex/release",
+    pull_requests: [{ number: record.pr, base: { ref: "main", repo: { url: `https://api.github.com/repos/${record.repo}` } } }] }
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", targetRun, record.pr), true)
+  assert.equal(isTrustedReviewCoverageRun(record.repo, "123", targetRun, record.pr + 1), false)
 })

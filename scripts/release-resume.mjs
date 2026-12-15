@@ -181,11 +181,16 @@ export function reviewCoverageRunId(repo, head, combined) {
   return /^[1-9]\d*$/.test(id) ? id : null
 }
 
-export function isTrustedReviewCoverageRun(repo, id, run) {
-  return String(run.id) === id && run.path === ".github/workflows/review-coverage.yml"
-    && run.head_repository?.full_name === repo && run.head_branch === "main"
-    && ["pull_request_target", "issue_comment", "workflow_dispatch"].includes(run.event)
-    && run.status === "completed" && run.conclusion === "success"
+export function isTrustedReviewCoverageRun(repo, id, run, prNumber) {
+  if (String(run.id) !== id || run.path !== ".github/workflows/review-coverage.yml"
+      || run.repository?.full_name !== repo || run.status !== "completed" || run.conclusion !== "success") return false
+  if (run.event === "pull_request_target") {
+    // GitHub exposes the PR source as head_branch even though this trigger uses the base workflow.
+    return run.pull_requests?.some(pr => pr.number === prNumber
+      && pr.base?.ref === "main" && pr.base.repo?.url === `https://api.github.com/repos/${repo}`) ?? false
+  }
+  return ["issue_comment", "workflow_dispatch"].includes(run.event)
+    && run.head_branch === "main" && run.head_repository?.full_name === repo
 }
 
 /** Read the PR, its checks, and relevant native issues, then confirm the PR identity still matches. */
@@ -200,7 +205,7 @@ export function readReleaseGitHub(record) {
       .filter(check => check.name !== reviewContext)
     const status = gh(["api", `repos/${repo}/commits/${record.head}/status`])
     const runId = reviewCoverageRunId(repo, record.head, status)
-    if (runId && isTrustedReviewCoverageRun(repo, runId, gh(["api", `repos/${repo}/actions/runs/${runId}`]))) {
+    if (runId && isTrustedReviewCoverageRun(repo, runId, gh(["api", `repos/${repo}/actions/runs/${runId}`]), pr)) {
       live.checks.push({ name: reviewContext, bucket: "pass" })
     }
   } else if (live.state === "MERGED" && shaPattern.test(live.mergeCommit?.oid)) {
