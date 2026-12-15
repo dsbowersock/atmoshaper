@@ -477,9 +477,11 @@ function hasWavePixels(gl: WebGLRenderingContext) {
 
   const { drawingBufferWidth, drawingBufferHeight } = gl
   const rgb = new Uint8Array(12)
-  const y = Math.floor(drawingBufferHeight / 2)
+  // A single row can be flat blue even while waves are visible elsewhere.
   for (let index = 0; index < 3; index += 1) {
-    const x = Math.floor(drawingBufferWidth * (index + 1) / 4)
+    const position = (index + 1) / 4
+    const x = Math.floor(drawingBufferWidth * position)
+    const y = Math.floor(drawingBufferHeight * position)
     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, rgb.subarray(index * 4, index * 4 + 4))
   }
   return gl.getError() === gl.NO_ERROR

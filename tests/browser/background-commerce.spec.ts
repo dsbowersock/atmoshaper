@@ -1098,6 +1098,18 @@ webglTrial("Tidal Glass falls back after a draw error and restores its bounded p
     let firstReadDraw = 0
     const isTrialCanvas = (gl: WebGLRenderingContext) => gl.canvas instanceof HTMLCanvasElement
       && Boolean(gl.canvas.closest('[data-testid="clock-trial-background"][data-background-id="massage-lab-wave-current"]'))
+    // This real wave phase has visible variation away from the flat center row.
+    const timeUniforms = new WeakSet<WebGLUniformLocation>()
+    const getUniformLocation = WebGLRenderingContext.prototype.getUniformLocation
+    WebGLRenderingContext.prototype.getUniformLocation = function (program, name) {
+      const location = getUniformLocation.call(this, program, name)
+      if (name === "uTime" && location && isTrialCanvas(this)) timeUniforms.add(location)
+      return location
+    }
+    const uniform1f = WebGLRenderingContext.prototype.uniform1f
+    WebGLRenderingContext.prototype.uniform1f = function (location, value) {
+      uniform1f.call(this, location, blockedBacking && location && timeUniforms.has(location) ? 1.2 : value)
+    }
     const draw = WebGLRenderingContext.prototype.drawElements
     WebGLRenderingContext.prototype.drawElements = function (...args) {
       draw.apply(this, args)
@@ -1160,10 +1172,11 @@ webglTrial("Tidal Glass falls back after a draw error and restores its bounded p
     allow()
   })
   await page.setViewportSize({ width: 900, height: 670 })
+  await pollTrialWithClock(page, async () => (await probe()).backing).not.toBe(initial.backing)
   await pollTrialWithClock(page, () => status.textContent()).toBe("Preview playing")
   const resized = await probe()
-  expect(resized.backing).not.toBe(initial.backing)
   expect(resized.reads).toBeGreaterThan(0)
+  expect(resized.reads).toBeLessThanOrEqual(12)
   if (!canvas) throw new Error("The original Tidal Glass canvas did not mount")
   expect(await canvas.evaluate(node => node.isConnected)).toBe(true)
 })
