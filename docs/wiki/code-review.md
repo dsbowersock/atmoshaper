@@ -7,6 +7,8 @@ that second review.
 
 ## Ordinary pull requests
 
+Receipt-only closeout can reuse unchanged application coverage. Record authentication and quota blockers, and use the configured reviewers for any missing source range. See [release resume and receipt archiving](release-workflow.md#review-and-ci) for the commands and the scoped Clock snapshot policy.
+
 1. Identify the current PR head and changes. Read the actual review receipt,
    reviewed commit range, selected paths and any unavailable files.
 2. If CodeRabbit skips automatic review and no completed initial PR-range review

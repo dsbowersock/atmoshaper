@@ -687,6 +687,8 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
       {
         name: "mobile-chromium",
         testMatch: [
+          "**/app-shell.spec.ts",
+          "**/admin-user-operations.spec.ts",
           "**/atmoshaper.spec.ts",
           "**/music-media-session.spec.ts",
           "**/phase6-preview-rebrand.spec.ts",
@@ -706,8 +708,6 @@ test("browser QA lane resolver preserves ordinary runs and returns exact lane as
       {
         name: "mobile-chromium",
         testMatch: [
-          "**/app-shell.spec.ts",
-          "**/admin-user-operations.spec.ts",
           "**/background-commerce.spec.ts",
           "**/clock-bubbles-website.spec.ts",
           "**/control-system-review.spec.ts",

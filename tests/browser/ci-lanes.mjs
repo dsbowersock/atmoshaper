@@ -69,7 +69,8 @@ export const ORDINARY_BROWSER_QA_SPEC_FILES = [
 // Run 34025979327 showed lane 1 owning both slow App Shell and Anatomime rows;
 // moving mobile App Shell to lane 4 preserved headroom. Run 48287178867
 // reached 40 minutes in lane 4 after the Clock trial suite grew. Desktop
-// background commerce moves to lane 1, which finished in under 14 minutes.
+// background commerce moved to lane 1. Main run 49454608435 put lane 4
+// at 38m43s and lane 3 at 16m09s, so mobile App Shell and Admin move to lane 3.
 export const BROWSER_QA_LANES = {
   "1": {
     "desktop-chromium": [
@@ -191,6 +192,8 @@ export const BROWSER_QA_LANES = {
       "admin-user-operations.spec.ts",
     ],
     "mobile-chromium": [
+      "app-shell.spec.ts",
+      "admin-user-operations.spec.ts",
       "atmoshaper.spec.ts",
       "music-media-session.spec.ts",
       "phase6-preview-rebrand.spec.ts",
@@ -204,8 +207,6 @@ export const BROWSER_QA_LANES = {
       "music-visualizer.spec.ts",
     ],
     "mobile-chromium": [
-      "app-shell.spec.ts",
-      "admin-user-operations.spec.ts",
       "background-commerce.spec.ts",
       "clock-bubbles-website.spec.ts",
       "control-system-review.spec.ts",

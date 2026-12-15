@@ -1,0 +1,286 @@
+{
+  "version": 1,
+  "repo": "dsbowersock/atmoshaper",
+  "pr": 262,
+  "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+  "parent": 247,
+  "requirements": [
+    {
+      "id": "clock-248",
+      "issue": 248,
+      "scope": "Equalizer",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Matched older and newer Clock traces, demanding blur/bar count, saved controls and shared Music regression",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/248#issuecomment-7723455848"
+      ]
+    },
+    {
+      "id": "clock-249",
+      "issue": 249,
+      "scope": "Bubbles and Roaming Sweep",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Separate physical holds and visual, control and preset comparisons at measured settings",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/249#issuecomment-7723456269"
+      ]
+    },
+    {
+      "id": "clock-250",
+      "issue": 250,
+      "scope": "Descent and Starlight",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Elapsed-time and missed-frame timing, measured Canvas fallback and context recovery, and Starlight appearance and motion",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/250#issuecomment-7723456425"
+      ]
+    },
+    {
+      "id": "clock-251",
+      "issue": 251,
+      "scope": "CSS and DOM review",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Per-effect dispositions, settings and tested alternatives, with explicit Moto X exceptions below",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/251#issuecomment-7723463583"
+      ]
+    },
+    {
+      "id": "clock-252",
+      "issue": 252,
+      "scope": "Canvas and native paths",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Enabled IDs, overlapping Compose paths, signed offline access and installed scoped holds",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/252#issuecomment-7723463391"
+      ]
+    },
+    {
+      "id": "clock-253",
+      "issue": 253,
+      "scope": "WebGL IDs 1\u201323",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "First half registry accounting, measured settings, representative physical checks and known limits",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/253#issuecomment-7723463402"
+      ]
+    },
+    {
+      "id": "clock-254",
+      "issue": 254,
+      "scope": "WebGL IDs 24\u201346",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Second half registry accounting, measured settings, physical holds and known limits",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/254#issuecomment-7723463626"
+      ]
+    },
+    {
+      "id": "clock-255",
+      "issue": 255,
+      "scope": "Android 7 ordinary Clock",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Moto X Chrome 119 ordinary Clock startup, controls, fullscreen and representative sustained results",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/255"
+      ]
+    },
+    {
+      "id": "clock-256",
+      "issue": 256,
+      "scope": "Picker comparison",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Recorded previews with poster fallback selected from cold/warm comparisons against centered live",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/256#issuecomment-7723447113"
+      ]
+    },
+    {
+      "id": "clock-257",
+      "issue": 257,
+      "scope": "Picker rollout",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "All enabled cards, applicable offline fallback, motion preferences and both merged picker snapshots",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/257#issuecomment-7723446859"
+      ]
+    },
+    {
+      "id": "clock-258",
+      "issue": 258,
+      "scope": "Fullscreen trial",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Explicit guest start, readiness-based 30-second expiry, selection restoration and unchanged synthetic access",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/258#issuecomment-7723431768"
+      ]
+    },
+    {
+      "id": "clock-259",
+      "issue": 259,
+      "scope": "Temporary settings",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Temporary controls, presets and reset with synthetic individual, credit, and collection journeys",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/259#issuecomment-7723437462"
+      ]
+    },
+    {
+      "id": "clock-260",
+      "issue": 260,
+      "scope": "Android compatibility",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Android 9 app floor, separate browser guidance and scoped warnings with unchanged entitlements",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/260#issuecomment-7723438268"
+      ]
+    },
+    {
+      "id": "clock-261",
+      "issue": 261,
+      "scope": "Release candidate",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "84 IDs, 168 ordinary browser mounts, 84 signed offline mounts, 81 timed trials, and separately scoped physical and WebView results",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/261#issuecomment-7723472885"
+      ]
+    },
+    {
+      "id": "moto-hypercube",
+      "issue": 251,
+      "scope": "Moto X stock landscape Hypercube on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/251#issuecomment-7723463583"
+      ],
+      "limit": "Warm samples measured about 23\u201325 presentations/s with uneven pacing.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "moto-dna",
+      "issue": 251,
+      "scope": "Moto X stock landscape DNA on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/251#issuecomment-7723463583"
+      ],
+      "limit": "Uneven initial opening despite smoother warm playback.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "moto-nomad",
+      "issue": 253,
+      "scope": "Moto X stock landscape Nomad on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/253#issuecomment-7723463402"
+      ],
+      "limit": "No qualified sustained visible motion and Chrome exited on later attempts.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "moto-kaleidoscope",
+      "issue": 254,
+      "scope": "Moto X stock landscape Kaleidoscope Rays on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/254#issuecomment-7723463626"
+      ],
+      "limit": "About 3 presentations/s, with best appearance-matched prototype about 7\u20138/s.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "moto-globe",
+      "issue": 254,
+      "scope": "Moto X stock landscape Pale Blue Dot on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/254#issuecomment-7723463626"
+      ],
+      "limit": "Dark globe and Chrome exited in a later fullscreen attempt.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "moto-scanline",
+      "issue": 254,
+      "scope": "Moto X stock landscape Scanline on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/254#issuecomment-7723463626"
+      ],
+      "limit": "Black fullscreen and Chrome exited in a separate attempt.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "moto-signal-comets",
+      "issue": 258,
+      "scope": "Moto X stock Signal Comets guest fullscreen trial on Android 7 / Chrome 119",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner accepted the measured device limit. The limit is documented in compatibility guidance.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/258#issuecomment-7723431768"
+      ],
+      "limit": "Chrome exited in the guest trial. Ordinary Clock has separate evidence.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions"
+    },
+    {
+      "id": "note8-stock-minute",
+      "issue": 254,
+      "scope": "Note 8 installed stock Kaleidoscope Rays, 12-hour Seconds Off",
+      "status": "exception",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "The other measured readout and demanding profiles have separate acceptance evidence.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/254#issuecomment-7723463626"
+      ],
+      "limit": "Owner accepted the slight once-per-minute hitch for this profile only.",
+      "approval": "https://github.com/dsbowersock/atmoshaper/blob/c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff/docs/audits/2026-12-08-clock-release-gate-audit.md#december-12-stock-note-8-kaleidoscope-rays"
+    },
+    {
+      "id": "s22-convergence",
+      "issue": 252,
+      "scope": "S22 Ultra installed Previous Tools fullscreen Convergence",
+      "status": "passed",
+      "head": "ae23daacf7999ab5da67d5da373706ff577a2c10",
+      "result": "Owner approved the tested 12 lines, eight signals, bloom strength 1 and radius 0.35 profile. It held at least 30 presentations each sampled second; synthetic 64/64 maximum bloom is outside this profile.",
+      "evidence": [
+        "https://github.com/dsbowersock/atmoshaper/issues/252#issuecomment-7723463391"
+      ]
+    }
+  ],
+  "production": {
+    "commit": "c4c2d470a3a4ad628ce20ebd5a0d975f1e6968ff",
+    "domain": "www.atmoshaper.com",
+    "evidence": [
+      "https://vercel.com/dsbteam/atmoshaper/68YZZ12crqV25fQ9R9TN3nErBvpL",
+      "https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585"
+    ]
+  }
+}

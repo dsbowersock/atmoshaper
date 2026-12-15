@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import test from "node:test"
-import { evaluateReviews, formatReviewSummary, reportReviewStatus } from "../scripts/pr-review-gate.mjs"
+import { evaluateReviews, formatReviewSummary, reportReviewStatus, selectSnapshotRun, verifiedSnapshotJob, clockSnapshotAssertionsPassed } from "../scripts/pr-review-gate.mjs"
 
 const base = "a".repeat(40)
 const skipped = "b".repeat(40)
@@ -275,4 +275,54 @@ test("snapshot approval cannot cross heads or PRs, impersonate an owner, or over
   assert.equal(verifyWithSnapshotApproval({
     comments: [codexComment({ unresolved: true }), rabbitComment()],
   }).code, "Codex still reports unresolved findings")
+})
+
+
+test("explicit PR-scoped snapshot receipts carry forward only with identical tree and exact CI", () => {
+  const approval = { ...ownerApproval, body: `@atmoshaper-review approve-clock-snapshots-for-pr 263 ${skipped}` }
+  const pr = { number: 263, head: { sha: head }, base: { sha: base } }
+  const snapshotQa = { head, base, runId: 42 }
+  const evaluate = (input = {}, sameTree = true) => evaluateReviews({
+    pr, snapshotQa, mergeBase: base, paths: [path, ...clockSnapshotPaths],
+    reviews: [], comments: [codexComment(), rabbitComment(), approval], ...input,
+  }, {
+    ...git,
+    sameTree: (from, to) => sameTree && from === skipped && to === head,
+    tree: (sha) => new Map([...git.tree(sha), ...clockSnapshotPaths.map(file => [file, sha === base ? "old-image" : "image"])]),
+  })
+  const result = evaluate()
+  assert.equal(result.passed, true)
+  assert.equal(result.visualApprovalCommit, skipped)
+  assert.equal(evaluate({}, false).passed, false)
+  assert.equal(evaluate({ snapshotQa: { ...snapshotQa, head: skipped } }).passed, false)
+  assert.equal(evaluate({ snapshotQa: { ...snapshotQa, base: skipped } }).passed, false)
+  assert.equal(evaluate({ pr: { ...pr, number: 264 } }).passed, false)
+  assert.equal(evaluate({ comments: [codexComment({ unresolved: true }), rabbitComment(), approval] }).passed, false)
+})
+
+test("snapshot CI identity requires the PR workflow, head, repository, and completed snapshot job", () => {
+  const repositoryName = "dsbowersock/atmoshaper"
+  const pr = { number: 263, head: { sha: head, ref: "codex/visual", repo: { full_name: repositoryName } }, base: { sha: base } }
+  const run = {
+    path: ".github/workflows/ci.yml", head_sha: head, event: "pull_request", head_branch: pr.head.ref,
+    head_repository: pr.head.repo, status: "completed", conclusion: "success",
+    pull_requests: [{ number: pr.number, base: pr.base, head: pr.head }],
+  }
+  const jobs = [{ name: "Browser QA (lane 3)", conclusion: "success", steps: [{ name: "Browser QA", conclusion: "success" }] }]
+  assert.equal(selectSnapshotRun(pr, [run]), run)
+  assert.equal(selectSnapshotRun(pr, [{ ...run, event: "push" }]), undefined)
+  assert.equal(selectSnapshotRun(pr, [{ ...run, head_sha: skipped }]), undefined)
+  assert.equal(selectSnapshotRun(pr, [{ ...run, pull_requests: [{ ...run.pull_requests[0], base: { sha: skipped } }] }]), undefined)
+  assert.equal(verifiedSnapshotJob(run, jobs), jobs[0])
+  assert.equal(verifiedSnapshotJob(run, [{ ...jobs[0], steps: [] }]), null)
+  assert.equal(verifiedSnapshotJob({ ...run, status: "in_progress" }, jobs), null)
+})
+
+test("a successful snapshot lane must have both actual assertions, excluding skips", () => {
+  const suffix = "› tests/browser/phase6-preview-rebrand.spec.ts:488:1 › shows the three approved background labels without changing free or premium ownership (2.6s)"
+  const desktop = `2026-12-15T02:39:06Z   ✓  112 [desktop-chromium] ${suffix}`
+  const mobile = `2026-12-15T02:45:58Z   ✓  216 [mobile-chromium] ${suffix}`
+  assert.equal(clockSnapshotAssertionsPassed(desktop + "\n" + mobile), true)
+  assert.equal(clockSnapshotAssertionsPassed(desktop + "\n" + mobile.replace("✓", "-")), false)
+  assert.equal(clockSnapshotAssertionsPassed(desktop + "\n" + mobile.replace("phase6-preview-rebrand", "another")), false)
 })

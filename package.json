@@ -6,6 +6,12 @@
   "type": "module",
   "scripts": {
     "test:coderabbit-coverage-proof": "node --test tests/coderabbit-coverage-proof.test.mjs",
+    "release:resume": "node scripts/release-resume.mjs",
+    "release:verify-production": "node scripts/verify-release-production.mjs",
+    "release:batch": "node scripts/release-batch.mjs",
+    "clock:device-preflight": "node scripts/clock-device-preflight.mjs",
+    "review:archive": "node scripts/archive-review-receipts.mjs",
+    "test:release-workflow": "node --test tests/release-resume.test.mjs tests/pr-review-gate.test.mjs tests/browser/ci-lanes.test.mjs",
     "review:coderabbit-prepare-range-backfill": "node scripts/prepare-coderabbit-review-batches.mjs --range-backfill",
     "review:coderabbit-coverage": "node scripts/coderabbit-coverage-audit.mjs",
     "lint:coderabbit-coverage": "eslint scripts/coderabbit-coverage-audit.mjs scripts/coderabbit-coverage-proof.mjs scripts/prepare-coderabbit-review-batches.mjs tests/coderabbit-coverage-proof.test.mjs",

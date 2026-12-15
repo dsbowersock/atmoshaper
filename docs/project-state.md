@@ -1,5 +1,9 @@
 # AtmoShaper Project State
 
+## December 14 Clock release closeout
+
+[PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) is live on [AtmoShaper Clock](https://www.atmoshaper.com/clock). GitHub closed #247 and all 14 sub-issues as completed. The [current acceptance record](releases/current.json) binds the catalog, scoped device exceptions, review, and deployment evidence. [Integrated closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)
+
 ## December 14 Clock renderer acceptance
 
 The owner accepted seven measured limitations for the Moto X Pure Edition on Android 7 and Chrome 119. The exceptions cover the listed stock web Clock profiles and the Signal Comets guest live preview. The compatibility guide and purchase notices report the tested limits. The steady 30 fps floor remains in effect for the other profiles. [Approved Moto X scope](audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions)

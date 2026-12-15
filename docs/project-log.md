@@ -1,5 +1,9 @@
 # AtmoShaper Project Log
 
+## 2026-12-14 — Clock release closeout
+
+Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)
+
 ## 2026-12-14 — Scoped Moto X Clock limits
 
 Recorded the owner-approved exceptions for seven measured Moto X Pure Edition profiles on Android 7 and Chrome 119. Updated the affected picker and purchase guidance with the observed fullscreen and trial behavior. The owner also confirmed smooth stock Note 8 Kaleidoscope Rays motion through two minute changes with seconds showing. [Measured profiles](audits/2026-12-08-clock-release-gate-audit.md#december-14-approved-moto-x-chrome-exceptions)

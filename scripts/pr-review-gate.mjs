@@ -15,16 +15,34 @@ const clockSnapshotPaths = new Set([
   "tests/browser/phase6-preview-rebrand.spec.ts-snapshots/background-labels-mobile-chromium-linux.png",
 ])
 
-/** The owner can attest to the two visual fixtures for PR #262 at one exact commit. */
-function clockSnapshotApproval(pr, comments) {
-  if (pr.number !== 262) return null
-  const command = `@atmoshaper-review approve-clock-snapshots ${pr.head.sha}`
-  return comments.find((comment) =>
-    comment.author_association === "OWNER"
-    && comment.user?.type === "User"
-    && comment.user.login === repository.split("/")[0]
-    && comment.body?.trim() === command,
+function isOwnerComment(comment) {
+  return comment.author_association === "OWNER"
+    && comment.user?.type === "User" && comment.user.login === repository.split("/")[0]
+}
+
+function reusableSnapshotApprovals(pr, comments) {
+  return comments.filter(isOwnerComment).flatMap((comment) => {
+    const match = /^@atmoshaper-review approve-clock-snapshots-for-pr ([1-9]\d*) ([a-f0-9]{40})$/.exec(comment.body?.trim())
+    return match?.[1] === String(pr.number) ? [{ comment, commit: match[2] }] : []
+  })
+}
+
+/** Carry an opt-in receipt only across an identical full tree with successful current snapshot CI. */
+function clockSnapshotApproval(pr, comments, snapshotQa, git) {
+  const head = pr.head.sha
+  if (pr.number === 262) {
+    const command = `@atmoshaper-review approve-clock-snapshots ${head}`
+    const legacy = comments.find((comment) => isOwnerComment(comment) && comment.body?.trim() === command)
+    if (legacy) return { comment: legacy, commit: head }
+  }
+  if (snapshotQa?.head !== head || snapshotQa?.base !== pr.base?.sha || !snapshotQa.runId) return null
+  return reusableSnapshotApprovals(pr, comments).find(({ commit }) =>
+    commit === head || (git.tree(commit) && git.isAncestor(commit, head) && git.sameTree?.(commit, head)),
   ) ?? null
+}
+
+function sameGitTree(from, to) {
+  return readGit(["rev-parse", `${from}^{tree}`]).trim() === readGit(["rev-parse", `${to}^{tree}`]).trim()
 }
 
 function isBot(item, login) {
@@ -102,10 +120,10 @@ function isProse(path) {
 }
 
 /** Compare reviewed file transitions from the actual merge base to PR head. */
-export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, reviewThreads }, git = {
+export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, reviewThreads, snapshotQa }, git = {
   isAncestor: isGitAncestor,
   tree: (sha) => readGitTree(sha, { states: true, optional: true }),
-  resolveCommit,
+  resolveCommit, sameTree: sameGitTree,
 }) {
   const head = pr.head.sha
   const sourcePaths = paths.filter((path) => !isProse(path))
@@ -158,7 +176,7 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, revie
       reviewedRanges.add(`${receipt.base} → ${receipt.head}`)
     }
   }
-  const approval = clockSnapshotApproval(pr, comments)
+  const approval = clockSnapshotApproval(pr, comments, snapshotQa, git)
   const visuallyReviewed = []
   const uncovered = sourcePaths.filter((path) => {
     if (reachableReviewedBlobs(baseline.get(path) ?? null, transitions.get(path) ?? []).has(current.get(path) ?? null)) {
@@ -176,7 +194,7 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, revie
     uncovered,
     reviewedRanges: [...reviewedRanges].sort(),
     ...(publicReceipt ? { codexReviewCommentId: publicReceipt.id } : {}),
-    ...(visuallyReviewed.length ? { visuallyReviewed, visualReviewCommentId: approval.id } : {}),
+    ...(visuallyReviewed.length ? { visuallyReviewed, visualReviewCommentId: approval.comment.id, ...(approval.commit !== head ? { visualApprovalCommit: approval.commit } : {}) } : {}),
   }
 }
 
@@ -328,6 +346,54 @@ export async function reportReviewStatus(write, evaluate) {
   }
 }
 
+/** Use GitHub's own CI run and job metadata, never a PR-supplied claim or artifact. */
+export function selectSnapshotRun(pr, runs) {
+  if (!pr.head.ref || !pr.head.repo?.full_name) return undefined
+  return runs.find((run) => run.event === "pull_request" && run.head_sha === pr.head.sha
+    && run.path === ".github/workflows/ci.yml"
+    && run.head_branch === pr.head.ref && run.head_repository?.full_name === pr.head.repo?.full_name
+    && (!run.pull_requests?.length || run.pull_requests.some((associated) => associated.number === pr.number
+      && associated.head.sha === pr.head.sha && associated.base.sha === pr.base.sha)))
+}
+
+export function verifiedSnapshotJob(run, jobs) {
+  if (run?.status !== "completed" || run.conclusion !== "success") return null
+  const lane = jobs.find((job) => job.name === "Browser QA (lane 3)")
+  return lane?.conclusion === "success" && lane.steps?.some((step) =>
+    step.name === "Browser QA" && step.conclusion === "success") ? lane : null
+}
+
+/** The CI lane must actually run both assertions; a successful lane can contain skips. */
+export function clockSnapshotAssertionsPassed(log) {
+  const sameTest = "shows the three approved background labels without changing free or premium ownership"
+  return ["desktop-chromium", "mobile-chromium"].every((project) =>
+    log.split("\n").some((line) => line.includes(`[${project}] › tests/browser/phase6-preview-rebrand.spec.ts:`)
+      && /(?:^|\s)✓\s+\d+\s+\[/.test(line) && line.includes(` › ${sameTest} (`)),
+  )
+}
+
+async function readSnapshotQa(pr, token) {
+  const response = await github(`actions/workflows/ci.yml/runs?event=pull_request&head_sha=${pr.head.sha}&per_page=50`, { token })
+  const run = selectSnapshotRun(pr, response.workflow_runs)
+  if (!run) return null
+  if (!/^[a-f0-9]{40}$/.test(pr.merge_commit_sha ?? "")) return null
+  const [{ jobs }, { artifacts }] = await Promise.all([
+    github(`actions/runs/${run.id}/jobs?filter=latest&per_page=100`, { token }),
+    github(`actions/runs/${run.id}/artifacts?per_page=100`, { token }),
+  ])
+  // The existing CI build stamps its actual checkout (GitHub's test merge) on the archive.
+  const builtMerge = artifacts.some(({ name }) => name === `next-runtime-${pr.merge_commit_sha}-${run.run_attempt}`)
+  const lane = verifiedSnapshotJob(run, jobs)
+  if (!builtMerge || !Number.isSafeInteger(lane?.id)) return null
+  const logResponse = await fetch(`https://api.github.com/repos/${repository}/actions/jobs/${lane.id}/logs`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json" },
+  })
+  if (logResponse.status === 404 || logResponse.status === 410) return null
+  if (!logResponse.ok) throw new Error(`GitHub snapshot job log lookup failed (${logResponse.status})`)
+  return clockSnapshotAssertionsPassed(await logResponse.text())
+    ? { head: pr.head.sha, base: pr.base.sha, runId: run.id } : null
+}
+
 async function run() {
   const [mode, filename] = process.argv.slice(2)
   if (mode === "--evidence" && filename) {
@@ -373,9 +439,16 @@ async function run() {
       : undefined
     const inputs = gitEvidence(pr, comments, reviews, reviewThreads)
     mergeBase = inputs.mergeBase
+    const hasReusableApproval = inputs.paths.some((path) => clockSnapshotPaths.has(path))
+      && reusableSnapshotApprovals(pr, comments).length > 0
+    // A changed workflow cannot attest to itself. Preserve the existing exact legacy check separately.
+    if (hasReusableApproval && !readGitDiffPaths(pr.base.sha, pr.head.sha).includes(".github/workflows/ci.yml")) {
+      inputs.snapshotQa = await readSnapshotQa(pr, token)
+    }
     const evidence = evaluateReviews(inputs)
     const latest = await github(`pulls/${number}`, { token })
-    if (latest.head.sha !== pr.head.sha || latest.base.sha !== pr.base.sha || latest.state !== "open") {
+    if (latest.head.sha !== pr.head.sha || latest.base.sha !== pr.base.sha || latest.state !== "open"
+      || (inputs.snapshotQa && latest.merge_commit_sha !== pr.merge_commit_sha)) {
       console.log("Pull request changed during the check. A fresh event will check the new source.")
       return null
     }
