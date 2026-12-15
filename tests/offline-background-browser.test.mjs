@@ -78,6 +78,7 @@ function installFirefliesCommitProbe(){
 
 /** Witness the wire blit before discs or particles can mask a transparent copy. */
 function installDescentWireWitness() {
+  delete window.clockDescentWireBlit
   const original = CanvasRenderingContext2D.prototype.drawImage
   CanvasRenderingContext2D.prototype.drawImage = function (source, ...args) {
     const scale = this.getTransform().a
@@ -1544,8 +1545,10 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             await expect.poll(() => effectPage.evaluate(() => window.clockDescentPendingDeadlines())).toBe(1)
             assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Descent waits for the resized authored Canvas")
             if (recover) {
+              await effectPage.evaluate(installDescentWireWitness)
               await effectPage.evaluate(() => window.clockRestoreDescentContext())
               await expectAuthoredDescent()
+              await expectPaintedDescentWires()
               await expect.poll(() => effectPage.evaluate(() => window.clockDescentPendingDeadlines())).toBe(0)
               assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Resized Descent paints before its native recovery deadline")
             } else {
@@ -2283,20 +2286,22 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
       await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
       await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
 
-      for (const { motion, recover } of [
+      for (const { motion, recover, handoff } of [
         { motion: true, recover: true },
         { motion: false, recover: true },
         { motion: false, recover: false },
+        { motion: false, recover: true, handoff: true },
+        { motion: false, recover: false, handoff: true },
       ]) {
         await openEffectPage()
-        await effectPage.evaluate(motion => {
-          Object.defineProperty(window, "devicePixelRatio", { value: 2 })
+        await effectPage.evaluate(({ motion, handoff }) => {
+          Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: handoff ? 3.5 : 2 })
           window.clockDrawTarget = "massage-lab-dotted-glow"
           window.clockTargetDraws = 0
           return window.atmoShowClockEffect("massage-lab-dotted-glow", "#050505", "#E6EEFF", motion)
-        }, motion)
-        const fallback = shimmer.locator("canvas")
-        await expect(shimmer).toHaveAttribute("data-active-renderer", "canvas-2d")
+        }, { motion, handoff })
+        const fallback = shimmer.locator("canvas[data-dotted-glow-clock-canvas]")
+        await expect(shimmer).toHaveAttribute("data-active-renderer", handoff ? "webgl" : "canvas-2d")
         const readDots = (includeBitmap = false) => fallback.evaluate((canvas, includeBitmap) => {
           const context = canvas.getContext("2d")
           return {
@@ -2307,7 +2312,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
         }, includeBitmap)
         await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
-        await fallback.evaluate((canvas, motion) => {
+        await fallback.evaluate((canvas, { motion, handoff }) => {
+          if (handoff) {
+            // Hiding removes the GPU surface while its renderer marker persists.
+            Object.defineProperty(document, "hidden", { configurable: true, value: true })
+            document.dispatchEvent(new Event("visibilitychange"))
+          }
           const context = canvas.getContext("2d")
           let lost = true
           Object.defineProperty(context, "isContextLost", { value: () => lost })
@@ -2319,7 +2329,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           }
           if (!motion) {
             // A paused Canvas has no animation tick to notice the loss. Hold
-            // only the native bridge deadline and let the event drive recovery.
+            // its visible recovery deadline and let the event drive recovery.
             const schedule = window.setTimeout
             const clear = window.clearTimeout
             let expire
@@ -2340,8 +2350,21 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
               callback()
             }
             canvas.dispatchEvent(new Event("contextlost", { cancelable: true }))
+            if (handoff) {
+              Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 })
+              window.dispatchEvent(new Event("resize"))
+            }
           }
-        }, motion)
+        }, { motion, handoff })
+        if (handoff) {
+          await expect(shimmerGpu).toHaveCount(0)
+          assert.equal(await effectPage.evaluate(() => window.hasPausedShimmerDeadline()), false)
+          assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "A hidden Shimmer handoff does not fail")
+          await effectPage.evaluate(() => {
+            Reflect.deleteProperty(document, "hidden")
+            document.dispatchEvent(new Event("visibilitychange"))
+          })
+        }
         await expect(shimmer).toHaveAttribute("data-active-renderer", motion ? "unavailable" : "canvas-2d-pending")
         assert.deepEqual(await readDots(), { scaled: false, visible: false })
         if (!motion) {

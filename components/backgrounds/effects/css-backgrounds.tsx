@@ -2142,7 +2142,8 @@ export function MassageLabDottedGlowBackground({
 
     let clockBatchAttempt: { dots: DottedGlowDot[] } | undefined
     let clockBatchRecoveryPending = false
-    let authoredContextRecoveryPending = false
+    let authoredContextRecovery: "bridge" | "renderer" | undefined
+    let authoredRecoveryDeadline: number | undefined
     let clockBatch: DottedGlowClockBatch | undefined
     let batchSurface: HTMLCanvasElement | undefined
     const clockBatchControls = dottedGlowClockWebGL && gap === 14 && radius === 1.7
@@ -2359,25 +2360,47 @@ export function MassageLabDottedGlowBackground({
       context.shadowBlur = 0
     }
 
+    const cancelAuthoredRecoveryDeadline = () => {
+      if (authoredRecoveryDeadline === undefined) return
+      window.clearTimeout(authoredRecoveryDeadline)
+      authoredRecoveryDeadline = undefined
+    }
+
+    const waitForVisibleAuthoredRecovery = () => {
+      if (authoredRecoveryDeadline !== undefined) return
+      authoredRecoveryDeadline = window.setTimeout(() => {
+        authoredRecoveryDeadline = undefined
+        if (document.hidden || canvas.hidden) return
+        authoredContextRecovery = undefined
+        container.dataset.activeRenderer = "unavailable"
+        onDottedGlowClockFailure?.()
+      }, 750)
+    }
+
     const paintFrame = (now: number) => {
       const paintedOnGpu = paintClockBatch(now)
       if (!paintedOnGpu) {
         if (context.isContextLost?.()) {
-          if (dottedGlowClockWebGL && !authoredContextRecoveryPending) {
+          if (dottedGlowClockWebGL && !authoredContextRecovery) {
             container.dataset.activeRenderer = "unavailable"
           }
           invalidateFrame()
           cancelAnimation()
-          if (clockBatchRecoveryPending && !authoredContextRecoveryPending && !document.hidden && !canvas.hidden) {
-            // A detached surface's loss event cannot reach the native bridge.
-            onDottedGlowClockFailure?.()
+          if (!document.hidden && !canvas.hidden) {
+            if (authoredContextRecovery === "renderer") {
+              waitForVisibleAuthoredRecovery()
+            } else if (clockBatchRecoveryPending && !authoredContextRecovery) {
+              // A detached surface's loss event cannot reach the native bridge.
+              onDottedGlowClockFailure?.()
+            }
           }
           return
         }
         paintAuthoredFrame(now)
       }
       clockBatchRecoveryPending = false
-      authoredContextRecoveryPending = false
+      authoredContextRecovery = undefined
+      cancelAuthoredRecoveryDeadline()
       if (dottedGlowClockWebGL) container.dataset.activeRenderer = paintedOnGpu ? "webgl" : "canvas-2d"
       hasFrame = true
       lastPaintTime = now
@@ -2423,6 +2446,7 @@ export function MassageLabDottedGlowBackground({
 
     const hideCanvas = () => {
       cancelAnimation()
+      cancelAuthoredRecoveryDeadline()
       detachBatchSurface()
       invalidateFrame()
       canvas.hidden = true
@@ -2484,8 +2508,12 @@ export function MassageLabDottedGlowBackground({
     const handleContextLost = () => {
       // A visible GPU batch still owns the frame when its hidden fallback is lost.
       if (batchSurface?.isConnected) return
-      authoredContextRecoveryPending = true
-      if (dottedGlowClockWebGL) container.dataset.activeRenderer = "canvas-2d-pending"
+      if (dottedGlowClockWebGL) {
+        // Hiding detaches the GPU surface without changing its marker. The bridge
+        // ignores Canvas loss in that state, so Shimmer owns that recovery window.
+        authoredContextRecovery ??= container.dataset.activeRenderer === "webgl" ? "renderer" : "bridge"
+        container.dataset.activeRenderer = "canvas-2d-pending"
+      }
       invalidateFrame()
       cancelAnimation()
     }
