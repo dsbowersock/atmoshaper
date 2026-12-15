@@ -2368,6 +2368,7 @@ export function MassageLabDottedGlowBackground({
 
     const waitForVisibleAuthoredRecovery = () => {
       if (authoredRecoveryDeadline !== undefined) return
+      container.dataset.activeRenderer = "canvas-2d-pending"
       authoredRecoveryDeadline = window.setTimeout(() => {
         authoredRecoveryDeadline = undefined
         if (document.hidden || canvas.hidden) return
@@ -2447,6 +2448,9 @@ export function MassageLabDottedGlowBackground({
     const hideCanvas = () => {
       cancelAnimation()
       cancelAuthoredRecoveryDeadline()
+      // A Canvas loss was harmless while the GPU painted. If it is still lost
+      // when the GPU detaches, Shimmer must own a later visible handoff.
+      if (batchSurface?.isConnected && context.isContextLost?.()) authoredContextRecovery ??= "renderer"
       detachBatchSurface()
       invalidateFrame()
       canvas.hidden = true

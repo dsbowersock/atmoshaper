@@ -2290,8 +2290,9 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         { motion: true, recover: true },
         { motion: false, recover: true },
         { motion: false, recover: false },
-        { motion: false, recover: true, handoff: true },
-        { motion: false, recover: false, handoff: true },
+        { motion: false, recover: true, handoff: "loss-while-hidden" },
+        { motion: false, recover: false, handoff: "loss-while-hidden" },
+        { motion: false, recover: false, handoff: "loss-before-hide" },
       ]) {
         await openEffectPage()
         await effectPage.evaluate(({ motion, handoff }) => {
@@ -2313,11 +2314,12 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
         }, includeBitmap)
         await expect.poll(readClockStatusesAfterTimers).toEqual(["ready"])
         await fallback.evaluate((canvas, { motion, handoff }) => {
-          if (handoff) {
-            // Hiding removes the GPU surface while its renderer marker persists.
+          const hide = () => {
             Object.defineProperty(document, "hidden", { configurable: true, value: true })
             document.dispatchEvent(new Event("visibilitychange"))
           }
+          // Hiding removes the GPU surface while its renderer marker persists.
+          if (handoff === "loss-while-hidden") hide()
           const context = canvas.getContext("2d")
           let lost = true
           Object.defineProperty(context, "isContextLost", { value: () => lost })
@@ -2351,6 +2353,7 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
             }
             canvas.dispatchEvent(new Event("contextlost", { cancelable: true }))
             if (handoff) {
+              if (handoff === "loss-before-hide") hide()
               Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 })
               window.dispatchEvent(new Event("resize"))
             }
@@ -2371,8 +2374,22 @@ test("signed access unlocks all bundled renderers offline; expiry, revocation an
           await expect.poll(() => effectPage.evaluate(() => window.hasPausedShimmerDeadline())).toBe(true)
           assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Paused Shimmer waits for Canvas recovery")
           if (!recover) {
+            if (handoff === "loss-while-hidden") {
+              await effectPage.evaluate(() => {
+                Object.defineProperty(document, "hidden", { configurable: true, value: true })
+                document.dispatchEvent(new Event("visibilitychange"))
+              })
+              assert.equal(await effectPage.evaluate(() => window.hasPausedShimmerDeadline()), false)
+              assert.deepEqual(await readClockStatusesAfterTimers(), ["ready"], "Rehiding Shimmer cancels its visible deadline")
+              await effectPage.evaluate(() => {
+                Reflect.deleteProperty(document, "hidden")
+                document.dispatchEvent(new Event("visibilitychange"))
+              })
+              await expect.poll(() => effectPage.evaluate(() => window.hasPausedShimmerDeadline())).toBe(true)
+            }
             await effectPage.evaluate(() => window.expirePausedShimmerDeadline())
             await expect.poll(readClockStatusesAfterTimers).toEqual(["ready", "failed"])
+            if (handoff) await expect(shimmer).toHaveAttribute("data-active-renderer", "unavailable")
             continue
           }
         }
