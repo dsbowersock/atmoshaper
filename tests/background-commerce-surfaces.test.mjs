@@ -338,6 +338,9 @@ describe("background acquisition and shared account cart", () => {
     assert.match(source, /type="checkbox"/)
     assert.match(source, /disabled=\{!confirmed/)
     assert.match(source, /idempotencyKey/)
+    assert.match(source, /continuation=\{canUseCredit \? "You can still use a credit for another device\." : undefined\}/)
+    assert.match(source, /disabled=\{!confirmed \|\| !canUseCredit \|\| pending\}/)
+    assert.match(source, /clockTrialBackground && \([\s\S]*?disabled=\{pending\}/)
   })
 
   it("renders persistent cart lines, notices, reservation controls, and tax wording", async () => {

@@ -4,6 +4,7 @@ import { PUBLIC_PRODUCT_IDENTITY } from "../../lib/public-product-identity.js"
 import { hasPremiumBackgroundAccess } from "../../lib/membership.js"
 import { backgroundPreviewManifest } from "./backgroundPreviewManifest.ts"
 import type { BackgroundPreviewManifestEntry } from "./backgroundPreviewManifest.ts"
+import { CLOCK_TRIAL_RENDERER_READY_IDS } from "./backgroundUnderlayPolicy.ts"
 import type { BackgroundEffectProps } from "./effects/css-backgrounds"
 import type { BackgroundAccessDecision } from "../../lib/commerce/background-access.ts"
 import backgroundBrandingCatalog from "../../data/background-branding-catalog.json" with { type: "json" }
@@ -2200,6 +2201,17 @@ export function getBackgroundDefinition(id: unknown) {
 /** Returns no fallback so historical and commerce surfaces can retain unknown items honestly. */
 export function findBackgroundDefinition(id: unknown) {
   return backgroundRegistry.find((entry) => entry.id === id)
+}
+
+/** A trial can resolve one enabled premium Clock renderer with a verifiable first presentation. */
+export function getClockTrialBackground(id: unknown) {
+  const entry = findBackgroundDefinition(id)
+  if (!entry?.enabled || !entry.requiresSubscription || !entry.category.includes("clock") || !entry.component) {
+    return undefined
+  }
+  return entry.paletteAdapter?.rendererFamily === "css-dom" || CLOCK_TRIAL_RENDERER_READY_IDS.has(entry.id)
+    ? entry
+    : undefined
 }
 
 export function getBackgroundOptionsForCategory(category: BackgroundCategory) {

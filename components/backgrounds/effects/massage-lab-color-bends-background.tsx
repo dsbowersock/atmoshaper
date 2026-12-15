@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
@@ -184,6 +185,8 @@ const fragmentShaderSource = `
 // the source fragment shader and ports only the scene/material plumbing to WebGL.
 export default function MassageLabColorBendsBackground({
   className,
+  onRenderReadyChange,
+  reduceMotion = false,
   massageLabColorBends,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -300,6 +303,9 @@ export default function MassageLabColorBendsBackground({
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     const colorBuffer = new Float32Array(MAX_COLORS * 3)
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let pointerTarget = { x: 0, y: 0 }
@@ -387,12 +393,15 @@ export default function MassageLabColorBendsBackground({
       context.uniform2f(resources.uniforms.rotation, cosRotation, sinRotation)
       context.uniform2f(resources.uniforms.pointer, pointerCurrent.x, pointerCurrent.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      const shouldContinue = animate && shouldContinueAnimating(options)
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      return animate && shouldContinueAnimating(options)
+      return shouldContinue
     }
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       documentHidden: document.visibilityState !== "visible",
     })
@@ -474,6 +483,7 @@ export default function MassageLabColorBendsBackground({
     render()
 
     return () => {
+      readiness?.release()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
@@ -492,7 +502,7 @@ export default function MassageLabColorBendsBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [colors, options])
+  }, [onRenderReadyChange, colors, options, reduceMotion])
 
   return (
     <div

@@ -1136,6 +1136,18 @@
   }
 }
 
+/* Retain the live ray parent and its screen blend after its texture is ready. */
+.massageLabAerialRaysBackground[data-skybreak-clock-raster] .massageLabAerialRaysRay {
+  background: none;
+  filter: none;
+}
+
+/* Use the authored still for the packaged Clock's saved Motion Off setting. */
+.massageLabAerialRaysBackground[data-background-motion="paused"] .massageLabAerialRaysRay {
+  animation: none;
+  opacity: var(--ml-light-rays-static-opacity, 0.32);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .massageLabAerialRaysRay {
     animation: none;
@@ -1352,14 +1364,30 @@
   mask-image: radial-gradient(ellipse at center, black 0%, black 42%, transparent 82%);
 }
 
+.roamingSweepCanvasSurface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .backgroundBeamPath {
   fill: none;
   stroke-width: var(--ml-background-beams-stroke-width, 0.6);
-  stroke-opacity: 0.42;
+}
+
+.backgroundBeamPath,
+.backgroundBeamsGroupedGlow {
   filter: drop-shadow(
     0 0 var(--ml-background-beams-glow-strength, 10px)
     var(--ml-background-beams-glow-color, rgba(24, 204, 252, 0.12))
   );
+}
+
+/* Compare one glow pass over the group while preserving each arc's animated gradient. */
+.backgroundBeamsGroupedGlow .backgroundBeamPath {
+  filter: none;
 }
 
 .massageLabBackgroundBeamsCollision {
@@ -1512,6 +1540,16 @@
   will-change: stroke-dashoffset, opacity;
 }
 
+/* Freeze the authored sweep while its strokes cross the center. The declarations also provide the
+   same visible pose when the OS stylesheet removes the animation entirely. */
+.massageLabBackgroundLines[data-background-motion="paused"] .backgroundLinePath {
+  opacity: 0.78;
+  stroke-dasharray: 44 800;
+  stroke-dashoffset: 632;
+  animation-delay: calc(var(--ml-background-line-cycle, 12s) * -0.13);
+  animation-play-state: paused;
+}
+
 .massageLabGlowingStars {
   overflow: hidden;
   background: var(
@@ -1609,6 +1647,11 @@
   animation: mlMeteorEffect var(--ml-meteor-duration, 7s) linear infinite;
   animation-delay: var(--ml-meteor-delay, 0s);
   will-change: transform, opacity;
+}
+
+/* The packaged Clock mounts the effect without the web BackgroundHost. */
+.massageLabMeteors[data-background-motion="paused"] .meteor {
+  animation-play-state: paused;
 }
 
 .meteor::before {
@@ -2073,6 +2116,23 @@
   opacity: 0.86;
 }
 
+.auroraBarsCanvas {
+  display: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.massageLabAuroraBars[data-equalizer-canvas] .auroraBarsCanvas {
+  display: block;
+}
+
+.massageLabAuroraBars[data-equalizer-canvas] .auroraBarsTrack {
+  display: none;
+}
+
 .auroraBarsVignette {
   position: absolute;
   inset: 0;
@@ -2208,6 +2268,24 @@
   opacity: 0.2;
 }
 
+/* The authored layers remain live under the detached compositor during startup. */
+.massageLabHole[data-descent-composite-active]::before,
+.massageLabHole[data-descent-composite-active]::after,
+.massageLabHole[data-descent-composite-active] > .massageLabHoleCanvas,
+.massageLabHole[data-descent-composite-active] > .holeGlow,
+.massageLabHole[data-descent-composite-active] > .holeScanlines {
+  visibility: hidden;
+}
+
+.holeComposite {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .holeGlow {
   position: absolute;
   top: -71.5%;
@@ -2236,6 +2314,31 @@
   opacity: 0.75;
   transform: translate3d(-50%, 0, 0);
   animation: mlMassageLabHoleGlow 5.6s linear infinite;
+}
+
+.massageLabHole[data-descent-fallback-glow] > .holeGlow,
+.massageLabHole[data-descent-fallback-glow] > .massageLabHoleCanvas {
+  visibility: hidden;
+}
+
+.massageLabHole[data-descent-fallback-overlays]::before,
+.massageLabHole[data-descent-fallback-overlays]::after,
+.massageLabHole[data-descent-fallback-overlays] > .holeScanlines {
+  visibility: hidden;
+}
+
+.holeFallbackComposite {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.massageLabHole[data-descent-motion-paused] > .holeGlow {
+  animation-play-state: paused;
 }
 
 .holeScanlines {
@@ -2271,7 +2374,13 @@
 
 .bubbleGooLayer {
   position: absolute;
-  inset: -12%;
+  top: -12%;
+  left: -12%;
+  width: calc(124% * var(--ml-bubble-render-scale, 1));
+  height: calc(124% * var(--ml-bubble-render-scale, 1));
+  transform: scale(var(--ml-bubble-display-scale, 1));
+  transform-origin: left top;
+  will-change: transform;
   pointer-events: none;
   filter: var(--ml-bubble-filter);
   opacity: var(--ml-bubble-intensity, 1);
@@ -2290,6 +2399,11 @@
   will-change: transform;
 }
 
+/* The packaged Clock mounts the effect without the web BackgroundHost. */
+.massageLabBubble[data-background-motion="paused"] .bubbleOrb {
+  animation-play-state: paused;
+}
+
 .bubbleOrbOne {
   --ml-bubble-color: var(--ml-bubble-color-one, rgba(18, 113, 255, 0.8));
 
@@ -2303,16 +2417,16 @@
 
   left: 10%;
   top: 10%;
-  transform-origin: calc(50% - 400px) 50%;
+  transform-origin: calc(50% - 400px * var(--ml-bubble-render-scale, 1)) 50%;
   animation: mlBubbleRotate var(--ml-bubble-rotate-fast-duration, 20s) linear infinite;
 }
 
 .bubbleOrbThree {
   --ml-bubble-color: var(--ml-bubble-color-three, rgba(0, 220, 255, 0.8));
 
-  left: calc(50% - 500px);
-  top: calc(50% + 200px);
-  transform-origin: calc(50% + 400px) 50%;
+  left: calc(50% - 500px * var(--ml-bubble-render-scale, 1));
+  top: calc(50% + 200px * var(--ml-bubble-render-scale, 1));
+  transform-origin: calc(50% + 400px * var(--ml-bubble-render-scale, 1)) 50%;
   animation: mlBubbleRotate var(--ml-bubble-rotate-slow-duration, 40s) linear infinite;
 }
 
@@ -2331,7 +2445,7 @@
   left: calc(50% - var(--ml-bubble-size, 80%));
   top: calc(50% - var(--ml-bubble-size, 80%));
   width: calc(var(--ml-bubble-size, 80%) + var(--ml-bubble-size, 80%));
-  transform-origin: calc(50% - 800px) calc(50% + 200px);
+  transform-origin: calc(50% - 800px * var(--ml-bubble-render-scale, 1)) calc(50% + 200px * var(--ml-bubble-render-scale, 1));
   animation: mlBubbleRotate var(--ml-bubble-rotate-fast-duration, 20s) linear infinite reverse;
 }
 
@@ -2415,22 +2529,22 @@
 @keyframes mlBubbleFloatY {
   0%,
   100% {
-    transform: translate3d(0, -50px, 0);
+    transform: translate3d(0, calc(-50px * var(--ml-bubble-render-scale, 1)), 0);
   }
 
   50% {
-    transform: translate3d(0, 50px, 0);
+    transform: translate3d(0, calc(50px * var(--ml-bubble-render-scale, 1)), 0);
   }
 }
 
 @keyframes mlBubbleFloatX {
   0%,
   100% {
-    transform: translate3d(-50px, 0, 0);
+    transform: translate3d(calc(-50px * var(--ml-bubble-render-scale, 1)), 0, 0);
   }
 
   50% {
-    transform: translate3d(50px, 0, 0);
+    transform: translate3d(calc(50px * var(--ml-bubble-render-scale, 1)), 0, 0);
   }
 }
 
@@ -2795,6 +2909,41 @@
   }
 }
 
+/* The saved Clock switch must reveal the still artwork before holding motion. */
+:global(html[data-packaged-clock-motion-off]) :is(
+  .massageLabSpotlightNew,
+  .spotlightNewGroup,
+  .massageLabLampEffect,
+  .lampBeam,
+  .lampWideGlow,
+  .lampCoreGlow,
+  .lampLine
+) {
+  animation: none;
+}
+
+:global(html[data-packaged-clock-motion-off]) :is(.massageLabSpotlightNew, .massageLabLampEffect, .lampBeam, .lampLine) {
+  opacity: 1;
+}
+
+:global(html[data-packaged-clock-motion-off]) :is(.lampBeam, .lampLine) {
+  clip-path: none;
+}
+
+:global(html[data-packaged-clock-motion-off]) .lampLine {
+  transform: translateX(-50%) scaleX(1);
+}
+
+/* Freeze the existing falling and impact keyframes at the same authored instant. */
+:global(html[data-packaged-clock-motion-off]) :is(.collisionBeam, .collisionExplosion, .collisionParticle) {
+  animation-delay: calc(var(--ml-collision-beam-delay) - var(--ml-collision-still-time));
+}
+
+/* Hold the selected stars after their glow has appeared. */
+:global(html[data-packaged-clock-motion-off]) :is(.glowingStarsStarActive, .glowingStarsGlow) {
+  animation-delay: calc(var(--ml-glowing-star-delay, 0s) - var(--ml-glowing-stars-cycle, 2s) * 0.9);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .massageLabSpotlightNew {
     opacity: 1;
@@ -2813,12 +2962,7 @@
   .massageLabGradient,
   .starsLayer,
   .holeGlow,
-  .collisionBeam,
-  .collisionExplosion,
-  .collisionParticle,
   .backgroundLinePath,
-  .glowingStarsStarActive,
-  .glowingStarsGlow,
   .meteor,
   .shootingStarsBackgroundStar,
   .massageLabSpotlightNew,
@@ -2831,6 +2975,24 @@
   .vortexCanvas,
   .sparkle {
     animation: none;
+  }
+
+  /* The dedicated Clock holds these layers at a visible phase itself. */
+  :global(html:not([data-packaged-clock-motion-off])) :is(
+    .collisionBeam, .collisionExplosion, .collisionParticle, .glowingStarsStarActive, .glowingStarsGlow
+  ) {
+    animation: none;
+  }
+
+  .backgroundLinePath {
+    opacity: 0.78;
+    stroke-dasharray: 44 800;
+    stroke-dashoffset: 632;
+  }
+
+  .meteor {
+    top: var(--ml-meteor-still-top);
+    opacity: 1;
   }
 
   .lampBeam,

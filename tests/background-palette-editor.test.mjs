@@ -203,14 +203,15 @@ test("BackgroundHost applies the resolved palette to its persistent fallback lay
 test("BackgroundHost mounts only active or static-capable effects and keeps review motion development-only", () => {
   const motionBlock = sourceBetween(
     backgroundHostSource,
-    "const ambientReducedMotion",
+    "const { settings } = useSettings()",
     "const shouldLoadEffect",
     "BackgroundHost motion policy",
   )
-  assert.match(
-    motionBlock,
-    /const ambientReducedMotion = useAmbientReducedMotion\(settings\.ambientMotionMode\)[\s\S]*const allowAmbientMotionForReview = process\.env\.NODE_ENV !== "production"[\s\S]*const reduceMotion = !motionEnabled \|\| \(!allowAmbientMotionForReview && ambientReducedMotion\)/,
-  )
+  assert.match(motionBlock, /useAmbientMotionPreference\(\s*settings\.ambientMotionMode,\s*\{ waitForSystemPreference: waitForPreviewMotion \}/)
+  assert.match(motionBlock, /const developmentPreviewPresentation = process\.env\.NODE_ENV === "development" && category === "clock"\s*\? onDevelopmentPreviewPresentation\s*: undefined/)
+  assert.match(motionBlock, /const waitForPreviewMotion = Boolean\(trialEntry \|\| developmentPreviewPresentation\)/)
+  assert.match(motionBlock, /const allowAmbientMotionForReview = process\.env\.NODE_ENV !== "production"\s*&& forceAmbientMotionForReview/)
+  assert.match(motionBlock, /const reduceMotion = !motionEnabled \|\| \(!allowAmbientMotionForReview && ambientReducedMotion\)/)
   const effectGateBlock = sourceBetween(
     backgroundHostSource,
     "const shouldLoadEffect",
@@ -219,7 +220,7 @@ test("BackgroundHost mounts only active or static-capable effects and keeps revi
   )
   assert.match(
     effectGateBlock,
-    /entry\.component &&\s*\(!reduceMotion \|\| entry\.motionIntensity === "static" \|\| entry\.supportsReducedMotionStatic\)/,
+    /!previewMotionPending && entry\.component &&\s*\(!reduceMotion \|\| entry\.motionIntensity === "static" \|\| entry\.supportsReducedMotionStatic\)/,
   )
   assert.doesNotMatch(
     effectGateBlock,

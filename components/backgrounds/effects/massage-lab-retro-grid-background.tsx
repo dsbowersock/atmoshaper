@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
@@ -182,6 +183,7 @@ interface ProgramInfo {
 
 export default function MassageLabRetroGridBackground({
   className,
+  onRenderReadyChange,
   massageLabRetroGrid,
   // BackgroundHost resolves the system and app policy for every registry render;
   // the fallback keeps isolated renderer tests deterministic.
@@ -243,8 +245,11 @@ export default function MassageLabRetroGridBackground({
     let isContextLost = false
     let positionBuffer: WebGLBuffer | null = null
     let programInfo: ProgramInfo | null = null
+    let readiness: ReturnType<typeof observeWebGlFirstDraw> | undefined
 
     const releasePipeline = (shouldDeleteResources: boolean) => {
+      readiness?.release()
+      readiness = undefined
       if (shouldDeleteResources && gl) {
         if (positionBuffer) {
           gl.deleteBuffer(positionBuffer)
@@ -288,6 +293,7 @@ export default function MassageLabRetroGridBackground({
       gl = nextGl
       releasePipeline(true)
       gl = nextGl
+      readiness = onRenderReadyChange ? observeWebGlFirstDraw(nextGl, onRenderReadyChange) : undefined
 
       const program = createProgram(nextGl)
       if (!program) {
@@ -363,6 +369,7 @@ export default function MassageLabRetroGridBackground({
       gl.uniform1f(programInfo.uniforms.time, reduceMotion ? 0 : timestamp / 1000)
       gl.uniform2f(programInfo.uniforms.viewportSize, window.innerWidth, window.innerHeight)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
+      readiness?.drawn()
     }
 
     const stopAnimation = () => {
@@ -488,7 +495,7 @@ export default function MassageLabRetroGridBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [reduceMotion])
+  }, [onRenderReadyChange, reduceMotion])
 
   const wrapperStyle = {
     "--ml-retro-grid-background": resolved.backgroundColor,

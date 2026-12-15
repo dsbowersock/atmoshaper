@@ -145,6 +145,33 @@ describe("background commerce snapshot normalization", () => {
     )
   })
 
+  it("normalizes the full frozen reservation without replacing the live cart", () => {
+    const frozen = { productType: "background", productKey: "aurora", displayName: "Aurora",
+      unitAmount: 100, currency: "usd", availableForPurchase: false }
+    const quote = { currency: "usd", subtotalAmount: 100, items: [{ ...frozen, internalId: "private-line" }] }
+    const reservation = { orderId: "order-reserved", expiresAt: "2026-07-22T20:00:00.000Z" }
+    const later = { ...frozen, productKey: "nomad", displayName: "Nomad", availableForPurchase: true }
+    const normalize = (reviewedCart, collectionOfferRevision) => normalizeBackgroundCommerceSnapshot({
+      cart: {
+        items: [frozen, later],
+        subtotalAmount: 200,
+        reservedOrder: { ...reservation, reviewedCart, collectionOfferRevision, stripeCheckoutSessionId: "private-session" },
+      },
+    }).cart
+    const cart = normalize(quote)
+    assert.deepEqual(cart.reservedOrder, { ...reservation, reviewedCart: { ...quote, items: [frozen] } })
+    assert.deepEqual(cart.items.map(({ productKey }) => productKey), ["aurora", "nomad"])
+    assert.equal(cart.subtotalAmount, 200)
+    for (const malformed of [
+      { ...quote, subtotalAmount: 200 },
+      { ...quote, currency: "eur" },
+      { ...quote, items: [{ ...frozen, currency: "eur" }] },
+      { ...quote, items: [frozen, frozen] },
+    ]) assert.deepEqual(normalize(malformed).reservedOrder, reservation)
+    const collectionOfferRevision = "a".repeat(64)
+    assert.deepEqual(normalize(quote, collectionOfferRevision).reservedOrder, { ...reservation, collectionOfferRevision })
+  })
+
   it("rejects invalid cart prices instead of presenting them as free", () => {
     const invalidLine = normalizeBackgroundCommerceSnapshot({
       cart: {
@@ -369,6 +396,35 @@ describe("background commerce reducer", () => {
     })
     assert.equal(recovered.snapshot.creditBalance, 2)
     assert.equal(recovered.status, "error")
+  })
+
+  it("clears an exhausted credit balance only for the matching redemption response", () => {
+    const good = {
+      status: "ready",
+      snapshot: snapshot({ creditBalance: 2 }),
+      pendingAction: null,
+      error: null,
+    }
+    const mutating = backgroundCommerceReducer(good, {
+      type: "mutation-begin",
+      requestId: "redeem-1",
+      action: "redeem-credit",
+    })
+    const noCredits = {
+      type: "mutation-failure",
+      requestId: "redeem-1",
+      error: { code: "NO_CREDITS_REMAINING", message: "No purchase credits remain." },
+    }
+    assert.equal(backgroundCommerceReducer(mutating, { ...noCredits, requestId: "redeem-0" }), mutating)
+    const exhausted = backgroundCommerceReducer(mutating, noCredits)
+    assert.deepEqual(exhausted.snapshot, { ...good.snapshot, creditBalance: 0 })
+    const reloading = backgroundCommerceReducer(exhausted, { type: "fetch-begin", requestId: "fetch-1" })
+    const refreshed = backgroundCommerceReducer(reloading, {
+      type: "fetch-success",
+      requestId: "fetch-1",
+      snapshot: snapshot({ creditBalance: 1 }),
+    })
+    assert.equal(refreshed.snapshot.creditBalance, 1)
   })
 
   it("preserves mutation success when only its follow-up refresh fails", () => {

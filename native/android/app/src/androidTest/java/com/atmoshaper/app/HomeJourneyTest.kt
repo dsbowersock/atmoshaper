@@ -1,10 +1,13 @@
 package com.atmoshaper.app
 
 import android.app.ActivityManager
+import android.content.ComponentName
 import android.content.Intent
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
@@ -20,7 +23,8 @@ class HomeJourneyTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
-    private val webView = By.clazz("android.webkit.WebView")
+    private val webView = By.pkg(context.packageName).clazz("android.webkit.WebView")
+    private val nativeHome = By.pkg(context.packageName).text("Your tools")
 
     @Before
     fun closeExistingAppTasks() {
@@ -28,10 +32,10 @@ class HomeJourneyTest {
         // accepts touch and key events. Start each journey with an awake screen.
         device.wakeUp()
         device.executeShellCommand("wm dismiss-keyguard")
-        device.waitForIdle()
         // Start each journey with an empty app back stack while retaining saved data.
         val activities = checkNotNull(context.getSystemService(ActivityManager::class.java))
         activities.appTasks.forEach { it.finishAndRemoveTask() }
+        returnToLauncher()
     }
 
     @Test
@@ -63,9 +67,10 @@ class HomeJourneyTest {
         startInstalledActivity(
             "am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE " +
                 "-d atmoshaper://tool?path=%2F -p ${context.packageName}",
+            webView,
+            "Expected the legacy link to open the packaged tools",
         )
-        assertTrue("Expected the legacy link to open the packaged tools", device.wait(Until.hasObject(webView), 10_000))
-        device.pressHome()
+        returnToLauncher()
 
         launchFromAppIcon()
         assertNativeHome()
@@ -89,17 +94,66 @@ class HomeJourneyTest {
         startInstalledActivity(
             "am start -W -f 0x${flags.toString(16)} -a android.intent.action.MAIN " +
                 "-c android.intent.category.LAUNCHER -n ${component.flattenToShortString()}",
+            nativeHome,
+            "Expected the app icon to open native Home",
         )
     }
 
-    private fun startInstalledActivity(command: String) {
+    private fun returnToLauncher() {
+        // Query HOME through the shell so instrumentation package visibility cannot hide the actual launcher.
+        val homeComponents = device.executeShellCommand(
+            "cmd package query-activities --components --user current " +
+                "-a android.intent.action.MAIN -c android.intent.category.HOME",
+        )
+        val launchers = homeComponents.lineSequence()
+            .mapNotNull { ComponentName.unflattenFromString(it.trim())?.packageName }
+            .toSet()
+        check(launchers.isNotEmpty()) { "No HOME handlers resolved: $homeComponents" }
+
+        device.pressHome()
+        val deadline = SystemClock.elapsedRealtime() + 15_000
+        while (device.currentPackageName !in launchers && SystemClock.elapsedRealtime() < deadline) {
+            SystemClock.sleep(100)
+        }
+        if (device.currentPackageName !in launchers) failDestination("Expected a HOME handler from $launchers")
+        device.waitForIdle()
+    }
+
+    private fun startInstalledActivity(command: String, destination: BySelector, description: String) {
         val launch = device.executeShellCommand(command)
         assertFalse(launch, launch.lineSequence().any { it.startsWith("Error") })
-        assertTrue(
-            "Expected the installed app to become visible. Foreground package: ${device.currentPackageName}. Launch: $launch",
-            device.wait(Until.hasObject(By.pkg(context.packageName).depth(0)), 15_000),
-        )
+        waitForDestination(destination, description, launch)
     }
+
+    private fun waitForDestination(destination: BySelector, description: String, launch: String) {
+        if (!device.wait(Until.hasObject(destination), 15_000)) failDestination(description, launch)
+    }
+
+    private fun failDestination(description: String, launch: String? = null): Nothing {
+        // Capture the window state after the timeout. It may change immediately after am start.
+        val foreground = device.currentPackageName
+        val resumed = readDiagnostic("dumpsys activity activities", "ResumedActivity")
+        val focused = readDiagnostic("dumpsys window displays", "mCurrentFocus", "mFocusedApp")
+        val keyguard = readDiagnostic("dumpsys window policy", "keyguard")
+        val crashes = readDiagnostic("logcat -d -b crash -t 30")
+        throw AssertionError(buildString {
+            appendLine(description)
+            appendLine("Foreground package after waiting: $foreground")
+            launch?.let { appendLine("Launch output: $it") }
+            appendLine("Resumed activity: $resumed")
+            appendLine("Focused window: $focused")
+            appendLine("Keyguard: $keyguard")
+            appendLine("Recent crash log: $crashes")
+        })
+    }
+
+    private fun readDiagnostic(command: String, vararg markers: String): String = runCatching {
+        device.executeShellCommand(command).lineSequence()
+            .filter { line -> line.isNotBlank() && (markers.isEmpty() || markers.any { line.contains(it, ignoreCase = true) }) }
+            .take(30)
+            .joinToString("\n") { it.trim() }
+            .ifEmpty { "(none)" }
+    }.getOrElse { "(unavailable: ${it.message})" }
 
     private fun assertNativeHome() {
         assertTrue("Expected Compose Home without a WebView", device.wait(Until.gone(webView), 10_000))

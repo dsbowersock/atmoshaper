@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -117,6 +118,7 @@ const fragmentShaderSource = `
 // renderer ports the source fragment shader directly without adding that stack.
 export default function MassageLabSynthesisBackground({
   className,
+  onRenderReadyChange,
   massageLabSynthesis,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -178,6 +180,9 @@ export default function MassageLabSynthesisBackground({
     }
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -206,6 +211,7 @@ export default function MassageLabSynthesisBackground({
       context.uniform1f(resources.uniforms.flowFrequency, options.flowFrequency)
       context.uniform1f(resources.uniforms.contrast, options.contrast)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {
@@ -306,6 +312,7 @@ export default function MassageLabSynthesisBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -319,7 +326,7 @@ export default function MassageLabSynthesisBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, palette])
+  }, [onRenderReadyChange, options, palette])
 
   return (
     <div

@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -86,6 +87,7 @@ const fragmentShaderSource = `
 // the source fragment loop and mouse offset uniforms in dependency-free WebGL.
 export default function MassageLabIridescenceBackground({
   className,
+  onRenderReadyChange,
   massageLabIridescence,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -127,6 +129,9 @@ export default function MassageLabIridescenceBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let mouseTarget = { x: 0.5, y: 0.5 }
@@ -164,6 +169,7 @@ export default function MassageLabIridescenceBackground({
       context.uniform1f(resources.uniforms.amplitude, options.amplitude)
       context.uniform1f(resources.uniforms.speed, options.speed)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && (options.speed > 0 || (options.mouseReact && options.amplitude > 0))
     }
@@ -295,6 +301,7 @@ export default function MassageLabIridescenceBackground({
     startAnimation()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       if (resizeRetryFrame) {
         window.cancelAnimationFrame(resizeRetryFrame)
@@ -314,7 +321,7 @@ export default function MassageLabIridescenceBackground({
       context.deleteShader(resources.vertexShader)
       context.deleteShader(resources.fragmentShader)
     }
-  }, [color, options])
+  }, [onRenderReadyChange, color, options])
 
   return (
     <div className={cn(styles.effectLayer, styles.massageLabIridescence, className)} ref={containerRef}>

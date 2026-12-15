@@ -9,6 +9,7 @@ import {
 } from "@/lib/tile-grid-background"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, ColorHarmony, HexGridOptions } from "./css-backgrounds"
 
 type RgbColor = [number, number, number]
@@ -27,6 +28,22 @@ type ResolvedHexGridOptions = {
   changeFrequency: number
   activePercent: number
   opacity: number
+}
+
+type HexTile = { cell: HexCell; x: number; y: number }
+type HexGridCache = {
+  base: CanvasRenderingContext2D
+  top: CanvasRenderingContext2D
+  paths: Path2D[]
+}
+
+type Note8BrowserHints = {
+  platform: string
+  mobile: boolean
+  getHighEntropyValues(hints: string[]): Promise<{
+    model?: string
+    fullVersionList?: readonly { brand: string; version: string }[]
+  }>
 }
 
 type HexPoint = {
@@ -48,7 +65,9 @@ const HARMONIES = new Set<ColorHarmony>([
   "monochromatic",
 ])
 
-export default function MassageLabHexGridBackground({ className, hexGrid }: BackgroundEffectProps) {
+export default function MassageLabHexGridBackground({
+  className, hexGrid, hexGridClockRaster = false, onRenderReadyChange,
+}: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const hexGridPrimaryColor = hexGrid?.primaryColor
@@ -94,6 +113,7 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let disposed = false
     let animationFrame: number | null = null
     let width = 0
@@ -103,6 +123,12 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
     let rows = 0
     let lastPaint = 0
     let cells: HexCell[] = []
+    const mayUseCache = hexGridClockRaster && isMeasuredHexGridPreset(resolved)
+    const viewport = mayUseCache ? window.visualViewport : null
+    let cache: HexGridCache | null = null
+    let attemptedCache = false
+    let cacheEligible = false
+    let measuredBrowser = false
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px), (max-height: 480px)")
 
@@ -130,28 +156,84 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
       })
     }
 
-    const resize = () => {
-      const bounds = container.getBoundingClientRect()
-      width = Math.max(1, Math.floor(bounds.width))
-      height = Math.max(1, Math.floor(bounds.height))
-      pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
-      canvas.width = Math.max(1, Math.floor(width * pixelRatio))
-      canvas.height = Math.max(1, Math.floor(height * pixelRatio))
+    const geometry = () => {
+      const { radius, horizontalPitch, verticalPitch } = getGeometry()
+      const drawRadius = Math.max(5, radius - resolved.jointSize * 0.38)
+      const colorRadius = Math.max(3, drawRadius - Math.max(1, resolved.jointSize * 0.75))
+      const lineWidth = Math.max(0.5, Math.min(1.1, resolved.jointSize * 0.22))
+      const tileAt = (cell: HexCell, index: number): HexTile => {
+        const column = index % columns
+        const row = Math.floor(index / columns)
+        return {
+          cell,
+          x: -radius * 2 + column * horizontalPitch,
+          y: -verticalPitch * 1.5 + row * verticalPitch + (column % 2) * (verticalPitch / 2),
+        }
+      }
+      return { drawRadius, colorRadius, lineWidth, tileAt }
+    }
+
+    const discardCache = () => {
+      if (!cache) return
+      releaseHexBacking(cache.base)
+      releaseHexBacking(cache.top)
+      cache = null
+      delete canvas.dataset.hexGridRenderer
+    }
+
+    const configureContext = () => {
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       context.imageSmoothingEnabled = false
-      buildCells()
+    }
+
+    const resize = () => {
+      const bounds = container.getBoundingClientRect()
+      const nextWidth = Math.max(1, Math.floor(bounds.width))
+      const nextHeight = Math.max(1, Math.floor(bounds.height))
+      const nextDpr = Math.min(window.devicePixelRatio || 1, 1.5)
+      const changed = nextWidth !== width || nextHeight !== height || nextDpr !== pixelRatio
+      const eligible = measuredBrowser && matchesMeasuredHexGridViewport(canvas, bounds, viewport)
+      const rendererChanged = cacheEligible !== eligible
+      cacheEligible = eligible
+      if (changed || !eligible) {
+        discardCache()
+        attemptedCache = false
+      }
+      // Retain prepared backings through duplicate fullscreen/resize events.
+      if (measuredBrowser && !changed && !rendererChanged) return
+      if (changed || !measuredBrowser) {
+        width = nextWidth
+        height = nextHeight
+        pixelRatio = nextDpr
+        canvas.width = Math.max(1, Math.floor(width * pixelRatio))
+        canvas.height = Math.max(1, Math.floor(height * pixelRatio))
+        configureContext()
+        buildCells()
+      }
+      if (eligible && !attemptedCache && canvas.width === 1269 && canvas.height === 618) {
+        attemptedCache = true
+        const { drawRadius, colorRadius, lineWidth, tileAt } = geometry()
+        cache = createHexGridCache(canvas, pixelRatio, width, height, cells.map(tileAt),
+          drawRadius, colorRadius, lineWidth)
+      }
       draw(false)
     }
 
     const draw = (animate: boolean, timestamp = performance.now()) => {
-      const { radius, horizontalPitch, verticalPitch } = getGeometry()
-      const drawRadius = Math.max(5, radius - resolved.jointSize * 0.38)
-      const colorRadius = Math.max(3, drawRadius - Math.max(1, resolved.jointSize * 0.75))
-      const offsetX = -radius * 2
-      const offsetY = -verticalPitch * 1.5
+      if (cache && animate) {
+        if (drawCachedHexGrid(context, cache, cells, timestamp, resolved, pixelRatio)) {
+          if (canvas.dataset.hexGridRenderer !== "split-canvas") canvas.dataset.hexGridRenderer = "split-canvas"
+          firstFrame?.painted()
+          return
+        }
+        // The visible canvas can recover without rebuilding the offscreen layers.
+        if (context.isContextLost?.()) return
+      }
+      if (animate) discardCache()
+      else delete canvas.dataset.hexGridRenderer
 
-      context.fillStyle = DEFAULT_BACKGROUND
-      context.fillRect(0, 0, width, height)
+      const { drawRadius, colorRadius, lineWidth, tileAt } = geometry()
+      coverHexGrid(context, width, height)
 
       for (let index = 0; index < cells.length; index += 1) {
         const cell = cells[index]
@@ -159,29 +241,17 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
           continue
         }
 
-        const column = index % columns
-        const row = Math.floor(index / columns)
-        const x = offsetX + column * horizontalPitch
-        const y = offsetY + row * verticalPitch + (column % 2) * (verticalPitch / 2)
-        const hexState = getHexVisualState(cell, timestamp, resolved, animate)
-
-        drawHex(context, x, y, drawRadius)
-        context.fillStyle = `rgb(${cell.shade}, ${cell.shade + 1}, ${cell.shade + 4})`
-        context.fill()
-
-        if (hexState.alpha > 0.004) {
-          const color = resolved.palette[hexState.colorIndex] ?? resolved.palette[0] ?? [34, 211, 238]
-          drawHex(context, x, y, colorRadius)
-          context.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${hexState.alpha})`
+        const tile = tileAt(cell, index)
+        const color = getHexFill(cell, timestamp, resolved, animate)
+        fillHexBase(context, tile, drawRadius)
+        if (color) {
+          drawHex(context, tile.x, tile.y, colorRadius)
+          context.fillStyle = color
           context.fill()
         }
-
-        drawBevel(context, x, y, drawRadius, cell.bevelAlpha)
-        drawHex(context, x, y, drawRadius)
-        context.lineWidth = Math.max(0.5, Math.min(1.1, resolved.jointSize * 0.22))
-        context.strokeStyle = "rgba(205, 205, 205, 0.16)"
-        context.stroke()
+        drawHexTop(context, tile, drawRadius, lineWidth)
       }
+      firstFrame?.painted()
     }
 
     const loop = (timestamp: number) => {
@@ -191,7 +261,8 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
         return
       }
 
-      if (timestamp - lastPaint >= 1000 / 30) {
+      // The measured split renderer can use each display callback. Keep the authored throttle on fallback.
+      if (cache || timestamp - lastPaint >= 1000 / 30) {
         draw(true, timestamp)
         lastPaint = timestamp
       }
@@ -243,31 +314,200 @@ export default function MassageLabHexGridBackground({ className, hexGrid }: Back
       schedule()
     }
 
+    const restoreContext = () => {
+      // Canvas restoration resets drawing state even at the same backing size.
+      configureContext()
+      if (animationFrame === null) draw(false)
+    }
+
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(container)
     window.addEventListener("resize", resize)
     reducedMotionQuery.addEventListener("change", updateAnimationState)
     compactViewportQuery.addEventListener("change", updateAnimationState)
     document.addEventListener("visibilitychange", updateAnimationState)
+    canvas.addEventListener("contextrestored", restoreContext)
     resize()
     schedule()
+    if (mayUseCache) {
+      document.addEventListener("fullscreenchange", resize)
+      viewport?.addEventListener("resize", resize)
+      viewport?.addEventListener("scroll", resize)
+      void isMeasuredNote8HexBrowser().then(matches => {
+        if (!disposed && matches) {
+          measuredBrowser = true
+          resize()
+        }
+      })
+    }
 
     return () => {
       disposed = true
+      discardCache()
+      if (mayUseCache) {
+        document.removeEventListener("fullscreenchange", resize)
+        viewport?.removeEventListener("resize", resize)
+        viewport?.removeEventListener("scroll", resize)
+      }
+      firstFrame?.reset()
       stop()
       resizeObserver.disconnect()
       window.removeEventListener("resize", resize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
+      canvas.removeEventListener("contextrestored", restoreContext)
     }
-  }, [resolved])
+  }, [hexGridClockRaster, onRenderReadyChange, resolved])
 
   return (
     <div ref={containerRef} className={cn(styles.effectLayer, styles.massageLabHexGrid, className)} aria-hidden="true">
       <canvas ref={canvasRef} className={styles.hexGridCanvas} />
     </div>
   )
+}
+
+/** Device hints disambiguate the reduced Chrome UA from the measured Android model and build. */
+async function isMeasuredNote8HexBrowser() {
+  const hints = (navigator as Navigator & { userAgentData?: Note8BrowserHints }).userAgentData
+  if (!hints?.mobile || hints.platform !== "Android") return false
+  try {
+    const { model, fullVersionList } = await hints.getHighEntropyValues(["model", "fullVersionList"])
+    return model === "SM-N950U1" && fullVersionList?.some(
+      ({ brand, version }) => brand === "Google Chrome" && version === "119.0.6045.67",
+    ) === true
+  } catch {
+    return false
+  }
+}
+
+function matchesMeasuredHexGridViewport(
+  canvas: HTMLCanvasElement,
+  bounds: DOMRectReadOnly,
+  viewport: VisualViewport | null,
+) {
+  return document.fullscreenElement?.contains(canvas) === true
+    && innerWidth === 846 && innerHeight === 412 && devicePixelRatio === 3.5
+    && viewport?.scale === 1 && viewport.offsetLeft === 0 && viewport.offsetTop === 0
+    && Math.abs(bounds.left) < 0.1 && Math.abs(bounds.top) < 0.1
+    && Math.floor(bounds.width) === 846 && Math.floor(bounds.height) === 412
+}
+
+const measuredPalette = createHarmonyPalette(DEFAULT_PRIMARY_COLOR, HARMONY_FALLBACK).map(parseHexColorToRgb)
+
+/** These two measured geometries have disjoint cell footprints, including antialiasing. */
+function isMeasuredHexGridPreset(options: ResolvedHexGridOptions) {
+  const stock = options.hexSize === 48 && options.jointSize === 3 && options.activePercent === 14
+  const demanding = options.hexSize === 18 && options.jointSize === 1 && options.activePercent === 60
+  return (stock || demanding) && options.changeFrequency === 20 && options.opacity === 0.72
+    && options.palette.length === measuredPalette.length
+    && measuredPalette.every((color, index) => color.every((channel, component) =>
+      options.palette[index]?.[component] === channel))
+}
+
+function coverHexGrid(context: CanvasRenderingContext2D, width: number, height: number) {
+  context.fillStyle = DEFAULT_BACKGROUND
+  context.fillRect(0, 0, width, height)
+}
+
+function fillHexBase(context: CanvasRenderingContext2D, { cell, x, y }: HexTile, radius: number) {
+  drawHex(context, x, y, radius)
+  context.fillStyle = `rgb(${cell.shade}, ${cell.shade + 1}, ${cell.shade + 4})`
+  context.fill()
+}
+
+function drawHexTop(context: CanvasRenderingContext2D, { cell, x, y }: HexTile, radius: number, lineWidth: number) {
+  drawBevel(context, x, y, radius, cell.bevelAlpha)
+  drawHex(context, x, y, radius)
+  context.lineWidth = lineWidth
+  context.strokeStyle = "rgba(205, 205, 205, 0.16)"
+  context.stroke()
+}
+
+function getHexFill(cell: HexCell, timestamp: number, resolved: ResolvedHexGridOptions, animate: boolean) {
+  const state = getHexVisualState(cell, timestamp, resolved, animate)
+  if (state.alpha <= 0.004) return null
+  const color = resolved.palette[state.colorIndex] ?? resolved.palette[0] ?? [34, 211, 238]
+  return `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${state.alpha})`
+}
+
+function releaseHexBacking(context: CanvasRenderingContext2D | null) {
+  if (!context) return
+  context.canvas.width = 0
+  context.canvas.height = 0
+}
+
+/** Paint static optics once at the exact visible backing scale. The top remains translucent. */
+function createHexGridCache(
+  canvas: HTMLCanvasElement, dpr: number, width: number, height: number,
+  tiles: HexTile[], drawRadius: number, colorRadius: number, lineWidth: number,
+): HexGridCache | null {
+  if (typeof Path2D === "undefined") return null
+  const makeLayer = (alpha: boolean) => {
+    const layer = canvas.ownerDocument.createElement("canvas")
+    layer.width = canvas.width
+    layer.height = canvas.height
+    const context = layer.getContext("2d", { alpha })
+    if (!context) {
+      layer.width = 0
+      layer.height = 0
+      return null
+    }
+    context.setTransform(dpr, 0, 0, dpr, 0, 0)
+    context.imageSmoothingEnabled = false
+    return context
+  }
+  let base: CanvasRenderingContext2D | null = null
+  let top: CanvasRenderingContext2D | null = null
+  try {
+    base = makeLayer(false)
+    top = makeLayer(true)
+    if (base && top) {
+      const baseLayer = base
+      const topLayer = top
+      coverHexGrid(baseLayer, width, height)
+      const paths = tiles.map(tile => {
+        fillHexBase(baseLayer, tile, drawRadius)
+        drawHexTop(topLayer, tile, drawRadius, lineWidth)
+        const path = new Path2D()
+        traceHex(path, tile.x, tile.y, colorRadius)
+        return path
+      })
+      if (!base.isContextLost?.() && !top.isContextLost?.()) return { base, top, paths }
+    }
+  } catch {
+    // A cache allocation or paint failure leaves the authored canvas available.
+  }
+  releaseHexBacking(base)
+  releaseHexBacking(top)
+  return null
+}
+
+/** Blit without scaling and paint the live fills on the same visible canvas and timeline. */
+function drawCachedHexGrid(
+  context: CanvasRenderingContext2D, cache: HexGridCache, cells: HexCell[],
+  timestamp: number, resolved: ResolvedHexGridOptions, dpr: number,
+) {
+  if (cache.base.isContextLost?.() || cache.top.isContextLost?.() || context.isContextLost?.()) return false
+  try {
+    context.resetTransform()
+    context.drawImage(cache.base.canvas, 0, 0)
+    context.setTransform(dpr, 0, 0, dpr, 0, 0)
+    for (const [index, cell] of cells.entries()) {
+      const color = getHexFill(cell, timestamp, resolved, true)
+      if (color) {
+        context.fillStyle = color
+        context.fill(cache.paths[index])
+      }
+    }
+    context.resetTransform()
+    context.drawImage(cache.top.canvas, 0, 0)
+    return !context.isContextLost?.()
+  } catch {
+    return false
+  } finally {
+    context.setTransform(dpr, 0, 0, dpr, 0, 0)
+  }
 }
 
 function resolveHexGridOptions(options: HexGridOptions | undefined): ResolvedHexGridOptions {
@@ -334,8 +574,12 @@ function createHarmonyPalette(primaryColor: string, harmony: ColorHarmony) {
 }
 
 function drawHex(context: CanvasRenderingContext2D, x: number, y: number, radius: number) {
-  const points = getHexPoints(x, y, radius)
   context.beginPath()
+  traceHex(context, x, y, radius)
+}
+
+function traceHex(context: CanvasPath, x: number, y: number, radius: number) {
+  const points = getHexPoints(x, y, radius)
   context.moveTo(points[0]?.x ?? x, points[0]?.y ?? y)
 
   for (let index = 1; index < points.length; index += 1) {

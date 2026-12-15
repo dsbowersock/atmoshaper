@@ -31,8 +31,9 @@ async function inspectDigitalMetrics({ clock = false } = {}) {
   const fontWeight = clock ? 700 : 400
   const asset = digitalAsset(fontFamily)
   const clockCss = fs.readFileSync(path.join(root, "app/chimer/running-timer.module.css"), "utf8")
+  // Extract the standalone rules so profile-specific overrides stay out of this fixture.
   const glyphRules = ["currentTimeUnit", "currentTimeDigit", "colon", "clockColon"]
-    .map((name) => clockCss.match(new RegExp(`\\.${name}\\s*\\{[^}]*\\}`))?.[0] ?? "")
+    .map((name) => clockCss.match(new RegExp(`^\\.${name}\\s*\\{[^}]*\\}`, "m"))?.[0] ?? "")
     .join("\n")
   const glyphVariables = Object.entries(getChimerClockFontMetrics("digital")).map(([name, value]) => `${name}:${value}`).join(";")
   const browser = await chromium.launch({ headless: true, args: ["--disable-background-networking", "--disable-component-update", "--disable-sync", "--proxy-server=http://127.0.0.1:9", "--proxy-bypass-list=<-loopback>"] })

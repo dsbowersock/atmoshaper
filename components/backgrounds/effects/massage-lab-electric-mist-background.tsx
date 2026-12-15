@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -150,6 +151,7 @@ const fragmentShaderSource = `
 // ports the source shader into a native WebGL layer so Clock/Chimer avoid that stack.
 export default function MassageLabElectricMistBackground({
   className,
+  onRenderReadyChange,
   massageLabElectricMist,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -194,6 +196,9 @@ export default function MassageLabElectricMistBackground({
     }
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -219,6 +224,7 @@ export default function MassageLabElectricMistBackground({
       context.uniform1f(resources.uniforms.distortion, options.distortion)
       context.uniform1f(resources.uniforms.brightness, options.brightness / 100)
       context.drawArrays(context.TRIANGLE_STRIP, 0, 4)
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {
@@ -319,6 +325,7 @@ export default function MassageLabElectricMistBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -332,7 +339,7 @@ export default function MassageLabElectricMistBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [colorRgb, options])
+  }, [onRenderReadyChange, colorRgb, options])
 
   return (
     <div

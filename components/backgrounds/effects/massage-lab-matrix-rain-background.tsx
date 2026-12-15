@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeCanvasFirstFrame } from "./observe-canvas-first-frame"
 import type { BackgroundEffectProps, MassageLabMatrixRainOptions } from "./css-backgrounds"
 
 type ResolvedMatrixRainOptions = Required<MassageLabMatrixRainOptions>
@@ -22,6 +23,7 @@ const SOURCE_FRAME_INTERVAL_MS = 33
 export default function MassageLabMatrixRainBackground({
   className,
   massageLabMatrixRain,
+  onRenderReadyChange,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -46,6 +48,7 @@ export default function MassageLabMatrixRainBackground({
       return undefined
     }
 
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let animationFrame = 0
     let resizeRetryFrame = 0
     let shouldRun = false
@@ -88,6 +91,7 @@ export default function MassageLabMatrixRainBackground({
       }
 
       hasPainted = true
+      if (shouldRun && viewportHeight > options.fontSize) firstFrame?.painted()
     }
 
     const resizeCanvas = () => {
@@ -198,6 +202,7 @@ export default function MassageLabMatrixRainBackground({
 
     return () => {
       stopAnimation()
+      firstFrame?.reset()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
@@ -207,7 +212,7 @@ export default function MassageLabMatrixRainBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div

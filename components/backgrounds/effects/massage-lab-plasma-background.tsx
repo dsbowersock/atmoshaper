@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -123,6 +124,7 @@ const fragmentShaderSource = `#version 300 es
 // source loop, direction modes, color branch, and optional mouse warp.
 export default function MassageLabPlasmaBackground({
   className,
+  onRenderReadyChange,
   massageLabPlasma,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -160,6 +162,9 @@ export default function MassageLabPlasmaBackground({
     const compactViewportQuery = window.matchMedia("(max-width: 480px)")
     const startTime = performance.now()
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let mouse = { x: 0, y: 0 }
@@ -235,6 +240,7 @@ export default function MassageLabPlasmaBackground({
       context.uniform1f(resources.uniforms.time, getShaderTime(time))
       context.uniform2f(resources.uniforms.mouse, mouse.x, mouse.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
     }
 
     const draw = (time: number) => {
@@ -323,6 +329,7 @@ export default function MassageLabPlasmaBackground({
     startAnimation()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       if (resizeRetryFrame) {
         window.cancelAnimationFrame(resizeRetryFrame)
@@ -341,7 +348,7 @@ export default function MassageLabPlasmaBackground({
       context.deleteShader(resources.vertexShader)
       context.deleteShader(resources.fragmentShader)
     }
-  }, [color, options])
+  }, [onRenderReadyChange, color, options])
 
   return (
     <div className={cn(styles.effectLayer, styles.massageLabPlasma, className)} ref={containerRef}>

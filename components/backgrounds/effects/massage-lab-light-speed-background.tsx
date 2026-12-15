@@ -5,8 +5,11 @@ import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabLightSpeedOptions } from "./css-backgrounds"
-
-type RgbColor = [number, number, number]
+import {
+  createStarlightWebGLRenderer,
+  type StarlightRayRenderer,
+  type StarlightTint,
+} from "./starlight-webgl-renderer"
 
 type LightSpeedParticle = {
   angle: number
@@ -44,9 +47,22 @@ const TWO_PI = Math.PI * 2
 export default function MassageLabLightSpeedBackground({
   className,
   massageLabLightSpeed,
-}: BackgroundEffectProps) {
+  onRenderReadyChange,
+  onStarlightClockFailure,
+  comparison,
+  starlightClockWebGL = false,
+  reduceMotion,
+  reportRendererForComparison = false,
+}: BackgroundEffectProps & {
+  comparison?: "cached-backdrop" | "no-ray-shadow" | "gpu-shadows"
+  reportRendererForComparison?: boolean
+}) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const explicitMotionPaused = starlightClockWebGL && Boolean(reduceMotion)
+  const explicitMotionPausedRef = useRef(explicitMotionPaused)
+  const restartRef = useRef<(() => void) | null>(null)
+  const reportRenderer = starlightClockWebGL || reportRendererForComparison
   const particleCount = massageLabLightSpeed?.particleCount
   const warpSpeed = massageLabLightSpeed?.warpSpeed
   const lightColor = massageLabLightSpeed?.lightColor
@@ -67,6 +83,12 @@ export default function MassageLabLightSpeedBackground({
   const lightRgb = useMemo(() => parseHexColorToRgb(options.lightColor), [options.lightColor])
 
   useEffect(() => {
+    // Pause or resume the mounted particle field without reseeding it.
+    explicitMotionPausedRef.current = explicitMotionPaused
+    restartRef.current?.()
+  }, [explicitMotionPaused])
+
+  useEffect(() => {
     const container = containerRef.current
     const canvas = canvasRef.current
 
@@ -82,19 +104,24 @@ export default function MassageLabLightSpeedBackground({
 
     let disposed = false
     let animationFrame: number | null = null
+    let reportedReady = false
+    let hasViewport = false
     let width = 1
     let height = 1
     let lastFrameTime = performance.now()
+    let backdrop: HTMLCanvasElement | undefined
+    let rayRenderer: StarlightRayRenderer | undefined
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const particles = createParticles(options)
+    const skipRayShadow = comparison === "no-ray-shadow"
 
-    const drawBackground = () => {
-      context.globalCompositeOperation = "source-over"
-      context.shadowBlur = 0
-      context.fillStyle = "#000000"
-      context.fillRect(0, 0, width, height)
+    const paintBackdrop = (target: CanvasRenderingContext2D) => {
+      target.globalCompositeOperation = "source-over"
+      target.shadowBlur = 0
+      target.fillStyle = "#000000"
+      target.fillRect(0, 0, width, height)
 
-      const centerGlow = context.createRadialGradient(
+      const centerGlow = target.createRadialGradient(
         width * 0.5,
         height * 0.5,
         0,
@@ -106,16 +133,48 @@ export default function MassageLabLightSpeedBackground({
       centerGlow.addColorStop(0, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${0.16 * glowStrength})`)
       centerGlow.addColorStop(0.34, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${0.06 * glowStrength})`)
       centerGlow.addColorStop(1, "rgba(0, 0, 0, 0)")
-      context.fillStyle = centerGlow
-      context.fillRect(0, 0, width, height)
+      target.fillStyle = centerGlow
+      target.fillRect(0, 0, width, height)
     }
 
-    const drawParticles = (elapsedSeconds: number, shouldMove: boolean) => {
+    const drawBackground = () => {
+      if (backdrop) {
+        context.save()
+        context.setTransform(1, 0, 0, 1, 0, 0)
+        context.drawImage(backdrop, 0, 0)
+        context.restore()
+      } else {
+        paintBackdrop(context)
+      }
+    }
+
+    const createBackdrop = (pixelRatio: number) => {
+      if (comparison !== "cached-backdrop") return undefined
+
+      // Cache the unchanged gradient at the same backing scale as the live canvas.
+      // The extra surface is part of the development-only cost comparison.
+      const cached = document.createElement("canvas")
+      cached.width = canvas.width
+      cached.height = canvas.height
+      const target = cached.getContext("2d", { alpha: false })
+      if (!target) return undefined
+      target.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      paintBackdrop(target)
+      return cached
+    }
+
+    const drawParticles = (elapsedSeconds: number, shouldMove: boolean): boolean => {
+      if (!rayRenderer && context.isContextLost?.()) {
+        if (reportRenderer) container.dataset.activeRenderer = "unavailable"
+        return false
+      }
+
       const startZ = -options.cylinderLength / 2
       const renderWarpSpeed = options.warpSpeed * MASSAGE_LAB_LIGHT_SPEED_RENDER_SCALE
       const intensityScale = clampRange(options.intensity / 3, 0.18, 1.85)
       context.globalCompositeOperation = "lighter"
       context.lineCap = "round"
+      const drawCanvasShadows = !skipRayShadow && !rayRenderer
 
       for (let index = 0; index < particles.length; index += 1) {
         const particle = particles[index]
@@ -148,14 +207,20 @@ export default function MassageLabLightSpeedBackground({
         const lineWidth = clampRange(0.38 + head.scale * 0.78 * intensityScale, 0.38, 4.2)
         const glow = clampRange(3 + options.intensity * (0.8 + head.progress * 2.4), 2, 28)
 
+        rayRenderer?.addRay(tail.x, tail.y, head.x, head.y, lineWidth, glow, alpha)
+        if (rayRenderer?.drawsCores) continue
+
         const rayGradient = context.createLinearGradient(tail.x, tail.y, head.x, head.y)
         rayGradient.addColorStop(0, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, 0)`)
         rayGradient.addColorStop(0.35, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${alpha * 0.48})`)
         rayGradient.addColorStop(1, `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${alpha})`)
 
         context.strokeStyle = rayGradient
-        context.shadowColor = `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${Math.min(0.82, alpha)})`
-        context.shadowBlur = glow
+        // The zero-shadow probe isolates blur cost without changing the ray path.
+        context.shadowColor = drawCanvasShadows
+          ? `rgba(${lightRgb[0]}, ${lightRgb[1]}, ${lightRgb[2]}, ${Math.min(0.82, alpha)})`
+          : "transparent"
+        context.shadowBlur = drawCanvasShadows ? glow : 0
         context.lineWidth = lineWidth
         context.beginPath()
         context.moveTo(tail.x, tail.y)
@@ -165,10 +230,41 @@ export default function MassageLabLightSpeedBackground({
 
       context.shadowBlur = 0
       context.globalCompositeOperation = "source-over"
+      if (rayRenderer && !rayRenderer.paint(!shouldMove)) {
+        fallBackToCanvas()
+        return false
+      }
+
+      if (reportRenderer && hasViewport) {
+        const renderer = rayRenderer?.drawsCores ? "canvas-2d-webgl-rays"
+          : rayRenderer ? "canvas-2d-webgl-shadows" : "canvas-2d"
+        if (container.dataset.activeRenderer !== renderer) container.dataset.activeRenderer = renderer
+      }
+
+      // A nonzero backing is insufficient when the drawing context is lost.
+      if (onRenderReadyChange && !reportedReady && hasViewport) {
+        reportedReady = true
+        onRenderReadyChange(true)
+      }
+      return true
+    }
+
+    function fallBackToCanvas() {
+      // Keep the same particle phase, including if the system has paused animation.
+      if (!rayRenderer || disposed) return
+      rayRenderer.dispose()
+      rayRenderer = undefined
+      drawBackground()
+      // Paint can observe the loss before its DOM event and detach the GPU canvas.
+      if (!drawParticles(0, false)) onStarlightClockFailure?.()
+    }
+
+    if (starlightClockWebGL || comparison === "gpu-shadows") {
+      rayRenderer = createStarlightWebGLRenderer(canvas, lightRgb, fallBackToCanvas, starlightClockWebGL)
     }
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
-      prefersReducedMotion: motionQuery.matches,
+      prefersReducedMotion: motionQuery.matches || explicitMotionPausedRef.current,
       compactViewport: Math.min(width, height) < 360,
       documentHidden: document.hidden,
       allowCompactViewport: true,
@@ -183,7 +279,8 @@ export default function MassageLabLightSpeedBackground({
       lastFrameTime = time
       const shouldMove = shouldAnimate()
 
-      drawBackground()
+      // WebGL uploads the unchanged reference backdrop after each resize.
+      if (!rayRenderer?.drawsCores) drawBackground()
       drawParticles(elapsedSeconds, shouldMove)
 
       if (shouldMove) {
@@ -195,6 +292,8 @@ export default function MassageLabLightSpeedBackground({
 
     const resize = () => {
       const rect = container.getBoundingClientRect()
+      hasViewport = rect.width > 0 && rect.height > 0
+      if (reportRenderer && !hasViewport) container.dataset.activeRenderer = "unavailable"
       width = Math.max(1, Math.floor(rect.width))
       height = Math.max(1, Math.floor(rect.height))
       const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
@@ -203,6 +302,8 @@ export default function MassageLabLightSpeedBackground({
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      backdrop = createBackdrop(pixelRatio)
+      rayRenderer?.resize(width, height, pixelRatio)
       lastFrameTime = performance.now()
       drawBackground()
       drawParticles(1 / 60, false)
@@ -218,6 +319,7 @@ export default function MassageLabLightSpeedBackground({
       drawFrame(lastFrameTime)
     }
 
+    restartRef.current = restart
     resize()
     const observer = new ResizeObserver(resize)
     observer.observe(container)
@@ -227,21 +329,25 @@ export default function MassageLabLightSpeedBackground({
 
     return () => {
       disposed = true
+      if (reportedReady) onRenderReadyChange?.(false)
       if (animationFrame !== null) {
         window.cancelAnimationFrame(animationFrame)
       }
       observer.disconnect()
       motionQuery.removeEventListener("change", restart)
       document.removeEventListener("visibilitychange", restart)
+      restartRef.current = null
+      rayRenderer?.dispose()
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lightRgb, options])
+  }, [comparison, lightRgb, onRenderReadyChange, onStarlightClockFailure, options, reportRenderer, starlightClockWebGL])
 
   return (
     <div
       ref={containerRef}
       className={cn(styles.effectLayer, styles.massageLabLightSpeed, className)}
+      data-active-renderer={reportRenderer ? "unavailable" : undefined}
       aria-hidden="true"
     >
       <canvas ref={canvasRef} className={styles.massageLabLightSpeedCanvas} />
@@ -377,7 +483,7 @@ function seededFraction(seed: number) {
   return value - Math.floor(value)
 }
 
-function parseHexColorToRgb(value: string): RgbColor {
+function parseHexColorToRgb(value: string): StarlightTint {
   const hex = normalizeHexColor(value, "#FFFFFF").slice(1)
   return [
     Number.parseInt(hex.slice(0, 2), 16),

@@ -36,6 +36,9 @@ interface BackgroundCarouselProps {
   access: BackgroundAccessSnapshot
   savedIds: readonly BackgroundId[]
   active?: boolean
+  compareLiveClockPicker?: boolean
+  respectSystemReducedMotion?: boolean
+  livePreviewCovered?: boolean
   onSelect: (backgroundId: BackgroundId) => void
   onLockedSelect?: (option: BackgroundDefinition) => void
   onKeepPermanently?: (option: BackgroundDefinition) => void
@@ -56,6 +59,9 @@ export function BackgroundCarousel({
   access,
   savedIds,
   active = true,
+  compareLiveClockPicker = false,
+  respectSystemReducedMotion = false,
+  livePreviewCovered = false,
   onSelect,
   onLockedSelect,
   onKeepPermanently,
@@ -71,6 +77,15 @@ export function BackgroundCarousel({
   const [previewPreferenceEnabled, setPreviewPreferenceEnabled] = useState(true)
   const [preferenceHydrated, setPreferenceHydrated] = useState(false)
   const { settings } = useSettings()
+  const liveComparison = process.env.NODE_ENV === "development" && compareLiveClockPicker
+  const [documentVisible, setDocumentVisible] = useState(false)
+  useEffect(() => {
+    if (!liveComparison) return
+    const syncVisibility = () => setDocumentVisible(document.visibilityState === "visible")
+    syncVisibility()
+    document.addEventListener("visibilitychange", syncVisibility)
+    return () => document.removeEventListener("visibilitychange", syncVisibility)
+  }, [liveComparison])
   const { state: commerceClientState, signedIn, ensureSnapshot } = useBackgroundCommerce()
   const snapshot = commerceClientState.snapshot
 
@@ -78,8 +93,11 @@ export function BackgroundCarousel({
     void ensureSnapshot()
   }, [ensureSnapshot])
 
-  // Keep the carousel, preview cards, and host on the shared ambient-motion source of truth.
-  const reducedMotion = useAmbientReducedMotion(settings.ambientMotionMode)
+  // Clock gallery media follows the OS preference independently of the
+  // explicitly enabled ambient artwork behind the picker.
+  const reducedMotion = useAmbientReducedMotion(settings.ambientMotionMode, {
+    respectSystemReducedMotion: respectSystemReducedMotion || liveComparison,
+  })
   const previewPlaybackActive =
     preferenceHydrated && previewPreferenceEnabled && active && !reducedMotion
 
@@ -166,6 +184,7 @@ export function BackgroundCarousel({
         presentation="existing"
         tuning={tuning}
         reducedMotion={reducedMotion}
+        trackSettlement={liveComparison}
         testId={testId}
         viewportProfile={profile}
         onCenteredItemChange={(itemId) => {
@@ -198,13 +217,15 @@ export function BackgroundCarousel({
             />
           )
         }}
-        renderItem={(option, { detailLevel }) => (
+        renderItem={(option, { centered, detailLevel, settled }) => (
           <BackgroundCarouselCard
             option={option}
             detailLevel={detailLevel}
             selected={selectedId === option.id}
             active={active}
-            playPreviews={previewPlaybackActive}
+            playPreviews={previewPlaybackActive && !liveComparison}
+            livePreviewAccess={liveComparison && centered && settled && previewPlaybackActive
+              && documentVisible && !livePreviewCovered ? access : undefined}
             reducedMotion={reducedMotion}
           />
         )}

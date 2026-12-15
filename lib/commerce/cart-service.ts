@@ -17,11 +17,19 @@ export const COMMERCE_CART_NOTICE_CODES = {
 export type CommerceCartNoticeCode =
   (typeof COMMERCE_CART_NOTICE_CODES)[keyof typeof COMMERCE_CART_NOTICE_CODES]
 
-export type CommerceCartSnapshot = {
+type CommerceCartContents = {
   items: CommerceProduct[]
-  reservedOrder: { orderId: string; expiresAt: string; collectionOfferRevision?: string } | null
   subtotalAmount: number
   currency: typeof COMMERCE_CURRENCY
+}
+
+export type CommerceCartSnapshot = CommerceCartContents & {
+  reservedOrder: {
+    orderId: string
+    expiresAt: string
+    collectionOfferRevision?: string
+    reviewedCart?: CommerceCartContents
+  } | null
   notices: Array<{ code: CommerceCartNoticeCode; productKey: string }>
 }
 
@@ -44,12 +52,15 @@ type CartRow = {
 
 type ActiveOrder = {
   id: string
+  subtotalCents: number
+  currency: string
   reservationExpiresAt: Date | null
   items: Array<{
     productType: string
     productKey: string
     displayName?: string
     unitPriceCents?: number
+    quantity?: number
     currency?: string
     collectionOfferRevision?: string | null
   }>
@@ -80,6 +91,36 @@ function noticeCodeForRow(
   return null
 }
 
+function reservedBackgroundProduct(item: ActiveOrder["items"][number] | undefined): CommerceProduct | null {
+  if (
+    item?.productType !== COMMERCE_PRODUCT_BACKGROUND
+    || typeof item.displayName !== "string"
+    || item.unitPriceCents !== 100
+    || item.currency !== COMMERCE_CURRENCY
+  ) return null
+  return {
+    productType: COMMERCE_PRODUCT_BACKGROUND,
+    productKey: item.productKey,
+    displayName: item.displayName,
+    unitAmount: item.unitPriceCents,
+    currency: COMMERCE_CURRENCY,
+    availableForPurchase: false,
+  }
+}
+
+/** Only the immutable order's prices and lines may appear in a return-to-checkout review. */
+function projectReservedCart(order: ActiveOrder): CommerceCartContents | undefined {
+  if (order.currency !== COMMERCE_CURRENCY || order.items.length === 0) return undefined
+  const items: CommerceProduct[] = []
+  for (const item of order.items) {
+    const product = reservedBackgroundProduct(item)
+    if (!product || item.quantity !== 1) return undefined
+    items.push(product)
+  }
+  if (order.subtotalCents !== items.reduce((total, item) => total + item.unitAmount, 0)) return undefined
+  return { items, subtotalAmount: order.subtotalCents, currency: COMMERCE_CURRENCY }
+}
+
 function productFromReservedSnapshot(
   row: CartRow,
   activeOrder: ActiveOrder | null,
@@ -87,25 +128,11 @@ function productFromReservedSnapshot(
   try {
     return resolveCommerceProduct(row.productType, row.productKey)
   } catch {
-    const reserved = activeOrder?.items.find((item) => (
+    const product = reservedBackgroundProduct(activeOrder?.items.find((item) => (
       item.productType === row.productType && item.productKey === row.productKey
-    ))
-    if (
-      !reserved
-      || typeof reserved.displayName !== "string"
-      || reserved.unitPriceCents !== 100
-      || reserved.currency !== COMMERCE_CURRENCY
-    ) {
-      throw new CommerceError({ code: COMMERCE_ERROR_CODES.CATALOG_UNAVAILABLE })
-    }
-    return {
-      productType: COMMERCE_PRODUCT_BACKGROUND,
-      productKey: reserved.productKey,
-      displayName: reserved.displayName,
-      unitAmount: 100,
-      currency: COMMERCE_CURRENCY,
-      availableForPurchase: false,
-    }
+    )))
+    if (!product) throw new CommerceError({ code: COMMERCE_ERROR_CODES.CATALOG_UNAVAILABLE })
+    return product
   }
 }
 
@@ -226,6 +253,8 @@ export async function reconcileCommerceCartInTransaction(
       select: {
         id: true,
         reservationExpiresAt: true,
+        subtotalCents: true,
+        currency: true,
         items: {
           orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           select: {
@@ -233,6 +262,7 @@ export async function reconcileCommerceCartInTransaction(
             productKey: true,
             displayName: true,
             unitPriceCents: true,
+            quantity: true,
             currency: true,
             collectionOfferRevision: true,
           },
@@ -290,6 +320,7 @@ export async function reconcileCommerceCartInTransaction(
 
   const items = retainedRows.map((row) => productFromReservedSnapshot(row, activeOrder))
   const collectionOfferRevision = activeOrder?.items[0]?.collectionOfferRevision
+  const reviewedCart = activeOrder && !collectionOfferRevision ? projectReservedCart(activeOrder) : undefined
   return {
     cartId: cart.id,
     rows: retainedRows,
@@ -301,6 +332,7 @@ export async function reconcileCommerceCartInTransaction(
             orderId: activeOrder.id,
             expiresAt: activeOrder.reservationExpiresAt.toISOString(),
             ...(collectionOfferRevision ? { collectionOfferRevision } : {}),
+            ...(reviewedCart ? { reviewedCart } : {}),
           }
         : null,
       subtotalAmount: items.reduce((total, item) => total + item.unitAmount, 0),

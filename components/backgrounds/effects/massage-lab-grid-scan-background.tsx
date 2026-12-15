@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -355,6 +356,7 @@ const fragmentShaderSource = `
 
 export default function MassageLabGridScanBackground({
   className,
+  onRenderReadyChange,
   massageLabGridScan,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -392,6 +394,9 @@ export default function MassageLabGridScanBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(gl, onRenderReadyChange)
+      : undefined
 
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 640px)")
@@ -447,6 +452,7 @@ export default function MassageLabGridScanBackground({
       canvas.height = height
       gl.viewport(0, 0, width, height)
       renderGridScan(gl, resources, options, width, height, elapsedSeconds, currentLook, currentTilt.value, currentYaw.value, scanStarts, scanBuffer)
+      readiness?.drawn()
     }
 
     const draw = (now: number) => {
@@ -466,6 +472,7 @@ export default function MassageLabGridScanBackground({
         y: -currentLook.y * yBoost * skewScale,
       }
       renderGridScan(gl, resources, options, width, height, elapsedSeconds, skewLook, currentTilt.value * tiltScale, clampNumber(currentYaw.value * yawScale, 0, -0.6, 0.6), scanStarts, scanBuffer)
+      readiness?.drawn()
 
       if (!disposed && shouldAnimate) {
         frame = window.requestAnimationFrame(draw)
@@ -542,6 +549,7 @@ export default function MassageLabGridScanBackground({
     updateMotion()
 
     return () => {
+      readiness?.release()
       disposed = true
       if (frame) {
         window.cancelAnimationFrame(frame)
@@ -559,7 +567,7 @@ export default function MassageLabGridScanBackground({
       window.removeEventListener("pointerdown", onPointerDown)
       disposeGridScanResources(gl, resources)
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <div className={cn(styles.massageLabGridScan, className)} aria-hidden="true">

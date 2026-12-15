@@ -1,8 +1,9 @@
 "use client"
 
-import { type CSSProperties, useMemo } from "react"
+import { type CSSProperties, useLayoutEffect, useMemo, useRef } from "react"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { observeSkybreakClockRaster } from "./skybreak-clock-raster"
 import type { BackgroundEffectProps, MassageLabAerialRaysOptions } from "./css-backgrounds"
 
 const DEFAULT_MASSAGE_LAB_AERIAL_RAYS = {
@@ -29,12 +30,24 @@ interface LightRay {
 export default function MassageLabAerialRaysBackground({
   className,
   massageLabAerialRays,
+  reduceMotion = false,
+  skybreakClockRaster = false,
 }: BackgroundEffectProps) {
   const options = resolveLightRaysOptions(massageLabAerialRays)
   const rays = useMemo(
     () => createRays(options.count, options.speed),
     [options.count, options.speed],
   )
+  const root = useRef<HTMLDivElement>(null)
+  const rasterProfile = skybreakClockRaster && !reduceMotion
+    && options.backgroundColor === "#27113E" && options.color === "#79E5FA"
+    && options.count === DEFAULT_MASSAGE_LAB_AERIAL_RAYS.count && options.speed === DEFAULT_MASSAGE_LAB_AERIAL_RAYS.speed
+    && options.blur === DEFAULT_MASSAGE_LAB_AERIAL_RAYS.blur && options.length === DEFAULT_MASSAGE_LAB_AERIAL_RAYS.length
+    && options.opacity === DEFAULT_MASSAGE_LAB_AERIAL_RAYS.opacity
+  useLayoutEffect(() => {
+    if (rasterProfile && root.current) return observeSkybreakClockRaster(root.current, options.color)
+  }, [rasterProfile, options.color])
+
   const wrapperStyle = {
     "--ml-light-rays-background": options.backgroundColor,
     "--ml-light-rays-color": options.color,
@@ -44,8 +57,10 @@ export default function MassageLabAerialRaysBackground({
 
   return (
     <div
+      ref={root}
       className={cn(styles.effectLayer, styles.massageLabAerialRaysBackground, className)}
       style={wrapperStyle}
+      data-background-motion={reduceMotion ? "paused" : undefined}
       aria-hidden="true"
     >
       <div className={styles.massageLabAerialRaysGlowOne} />

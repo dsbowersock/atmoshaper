@@ -43,6 +43,7 @@ export type PurchaseConsentInput = {
   purchaseCountry: "US"
   returnPath?: string
   collectionOfferRevision?: string
+  reviewedCartScope?: string
 } | { resumeCollectionOrderId: string }
 
 export type BackgroundCommerceContextValue = {
@@ -84,7 +85,7 @@ const PUBLIC_ERROR_MESSAGES: Record<string, string> = {
   INVALID_CHECKOUT_URL: "Checkout could not be opened safely. Try again.",
 }
 
-class BackgroundCommerceClientError extends Error {
+export class BackgroundCommerceClientError extends Error {
   readonly code: string
 
   constructor(error: PublicCommerceError) {

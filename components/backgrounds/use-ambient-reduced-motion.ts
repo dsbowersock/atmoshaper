@@ -7,11 +7,28 @@ import {
 } from "@/components/backgrounds/use-media-query"
 import { shouldReduceAmbientMotion } from "@/lib/motion-preferences"
 
-/** Combines the OS media query with AtmoShaper's ambient-motion preference. */
-export function useAmbientReducedMotion(ambientMotionMode: AmbientMotionMode) {
-  // Conservatively suppress the hydration frame until the OS query resolves,
-  // so a reduced-motion user never receives an animated first paint.
-  const prefersReducedMotion = useMediaQuery(AMBIENT_REDUCED_MOTION_QUERY, true)
+/** Exposes the motion policy and whether its inputs are ready for a trial decision. */
+export function useAmbientMotionPreference(
+  ambientMotionMode: AmbientMotionMode,
+  { respectSystemReducedMotion = false, waitForSystemPreference = false } = {},
+) {
+  const systemReducedMotion = useMediaQuery(AMBIENT_REDUCED_MOTION_QUERY, waitForSystemPreference ? null : true)
+  return {
+    // Preserve the conservative first paint while the browser query resolves.
+    reducedMotion: shouldReduceAmbientMotion({
+      prefersReducedMotion: systemReducedMotion ?? true,
+      ambientMotionMode,
+      respectSystemReducedMotion,
+    }),
+    systemReducedMotion,
+    isResolved: ambientMotionMode === "reduced" || systemReducedMotion !== null,
+  }
+}
 
-  return shouldReduceAmbientMotion({ prefersReducedMotion, ambientMotionMode })
+/** Combines the OS media query with AtmoShaper's ambient-motion preference. */
+export function useAmbientReducedMotion(
+  ambientMotionMode: AmbientMotionMode,
+  { respectSystemReducedMotion = false } = {},
+) {
+  return useAmbientMotionPreference(ambientMotionMode, { respectSystemReducedMotion }).reducedMotion
 }

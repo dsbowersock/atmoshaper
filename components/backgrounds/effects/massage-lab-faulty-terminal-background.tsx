@@ -1,10 +1,13 @@
 "use client"
 
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { canObserveWebGlBitmap } from "./observe-webgl-first-draw"
+import { observeClockTrialFrame } from "./observe-clock-trial-frame"
+import { scanlineTrialChannelThreshold } from "./scanline-trial-threshold"
 import type { BackgroundEffectProps, MassageLabFaultyTerminalOptions } from "./css-backgrounds"
 
 type ResolvedFaultyTerminalOptions = Required<MassageLabFaultyTerminalOptions>
@@ -270,8 +273,11 @@ void main() {
 export default function MassageLabFaultyTerminalBackground({
   className,
   massageLabFaultyTerminal,
+  onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [bitmapWorkerFailed, setBitmapWorkerFailed] = useState(false)
   const targetMouseRef = useRef<[number, number]>([0.5, 0.5])
   const smoothMouseRef = useRef<[number, number]>([0.5, 0.5])
   const timeOffsetRef = useRef(Math.random() * 100)
@@ -282,7 +288,7 @@ export default function MassageLabFaultyTerminalBackground({
 
   useEffect(() => {
     const canvas = canvasRef.current
-    const gl = canvas?.getContext("webgl", {
+    const attributes: WebGLContextAttributes = {
       alpha: false,
       antialias: false,
       depth: false,
@@ -290,7 +296,10 @@ export default function MassageLabFaultyTerminalBackground({
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       stencil: false,
-    })
+    }
+    const gl = onRenderReadyChange && (bitmapWorkerFailed || !canObserveWebGlBitmap())
+      ? canvas?.getContext("webgl2", attributes)
+      : canvas?.getContext("webgl", attributes)
 
     if (!canvas || !gl) {
       return undefined
@@ -312,11 +321,20 @@ export default function MassageLabFaultyTerminalBackground({
     let disposed = false
     let width = 1
     let height = 1
+    const glyphChannel = onRenderReadyChange ? Math.max(...hexToRgb(options.tint)) * options.brightness * 255 : 0
+    const minimumGlyphChannel = onRenderReadyChange ? scanlineTrialChannelThreshold(glyphChannel, options.dither) : 0
+    // The bounded samples can run out before a dim glyph survives the
+    // authored reveal. Let these tints finish revealing before sampling.
+    const requiresFullReveal = glyphChannel < 32
+    let trialObserver: ReturnType<typeof observeClockTrialFrame> | null = null
+    let trialFrameReady = false
+    let sampledAfterReveal = false
     let loadStart = 0
     let frozenTime = 0
 
     const shouldAnimate = () => shouldAnimateAmbientBackground({
       prefersReducedMotion: reducedMotionQuery.matches,
+      ambientMotionMode: reduceMotion ? "reduced" : "system",
       compactViewport: compactViewportQuery.matches,
       allowCompactViewport: true,
       documentHidden: document.visibilityState !== "visible",
@@ -332,15 +350,25 @@ export default function MassageLabFaultyTerminalBackground({
       height = Math.max(1, Math.floor(cssHeight * dpr))
 
       if (canvas.width !== width || canvas.height !== height) {
+        // The old sample cannot confirm the new drawing buffer.
+        trialObserver?.dispose()
+        trialObserver = null
         canvas.width = width
         canvas.height = height
       }
 
-      gl.viewport(0, 0, width, height)
+      if (!trialObserver?.isPending()) gl.viewport(0, 0, width, height)
     }
 
     const draw = (timestamp: number) => {
       if (disposed) {
+        return
+      }
+
+      // Wait for the preview worker before queuing another shader draw.
+      // Reveal progress still comes from the original elapsed-time clock.
+      if (trialObserver?.isPending()) {
+        frame = window.requestAnimationFrame(draw)
         return
       }
 
@@ -375,6 +403,23 @@ export default function MassageLabFaultyTerminalBackground({
         options,
       )
 
+      if (onRenderReadyChange && (requiresFullReveal ? pageLoadProgress >= 1 : pageLoadProgress > 0)) {
+        // The visible glyphs can arrive after the early worker samples.
+        // Confirm one fully revealed frame within the existing startup limit.
+        if (pageLoadProgress >= 1 && !sampledAfterReveal) {
+          sampledAfterReveal = true
+          if (!trialFrameReady) {
+            trialObserver?.dispose()
+            trialObserver = null
+          }
+        }
+        trialObserver ??= observeClockTrialFrame(gl, ready => {
+          trialFrameReady = ready
+          onRenderReadyChange(ready)
+        }, () => setBitmapWorkerFailed(true), { minimumChannel: minimumGlyphChannel })
+        trialObserver.sample()
+      }
+
       if (animate) {
         frame = window.requestAnimationFrame(draw)
       }
@@ -398,10 +443,20 @@ export default function MassageLabFaultyTerminalBackground({
       ]
     }
 
+    const handleVisibilityChange = () => {
+      // A hidden startup can spend the old observer's sample budget. A
+      // running trial retains its confirmed frame and original deadline.
+      if (!document.hidden && !trialFrameReady) {
+        trialObserver?.dispose()
+        trialObserver = null
+      }
+      render()
+    }
+
     const resizeObserver = new ResizeObserver(render)
     resizeObserver.observe(canvas)
     window.addEventListener("resize", render, { passive: true })
-    document.addEventListener("visibilitychange", render)
+    document.addEventListener("visibilitychange", handleVisibilityChange)
     reducedMotionQuery.addEventListener("change", render)
     compactViewportQuery.addEventListener("change", render)
     if (options.mouseReact) {
@@ -411,10 +466,11 @@ export default function MassageLabFaultyTerminalBackground({
 
     return () => {
       disposed = true
+      trialObserver?.dispose()
       window.cancelAnimationFrame(frame)
       resizeObserver.disconnect()
       window.removeEventListener("resize", render)
-      document.removeEventListener("visibilitychange", render)
+      document.removeEventListener("visibilitychange", handleVisibilityChange)
       reducedMotionQuery.removeEventListener("change", render)
       compactViewportQuery.removeEventListener("change", render)
       window.removeEventListener("pointermove", handlePointerMove)
@@ -422,10 +478,11 @@ export default function MassageLabFaultyTerminalBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options])
+  }, [bitmapWorkerFailed, onRenderReadyChange, options, reduceMotion])
 
   return (
     <canvas
+      key={bitmapWorkerFailed ? "gpu-verification" : "bitmap-verification"}
       ref={canvasRef}
       aria-hidden="true"
       className={cn(styles.massageLabFaultyTerminalCanvas, className)}

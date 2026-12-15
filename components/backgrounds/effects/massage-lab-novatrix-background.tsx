@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
@@ -80,6 +81,7 @@ const fragmentShaderSource = `
 // passive drift so the shared background remains pointer-events free.
 export default function MassageLabNovatrixBackground({
   className,
+  onRenderReadyChange,
   massageLabNovatrix,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -120,6 +122,9 @@ export default function MassageLabNovatrixBackground({
     }
 
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let viewportWidth = 1
@@ -150,6 +155,7 @@ export default function MassageLabNovatrixBackground({
       context.uniform1f(resources.uniforms.amplitude, options.amplitude)
       context.uniform1f(resources.uniforms.speed, options.speed)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
     }
 
     const resizeCanvas = () => {
@@ -251,6 +257,7 @@ export default function MassageLabNovatrixBackground({
     updateAnimationState()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       resizeObserver.disconnect()
       window.removeEventListener("resize", handleResize)
@@ -264,7 +271,7 @@ export default function MassageLabNovatrixBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, resolvedColor])
+  }, [onRenderReadyChange, options, resolvedColor])
 
   return (
     <div

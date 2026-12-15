@@ -1,14 +1,18 @@
 "use client"
 
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabLiquidEtherOptions } from "./css-backgrounds"
+import { canObserveWebGlBitmap } from "./observe-webgl-first-draw"
+import { observeClockTrialFrame } from "./observe-clock-trial-frame"
 
 type RgbColor = [number, number, number]
 type Vector2 = [number, number]
+type FluidContext = WebGLRenderingContext | WebGL2RenderingContext
+type FluidTargetFormat = { internalFormat: number; type: number; filter: number }
 type ResolvedLiquidEtherOptions = Required<Omit<MassageLabLiquidEtherOptions, "colors">> & {
   colors: string[]
 }
@@ -41,8 +45,6 @@ type FluidResources = {
   programs: FluidPrograms
   targets: FluidTargets
   paletteTexture: WebGLTexture
-  textureType: number
-  textureFilter: number
   fboWidth: number
   fboHeight: number
   cellScale: Vector2
@@ -280,9 +282,12 @@ const colorFragment = `
 export default function MassageLabLiquidEtherBackground({
   className,
   massageLabLiquidEther,
+  onRenderReadyChange,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const [bitmapWorkerFailed, setBitmapWorkerFailed] = useState(false)
   const colorsKey = (massageLabLiquidEther?.colors ?? []).join("|")
   const mouseInteraction = massageLabLiquidEther?.mouseInteraction
   const mouseForce = massageLabLiquidEther?.mouseForce
@@ -349,25 +354,38 @@ export default function MassageLabLiquidEtherBackground({
   useEffect(() => {
     const canvas = canvasRef.current
     const container = containerRef.current
-    const context = canvas?.getContext("webgl", {
+    if (!canvas || !container) {
+      return
+    }
+
+    // The viewport-covering strip has no internal scene edges. Skip
+    // MSAA to avoid transparent resolves on the tested older Android.
+    const attributes: WebGLContextAttributes = {
       alpha: true,
-      antialias: true,
+      antialias: false,
       depth: false,
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
       stencil: false,
-    })
-
-    if (!canvas || !container || !context) {
+    }
+    const trial = Boolean(onRenderReadyChange)
+    const context = trial && (bitmapWorkerFailed || !canObserveWebGlBitmap())
+      ? canvas.getContext("webgl2", attributes)
+      : canvas.getContext("webgl", attributes)
+    if (!context) {
       return
     }
 
-    const targetType = resolveRenderTargetType(context)
+    const targetFormat = "fenceSync" in context
+      ? resolveTrialRenderTargetFormat(context)
+      : resolveRenderTargetFormat(context)
 
-    if (!targetType) {
+    if (!targetFormat) {
       return
     }
 
+    let trialFrame: ReturnType<typeof observeClockTrialFrame> | null = null
+    let hasAppliedDrivingForce = false
     let resources: FluidResources | null = null
     let animationFrame = 0
     let resizeRetryFrame = 0
@@ -452,6 +470,9 @@ export default function MassageLabLiquidEtherBackground({
     }
 
     const drawFrame = (timestamp: number, animate: boolean) => {
+      // Let the preview worker check the startup frame before advancing the simulation.
+      if (trialFrame?.isPending()) return
+
       updateAutoDriver(timestamp, auto, mouse, options, lastUserInteraction)
       updateMouseState(timestamp, mouse)
 
@@ -460,32 +481,83 @@ export default function MassageLabLiquidEtherBackground({
       }
 
       renderSimulation()
+      // The simulation starts transparent. Wait for driving motion before
+      // spending the observer's bounded sampling attempts.
+      if (trialFrame && animate && resources) {
+        hasAppliedDrivingForce ||= options.mouseForce > 0 && (mouse.diff[0] !== 0 || mouse.diff[1] !== 0)
+        if (hasAppliedDrivingForce) {
+          const [x, y] = mouse.coords
+          trialFrame.sample({ x: (x + 1) / 2, y: (y + 1) / 2 })
+        }
+      }
     }
 
-    const resizeCanvas = () => {
+    const resizeCanvas = (preserveCurrentTrialFrame = false) => {
       const bounds = container.getBoundingClientRect()
       const width = Math.floor(bounds.width)
       const height = Math.floor(bounds.height)
 
       if (width <= 0 || height <= 0) {
+        trialFrame?.dispose()
+        trialFrame = null
         return false
       }
 
+      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
+      const pixelWidth = Math.max(1, Math.floor(width * dpr))
+      const pixelHeight = Math.max(1, Math.floor(height * dpr))
+      const renderPausedFrame = reduceMotion && !trial
+      if (((preserveCurrentTrialFrame && trialFrame) || (renderPausedFrame && resources))
+        && width === viewportWidth && height === viewportHeight
+        && pixelWidth === canvas.width && pixelHeight === canvas.height) {
+        return true
+      }
+
+      // An old-size sample cannot certify the replacement drawing buffer.
+      // Withdraw both pending and reported readiness before reallocating it.
+      trialFrame?.dispose()
+      trialFrame = null
       viewportWidth = width
       viewportHeight = height
-      const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1))
-      canvas.width = Math.max(1, Math.floor(width * dpr))
-      canvas.height = Math.max(1, Math.floor(height * dpr))
+      canvas.width = pixelWidth
+      canvas.height = pixelHeight
       canvas.style.width = `${width}px`
       canvas.style.height = `${height}px`
-      resources = recreateFluidResources(context, resources, {
-        cssWidth: width,
-        cssHeight: height,
-        palette,
-        resolution: options.resolution,
-        targetType,
-      })
-      drawFrame(performance.now(), shouldRun)
+      try {
+        resources = recreateFluidResources(context, resources, {
+          cssWidth: width,
+          cssHeight: height,
+          palette,
+          resolution: options.resolution,
+          targetFormat,
+        })
+      } catch (error) {
+        if (!trial) throw error
+        // A driver can advertise a float format yet reject an actual target.
+        // Lose this isolated trial context to release partially built resources.
+        shouldRun = false
+        resources = null
+        context.getExtension("WEBGL_lose_context")?.loseContext()
+        return false
+      }
+      if (trial && onRenderReadyChange) {
+        hasAppliedDrivingForce = false
+        trialFrame = observeClockTrialFrame(context, onRenderReadyChange, () => setBitmapWorkerFailed(true), {
+          minimumChannel: 4,
+          minimumAlpha: 21,
+          gpuMinimumChannel: 0,
+          gpuMinimumPixels: 13,
+        })
+      }
+      if (renderPausedFrame) {
+        // Seed the first still frame with an authored pointer impulse. Keep
+        // the selected palette and reuse this frame until the size changes.
+        mouse.diff = [0.18, 0.08]
+        renderSimulation()
+        mouse.diff = [0, 0]
+      } else {
+        drawFrame(performance.now(), shouldRun)
+      }
 
       return true
     }
@@ -539,8 +611,12 @@ export default function MassageLabLiquidEtherBackground({
 
       resizeRetryFrame = window.requestAnimationFrame(() => {
         resizeRetryFrame = 0
-        if (!resizeCanvas() && shouldRun) {
-          requestResizeRetry()
+        if (!resizeCanvas(Boolean(trial))) {
+          if (shouldRun) requestResizeRetry()
+          return
+        }
+        if (trial && shouldRun && !animationFrame) {
+          animationFrame = window.requestAnimationFrame(draw)
         }
       })
     }
@@ -554,7 +630,7 @@ export default function MassageLabLiquidEtherBackground({
       animationFrame = window.requestAnimationFrame(draw)
     }
 
-    const stopAnimation = () => {
+    const stopAnimation = (drawStill = true) => {
       shouldRun = false
       if (animationFrame) {
         window.cancelAnimationFrame(animationFrame)
@@ -564,7 +640,7 @@ export default function MassageLabLiquidEtherBackground({
         window.cancelAnimationFrame(resizeRetryFrame)
         resizeRetryFrame = 0
       }
-      drawFrame(performance.now(), false)
+      if (drawStill) drawFrame(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -574,7 +650,7 @@ export default function MassageLabLiquidEtherBackground({
 
       shouldRun = true
       if (!resizeCanvas()) {
-        requestResizeRetry()
+        if (shouldRun) requestResizeRetry()
         return
       }
       animationFrame = window.requestAnimationFrame(draw)
@@ -583,6 +659,7 @@ export default function MassageLabLiquidEtherBackground({
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
+        ambientMotionMode: reduceMotion ? "reduced" : "system",
         compactViewport: Math.min(viewportWidth, viewportHeight) < 360 || compactViewportQuery.matches,
         allowCompactViewport: true,
         documentHidden: document.hidden,
@@ -590,14 +667,30 @@ export default function MassageLabLiquidEtherBackground({
 
       if (shouldAnimate) {
         startAnimation()
+      } else if (reduceMotion && !trial) {
+        stopAnimation(false)
+        if (!document.hidden) resizeCanvas()
       } else {
         stopAnimation()
       }
     }
 
-    const resizeObserver = new ResizeObserver(updateAnimationState)
+    const updateCanvasSize = () => {
+      if (!trial || !shouldRun) {
+        updateAnimationState()
+        return
+      }
+      if (!resizeCanvas(true) && shouldRun) {
+        // No drawable trial surface yet. Resume from the first valid size.
+        window.cancelAnimationFrame(animationFrame)
+        animationFrame = 0
+        requestResizeRetry()
+      }
+    }
+
+    const resizeObserver = new ResizeObserver(updateCanvasSize)
     resizeObserver.observe(container)
-    window.addEventListener("resize", updateAnimationState)
+    window.addEventListener("resize", updateCanvasSize)
     if (options.mouseInteraction) {
       window.addEventListener("pointermove", handlePointerMove, { passive: true })
       document.addEventListener("mouseleave", handlePointerLeave)
@@ -608,9 +701,10 @@ export default function MassageLabLiquidEtherBackground({
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      stopAnimation(!trial && !reduceMotion)
+      trialFrame?.dispose()
       resizeObserver.disconnect()
-      window.removeEventListener("resize", updateAnimationState)
+      window.removeEventListener("resize", updateCanvasSize)
       if (options.mouseInteraction) {
         window.removeEventListener("pointermove", handlePointerMove)
         document.removeEventListener("mouseleave", handlePointerLeave)
@@ -624,7 +718,7 @@ export default function MassageLabLiquidEtherBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [options, palette])
+  }, [bitmapWorkerFailed, onRenderReadyChange, options, palette, reduceMotion])
 
   return (
     <div
@@ -632,7 +726,7 @@ export default function MassageLabLiquidEtherBackground({
       className={cn(styles.effectLayer, styles.massageLabLiquidEther, className)}
       data-background-id="massage-lab-liquid-ether"
     >
-      <canvas ref={canvasRef} className={styles.massageLabLiquidEtherCanvas} />
+      <canvas key={bitmapWorkerFailed ? "trial-gpu" : onRenderReadyChange ? "trial" : "ambient"} ref={canvasRef} className={styles.massageLabLiquidEtherCanvas} />
     </div>
   )
 }
@@ -696,8 +790,11 @@ function prepLiquidEtherColors(colors: string[]) {
   return colors.map(hexToRgb)
 }
 
-function resolveRenderTargetType(context: WebGLRenderingContext) {
-  const isIOS = typeof navigator !== "undefined" && /(iPad|iPhone|iPod)/i.test(navigator.userAgent)
+function prefersHalfFloatTarget() {
+  return typeof navigator !== "undefined" && /(iPad|iPhone|iPod)/i.test(navigator.userAgent)
+}
+
+function resolveRenderTargetFormat(context: FluidContext): FluidTargetFormat | null {
   const halfFloat = context.getExtension("OES_texture_half_float")
   const halfFloatRenderable = context.getExtension("EXT_color_buffer_half_float")
   const floatTexture = context.getExtension("OES_texture_float")
@@ -705,9 +802,12 @@ function resolveRenderTargetType(context: WebGLRenderingContext) {
   const floatLinear = context.getExtension("OES_texture_float_linear")
   const halfFloatLinear = context.getExtension("OES_texture_half_float_linear")
 
-  if (!isIOS && floatTexture && floatRenderable) {
+  // The force pass blends into velocity targets. Renderable 32-bit textures
+  // alone do not permit that pass on every WebGL implementation.
+  if (!prefersHalfFloatTarget() && floatTexture && floatRenderable && context.getExtension("EXT_float_blend")) {
     return {
       filter: floatLinear ? context.LINEAR : context.NEAREST,
+      internalFormat: context.RGBA,
       type: context.FLOAT,
     }
   }
@@ -715,6 +815,7 @@ function resolveRenderTargetType(context: WebGLRenderingContext) {
   if (halfFloat && halfFloatRenderable) {
     return {
       filter: halfFloatLinear ? context.LINEAR : context.NEAREST,
+      internalFormat: context.RGBA,
       type: halfFloat.HALF_FLOAT_OES,
     }
   }
@@ -722,21 +823,38 @@ function resolveRenderTargetType(context: WebGLRenderingContext) {
   return null
 }
 
+/** Use sized equivalents of the ordinary simulation targets. Only 32-bit
+ * float targets require EXT_float_blend for the additive force pass. */
+function resolveTrialRenderTargetFormat(context: WebGL2RenderingContext): FluidTargetFormat | null {
+  const rendersFullFloat = Boolean(context.getExtension("EXT_color_buffer_float"))
+  if (!rendersFullFloat && !context.getExtension("EXT_color_buffer_half_float")) {
+    return null
+  }
+  if (!rendersFullFloat || prefersHalfFloatTarget() || !context.getExtension("EXT_float_blend")) {
+    return { internalFormat: context.RGBA16F, type: context.HALF_FLOAT, filter: context.LINEAR }
+  }
+  return {
+    internalFormat: context.RGBA32F,
+    type: context.FLOAT,
+    filter: context.getExtension("OES_texture_float_linear") ? context.LINEAR : context.NEAREST,
+  }
+}
+
 function recreateFluidResources(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   existing: FluidResources | null,
   {
     cssHeight,
     cssWidth,
     palette,
     resolution,
-    targetType,
+    targetFormat,
   }: {
     cssHeight: number
     cssWidth: number
     palette: RgbColor[]
     resolution: number
-    targetType: { filter: number; type: number }
+    targetFormat: FluidTargetFormat
   },
 ) {
   const fboWidth = Math.max(1, Math.round(cssWidth * resolution))
@@ -748,7 +866,7 @@ function recreateFluidResources(
 
   const buffer = createQuadBuffer(context)
   const programs = createFluidPrograms(context)
-  const targets = createFluidTargets(context, fboWidth, fboHeight, targetType.type, targetType.filter)
+  const targets = createFluidTargets(context, fboWidth, fboHeight, targetFormat)
   const paletteTexture = createPaletteTexture(context, palette)
   const cellScale: Vector2 = [1 / fboWidth, 1 / fboHeight]
   const boundarySpace: Vector2 = [...cellScale]
@@ -760,8 +878,6 @@ function recreateFluidResources(
     programs,
     targets,
     paletteTexture,
-    textureType: targetType.type,
-    textureFilter: targetType.filter,
     fboWidth,
     fboHeight,
     cellScale,
@@ -816,7 +932,7 @@ function createFluidPrograms(context: WebGLRenderingContext): FluidPrograms {
 }
 
 function createProgramInfo<TUniforms extends string>(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   vertexSource: string,
   fragmentSource: string,
   uniforms: TUniforms[],
@@ -863,7 +979,7 @@ function createProgramInfo<TUniforms extends string>(
   return { program, position, uniforms: locations }
 }
 
-function compileShader(context: WebGLRenderingContext, type: number, source: string) {
+function compileShader(context: FluidContext, type: number, source: string) {
   const shader = context.createShader(type)
 
   if (!shader) {
@@ -900,29 +1016,27 @@ function createQuadBuffer(context: WebGLRenderingContext) {
 }
 
 function createFluidTargets(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   width: number,
   height: number,
-  textureType: number,
-  filter: number,
+  format: FluidTargetFormat,
 ): FluidTargets {
   return {
-    velocity0: createRenderTarget(context, width, height, textureType, filter),
-    velocity1: createRenderTarget(context, width, height, textureType, filter),
-    viscous0: createRenderTarget(context, width, height, textureType, filter),
-    viscous1: createRenderTarget(context, width, height, textureType, filter),
-    divergence: createRenderTarget(context, width, height, textureType, filter),
-    pressure0: createRenderTarget(context, width, height, textureType, filter),
-    pressure1: createRenderTarget(context, width, height, textureType, filter),
+    velocity0: createRenderTarget(context, width, height, format),
+    velocity1: createRenderTarget(context, width, height, format),
+    viscous0: createRenderTarget(context, width, height, format),
+    viscous1: createRenderTarget(context, width, height, format),
+    divergence: createRenderTarget(context, width, height, format),
+    pressure0: createRenderTarget(context, width, height, format),
+    pressure1: createRenderTarget(context, width, height, format),
   }
 }
 
 function createRenderTarget(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   width: number,
   height: number,
-  textureType: number,
-  filter: number,
+  format: FluidTargetFormat,
 ): RenderTarget {
   const texture = context.createTexture()
   const framebuffer = context.createFramebuffer()
@@ -932,11 +1046,11 @@ function createRenderTarget(
   }
 
   context.bindTexture(context.TEXTURE_2D, texture)
-  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MIN_FILTER, filter)
-  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MAG_FILTER, filter)
+  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MIN_FILTER, format.filter)
+  context.texParameteri(context.TEXTURE_2D, context.TEXTURE_MAG_FILTER, format.filter)
   context.texParameteri(context.TEXTURE_2D, context.TEXTURE_WRAP_S, context.CLAMP_TO_EDGE)
   context.texParameteri(context.TEXTURE_2D, context.TEXTURE_WRAP_T, context.CLAMP_TO_EDGE)
-  context.texImage2D(context.TEXTURE_2D, 0, context.RGBA, width, height, 0, context.RGBA, textureType, null)
+  context.texImage2D(context.TEXTURE_2D, 0, format.internalFormat, width, height, 0, context.RGBA, format.type, null)
   context.bindFramebuffer(context.FRAMEBUFFER, framebuffer)
   context.framebufferTexture2D(context.FRAMEBUFFER, context.COLOR_ATTACHMENT0, context.TEXTURE_2D, texture, 0)
 
@@ -952,7 +1066,7 @@ function createRenderTarget(
   return { texture, framebuffer, width, height }
 }
 
-function createPaletteTexture(context: WebGLRenderingContext, palette: RgbColor[]) {
+function createPaletteTexture(context: FluidContext, palette: RgbColor[]) {
   const texture = context.createTexture()
 
   if (!texture) {
@@ -981,7 +1095,7 @@ function createPaletteTexture(context: WebGLRenderingContext, palette: RgbColor[
 }
 
 function runAdvectionPass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["advection"],
   buffer: WebGLBuffer,
   source: RenderTarget,
@@ -1006,7 +1120,7 @@ function runAdvectionPass(
 }
 
 function runExternalForcePass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["externalForce"],
   buffer: WebGLBuffer,
   target: RenderTarget,
@@ -1047,7 +1161,7 @@ function runExternalForcePass(
 }
 
 function runViscousPass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["viscous"],
   buffer: WebGLBuffer,
   velocity: RenderTarget,
@@ -1079,7 +1193,7 @@ function runViscousPass(
 }
 
 function runDivergencePass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["divergence"],
   buffer: WebGLBuffer,
   velocity: RenderTarget,
@@ -1100,7 +1214,7 @@ function runDivergencePass(
 }
 
 function runPoissonPass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["poisson"],
   buffer: WebGLBuffer,
   divergence: RenderTarget,
@@ -1128,7 +1242,7 @@ function runPoissonPass(
 }
 
 function runPressurePass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["pressure"],
   buffer: WebGLBuffer,
   velocity: RenderTarget,
@@ -1151,7 +1265,7 @@ function runPressurePass(
 }
 
 function runColorPass(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: FluidPrograms["color"],
   buffer: WebGLBuffer,
   velocity: RenderTarget,
@@ -1174,13 +1288,13 @@ function runColorPass(
   context.disable(context.BLEND)
 }
 
-function bindTarget(context: WebGLRenderingContext, target: RenderTarget) {
+function bindTarget(context: FluidContext, target: RenderTarget) {
   context.bindFramebuffer(context.FRAMEBUFFER, target.framebuffer)
   context.viewport(0, 0, target.width, target.height)
 }
 
 function bindProgram<TUniforms extends string>(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   pass: ProgramInfo<TUniforms>,
   buffer: WebGLBuffer,
 ) {
@@ -1191,7 +1305,7 @@ function bindProgram<TUniforms extends string>(
 }
 
 function bindTextureUniform(
-  context: WebGLRenderingContext,
+  context: FluidContext,
   location: WebGLUniformLocation,
   texture: WebGLTexture,
   unit: number,
@@ -1201,7 +1315,7 @@ function bindTextureUniform(
   context.uniform1i(location, unit)
 }
 
-function clearAllTargets(context: WebGLRenderingContext, targets: FluidTargets) {
+function clearAllTargets(context: FluidContext, targets: FluidTargets) {
   for (const target of Object.values(targets)) {
     context.bindFramebuffer(context.FRAMEBUFFER, target.framebuffer)
     context.viewport(0, 0, target.width, target.height)
@@ -1211,7 +1325,7 @@ function clearAllTargets(context: WebGLRenderingContext, targets: FluidTargets) 
   context.bindFramebuffer(context.FRAMEBUFFER, null)
 }
 
-function disposeFluidResources(context: WebGLRenderingContext, resources: FluidResources) {
+function disposeFluidResources(context: FluidContext, resources: FluidResources) {
   context.deleteBuffer(resources.buffer)
   for (const program of Object.values(resources.programs)) {
     context.deleteProgram(program.program)

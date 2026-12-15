@@ -1,9 +1,11 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
+import { DITHER_STILL_VIEWPORT_QUERY } from "@/components/backgrounds/use-media-query"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
 import type { BackgroundEffectProps, MassageLabDitherOptions } from "./css-backgrounds"
 
@@ -191,6 +193,7 @@ void main() {
 // AtmoShaper keeps that two-pass shape while owning the WebGL framebuffer cleanup.
 export default function MassageLabDitherBackground({
   className,
+  onRenderReadyChange,
   massageLabDither,
 }: BackgroundEffectProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -220,12 +223,13 @@ export default function MassageLabDitherBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange ? observeWebGlFirstDraw(gl, onRenderReadyChange) : undefined
 
     let animationFrame = 0
     let disposed = false
     let startTime = performance.now()
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
-    const compactViewportQuery = window.matchMedia("(max-width: 640px)")
+    const compactViewportQuery = window.matchMedia(DITHER_STILL_VIEWPORT_QUERY)
     let resizeObserver: ResizeObserver | null = null
     let animate = shouldAnimateAmbientBackground({
       prefersReducedMotion: motionQuery.matches,
@@ -254,12 +258,16 @@ export default function MassageLabDitherBackground({
     }
 
     const render = (timestamp: number) => {
+      // Compact mode can consume the last moving frame without scheduling another.
+      animationFrame = 0
       if (disposed) {
         return
       }
 
       const elapsedSeconds = animate ? (timestamp - startTime) / 1000 : 0
       renderDither(gl, resources, elapsedSeconds, mouseRef.current, options)
+      // The second pass draws into the canvas after the offscreen wave pass.
+      readiness?.drawn(animate || document.hidden ? undefined : requestRender)
 
       if (animate) {
         animationFrame = window.requestAnimationFrame(render)
@@ -268,10 +276,7 @@ export default function MassageLabDitherBackground({
 
     const requestRender = () => {
       if (animationFrame === 0) {
-        animationFrame = window.requestAnimationFrame((timestamp) => {
-          animationFrame = 0
-          render(timestamp)
-        })
+        animationFrame = window.requestAnimationFrame(render)
       }
     }
 
@@ -321,6 +326,7 @@ export default function MassageLabDitherBackground({
     render(startTime)
 
     return () => {
+      readiness?.release()
       disposed = true
       window.cancelAnimationFrame(animationFrame)
       resizeObserver?.disconnect()
@@ -333,7 +339,7 @@ export default function MassageLabDitherBackground({
       canvas.width = 0
       canvas.height = 0
     }
-  }, [options])
+  }, [onRenderReadyChange, options])
 
   return (
     <canvas

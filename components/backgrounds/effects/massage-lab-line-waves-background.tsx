@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -175,6 +176,7 @@ const fragmentShaderSource = `
 // the source displacement, line, color-cycle, and mouse-warp math in raw WebGL.
 export default function MassageLabLineWavesBackground({
   className,
+  onRenderReadyChange,
   massageLabLineWaves,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -219,6 +221,9 @@ export default function MassageLabLineWavesBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 360px), (max-height: 360px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let mouseTarget = { x: 0.5, y: 0.5 }
@@ -267,6 +272,7 @@ export default function MassageLabLineWavesBackground({
       context.uniform3fv(resources.uniforms.resolution, resolution)
       context.uniform2f(resources.uniforms.mouse, mouseCurrent.x, mouseCurrent.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
 
       return animate && (options.speed >= 1e-6 || options.enableMouseInteraction)
     }
@@ -395,6 +401,7 @@ export default function MassageLabLineWavesBackground({
     startAnimation()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       if (resizeRetryFrame) {
         window.cancelAnimationFrame(resizeRetryFrame)
@@ -413,7 +420,7 @@ export default function MassageLabLineWavesBackground({
       context.deleteShader(resources.vertexShader)
       context.deleteShader(resources.fragmentShader)
     }
-  }, [color1, color2, color3, options])
+  }, [onRenderReadyChange, color1, color2, color3, options])
 
   return (
     <div className={cn(styles.effectLayer, styles.massageLabLineWaves, className)} ref={containerRef}>

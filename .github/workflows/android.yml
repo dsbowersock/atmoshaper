@@ -62,3 +62,11 @@ jobs:
             keytool -genkeypair -keystore ../../output/android-tools/debug.keystore -storepass android -keypass android -alias androiddebugkey -dname 'CN=Android Debug' -keyalg RSA -keysize 2048 -validity 365
             gradle --no-daemon :app:verifyDebugPreview
           script: gradle --no-daemon connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.${{ matrix.filter }}
+      - name: Save Android Home failure diagnostics
+        if: ${{ failure() && matrix.filter == 'class=com.atmoshaper.app.HomeJourneyTest' }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: android-home-failures-${{ github.sha }}-${{ github.run_attempt }}
+          path: native/android/app/build/outputs/androidTest-results/connected/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict"
 import { readdirSync, readFileSync } from "node:fs"
 import { describe, it } from "node:test"
+import { runInNewContext } from "node:vm"
+import ts from "typescript"
+import { shouldAnimateAmbientBackground } from "../lib/motion-preferences.js"
 import {
   ACTIVE_BACKGROUND_IDS,
   BACKGROUND_STORAGE_KEYS,
@@ -10,6 +13,11 @@ import {
 } from "../lib/background-options.js"
 import { FEATURE_KEYS, hasPremiumBackgroundAccess } from "../lib/membership.js"
 import { PUBLIC_PRODUCT_IDENTITY } from "../lib/public-product-identity.js"
+import { createEqualizerCanvasRenderer } from "../components/backgrounds/effects/equalizer-canvas-renderer.ts"
+import {
+  isMeasuredS22UltraClockBrowser,
+  matchesS22UltraClockFullscreen,
+} from "../components/backgrounds/effects/s22-ultra-clock-profile.ts"
 import {
   backgroundRegistry,
   canUseBackgroundId,
@@ -1170,9 +1178,6 @@ describe("premium background registry", () => {
     assert.match(effectSource, /uSpeed/)
     assert.match(effectSource, /getContext\("webgl"/)
     assert.match(effectSource, /fragmentShaderSource/)
-    assert.match(effectSource, /1000 \/ 30/)
-    assert.match(effectSource, /requestAnimationFrame/)
-    assert.match(effectSource, /cancelAnimationFrame/)
     assert.match(effectSource, /ResizeObserver/)
     assert.match(effectSource, /shouldAnimateAmbientBackground/)
     assert.match(stylesSource, /massageLabDeepSpaceNebula/)
@@ -1195,6 +1200,130 @@ describe("premium background registry", () => {
     ]) {
       assert.match(setupSource, new RegExp(settingKey))
       assert.match(runningSource, new RegExp(settingKey))
+    }
+  })
+
+  it("schedules Deep Space Nebula with the measured Note 8 timer and cancels the active scheduler", () => {
+    const file = new URL("../components/backgrounds/effects/massage-lab-deep-space-nebula-background.tsx", import.meta.url)
+    const { outputText } = ts.transpileModule(readFileSync(file, "utf8"), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+    })
+    const renderer = (width) => {
+      let id = 0
+      let now = 100
+      let phase
+      const timers = new Map()
+      const frames = new Map()
+      const cancellations = []
+      const draws = []
+      const motion = Object.assign(new EventTarget(), { matches: false })
+      const location = new URL("https://appassets.androidplatform.net/assets/core/clock-effect.html")
+      const window = Object.assign(new EventTarget(), {
+        innerWidth: width, innerHeight: 412, devicePixelRatio: 3.5,
+        matchMedia: query => query.includes("prefers-reduced-motion") ? motion : new EventTarget(),
+        requestAnimationFrame(callback) {
+          frames.set(++id, callback)
+          return id
+        },
+        cancelAnimationFrame(handle) {
+          cancellations.push(["frame", handle])
+          frames.delete(handle)
+        },
+        setTimeout(callback, delay) {
+          timers.set(++id, { callback, deadline: now + delay })
+          return id
+        },
+        clearTimeout(handle) {
+          cancellations.push(["timer", handle])
+          timers.delete(handle)
+        },
+      })
+      // Draw submission is the observable boundary. The test needs no GPU or shader output.
+      const context = new Proxy({
+        createShader: () => ({}), createProgram: () => ({}), createBuffer: () => ({}),
+        getShaderParameter: () => true, getProgramParameter: () => true,
+        getAttribLocation: () => 0, getUniformLocation: (_, name) => name,
+        uniform1f(name, value) {
+          if (name === "uTime") phase = value
+        },
+        drawArrays() {
+          draws.push(phase)
+        },
+      }, { get: (methods, name) => methods[name] ?? (() => {}) })
+      const canvas = {
+        style: {}, getContext: () => context,
+        closest: selector => selector === '[data-offline-background="massage-lab-deep-space-nebula"]' ? {} : null,
+      }
+      const refs = [{ getBoundingClientRect: () => ({ width, height: 412 }) }, canvas]
+      const exports = {}
+      let effect
+      runInNewContext(outputText, {
+        window, location, exports, document: Object.assign(new EventTarget(), { hidden: false }),
+        navigator: { userAgent: "Mozilla/5.0 (Linux; Android 9; SM-N950U1 Build/PPR1.180610.011; wv) Version/4.0 Chrome/119.0.6045.67 Mobile Safari/537.36" },
+        performance: { now: () => now },
+        ResizeObserver: class { observe() {} disconnect() {} },
+        require(name) {
+          const modules = {
+            react: { useMemo: setup => setup(), useRef: () => ({ current: refs.shift() }), useEffect: setup => { effect = setup } },
+            "react/jsx-runtime": { jsx: () => null },
+            "@/lib/motion-preferences": { shouldAnimateAmbientBackground },
+            "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY },
+            "@/lib/utils": { cn: () => "" },
+            "@/components/backgrounds/BackgroundHost.module.css": { default: {} },
+            "./observe-webgl-first-draw": {},
+          }
+          assert.ok(Object.hasOwn(modules, name), name)
+          return modules[name]
+        },
+      })
+      exports.default({ massageLabDeepSpaceNebula: { color1: "#5EFFF4", color2: "#763B65", color3: "#FB7185", speed: 2 } })
+      const cleanup = effect()
+      return {
+        timers, frames, cancellations, draws, cleanup,
+        deliver(queue, time) {
+          const [handle, next] = queue.entries().next().value
+          queue.delete(handle)
+          now = time
+          if (queue === timers) next.callback()
+          else next(time)
+        },
+        stop() {
+          motion.matches = true
+          motion.dispatchEvent(new Event("change"))
+        },
+      }
+    }
+
+    const measured = renderer(846)
+    try {
+      assert.equal(measured.frames.size, 0)
+      assert.equal(measured.timers.size, 1)
+      assert.equal([...measured.timers.values()][0].deadline, 130)
+      measured.deliver(measured.timers, 164)
+      assert.deepEqual(measured.draws, [0, 0.064])
+      const [[timer, scheduled]] = measured.timers
+      assert.equal(scheduled.deadline, 190, "A late wake keeps the original timer deadlines")
+      measured.stop()
+      assert.deepEqual(measured.cancellations, [["timer", timer]])
+      assert.equal(measured.timers.size + measured.frames.size, 0)
+      assert.deepEqual(measured.draws, [0, 0.064, 0])
+    } finally {
+      measured.cleanup()
+    }
+
+    const nearby = renderer(845)
+    try {
+      assert.equal(nearby.timers.size, 0)
+      assert.equal(nearby.frames.size, 1)
+      nearby.deliver(nearby.frames, 133)
+      assert.deepEqual(nearby.draws, [0, 0.033])
+      const [frame] = nearby.frames.keys()
+      nearby.stop()
+      assert.deepEqual(nearby.cancellations, [["frame", frame]])
+      assert.equal(nearby.timers.size + nearby.frames.size, 0)
+      assert.deepEqual(nearby.draws, [0, 0.033, 0])
+    } finally {
+      nearby.cleanup()
     }
   })
 
@@ -3999,6 +4128,42 @@ describe("premium background registry", () => {
     }
   })
 
+  it("limits the S22 Ultra Clock renderer profile to the verified browser and fullscreen backing", async (t) => {
+    const canvas = {}
+    const browserHints = { model: "SM-S908U1", fullVersionList: [{ brand: "Google Chrome", version: "158.0.8127.107" }] }
+    const environment = {
+      navigator: { userAgentData: { mobile: true, platform: "Android", getHighEntropyValues: async () => browserHints } },
+      document: { fullscreenElement: { contains: element => element === canvas } },
+      innerWidth: 796,
+      innerHeight: 384,
+      devicePixelRatio: 3.75,
+    }
+    for (const [name, value] of Object.entries(environment)) {
+      const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+      Object.defineProperty(globalThis, name, { configurable: true, value })
+      t.after(() => {
+        if (previous) Object.defineProperty(globalThis, name, previous)
+        else Reflect.deleteProperty(globalThis, name)
+      })
+    }
+
+    assert.equal(await isMeasuredS22UltraClockBrowser(), true)
+    browserHints.fullVersionList[0].version = "158.0.8127.108"
+    assert.equal(await isMeasuredS22UltraClockBrowser(), false)
+    browserHints.fullVersionList[0].version = "158.0.8127.107"
+    browserHints.model = "SM-N950U1"
+    assert.equal(await isMeasuredS22UltraClockBrowser(), false)
+    environment.navigator.userAgentData.getHighEntropyValues = async () => { throw Error("Hints unavailable") }
+    assert.equal(await isMeasuredS22UltraClockBrowser(), false)
+
+    const measuredRect = { left: 0, top: 0, width: 796.8000488, height: 384.0000305 }
+    const measuredViewport = { scale: 1, offsetLeft: 0, offsetTop: 0 }
+    assert.equal(matchesS22UltraClockFullscreen(canvas, measuredRect, measuredViewport, 1592, 768), true)
+    assert.equal(matchesS22UltraClockFullscreen({}, measuredRect, measuredViewport, 1592, 768), false)
+    assert.equal(matchesS22UltraClockFullscreen(canvas, measuredRect, { ...measuredViewport, scale: 1.1 }, 1592, 768), false)
+    assert.equal(matchesS22UltraClockFullscreen(canvas, measuredRect, measuredViewport, 1594, 768), false)
+  })
+
   it("keeps AtmoShaper Galaxy source-shaped, raw WebGL, customizable, and dependency-free", () => {
     const effectSource = readFileSync(
       new URL("../components/backgrounds/effects/massage-lab-galaxy-background.tsx", import.meta.url),
@@ -5390,7 +5555,9 @@ describe("premium background registry", () => {
     assert.match(effectSource, /markerLat/)
     assert.match(effectSource, /markerLng/)
     assert.match(effectSource, /markerIcon: "pin"/)
-    assert.match(effectSource, /if \(resolved\.markerEnabled\)/)
+    // Realistic, marker-free Globe needs only its primary render surface.
+    assert.match(effectSource, /const needsOverlay = resolved\.viewStyle === "graphic" \|\| resolved\.markerEnabled/)
+    assert.match(effectSource, /if \(markerContext && resolved\.markerEnabled\)/)
     assert.match(effectSource, /WEBGL_GLOBE_FRAGMENT_SHADER/)
     assert.match(effectSource, /createGlobeRenderer/)
     assert.match(effectSource, /uploadGlobeTexture/)
@@ -6235,4 +6402,87 @@ describe("premium background registry", () => {
       assert.match(runningSource, new RegExp(settingKey))
     }
   })
+})
+
+
+it("recovers an Equalizer tile or preserves the authored bars when rendering fails", (testContext) => {
+  const noOp = () => {}
+  const drawnTiles = []
+  let drawThrows = false
+  let lostTile = null
+  const display = { getContext: () => ({ clearRect: noOp, drawImage: tile => {
+    if (drawThrows) throw new Error("Canvas backing store unavailable")
+    drawnTiles.push(tile)
+  } }) }
+  const scratch = {}
+  const paint = {
+    canvas: scratch,
+    filter: "none",
+    fill: noOp,
+    clip: noOp,
+    save: noOp,
+    restore: noOp,
+    createLinearGradient: () => ({ addColorStop: noOp }),
+  }
+  scratch.getContext = () => paint
+  let tileAttempts = 0
+  const document = {
+    createElement() {
+      if (tileAttempts === 0) {
+        tileAttempts++
+        return scratch
+      }
+      const tile = new EventTarget()
+      tile.getContext = () => tileAttempts++ === 1 ? null : { drawImage: noOp, isContextLost: () => tile === lostTile }
+      return tile
+    },
+  }
+  class Path2D {
+    roundRect() {}
+    rect() {}
+  }
+  const globals = { document, window: { innerWidth: 800 }, Path2D }
+  const previousDescriptors = Object.getOwnPropertyDescriptors(globalThis)
+  for (const [name, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, name, { configurable: true, value })
+  }
+  testContext.after(() => {
+    for (const name of Object.keys(globals)) {
+      if (previousDescriptors[name]) Object.defineProperty(globalThis, name, previousDescriptors[name])
+      else delete globalThis[name]
+    }
+  })
+
+  const renderer = createEqualizerCanvasRenderer(display)
+  assert.ok(renderer)
+  renderer.resize(400, 200)
+  const heights = new Float64Array([0.25, 0.5])
+  const options = { colors: ["#000000", "#ffffff"], gap: 2, blur: 0, minHeightRatio: 0.1, maxHeightRatio: 0.75 }
+
+  assert.equal(renderer.draw(heights, options), "failed")
+  assert.equal(drawnTiles.length, 0)
+  assert.equal(renderer.draw(heights, options), "painted")
+  assert.equal(drawnTiles.length, 2)
+  const transientlyLostTile = drawnTiles[0]
+  lostTile = transientlyLostTile
+  transientlyLostTile.dispatchEvent(new Event("contextlost"))
+  lostTile = null
+  assert.equal(renderer.draw(heights, options), "painted")
+  assert.notEqual(drawnTiles[2], transientlyLostTile)
+  assert.equal(drawnTiles[3], drawnTiles[1])
+
+  lostTile = drawnTiles[2]
+  assert.equal(renderer.draw(heights, options), "painted")
+  assert.notEqual(drawnTiles[4], lostTile)
+  assert.equal(drawnTiles[5], drawnTiles[1])
+
+  renderer.resize(3840, 2160)
+  const shortBars = new Float64Array(8).fill(0.18)
+  const wideLayout = { ...options, gap: 3, blur: 18, minHeightRatio: 0.18, maxHeightRatio: 0.92 }
+  assert.equal(renderer.draw(shortBars, wideLayout), "use-dom")
+  assert.equal(drawnTiles.length, 6)
+
+  renderer.resize(400, 200)
+  drawThrows = true
+  assert.equal(renderer.draw(heights, options), "failed")
 })

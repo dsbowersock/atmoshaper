@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -222,6 +223,7 @@ const fragmentShaderSource = `
 // raw WebGL renderer so the premium background does not add Three/R3F.
 export default function MassageLabBeamsBackground({
   className,
+  onRenderReadyChange,
   massageLabBeams,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -279,6 +281,9 @@ export default function MassageLabBeamsBackground({
     if (!resources) {
       return undefined
     }
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
 
     context.disable(context.DEPTH_TEST)
     context.disable(context.CULL_FACE)
@@ -318,8 +323,10 @@ export default function MassageLabBeamsBackground({
       bindAttribute(context, resources.uvBuffer, resources.attributes.uv, 2)
       context.bindBuffer(context.ELEMENT_ARRAY_BUFFER, resources.indexBuffer)
       context.drawElements(context.TRIANGLES, resources.indexCount, resources.indexType, 0)
+      const shouldContinue = animate && options.speed >= 1e-6
+      readiness?.drawn(shouldContinue || document.hidden ? undefined : render)
 
-      return animate && options.speed >= 1e-6
+      return shouldContinue
     }
 
     const resizeCanvas = () => {
@@ -402,6 +409,7 @@ export default function MassageLabBeamsBackground({
     render()
 
     return () => {
+      readiness?.release()
       shouldRun = false
       stopFrame()
       window.cancelAnimationFrame(resizeRetryFrame)
@@ -414,7 +422,7 @@ export default function MassageLabBeamsBackground({
       canvas.width = 1
       canvas.height = 1
     }
-  }, [lightColor, options])
+  }, [onRenderReadyChange, lightColor, options])
 
   return (
     <div

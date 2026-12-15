@@ -1,5 +1,6 @@
 "use client"
 
+import { observeWebGlFirstDraw } from "./observe-webgl-first-draw"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
@@ -193,6 +194,7 @@ const fragmentShaderSource = `
 // the source Perlin band math and optional mouse shift while avoiding OGL.
 export default function MassageLabSoftAuroraBackground({
   className,
+  onRenderReadyChange,
   massageLabSoftAurora,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -230,6 +232,9 @@ export default function MassageLabSoftAuroraBackground({
     const reducedMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
     const compactViewportQuery = window.matchMedia("(max-width: 480px)")
     let animationFrame = 0
+    const readiness = onRenderReadyChange
+      ? observeWebGlFirstDraw(context, onRenderReadyChange)
+      : undefined
     let resizeRetryFrame = 0
     let shouldRun = false
     let mouseCurrent = { x: 0.5, y: 0.5 }
@@ -308,6 +313,7 @@ export default function MassageLabSoftAuroraBackground({
 
       context.uniform2f(resources.uniforms.mouse, mouseCurrent.x, mouseCurrent.y)
       context.drawArrays(context.TRIANGLES, 0, 3)
+      readiness?.drawn()
     }
 
     const draw = (time: number) => {
@@ -396,6 +402,7 @@ export default function MassageLabSoftAuroraBackground({
     startAnimation()
 
     return () => {
+      readiness?.release()
       stopAnimation()
       if (resizeRetryFrame) {
         window.cancelAnimationFrame(resizeRetryFrame)
@@ -414,7 +421,7 @@ export default function MassageLabSoftAuroraBackground({
       context.deleteShader(resources.vertexShader)
       context.deleteShader(resources.fragmentShader)
     }
-  }, [colorOne, colorTwo, options])
+  }, [onRenderReadyChange, colorOne, colorTwo, options])
 
   return (
     <div className={cn(styles.effectLayer, styles.massageLabSoftAurora, className)} ref={containerRef}>

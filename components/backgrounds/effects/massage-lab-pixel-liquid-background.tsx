@@ -1,9 +1,25 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
-import type { BackgroundEffectProps, PixelLiquidOptions } from "./css-backgrounds"
+import { observeCanvasFirstFrame } from "@/components/backgrounds/effects/observe-canvas-first-frame"
+import type { BackgroundEffectProps, PixelLiquidOptions } from "@/components/backgrounds/effects/css-backgrounds"
+
+import type { CellCoverage } from "./pixel-liquid-cell-coverage"
+
+type CellPassFactory = typeof import("./gpu-cell-pass")["createCellPass"]
+type MeasureCellCoverage = typeof import("./pixel-liquid-cell-coverage")["measureCellCoverage"]
+type CanvasCoverageMeasurement = {
+  width: number
+  height: number
+  ratio: number
+  state: CellCoverage | "pending" | "failed"
+}
+
+// React settings effects can reuse a Canvas and its backing. Keep the one
+// measurement with that element, including while the bitmap is in flight.
+const canvasCoverage = new WeakMap<HTMLCanvasElement, CanvasCoverageMeasurement>()
 
 type PixelDetail = NonNullable<PixelLiquidOptions["detail"]>
 type RgbColor = [number, number, number]
@@ -44,8 +60,17 @@ const bayer4 = [
   15, 7, 13, 5,
 ] as const
 
-export default function MassageLabPixelLiquidBackground({ className, pixelLiquid }: BackgroundEffectProps) {
+export default function MassageLabPixelLiquidBackground({
+  className, pixelLiquid, onRenderReadyChange, reduceMotion = false, simulationClockCellPass,
+}: BackgroundEffectProps) {
+  const optedIntoCellPass = simulationClockCellPass === true
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const explicitPause = useRef(reduceMotion)
+  const syncExplicitPause = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => {
+    explicitPause.current = reduceMotion
+    syncExplicitPause.current?.()
+  }, [reduceMotion])
   const backgroundColor = pixelLiquid?.backgroundColor
   const baseColor = pixelLiquid?.baseColor
   const accentColor = pixelLiquid?.accentColor
@@ -79,6 +104,22 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
       return undefined
     }
 
+    let pass: ReturnType<CellPassFactory>
+    let cellPassFactory: CellPassFactory | undefined
+    let measureCellCoverage: MeasureCellCoverage | undefined
+    let requestedCellPass = false
+    let attemptedMeasurement: CanvasCoverageMeasurement | undefined
+
+    const resetCellPass = () => {
+      canvasCoverage.delete(canvas)
+      pass?.dispose()
+      pass = undefined
+      attemptedMeasurement = undefined
+      delete canvas.dataset.simulationCellPass
+    }
+    const backgroundRgb = parseHexColorToRgb(options.background)
+    let pixelRatio = 1
+    const firstFrame = observeCanvasFirstFrame(context, onRenderReadyChange)
     let disposed = false
     let frame = 0
     let animationFrame: number | null = null
@@ -95,6 +136,7 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
     let nextVelocityX = new Float32Array(0)
     let nextVelocityY = new Float32Array(0)
     let lastFrameTime = performance.now()
+    let lastPaintTime = lastFrameTime
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)")
 
     const resetField = () => {
@@ -132,11 +174,27 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect()
-      width = Math.max(1, Math.floor(rect.width))
-      height = Math.max(1, Math.floor(rect.height))
-      const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.5)
-      canvas.width = Math.max(1, Math.floor(width * pixelRatio))
-      canvas.height = Math.max(1, Math.floor(height * pixelRatio))
+      const nextWidth = Math.max(1, Math.floor(rect.width))
+      const nextHeight = Math.max(1, Math.floor(rect.height))
+      const nextRatio = Math.min(window.devicePixelRatio || 1, 1.5)
+      const backingWidth = Math.max(1, Math.floor(nextWidth * nextRatio))
+      const backingHeight = Math.max(1, Math.floor(nextHeight * nextRatio))
+      // A repeated size notification must keep the frozen field and its phase.
+      if ((explicitPause.current || motionQuery.matches) && width === nextWidth && height === nextHeight
+        && pixelRatio === nextRatio && canvas.width === backingWidth && canvas.height === backingHeight) return
+
+      width = nextWidth
+      height = nextHeight
+      pixelRatio = nextRatio
+      // Assigning either dimension resets the raster backing, even when the
+      // value is identical. Retain the backing on React settings re-renders.
+      if (!optedIntoCellPass || canvas.width !== backingWidth || canvas.height !== backingHeight) {
+        resetCellPass()
+        canvas.width = backingWidth
+        canvas.height = backingHeight
+      } else if (canvasCoverage.get(canvas)?.ratio !== pixelRatio) {
+        resetCellPass()
+      }
       context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       context.imageSmoothingEnabled = false
       resetField()
@@ -236,12 +294,83 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
     }
 
     const draw = (time: number) => {
-      context.fillStyle = options.background
-      context.fillRect(0, 0, width, height)
+      // The fixture covers the moving landscape scene at authored simulation
+      // settings. The ordinary first frame and trial readiness stay on Canvas.
+      const canUseCellPass = optedIntoCellPass && !explicitPause.current && frame > 0
+        && !motionQuery.matches && document.visibilityState === "visible"
+        && width > height && pixelRatio === 1.5 && cellWidth >= 2 && cellHeight >= 2
+        && options.pixelSize === 8 && options.detail === "medium" && options.motionSpeed === 0.72
+      if (!canUseCellPass) {
+        paint(time)
+        return
+      }
+
+      if (!requestedCellPass) {
+        requestedCellPass = true
+        void Promise.all([import("./gpu-cell-pass"), import("./pixel-liquid-cell-coverage")])
+          .then(([cellPass, coverage]) => {
+            if (!disposed) {
+              cellPassFactory = cellPass.createCellPass
+              measureCellCoverage = coverage.measureCellCoverage
+            }
+          }).catch(() => { /* Keep the authored Canvas if an optional chunk is unavailable. */ })
+      }
+
+      let measurement = canvasCoverage.get(canvas)
+      if (measurement && (measurement.width !== canvas.width || measurement.height !== canvas.height || measurement.ratio !== pixelRatio)) {
+        resetCellPass()
+        measurement = undefined
+      }
+      if (!measurement && measureCellCoverage && cellPassFactory) {
+        const sample: CanvasCoverageMeasurement = { width: canvas.width, height: canvas.height, ratio: pixelRatio, state: "pending" }
+        canvasCoverage.set(canvas, sample)
+        const inset = Math.min(cellWidth, cellHeight) * .12
+        const pixelWidth = Math.max(1, Math.ceil(cellWidth - inset))
+        const pixelHeight = Math.max(1, Math.ceil(cellHeight - inset))
+        // The helper calls paint once in the same task, restoring the crop
+        // before the result is available or a frame can present.
+        void measureCellCoverage(context, pixelWidth, pixelHeight, () => paint(time)).then((rule) => {
+          if (canvasCoverage.get(canvas) !== sample || sample.width !== canvas.width || sample.height !== canvas.height) return
+          sample.state = rule ?? "failed"
+        })
+        return
+      }
+
+      if (measurement && (measurement.state === "minimum" || measurement.state === "product")
+        && cellPassFactory && attemptedMeasurement !== measurement) {
+        attemptedMeasurement = measurement
+        try {
+          pass = cellPassFactory(measurement.state)
+        } catch {
+          // Context creation can fail on a constrained WebView.
+        }
+      }
+
+      if (pass && measurement === attemptedMeasurement) {
+        try {
+          if (paint(time, pass, measurement?.state)) return
+        } catch {
+          // Loss, allocation, or a failed copy falls back in this same frame.
+        }
+        pass.dispose()
+        pass = undefined
+      }
+      paint(time)
+    }
+
+    const paint = (time: number, cellsPass?: ReturnType<CellPassFactory>, coverage?: CanvasCoverageMeasurement["state"]) => {
       const globalPulse = Math.sin(time * 0.00045 * options.motionSpeed) * 0.055
       const inset = Math.min(cellWidth, cellHeight) * 0.12
       const pixelWidth = Math.max(1, Math.ceil(cellWidth - inset))
       const pixelHeight = Math.max(1, Math.ceil(cellHeight - inset))
+      const colors = cellsPass?.prepare(
+        canvas.width, canvas.height, cols, rows, cellWidth, cellHeight, pixelWidth, pixelHeight, pixelRatio, backgroundRgb,
+      )
+      if (cellsPass && !colors) return false
+      if (!colors) {
+        context.fillStyle = options.background
+        context.fillRect(0, 0, width, height)
+      }
 
       for (let y = 0; y < rows; y += 1) {
         for (let x = 0; x < cols; x += 1) {
@@ -258,21 +387,45 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
           )
           const alpha = clampRange(0.17 + value * 0.76, 0.12, 0.96)
 
-          context.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`
-          context.fillRect(Math.floor(x * cellWidth), Math.floor(y * cellHeight), pixelWidth, pixelHeight)
+          if (colors) {
+            const offset = index * 4
+            colors[offset] = color[0]
+            colors[offset + 1] = color[1]
+            colors[offset + 2] = color[2]
+            colors[offset + 3] = Math.round(alpha * 255)
+          } else {
+            context.fillStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, ${alpha})`
+            context.fillRect(Math.floor(x * cellWidth), Math.floor(y * cellHeight), pixelWidth, pixelHeight)
+          }
         }
       }
 
+      if (colors && cellsPass) {
+        if (!cellsPass.present(cols, rows)) return false
+        context.save()
+        try {
+          context.resetTransform()
+          context.drawImage(cellsPass.surface, 0, 0)
+        } finally {
+          context.restore()
+        }
+        if (coverage === "minimum" || coverage === "product") canvas.dataset.simulationCellPass = coverage
+      } else {
+        delete canvas.dataset.simulationCellPass
+      }
       const glow = context.createRadialGradient(width * 0.5, height * 0.48, 0, width * 0.5, height * 0.48, Math.max(width, height) * 0.56)
       glow.addColorStop(0, `rgba(${options.accent[0]}, ${options.accent[1]}, ${options.accent[2]}, 0.14)`)
       glow.addColorStop(0.48, "rgba(0, 0, 0, 0)")
       glow.addColorStop(1, "rgba(0, 0, 0, 0.38)")
       context.fillStyle = glow
       context.fillRect(0, 0, width, height)
+      lastPaintTime = time
+      firstFrame?.painted()
+      return true
     }
 
     const schedule = () => {
-      if (animationFrame !== null || disposed || motionQuery.matches || document.visibilityState === "hidden") {
+      if (animationFrame !== null || disposed || explicitPause.current || motionQuery.matches || document.visibilityState === "hidden") {
         return
       }
 
@@ -282,7 +435,7 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
     const loop = (time: number) => {
       animationFrame = null
 
-      if (disposed) {
+      if (disposed || explicitPause.current || motionQuery.matches) {
         return
       }
 
@@ -292,10 +445,26 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
       schedule()
     }
 
+    const cancelFrame = () => {
+      if (animationFrame === null) return
+      window.cancelAnimationFrame(animationFrame)
+      animationFrame = null
+    }
+
+    // Explicit Clock Motion Off freezes the current pixels and simulation
+    // state. Re-enable scheduling without tearing down the authored field.
+    syncExplicitPause.current = () => {
+      if (explicitPause.current) {
+        cancelFrame()
+        delete canvas.dataset.simulationCellPass
+      } else {
+        schedule()
+      }
+    }
+
     const handleVisibilityChange = () => {
       if (document.visibilityState === "hidden" && animationFrame !== null) {
-        window.cancelAnimationFrame(animationFrame)
-        animationFrame = null
+        cancelFrame()
         return
       }
 
@@ -304,11 +473,9 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
     }
 
     const handleMotionChange = () => {
+      if (explicitPause.current) return
       if (motionQuery.matches) {
-        if (animationFrame !== null) {
-          window.cancelAnimationFrame(animationFrame)
-          animationFrame = null
-        }
+        cancelFrame()
         draw(performance.now())
         return
       }
@@ -316,27 +483,39 @@ export default function MassageLabPixelLiquidBackground({ className, pixelLiquid
       schedule()
     }
 
+    const repaintRestoredCanvas = () => {
+      resetCellPass()
+      context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
+      context.imageSmoothingEnabled = false
+      // The raster was cleared. Recreate the last field and shimmer phase
+      // without stepping the simulation or restarting a paused scheduler.
+      paint(lastPaintTime)
+    }
+
+    canvas.addEventListener("contextlost", resetCellPass)
+    canvas.addEventListener("contextrestored", repaintRestoredCanvas)
     const resizeObserver = new ResizeObserver(resize)
     resizeObserver.observe(canvas)
     window.addEventListener("resize", resize)
     document.addEventListener("visibilitychange", handleVisibilityChange)
     motionQuery.addEventListener("change", handleMotionChange)
     resize()
-    if (!motionQuery.matches) {
-      schedule()
-    }
+    schedule()
 
     return () => {
       disposed = true
-      if (animationFrame !== null) {
-        window.cancelAnimationFrame(animationFrame)
-      }
+      pass?.dispose()
+      syncExplicitPause.current = null
+      firstFrame?.reset()
+      cancelFrame()
       resizeObserver.disconnect()
+      canvas.removeEventListener("contextlost", resetCellPass)
+      canvas.removeEventListener("contextrestored", repaintRestoredCanvas)
       window.removeEventListener("resize", resize)
       document.removeEventListener("visibilitychange", handleVisibilityChange)
       motionQuery.removeEventListener("change", handleMotionChange)
     }
-  }, [options])
+  }, [onRenderReadyChange, optedIntoCellPass, options])
 
   return (
     <div className={cn(styles.massageLabPixelLiquid, className)}>

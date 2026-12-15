@@ -69,7 +69,7 @@ it("executes RootLayout → LayoutWrapper → provider for both guest and accoun
   }
 })
 
-async function surface(file, context) {
+async function surface(file, context, overrides = {}) {
   return moduleAt(file, {
     "@/components/backgrounds/BackgroundCommerceProvider": { useBackgroundCommerce: () => context },
     "@/components/ui/button": { Button: passThroughElement("button") },
@@ -77,6 +77,7 @@ async function surface(file, context) {
     "next/navigation": { usePathname: () => "/clock", useSearchParams: () => new URLSearchParams() },
     "@/lib/background-commerce-client.js": { buildBackgroundCartAuthReturnPath: () => "/clock", formatCommerceAmount: () => "$1" },
     "@/lib/public-product-identity": { PUBLIC_PRODUCT_IDENTITY: { name: "AtmoShaper" } },
+    ...overrides,
   })
 }
 const state = { status: "ready", snapshot: { creditBalance: 2, ownerships: [], cart: { items: [{ productKey: "one", displayName: "One" }], notices: [], reservedOrder: null } } }
@@ -134,6 +135,34 @@ it("disables only acquisition Buy, retaining credits and membership without zero
     context.state = { ...state, snapshot: { ...state.snapshot, creditBalance: 0 } }
     const zero = renderFunctionComponents(BackgroundAcquisitionDialog(props))
     if (available !== true) assert.doesNotMatch(elementText(zero), /You have 0 credits\. (?:Buy|Purchase)/)
+  }
+})
+
+it("keeps measured acquisition guidance with or without an available permanent method", async () => {
+  const background = { id: "massage-lab-aurora-bars", label: "Equalizer" }
+  const compatibility = await moduleAt("components/backgrounds/ClockBackgroundCompatibility.tsx", {
+    "@/components/backgrounds/backgroundRegistry": { backgroundRegistry: [background] },
+  })
+  const context = { state, signedIn: true, backgroundPurchasesAvailable: false }
+  const { BackgroundAcquisitionDialog } = await surface("components/backgrounds/BackgroundAcquisitionDialog.tsx", context, {
+    "@/components/backgrounds/ClockBackgroundCompatibility": compatibility,
+  })
+  const modeProps = { background, open: true, onOpenChange() {}, onAcquired() {} }
+  for (const { mode, creditBalance, available } of [
+    { mode: "keep-permanently", creditBalance: 0, available: false },
+    { mode: "keep-permanently", creditBalance: 1, available: false },
+    { mode: "keep-permanently", creditBalance: 0, available: true },
+    { mode: "locked", creditBalance: 0, available: false },
+  ]) {
+    context.backgroundPurchasesAvailable = available
+    context.state = { ...state, snapshot: { ...state.snapshot, creditBalance } }
+    const tree = renderFunctionComponents(BackgroundAcquisitionDialog({ ...modeProps, mode }))
+    const notice = findElement(tree, (node) => node.type === "section"
+      && node.props["aria-label"] === "Observed Android limitations")
+    assert.ok(notice)
+    assert.match(elementText(notice), /Equalizer’s fallback animation repeatedly stalled/)
+    assert.equal(elementText(notice).includes("You can still unlock this background for another device."),
+      mode === "locked" || creditBalance > 0 || available)
   }
 })
 

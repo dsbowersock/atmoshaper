@@ -2696,8 +2696,9 @@ test("Business Income Planner retains itemized expenses, reserves and guided wag
     return draft.personalReserveItems?.[1]?.frequency === "year" && draft.monthlyFixedExpenses === 1150
   })
   await page.reload({ waitUntil: "domcontentloaded" })
-  await revealPlannerControl(page, page.getByLabel("Desired yearly take-home", { exact: true }))
+  // Wait for the client to restore the edited draft before navigating.
   await expect(monthly.getByLabel("Name", { exact: true }).last()).toHaveValue("Phone")
+  await revealPlannerControl(page, page.getByLabel("Desired yearly take-home", { exact: true }))
   await expect(yearly.getByLabel("Amount", { exact: true })).toHaveValue("1200")
   await expect(session.getByLabel("Frequency", { exact: true }).last()).toHaveValue("year")
   await expect(reserves.getByLabel("Amount", { exact: true }).last()).toHaveValue("2400")
@@ -2743,6 +2744,7 @@ test("Business Income Planner retains itemized expenses, reserves and guided wag
   await expect(monthly.getByLabel("Amount", { exact: true })).toHaveCount(0)
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("massagelab-business-income-planner-income-v1") ?? "{}").monthlyExpenseItems?.length === 0)
   await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(yearly.getByLabel("Name", { exact: true })).toHaveValue("Licensing and education")
   await revealPlannerControl(page, page.getByLabel("Desired yearly take-home", { exact: true }))
   await expect(monthly.getByLabel("Amount", { exact: true })).toHaveCount(0)
   await expect(monthly.locator("summary")).toContainText("$0.00 / month")
@@ -2816,8 +2818,8 @@ test("Business Income Planner preserves calculations and the device draft throug
   await selectPlannerStep(page, 3)
   await expect(revenue).toHaveText("$104,547")
   await page.reload({ waitUntil: "domcontentloaded" })
-  await revealPlannerControl(page, income)
   await expect(income).toHaveValue("65000")
+  await revealPlannerControl(page, income)
   await selectPlannerStep(page, 3)
   await expect(revenue).toHaveText("$104,547")
   await expect(page.getByText("Saved on this device", { exact: true })).toBeVisible()

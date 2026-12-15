@@ -3,10 +3,14 @@ package com.atmoshaper.app;
 import android.annotation.SuppressLint;
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
+import android.os.Build;
 import android.os.Bundle;
+import android.view.Display;
 import android.view.WindowManager;
 import android.view.View;
 import android.webkit.WebChromeClient;
@@ -54,6 +58,8 @@ public final class MainActivity extends ComponentActivity {
     private static final String ENTRY = "https://appassets.androidplatform.net/assets/core/index.html";
     private static final String OPEN_TIMER = "https://appassets.androidplatform.net/assets/core/open-native-timer";
     private static final String TIMER_HOST_MARKER = " AtmoShaperNativeTimer/1";
+    private static final String S22_KALEIDOSCOPE_MARKER = " AtmoShaperS22Kaleidoscope/1";
+    private static final String NOTE8_KALEIDOSCOPE_MARKER = " AtmoShaperNote8Kaleidoscope/1";
     private WebView webView;
     private ClockBackgroundAccessChanges.MutationOwner backgroundAccessOwner;
     private String pendingReceipt;
@@ -63,6 +69,14 @@ public final class MainActivity extends ComponentActivity {
     private boolean packagedPageFailed;
     private TwaLauncher websiteLauncher;
     private View fullscreenView;
+    private boolean measuredS22PreviousTools;
+    private boolean convergenceDisplayEligible;
+    private DisplayManager convergenceDisplayManager;
+    private final DisplayManager.DisplayListener convergenceDisplayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) { publishConvergenceDisplay(); }
+        @Override public void onDisplayChanged(int displayId) { publishConvergenceDisplay(); }
+        @Override public void onDisplayRemoved(int displayId) { publishConvergenceDisplay(); }
+    };
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private byte[] pendingPdf;
     private int pendingDocumentId;
@@ -145,9 +159,46 @@ public final class MainActivity extends ComponentActivity {
         ((FrameLayout) webView.getParent()).removeView(fullscreenView);
         fullscreenView = null;
         webView.setVisibility(View.VISIBLE);
+        stopWatchingConvergenceDisplay();
         new WindowInsetsControllerCompat(getWindow(), webView).show(WindowInsetsCompat.Type.systemBars());
         if (fullscreenCallback != null) fullscreenCallback.onCustomViewHidden();
         fullscreenCallback = null;
+    }
+
+    /** Observe the measured device's actual fullscreen display mode for this local renderer. */
+    private void watchConvergenceDisplay() {
+        if (!measuredS22PreviousTools || fullscreenView == null || !isEntry()
+                || Build.VERSION.SDK_INT != Build.VERSION_CODES.BAKLAVA) return;
+        if (convergenceDisplayManager == null) {
+            DisplayManager manager = getSystemService(DisplayManager.class);
+            if (manager == null) return;
+            manager.registerDisplayListener(getMainExecutor(), DisplayManager.EVENT_TYPE_DISPLAY_CHANGED
+                | DisplayManager.EVENT_TYPE_DISPLAY_REFRESH_RATE | DisplayManager.EVENT_TYPE_DISPLAY_REMOVED,
+                convergenceDisplayListener);
+            convergenceDisplayManager = manager;
+        }
+        publishConvergenceDisplay();
+    }
+
+    private void stopWatchingConvergenceDisplay() {
+        DisplayManager manager = convergenceDisplayManager;
+        if (manager == null) return;
+        convergenceDisplayManager = null;
+        manager.unregisterDisplayListener(convergenceDisplayListener);
+        publishConvergenceDisplay();
+    }
+
+    private void publishConvergenceDisplay() {
+        Display display = fullscreenView == null ? null : fullscreenView.getDisplay();
+        boolean eligible = convergenceDisplayManager != null && display != null && display.isValid()
+            && Math.abs(display.getMode().getRefreshRate() - 60f) < 0.01f
+            && Math.abs(display.getRefreshRate() - 60f) < 0.01f;
+        if (eligible == convergenceDisplayEligible) return;
+        convergenceDisplayEligible = eligible;
+        if (isDestroyed() || !isEntry()) return;
+        String state = eligible ? "'60'" : "''";
+        webView.evaluateJavascript("document.documentElement.dataset.atmoshaperConvergenceDisplay=" + state
+            + ";window.dispatchEvent(new Event('atmoshaper-convergence-display-change'))", null);
     }
 
     /** Only the packaged origin/path can load; all other resources fail locally. */
@@ -331,6 +382,23 @@ public final class MainActivity extends ComponentActivity {
         if (webView != null) webView.post(this::deliverRoute);
     }
 
+    /** Gate the packaged profile with the native model and actual WebView package. */
+    private String measuredKaleidoscopeMarker() {
+        if (!"samsung".equalsIgnoreCase(Build.MANUFACTURER)) return "";
+        boolean s22 = "SM-S908U1".equals(Build.MODEL) && Build.VERSION.SDK_INT == Build.VERSION_CODES.BAKLAVA;
+        boolean note8 = "SM-N950U1".equals(Build.MODEL) && Build.VERSION.SDK_INT == Build.VERSION_CODES.P;
+        if (!s22 && !note8) return "";
+        try {
+            PackageInfo webViewPackage = WebViewCompat.getCurrentWebViewPackage(this);
+            if (webViewPackage == null) return "";
+            if (s22 && "158.0.8127.92".equals(webViewPackage.versionName)) return S22_KALEIDOSCOPE_MARKER;
+            if (note8 && "119.0.6045.67".equals(webViewPackage.versionName)) return NOTE8_KALEIDOSCOPE_MARKER;
+            return "";
+        } catch (RuntimeException unavailable) {
+            return "";
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled") // Executes the bundled React tools only.
     @Override
     public void onCreate(Bundle state) {
@@ -365,7 +433,9 @@ public final class MainActivity extends ComponentActivity {
         WebSettings settings = webView.getSettings();
         // Timer ownership follows the installed host, even when its WebView
         // cannot run the message listener used for legacy storage transfer.
-        settings.setUserAgentString(settings.getUserAgentString() + TIMER_HOST_MARKER);
+        String kaleidoscopeMarker = measuredKaleidoscopeMarker();
+        measuredS22PreviousTools = S22_KALEIDOSCOPE_MARKER.equals(kaleidoscopeMarker);
+        settings.setUserAgentString(settings.getUserAgentString() + kaleidoscopeMarker + TIMER_HOST_MARKER);
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setAllowFileAccess(false);
@@ -397,6 +467,7 @@ public final class MainActivity extends ComponentActivity {
                 webView.setVisibility(View.GONE);
                 root.addView(view, new FrameLayout.LayoutParams(-1, -1));
                 new WindowInsetsControllerCompat(getWindow(), root).hide(WindowInsetsCompat.Type.systemBars());
+                if (measuredS22PreviousTools) view.post(MainActivity.this::watchConvergenceDisplay);
             }
             @Override public void onHideCustomView() { closeFullscreen(); }
         });
@@ -532,6 +603,7 @@ public final class MainActivity extends ComponentActivity {
         WebView previous = webView;
         webView = null;
         packagedPageLoaded = false;
+        stopWatchingConvergenceDisplay();
         try {
             if (previous != null) {
                 View previousFullscreen = fullscreenView;

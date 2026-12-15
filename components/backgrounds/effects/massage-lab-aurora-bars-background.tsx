@@ -4,6 +4,7 @@ import { type CSSProperties, useEffect, useMemo, useRef } from "react"
 import { shouldAnimateAmbientBackground } from "@/lib/motion-preferences"
 import { cn } from "@/lib/utils"
 import styles from "@/components/backgrounds/BackgroundHost.module.css"
+import { createEqualizerCanvasRenderer } from "./equalizer-canvas-renderer"
 import type { AuroraBarsOptions, BackgroundEffectProps } from "./css-backgrounds"
 
 const DEFAULT_AURORA_BARS: Required<Omit<AuroraBarsOptions, "audioLevel">> = {
@@ -31,8 +32,15 @@ type RgbColor = [number, number, number]
 export default function MassageLabAuroraBarsBackground({
   auroraBars,
   className,
+  equalizerClockCanvas = false,
+  reduceMotion = false,
 }: BackgroundEffectProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const canvasRendererRef = useRef<ReturnType<typeof createEqualizerCanvasRenderer>>(null)
+  const redrawCurrentFrameRef = useRef<(() => void) | null>(null)
+  const discardCanvasRef = useRef<(() => void) | null>(null)
+  const canvasMotionRef = useRef<{ current: Float64Array; target: Float64Array; timestamp: number } | null>(null)
   const barRefs = useRef<Array<HTMLSpanElement | null>>([])
   const paletteMode = auroraBars?.paletteMode
   const primaryColor = auroraBars?.primaryColor
@@ -50,6 +58,7 @@ export default function MassageLabAuroraBarsBackground({
   const background = auroraBars?.background
   const visualizerActive = auroraBars?.visualizerActive
   const audioLevel = auroraBars?.audioLevel
+  const clockPaused = equalizerClockCanvas && reduceMotion
   const resolved = useMemo(
     () => resolveAuroraBarsOptions({
       audioLevel,
@@ -95,6 +104,61 @@ export default function MassageLabAuroraBarsBackground({
 
   useEffect(() => {
     const container = containerRef.current
+    const canvas = canvasRef.current
+    if (!container || !canvas || typeof ResizeObserver === "undefined") return
+    let useCanvas = equalizerClockCanvas && !visualizerActive
+    if (process.env.NODE_ENV === "development") {
+      const comparison = new URLSearchParams(window.location.search).get("equalizerCanvas")
+      if (comparison === "1" || comparison === "0") useCanvas = comparison === "1"
+    }
+    if (!useCanvas) return
+
+    let renderer: ReturnType<typeof createEqualizerCanvasRenderer>
+    try {
+      renderer = createEqualizerCanvasRenderer(canvas)
+    } catch {
+      // Leave the DOM visible on engines that throw instead of returning null.
+      return
+    }
+    if (!renderer) return
+
+    // Leave the DOM visible until the first nonempty, successfully painted frame.
+    let released = false
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry || released) return
+      const { width, height } = entry.contentRect
+      if (width && height) {
+        canvasRendererRef.current = renderer
+        if (renderer.resize(width, height)) redrawCurrentFrameRef.current?.()
+      } else {
+        renderer.resize(0, 0)
+        canvasRendererRef.current = null
+        container.removeAttribute("data-equalizer-canvas")
+      }
+    })
+    const release = () => {
+      if (released) return
+      released = true
+      observer.disconnect()
+      canvas.removeEventListener("contextlost", handleContextLoss)
+      container.removeAttribute("data-equalizer-canvas")
+      canvasRendererRef.current = null
+      canvasMotionRef.current = null
+      discardCanvasRef.current = null
+      renderer.release()
+    }
+    const handleContextLoss = () => {
+      release()
+      redrawCurrentFrameRef.current?.()
+    }
+    discardCanvasRef.current = release
+    canvas.addEventListener("contextlost", handleContextLoss)
+    observer.observe(container)
+    return release
+  }, [equalizerClockCanvas, visualizerActive])
+
+  useEffect(() => {
+    const container = containerRef.current
     if (!container) {
       return undefined
     }
@@ -103,8 +167,8 @@ export default function MassageLabAuroraBarsBackground({
     const compactViewportQuery = window.matchMedia("(max-width: 640px), (max-height: 480px)")
     let animationFrame = 0
     let shouldRun = false
-
     const setBarHeights = (timestamp: number, animate: boolean) => {
+      const canvasRenderer = canvasRendererRef.current
       const time = animate ? (timestamp / 1000) * resolved.speed : 0
       const total = Math.max(1, resolved.barCount)
       const fallbackAudioLevel = resolved.visualizerActive
@@ -116,11 +180,19 @@ export default function MassageLabAuroraBarsBackground({
         ? clampNumber(resolved.audioLevel ?? fallbackAudioLevel, 0, 1)
         : 0
 
-      barRefs.current.forEach((bar, index) => {
-        if (!bar) {
-          return
+      let motion = canvasRenderer ? canvasMotionRef.current : null
+      if (canvasRenderer && motion?.current.length !== total) {
+        motion = {
+          current: new Float64Array(total).fill(DEFAULT_AURORA_BARS.minHeightRatio),
+          target: new Float64Array(total).fill(DEFAULT_AURORA_BARS.minHeightRatio),
+          timestamp,
         }
-
+        canvasMotionRef.current = motion
+      }
+      // CSS has a 120 ms linear transition that retargets from the currently
+      // presented height each frame. Preserve that easing in the Canvas path.
+      const progress = motion ? clampNumber((timestamp - motion.timestamp) / 120, 0, 1) : 0
+      for (let index = 0; index < total; index++) {
         const baseHeight = calculateBarHeight(index, total, time, resolved)
         const localPhase = (index / total) * Math.PI * 4
         const localResponse = 0.44 + ((Math.sin(time * 4.2 + localPhase) + 1) / 2) * 0.56
@@ -129,8 +201,31 @@ export default function MassageLabAuroraBarsBackground({
           : 0
         const height = clampNumber(baseHeight + visualizerLift, resolved.minHeightRatio, resolved.maxHeightRatio)
 
-        bar.style.height = `${height * 100}%`
-      })
+        if (motion) {
+          motion.current[index] = animate
+            ? motion.current[index] + (motion.target[index] - motion.current[index]) * progress
+            : height
+          motion.target[index] = height
+        } else {
+          const bar = barRefs.current[index]
+          if (bar) bar.style.height = `${height * 100}%`
+        }
+      }
+      if (motion) {
+        const result = canvasRenderer?.draw(motion.current, resolved)
+        if (result === "painted") {
+          if (!container.hasAttribute("data-equalizer-canvas")) container.setAttribute("data-equalizer-canvas", "")
+        } else {
+          // A coarse layout can recover on resize or a settings edit. Only
+          // backing-store failure releases the renderer for this mount.
+          if (result === "failed") discardCanvasRef.current?.()
+          container.removeAttribute("data-equalizer-canvas")
+          barRefs.current.forEach((bar, index) => {
+            if (bar) bar.style.height = `${motion.target[index] * 100}%`
+          })
+        }
+        motion.timestamp = timestamp
+      }
     }
 
     const draw = (timestamp: number) => {
@@ -149,7 +244,7 @@ export default function MassageLabAuroraBarsBackground({
         animationFrame = 0
       }
 
-      setBarHeights(performance.now(), false)
+      if (!equalizerClockCanvas || !document.hidden) setBarHeights(performance.now(), false)
     }
 
     const startAnimation = () => {
@@ -161,6 +256,12 @@ export default function MassageLabAuroraBarsBackground({
       animationFrame = window.requestAnimationFrame(draw)
     }
 
+    // A backing resize clears the visible Canvas. Repaint in the observer's
+    // frame at the current motion phase, including when animation is paused.
+    redrawCurrentFrameRef.current = () => {
+      if (!document.hidden) setBarHeights(performance.now(), shouldRun)
+    }
+
     const updateAnimationState = () => {
       const shouldAnimate = shouldAnimateAmbientBackground({
         prefersReducedMotion: reducedMotionQuery.matches,
@@ -169,7 +270,7 @@ export default function MassageLabAuroraBarsBackground({
         documentHidden: document.hidden,
       })
 
-      if (shouldAnimate) {
+      if (shouldAnimate && !clockPaused) {
         startAnimation()
       } else {
         stopAnimation()
@@ -182,12 +283,19 @@ export default function MassageLabAuroraBarsBackground({
     updateAnimationState()
 
     return () => {
-      stopAnimation()
+      // Preserve the sampled transition when Clock settings change.
+      if (discardCanvasRef.current || equalizerClockCanvas) {
+        shouldRun = false
+        if (animationFrame) window.cancelAnimationFrame(animationFrame)
+      } else {
+        stopAnimation()
+      }
+      redrawCurrentFrameRef.current = null
       reducedMotionQuery.removeEventListener("change", updateAnimationState)
       compactViewportQuery.removeEventListener("change", updateAnimationState)
       document.removeEventListener("visibilitychange", updateAnimationState)
     }
-  }, [resolved])
+  }, [clockPaused, equalizerClockCanvas, resolved])
 
   return (
     <div
@@ -197,6 +305,9 @@ export default function MassageLabAuroraBarsBackground({
       data-visualizer-active={resolved.visualizerActive ? "true" : "false"}
       style={style}
     >
+      {(equalizerClockCanvas || process.env.NODE_ENV === "development") && (
+        <canvas ref={canvasRef} className={styles.auroraBarsCanvas} />
+      )}
       <div className={styles.auroraBarsTrack}>
         {bars.map((index) => (
           <span

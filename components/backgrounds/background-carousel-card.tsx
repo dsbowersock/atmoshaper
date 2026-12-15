@@ -1,7 +1,11 @@
 "use client"
 
 import type { AdaptiveCarouselDetailLevel } from "@/components/carousels/adaptive-carousel-stage"
-import type { BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
+import type { BackgroundAccessSnapshot, BackgroundDefinition } from "@/components/backgrounds/backgroundRegistry"
+import {
+  ClockPickerLivePreview,
+  isClockPickerLivePreviewCandidate,
+} from "@/components/backgrounds/clock-picker-live-preview"
 import { BackgroundPreviewMedia } from "@/components/backgrounds/BackgroundPreviewMedia"
 import { backgroundPreviewPublishedManifest } from "@/components/backgrounds/backgroundPreviewPublishedManifest"
 import { getBackgroundPreviewAssets } from "@/lib/background-catalog"
@@ -17,6 +21,7 @@ interface BackgroundCarouselCardProps {
   selected: boolean
   active: boolean
   playPreviews: boolean
+  livePreviewAccess?: BackgroundAccessSnapshot
   reducedMotion: boolean
 }
 
@@ -27,6 +32,7 @@ export function BackgroundCarouselCard({
   selected,
   active,
   playPreviews,
+  livePreviewAccess,
   reducedMotion,
 }: BackgroundCarouselCardProps) {
   const { videoUrl: previewVideoUrl, posterUrl: previewPosterUrl } = getBackgroundPreviewAssets(option, "vertical")
@@ -62,6 +68,9 @@ export function BackgroundCarouselCard({
           publishedEntry={publishedEntry}
           publishedCatalogBaseUrl={publishedPreviewCatalogBaseUrl}
         />
+        {livePreviewAccess && isClockPickerLivePreviewCandidate(option.id) && (
+          <ClockPickerLivePreview backgroundId={option.id} access={livePreviewAccess} />
+        )}
       </div>
     </article>
   )
