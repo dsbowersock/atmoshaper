@@ -432,6 +432,19 @@ describe("account preference route ownership boundary", () => {
     assert.equal(temporaryPut.body.premiumBackgroundAccessSource, "temporary")
     assert.equal((await overlapping.GET()).body.premiumBackgroundAccessSource, "subscription")
     assert.equal((await administrative.GET()).body.premiumBackgroundAccessSource, "admin")
+    const complimentary = loadRoute({
+      featureAccess: [{
+        featureKey: "premium_backgrounds",
+        sources: [...overlappingFeatureAccess[0].sources, { source: "complimentary", expiresAt: null }],
+      }],
+    })
+    assert.equal((await complimentary.GET()).body.premiumBackgroundAccessSource, "complimentary")
+    const complimentaryPut = await complimentary.PUT(new Request("https://massagelab.app/api/account/preferences", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chimerSettings: ownedOnlySettings() }),
+    }))
+    assert.equal(complimentaryPut.body.premiumBackgroundAccessSource, "complimentary")
   })
 
   it("GET falls back when the saved background is not owned", async () => {

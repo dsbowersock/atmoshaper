@@ -44,7 +44,7 @@ export default async function AdminUserDirectoryPage({ searchParams }: UserDirec
             <MetricCard label="Active Supporters" value={metrics.activeSupporters} />
             <MetricCard label="Unresolved operations" value={metrics.unresolvedOperations} />
             <MetricCard label="Unresolved billing goodwill" value={metrics.unresolvedBillingGoodwillOperations} />
-            <MetricCard label="Active temporary grants" value={metrics.activeTemporaryGrants} />
+            <MetricCard label="Active feature grants" value={metrics.activeTemporaryGrants} />
             <MetricCard label="Temporary grants expiring within 30 days" value={metrics.expiringTemporaryGrants} />
           </section>
 
@@ -59,7 +59,7 @@ export default async function AdminUserDirectoryPage({ searchParams }: UserDirec
             <DirectorySelect label="Role status" name="roleStatus" value={query.roleStatus} options={ROLE_STATUS_OPTIONS} />
             <DirectorySelect label="Subscription" name="subscriptionStatus" value={query.subscriptionStatus} options={SUBSCRIPTION_STATUS_OPTIONS} />
             <DirectorySelect label="Operations" name="unresolvedIssue" value={query.unresolvedIssue} options={[["yes", "Unresolved"], ["no", "Clear"]]} />
-            <DirectorySelect label="Temporary access" name="temporaryAccess" value={query.temporaryAccess} options={[["active", "Active"], ["none", "None"]]} />
+            <DirectorySelect label="Feature grants" name="temporaryAccess" value={query.temporaryAccess} options={[["active", "Active"], ["none", "None"]]} />
             <label className="space-y-1">
               <span className="text-xs font-medium text-muted-foreground">Results per page</span>
               <select name="pageSize" defaultValue={String(query.pageSize)} className="h-10 w-full rounded-md border bg-background px-3 text-sm">

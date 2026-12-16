@@ -90,7 +90,7 @@ describe("capability-aware Admin dashboard", () => {
     assert.match(text, /7 active Supporters/)
     assert.match(text, /11 unresolved operations/)
     assert.match(text, /6 unresolved billing goodwill operations/)
-    assert.match(text, /11 active temporary grants/)
+    assert.match(text, /11 active feature grants/)
     assert.match(text, /4 temporary grants expiring within 30 days/)
     assert.match(text, /Search account-operation details with bounded filters/)
     assert.match(text, /Commerce \(2\)/)

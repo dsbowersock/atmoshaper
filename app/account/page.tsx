@@ -832,7 +832,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
           <CardHeader>
             <CardTitle>{temporaryAccess.some((access) => access.expiresAt === null) ? "Support-provided feature access" : "Temporary feature access"}</CardTitle>
             <CardDescription>
-              Grants with an expiration date end automatically. Each active grant is listed separately.
+              Dated access ends automatically. This list shows distinct access sources.
             </CardDescription>
           </CardHeader>
           <CardContent>
