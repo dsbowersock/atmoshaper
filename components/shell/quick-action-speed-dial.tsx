@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useSearchParams } from "next/navigation"
 import {
   BookOpen,
   Brain,
@@ -21,7 +21,8 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { getAccountTabHref, getSettingsReturnPath } from "@/lib/account-page"
+import type { SidebarNavigation } from "@/components/sidebar/app-sidebar-client"
+import { getAccountTabHref, getCalendarSettingsOrigin, isCalendarSettingsOrigin } from "@/lib/account-page"
 import { resolveQuickActionGroups } from "@/lib/quick-actions"
 
 const quickActionIcons = {
@@ -42,30 +43,46 @@ const quickActionIcons = {
 
 const quickActionTriggerSelector = 'button[data-quick-action-trigger="true"][aria-expanded="true"]'
 
-export function QuickActionSpeedDial({
-  isSignedIn = false,
-  onboarding,
-  open,
-  onOpenChange,
-  returnFocusRef,
-}: {
+type QuickActionSpeedDialProps = {
   isSignedIn?: boolean
   onboarding?: { primaryRole?: unknown; useCases?: unknown; quickActions?: unknown }
+  calendarPracticeMenus?: SidebarNavigation["calendarPracticeMenus"]
   open: boolean
   onOpenChange: (open: boolean) => void
   returnFocusRef: React.RefObject<HTMLButtonElement | null>
-}) {
-  const pathname = usePathname()
+}
+
+export function QuickActionSpeedDial({ open, ...props }: QuickActionSpeedDialProps) {
+  const pathname = usePathname() ?? "/"
+  if (!open) return null
+  if (isCalendarSettingsOrigin(pathname)) {
+    return (
+      <React.Suspense fallback={null}>
+        <CalendarQuickActionDialog {...props} pathname={pathname} />
+      </React.Suspense>
+    )
+  }
+  return <QuickActionDialog {...props} settingsOrigin={pathname} />
+}
+
+/** Reads the current workspace only for an open Calendar speed dial. */
+function CalendarQuickActionDialog({ pathname, calendarPracticeMenus, ...props }: Omit<QuickActionSpeedDialProps, "open"> & { pathname: string }) {
+  const settingsOrigin = getCalendarSettingsOrigin(pathname, useSearchParams(), calendarPracticeMenus)
+  return <QuickActionDialog {...props} settingsOrigin={settingsOrigin} />
+}
+
+function QuickActionDialog({
+  isSignedIn = false,
+  onboarding,
+  onOpenChange,
+  returnFocusRef,
+  settingsOrigin,
+}: Omit<QuickActionSpeedDialProps, "open" | "calendarPracticeMenus"> & { settingsOrigin: string }) {
   const groups = resolveQuickActionGroups({ signedIn: isSignedIn, onboarding })
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
-  const [anchorStyle, setAnchorStyle] = React.useState<React.CSSProperties | undefined>(undefined)
+  const [anchorStyle, setAnchorStyle] = React.useState<React.CSSProperties>()
 
   React.useLayoutEffect(() => {
-    if (!open) {
-      setAnchorStyle(undefined)
-      return undefined
-    }
-
     const updateAnchor = () => {
       const button = returnFocusRef.current
         ?? document.querySelector<HTMLButtonElement>(quickActionTriggerSelector)
@@ -108,10 +125,9 @@ export function QuickActionSpeedDial({
       window.visualViewport?.removeEventListener("resize", updateAnchor)
       window.visualViewport?.removeEventListener("scroll", updateAnchor)
     }
-  }, [open, returnFocusRef])
+  }, [returnFocusRef])
 
   React.useEffect(() => {
-    if (!open) return undefined
     const dialog = dialogRef.current
     const focusable = () => Array.from(dialog?.querySelectorAll<HTMLElement>("a[href], button:not([disabled])") ?? [])
     focusable()[0]?.focus()
@@ -139,9 +155,7 @@ export function QuickActionSpeedDial({
 
     document.addEventListener("keydown", handleKeyDown)
     return () => document.removeEventListener("keydown", handleKeyDown)
-  }, [onOpenChange, open, returnFocusRef])
-
-  if (!open) return null
+  }, [onOpenChange, returnFocusRef])
 
   return (
     <div
@@ -169,7 +183,7 @@ export function QuickActionSpeedDial({
               {group.actions.map((action) => {
                 const Icon = quickActionIcons[action.icon as keyof typeof quickActionIcons] ?? Settings2
                 const href = action.id === "customize_quick_actions"
-                  ? getAccountTabHref("app-settings", getSettingsReturnPath(pathname))
+                  ? getAccountTabHref("app-settings", settingsOrigin)
                   : action.href
 
                 return (

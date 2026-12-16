@@ -619,6 +619,7 @@ export function CalendarOperatorTopBar({
       <QuickActionSpeedDial
         isSignedIn={Boolean(user)}
         onboarding={user?.quickActionOnboarding}
+        calendarPracticeMenus={calendarPracticeMenus}
         open={quickActionsOpen}
         onOpenChange={setQuickActionsOpen}
         returnFocusRef={quickActionButtonRef}

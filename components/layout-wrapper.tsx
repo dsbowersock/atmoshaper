@@ -96,7 +96,7 @@ export function LayoutWrapper({
           {children}
         </div>
       </div>
-      {routeShowsMobileMainBar && <MobileMainBar user={user} />}
+      {routeShowsMobileMainBar && <MobileMainBar user={user} calendarPracticeMenus={navigation.calendarPracticeMenus} />}
       <MusicMiniPlayer placement={musicPlayerPlacement} />
       {/* Only the quick-guide controller resets on navigation, not shared media. */}
       <BreathingQuickAccess key={pathname} onBreathingPage={isBreathingWorkspaceRoute} />

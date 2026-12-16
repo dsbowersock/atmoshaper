@@ -9,6 +9,7 @@ import {
   CreditCard,
   FileCheck2,
   KeyRound,
+  Pause,
   ReceiptText,
   Search,
   Settings2,
@@ -19,6 +20,7 @@ import { filterAccountPageGroups, getAccountTabHref, getSettingsEntryHref } from
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { useMusic } from "@/components/providers/music-provider"
 
 const sectionIcons = { BadgeCheck, CreditCard, FileCheck2, KeyRound, ReceiptText, Settings2, UserRound }
 
@@ -44,6 +46,20 @@ type AccountSettingsShellProps = {
   returnPath: string
 }
 
+/** Keeps the shared station transport within reach while Settings owns the screen. */
+function SettingsPauseControl() {
+  const { activePlaybackKind, playbackState, pauseCurrent } = useMusic()
+  if (activePlaybackKind !== "station" || playbackState !== "playing") return null
+
+  return (
+    <div className="col-span-full flex justify-end border-t border-border bg-card px-5 pb-[max(0.5rem,var(--ml-safe-bottom))] pt-2">
+      <Button type="button" variant="outline" onClick={() => void pauseCurrent()}>
+        <Pause aria-hidden="true" />Pause
+      </Button>
+    </div>
+  )
+}
+
 export function AccountSettingsShell({
   children,
   notice,
@@ -57,22 +73,35 @@ export function AccountSettingsShell({
   const indexTitleRef = React.useRef<HTMLHeadingElement>(null)
   const detailTitleRef = React.useRef<HTMLHeadingElement>(null)
   const navigationFocus = React.useRef<"index" | "detail" | null>(null)
+  const previousPane = React.useRef({ sectionId: section.id, showMobileIndex })
   const filteredGroups = filterAccountPageGroups(query, groups)
 
   // Follow navigation once the destination exists, so keyboard users can
   // continue from its heading and the detail scroll position resets.
   React.useEffect(() => {
-    const target = navigationFocus.current === "index" ? indexTitleRef.current
-      : navigationFocus.current === "detail" ? detailTitleRef.current
+    const indexTitle = indexTitleRef.current
+    const detailTitle = detailTitleRef.current
+    const previous = previousPane.current
+    previousPane.current = { sectionId: section.id, showMobileIndex }
+    const target = navigationFocus.current === "index" ? indexTitle
+      : navigationFocus.current === "detail" ? detailTitle
       : null
     navigationFocus.current = null
-    if (target) target.focus()
+    if (target) {
+      target.focus()
+    } else if (previous.sectionId !== section.id || previous.showMobileIndex !== showMobileIndex) {
+      // Browser history skips Link callbacks. Move focus only when the
+      // responsive layout displays one pane and the route has changed.
+      const visibleTitle = showMobileIndex ? indexTitle : detailTitle
+      const otherTitle = showMobileIndex ? detailTitle : indexTitle
+      if (otherTitle?.getClientRects().length === 0) visibleTitle?.focus()
+    }
   }, [section.id, showMobileIndex])
 
   // Settings buttons need an outline because the ghost style suppresses the shared button ring.
   return (
     <div
-      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] md:grid-cols-[15.5rem_minmax(0,1fr)]
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] md:grid-cols-[15.5rem_minmax(0,1fr)]
         [&_.ml-button-press-motion:focus-visible]:outline-2
         [&_.ml-button-press-motion:focus-visible]:outline-offset-2
         [&_.ml-button-press-motion:focus-visible]:outline-ring"
@@ -176,6 +205,7 @@ export function AccountSettingsShell({
           {children}
         </div>
       </section>
+      <SettingsPauseControl />
     </div>
   )
 }

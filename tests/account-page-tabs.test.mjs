@@ -19,6 +19,8 @@ import {
   filterAccountPageGroups,
   formatAccountDate,
   getAccountTabHref,
+  getCalendarSettingsOrigin,
+  getSettingsCategoryGroups,
   getSettingsReturnPath,
   selectAccountTab,
 } from "../lib/account-page.js"
@@ -386,6 +388,19 @@ describe("Account page tab model", () => {
     }
   })
 
+  it("captures only available practices and a single root Calendar practice setup selector", () => {
+    const practiceMenus = [{ practiceId: "first" }, { practiceId: "second" }]
+    const params = new URLSearchParams("practice=second&setup=practice&date=2026-12-03")
+    assert.equal(getCalendarSettingsOrigin("/calendar/booking", params, practiceMenus), "/calendar/booking?practice=second")
+    assert.equal(getCalendarSettingsOrigin("/calendar/booking", params, practiceMenus.slice(0, 1)), "/calendar/booking")
+    assert.equal(getCalendarSettingsOrigin("/calendar", new URLSearchParams("setup=practice&date=2026-12-03")), "/calendar?setup=practice")
+    assert.equal(getSettingsReturnPath("/calendar?setup=practice&date=2026-12-03#private"), "/calendar?setup=practice")
+    assert.equal(getSettingsReturnPath("/calendar/booking?setup=practice"), "/calendar/booking")
+    assert.equal(getSettingsReturnPath("/calendar?setup=practice&setup=practice"), "/calendar")
+    assert.equal(getSettingsReturnPath("/calendar?setup=complete"), "/calendar")
+    assert.equal(getSettingsReturnPath("/calendar?setup=independent"), "/calendar")
+  })
+
   it("formats account dates with a stable ISO calendar date", () => {
     assert.equal(formatAccountDate(new Date("2026-05-18T14:30:00.000Z")), "2026-05-18")
   })
@@ -587,10 +602,20 @@ describe("Account page tab model", () => {
     )
   })
 
-  it("filters available account navigation by label and description", () => {
+  it("filters available account navigation by displayed group, section, and description", () => {
+    const signedInGroups = getSettingsCategoryGroups(true)
+    const guestGroups = getSettingsCategoryGroups(false)
     assert.deepEqual(
-      filterAccountPageGroups("billing").flatMap((group) => group.items.map((item) => item.id)),
-      ["membership"],
+      filterAccountPageGroups("  GENERAL ", signedInGroups).flatMap((group) => group.items.map((item) => item.id)),
+      ["overview", "app-settings"],
+    )
+    assert.deepEqual(
+      filterAccountPageGroups("general", guestGroups).flatMap((group) => group.items.map((item) => item.id)),
+      ["app-settings"],
+    )
+    assert.deepEqual(
+      filterAccountPageGroups("billing", signedInGroups).flatMap((group) => group.items.map((item) => item.id)),
+      ["membership", "orders-invoices"],
     )
     assert.deepEqual(
       filterAccountPageGroups("sidebar position").flatMap((group) => group.items.map((item) => item.id)),

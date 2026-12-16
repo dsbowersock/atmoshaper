@@ -252,6 +252,7 @@ export function SignInMethodsPanel({
         />
         <SettingsCompactRow
           title="Google"
+          labelId="security-google-method"
           trailing={<span className="text-sm text-muted-foreground">{googleAccountLinked ? "Linked" : "Not linked"}</span>}
           className="px-0"
         />

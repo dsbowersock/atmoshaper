@@ -28,3 +28,15 @@ All three tickets depend on #269. Bookkeeping and code integration must preserve
 ## Integration verification
 
 Run repository lint, typecheck, unit tests, build, and affected Playwright journeys. Obtain independent Codex and CodeRabbit coverage with the base, head, covered paths, and any correction delta recorded as described in the review wiki. Use one ready-for-review pull request with closing references to #267 and #268–#272. Merge, deployment, and production or provider operations require separate authorization.
+
+## Hosted review corrections
+
+Review the grouped follow-up to `e9c15159` for phone history focus, category
+search, the Google status row assertion, and access to Pause while a station
+plays in Settings. Verify both Calendar shortcuts carry a selected available
+practice and that Settings can return to the first-practice setup screen.
+Exercise the rendered journeys with the disposable browser-QA database.
+
+Track Google proof and billing portal return origins with the external callback
+contracts. Track request-bound Booking rules confirmation with the existing
+URL notice pattern and its independent saves.

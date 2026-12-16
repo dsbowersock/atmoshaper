@@ -1259,9 +1259,15 @@ test("phone Settings opens the list, persists layout changes, and exits to the o
   const html = page.locator("html")
   await expect(categories).toBeVisible()
   await expect(heading).toHaveCount(0)
+  const indexHeading = page.getByRole("heading", { name: "Settings", exact: true })
+  await expect(indexHeading).not.toBeFocused()
   await appLayout.click()
   await expect(heading).toBeFocused()
   await expect(categories).toHaveCount(0)
+  await page.goBack()
+  await expect(indexHeading).toBeFocused()
+  await page.goForward()
+  await expect(heading).toBeFocused()
   await expect(page.getByRole("heading", { name: "Layout and sidebar" })).toBeVisible()
 
   const sidebar = page.getByRole("radiogroup", { name: "Sidebar side" })
@@ -1401,6 +1407,8 @@ test("guest Settings deep links preserve their section and exit to Home without 
 
   await gotoShell(page, "/account?tab=security")
   await expect(page.getByRole("heading", { name: "Security", exact: true })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Security", exact: true })).not.toBeFocused()
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toHaveCount(0)
   await expect(page.getByText("Sign in to manage security", { exact: true })).toBeVisible()
 
   await gotoShell(page, "/account?tab=therapist-defaults&settingsFrom=//invalid.example")
@@ -1422,6 +1430,12 @@ test("Exit Settings returns to the explicitly selected second Calendar practice"
 
   try {
     const fixture = await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    await prisma.userPreference.create({
+      data: {
+        userId: fixture.user.id,
+        appSettings: { onboarding: { quickActions: ["customize_quick_actions"] } },
+      },
+    })
     await prisma.$transaction(practiceIds.map((id, index) => prisma.practice.create({
       data: {
         id,
@@ -1458,10 +1472,61 @@ test("Exit Settings returns to the explicitly selected second Calendar practice"
     await exit.click()
     await expect(page).toHaveURL(`${baseURL}${target}`)
     await expect(practice).toHaveValue(second)
+
+    await gotoShell(page, `/calendar/booking?practice=${second}&date=2026-12-03`)
+    await page.getByRole("button", { name: "Open quick actions" }).click()
+    const customize = page.getByRole("link", { name: "Customize quick actions", exact: true })
+    const bookingTarget = `/calendar/booking?practice=${second}`
+    await expect(customize).toHaveAttribute("href", `/account?tab=app-settings&settingsFrom=${encodeURIComponent(bookingTarget)}`)
+    await customize.click()
+    if (projectName === mobileProject) await back.click()
+    await expect(exit).toHaveAttribute("href", bookingTarget)
+    await exit.click()
+    await expect(page).toHaveURL(`${baseURL}${bookingTarget}`)
   } finally {
     await prisma.practice.deleteMany({ where: { id: { in: practiceIds } } })
     await removeSignedInUserFixture(projectName, owner)
   }
+})
+
+test("Exit Settings returns to Calendar practice setup when a first practice is being created", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Calendar Settings requires the approved disposable browser-QA database.")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-calendar-setup"
+  const target = "/calendar?setup=practice"
+  try {
+    await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    await gotoShell(page, `${target}&date=2026-12-03`)
+    const practiceSetup = page.getByRole("heading", { name: "Create a practice calendar" })
+    await expect(practiceSetup).toBeVisible()
+    await openAccountMenu(page)
+    await page.getByRole("menuitem", { name: "Site Settings" }).click()
+    const exit = page.getByRole("link", { name: "Exit Settings" })
+    await expect(exit).toHaveAttribute("href", target)
+    await exit.click()
+    await expect(page).toHaveURL(`${baseURL}${target}`)
+    await expect(practiceSetup).toBeVisible()
+  } finally {
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
+test("Settings can pause an already playing station without opening the navigation shell", async ({ page }) => {
+  await installInterruptionNoticeMediaFakes(page)
+  const player = await startProofDrone(page)
+  await expect(player).toHaveAttribute("data-playback-state", "playing")
+
+  await openAccountMenu(page)
+  await page.getByRole("menuitem", { name: "Site Settings" }).click()
+  const pause = page.getByRole("button", { name: "Pause", exact: true })
+  await expect(pause).toBeVisible()
+  await expect(player).toHaveCount(0)
+  await expect(page.getByTestId("account-menu-trigger")).toHaveCount(0)
+  await pause.click()
+  await expect(pause).toHaveCount(0)
+  await page.getByRole("link", { name: "Exit Settings" }).click()
+  await expect(page).toHaveURL(/\/music$/)
+  await expect(player).toHaveAttribute("data-playback-state", "paused")
 })
 
 test("signed-in Settings shortcuts expose available categories and retain a theme choice", async ({ context, page, baseURL }, testInfo) => {
@@ -1485,6 +1550,10 @@ test("signed-in Settings shortcuts expose available categories and retain a them
       await expect(categories.getByRole("heading", { name, exact: true })).toBeVisible()
     }
     const search = page.getByRole("searchbox", { name: "Search settings" })
+    await search.fill("General")
+    await expect(categories.getByRole("link", { name: "App layout", exact: true })).toBeVisible()
+    await expect(categories.getByRole("link", { name: "Overview", exact: true })).toBeVisible()
+    await expect(categories.getByRole("link", { name: "Security", exact: true })).toHaveCount(0)
     await search.fill("SECURITY")
     await expect(categories.getByRole("link", { name: "Security", exact: true })).toBeVisible()
     await expect(categories.getByRole("link", { name: "Profile" })).toHaveCount(0)

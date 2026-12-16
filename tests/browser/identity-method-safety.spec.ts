@@ -306,7 +306,8 @@ test.describe("private identity-method journeys", () => {
     await confirm.dblclick()
     await expect(page).toHaveURL("/account?tab=security")
     await expect(page.getByRole("heading", { name: "Sign-in methods" })).toBeVisible()
-    const googleMethod = page.getByText("Google", { exact: true }).locator("..")
+    const methods = page.getByRole("region", { name: "Sign-in methods", exact: true })
+    const googleMethod = methods.getByRole("group", { name: "Google", exact: true })
     await expect(googleMethod.getByText("Linked", { exact: true })).toBeVisible()
   })
 

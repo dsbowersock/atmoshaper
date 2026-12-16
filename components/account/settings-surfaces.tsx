@@ -87,21 +87,23 @@ export function SettingsSectionSeparator() {
 export function SettingsCompactRow({
   icon,
   title,
+  labelId,
   description,
   trailing,
   className,
 }: {
   icon?: React.ReactNode
   title: string
+  labelId?: string
   description?: string
   trailing?: React.ReactNode
   className?: string
 }) {
   return (
-    <div className={cn("flex items-center gap-3 px-4 py-3", className)}>
+    <div role={labelId ? "group" : undefined} aria-labelledby={labelId} className={cn("flex items-center gap-3 px-4 py-3", className)}>
       {icon ? <span className="flex size-9 shrink-0 items-center justify-center rounded-md border border-border/70 text-primary">{icon}</span> : null}
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-medium">{title}</span>
+        <span id={labelId} className="block text-sm font-medium">{title}</span>
         {description ? <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span> : null}
       </span>
       {trailing}

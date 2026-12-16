@@ -808,7 +808,7 @@ describe("App settings helpers", () => {
     assert.match(sidebarSource, /visibleControl\?\.focus\(\)/)
     assert.match(mainBarSource, /ml-mobile-main-bar pointer-events-auto/)
     assert.match(mainBarSource, /data-sidebar-open=\{isMobile && openMobile \? "true" : "false"\}/)
-    assert.match(layoutSource, /<MobileMainBar user=\{user\} \/>\}[\s\S]*<MusicMiniPlayer/)
+    assert.match(layoutSource, /<MobileMainBar\b[^>]*user=\{user\}[^>]*\/>\}[\s\S]*<MusicMiniPlayer/)
     assert.match(sheetSource, /overlayClassName\?: string/)
     assert.match(sidebarSource, /ml-mobile-sidebar-overlay pointer-events-none backdrop-blur-sm/)
     assert.match(sidebarSource, /ml-mobile-sidebar-sheet/)

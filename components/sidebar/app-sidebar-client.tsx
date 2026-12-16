@@ -83,7 +83,7 @@ import {
 import { useSidebarCalendarContext } from "@/components/sidebar/sidebar-calendar-provider"
 import { calendarNavigationHref, selectedCalendarPractice } from "@/lib/calendar-practice-navigation"
 import { isNavigationRouteActive, selectCalendarPracticeMenu } from "@/lib/navigation"
-import { getAccountTabHref, getSettingsEntryHref, getSettingsReturnPath } from "@/lib/account-page"
+import { getAccountTabHref, getCalendarSettingsOrigin, getSettingsEntryHref, getSettingsReturnPath, isCalendarSettingsOrigin } from "@/lib/account-page"
 import { shouldExpandSidebarFromRail } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
 
@@ -618,7 +618,7 @@ type AccountMenuProps = {
 
 /** Reads the Calendar query behind Suspense to keep other tool menus pathname-only. */
 function AccountMenu(props: AccountMenuProps & { calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"] }) {
-  if (props.pathname !== "/calendar" && !props.pathname.startsWith("/calendar/")) {
+  if (!isCalendarSettingsOrigin(props.pathname)) {
     return <AccountMenuContent {...props} />
   }
 
@@ -632,9 +632,8 @@ function AccountMenu(props: AccountMenuProps & { calendarPracticeMenus: SidebarN
 function CalendarAccountMenu({ calendarPracticeMenus, ...props }: AccountMenuProps & {
   calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"]
 }) {
-  const selectedPractice = selectedCalendarPractice(props.pathname, useSearchParams())
-  const practice = selectedPractice && selectCalendarPracticeMenu(calendarPracticeMenus ?? [], selectedPractice)?.practiceId
-  return <AccountMenuContent {...props} origin={calendarNavigationHref(props.pathname, practice)} />
+  const origin = getCalendarSettingsOrigin(props.pathname, useSearchParams(), calendarPracticeMenus)
+  return <AccountMenuContent {...props} origin={origin} />
 }
 
 function AccountMenuContent({
