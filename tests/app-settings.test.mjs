@@ -833,7 +833,7 @@ describe("App settings helpers", () => {
     const sidebarSource = readFileSync(new URL("../components/sidebar/app-sidebar-client.tsx", import.meta.url), "utf8")
 
     assert.match(sidebarSource, /const siteSettingsRoute = accountRoutes\.find\(\(route\) => route\.id === "settings"\)/)
-    assert.match(sidebarSource, /<DropdownMenuItem[\s\S]*href=\{siteSettingsRoute\.href\}[\s\S]*Site Settings/)
+    assert.match(sidebarSource, /<DropdownMenuItem[\s\S]*href=\{getSettingsEntryHref\(settingsOrigin\)\}[\s\S]*Site Settings/)
   })
 
   it("keeps the mobile main bar controls styled as physical buttons", () => {

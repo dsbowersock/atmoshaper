@@ -28,9 +28,8 @@ import { BackgroundCommercePanel } from "@/components/account/BackgroundCommerce
 import { BackgroundSubscriptionPanel } from "@/components/account/BackgroundSubscriptionPanel"
 import { backgroundSubscriptionConfig } from "@/lib/background-subscription/config"
 import { PendingSubmissionForm, PendingSubmitButton } from "@/components/forms/pending-submission-form"
-import { accountPageGroups, accountPageTabs, formatAccountDate, selectAccountTab } from "@/lib/account-page"
-import { normalizeSessionRoleAssignments } from "@/lib/account-role-assignments"
-import { getAccountSurfaceData, sessionHasActiveMembershipBenefits } from "@/lib/account-surface-data"
+import { accountPageTabs, formatAccountDate, getAccountTabHref, getSettingsCategoryGroups, getSettingsReturnPath, selectAccountTab } from "@/lib/account-page"
+import { getAccountSurfaceData } from "@/lib/account-surface-data"
 import { BILLING_PORTAL_DESTINATIONS } from "@/lib/billing-portal-destinations"
 import { getLegalDocumentByKey, legalDocumentAcceptanceId } from "@/lib/legal-documents"
 import { US_MASSAGE_JURISDICTIONS } from "@/lib/license-verification"
@@ -47,13 +46,12 @@ import {
   settingsSurfaceClassName,
 } from "@/components/account/settings-surfaces"
 import { MembershipPricingCards } from "@/components/membership/pricing-cards"
-import { AppNotice, AppPageShell } from "@/components/ui/app-surface"
+import { AppNotice } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader } from "@/components/ui/loader"
-import { TabsContent } from "@/components/ui/tabs"
 
 type AccountPageProps = {
   searchParams?: Promise<{
@@ -65,7 +63,9 @@ type AccountPageProps = {
     portal?: string
     profile?: string
     reauth?: string
+    settingsFrom?: string
     tab?: string
+    view?: string
   }>
 }
 
@@ -128,14 +128,6 @@ function normalizeAccountReturnState(params: {
   return { kind: null, notice: {} }
 }
 
-type AccountPageTab = {
-  id: string
-  label: string
-  description: string
-}
-
-const typedAccountPageTabs = accountPageTabs as AccountPageTab[]
-
 export default async function AccountPage({ searchParams }: AccountPageProps) {
   const params = await searchParams
   const googleReauthReturnHint = twoFactorGoogleReauthReturnHint(params?.reauth)
@@ -147,158 +139,37 @@ export default async function AccountPage({ searchParams }: AccountPageProps) {
     legal: params?.legal,
     portal: params?.portal,
   })
-  const showMobileIndexFirst = !params?.tab && !params?.billing && !params?.checkout && !params?.credential && !params?.legal && !params?.portal && !params?.profile
-
-  if (!session?.user?.id) {
-    return (
-      <AccountShell>
-        <AccountNotice {...returnState.notice} returnKind={returnState.kind} />
-        <AccountSettingsShell
-          defaultValue={defaultTab}
-          groups={accountPageGroups}
-          itemStatuses={signedOutAccountItemStatuses}
-          showMobileIndexFirst={showMobileIndexFirst}
-          user={{
-            name: "Guest",
-            email: "Local settings available",
-            image: null,
-          }}
-        >
-          <TabsContent value="overview" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="overview" />
-            <SignedOutAccountPrompt title="Sign in to sync your account" />
-          </TabsContent>
-
-          <TabsContent value="profile" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="profile" />
-            <SignedOutAccountPrompt title="Sign in to manage profile defaults" />
-          </TabsContent>
-
-          <TabsContent value="security" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="security" />
-            <SignedOutAccountPrompt title="Sign in to manage security" />
-          </TabsContent>
-
-          <TabsContent value="credentials" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="credentials" />
-            <SignedOutAccountPrompt title="Sign in to verify credentials" />
-          </TabsContent>
-
-          <TabsContent value="activity" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="activity" />
-            <SignedOutAccountPrompt title="Sign in to review account activity" />
-          </TabsContent>
-
-          <TabsContent value="app-settings" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="app-settings" />
-            <AccountAppSettingsPanel />
-          </TabsContent>
-
-          <TabsContent value="therapist-defaults" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="therapist-defaults" />
-            <LocalTherapistDefaultsPanel />
-          </TabsContent>
-
-          <TabsContent value="sync" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="sync" />
-            <SignedOutAccountPrompt title="Sign in to sync account data" />
-          </TabsContent>
-
-          <TabsContent value="membership" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="membership" />
-            <SignedOutAccountPrompt
-              title="Sign in to manage membership and billing"
-              description="Pricing can be viewed publicly, but checkout, subscription status, and billing portal access require an account."
-              secondaryHref="/pricing"
-              secondaryLabel="View pricing"
-            />
-          </TabsContent>
-
-          <TabsContent value="orders-invoices" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="orders-invoices" />
-            <SignedOutAccountPrompt title="Sign in to review orders and purchases" />
-          </TabsContent>
-
-          <TabsContent value="tools" className="flex flex-col gap-5">
-            <TabPanelIntro tabId="tools" />
-            <SignedOutAccountPrompt title="Sign in to use account tools" />
-          </TabsContent>
-        </AccountSettingsShell>
-      </AccountShell>
-    )
-  }
-
-  const roleRows = normalizeSessionRoleAssignments(session.user as AccountSessionUser) as Array<{ role: AccountRole; status: VerificationStatus }>
-  const roleLabels = roleRows.map((roleRow) => roleRow.role).sort()
-  const canManageAnatomy = Boolean(session.user.capabilities?.canManageAnatomyContent)
-  // Account status uses the aggregate feature-key claim; a permanently owned
-  // background does not imply that membership benefits are currently active.
-  const hasActiveMembershipBenefits = sessionHasActiveMembershipBenefits(session.user as AccountSessionUser)
-  const accountDisplayName = session.user.name || session.user.email || `${PUBLIC_PRODUCT_IDENTITY.name} account`
-  const roleSummary = roleLabels.length > 0 ? roleLabels.map(formatRole).join(", ") : "User"
-  const accountItemStatuses = {
-    overview: "Summary",
-    profile: "Defaults",
-    security: session.user.twoFactorEnabled ? "2FA enabled" : "2FA available",
-    credentials: roleSummary,
-    activity: "Account history",
-    sync: "Local-first",
-    accessibility: "Coming later",
-    notifications: "Coming later",
-    "app-settings": "Theme and layout",
-    "therapist-defaults": "Local defaults",
-    "practice-profile": "Coming later",
-    people: "Coming later",
-    "calendar-availability": "Open calendar",
-    tools: canManageAnatomy ? "Anatomy browser" : "Feedback",
-    membership: hasActiveMembershipBenefits ? "Paid features active" : "Billing",
-    "orders-invoices": "Purchases",
-  }
-  const accountSummaryLinks = [
-    {
-      id: "security",
-      label: "Security",
-      value: session.user.twoFactorEnabled ? "2FA enabled" : "2FA available",
-    },
-    {
-      id: "membership",
-      label: "Membership",
-      value: hasActiveMembershipBenefits ? "Benefits active" : "Review plans",
-    },
-    {
-      id: "credentials",
-      label: "Roles",
-      value: roleSummary,
-    },
-    {
-      id: "sync",
-      label: "Data",
-      value: "Local-first only",
-    },
-  ]
+  const signedInUser = session?.user?.id ? session.user : null
+  const returnPath = getSettingsReturnPath(params?.settingsFrom)
+  const section = accountPageTabs.find(({ id }) => id === defaultTab) ?? accountPageTabs[0]
+  const showMobileIndex = params?.view === "categories" && defaultTab === "app-settings"
+  const notice = signedInUser && returnState.kind
+    ? <MembershipReturnStatus kind={returnState.kind} />
+    : returnState.kind || Object.keys(returnState.notice).length > 0
+      ? <AccountNotice {...returnState.notice} returnKind={returnState.kind} />
+      : null
 
   return (
-    <AccountShell>
-      <AccountNotice {...returnState.notice} />
-      {returnState.kind ? <MembershipReturnStatus kind={returnState.kind} /> : null}
-
-      <AccountSettingsShell
-        defaultValue={defaultTab}
-        groups={accountPageGroups}
-        itemStatuses={accountItemStatuses}
-        showMobileIndexFirst={showMobileIndexFirst}
-        summaryLinks={accountSummaryLinks}
-        user={{
-          name: accountDisplayName,
-          email: session.user.email ?? "Signed in",
-          image: session.user.image,
-        }}
-      >
-        <Suspense fallback={<AccountTabLoading tabId={defaultTab} />}>
-          <ActiveAccountTab tabId={defaultTab} userId={session.user.id} sessionUser={session.user as AccountSessionUser} googleReauthReturnHint={googleReauthReturnHint} backgroundBilling={params?.backgroundBilling} />
+    <AccountSettingsShell
+      section={section}
+      groups={getSettingsCategoryGroups(Boolean(signedInUser))}
+      returnPath={returnPath}
+      showMobileIndex={showMobileIndex}
+      notice={notice}
+    >
+      {signedInUser ? (
+        <Suspense fallback={<AccountTabLoading />}>
+          <ActiveAccountTab
+            tabId={defaultTab}
+            userId={signedInUser.id}
+            sessionUser={signedInUser as AccountSessionUser}
+            googleReauthReturnHint={googleReauthReturnHint}
+            backgroundBilling={params?.backgroundBilling}
+            returnPath={returnPath}
+          />
         </Suspense>
-      </AccountSettingsShell>
-    </AccountShell>
+      ) : <SignedOutAccountTab tabId={defaultTab} returnPath={returnPath} />}
+    </AccountSettingsShell>
   )
 }
 
@@ -319,17 +190,42 @@ type AccountSessionUser = {
   twoFactorEnabled?: boolean
 }
 
-function AccountTabLoading({ tabId }: { tabId: string }) {
+function AccountTabLoading() {
   return (
-    <TabsContent value={tabId} className="space-y-5">
-      <TabPanelIntro tabId={tabId} />
-      <SettingsSurface title="Loading account section" description="Preparing this account section.">
-        <div className="flex min-h-20 items-center justify-center">
-          <Loader label="Loading account section" />
-        </div>
-      </SettingsSurface>
-    </TabsContent>
+    <SettingsSurface title="Loading account section" description="Preparing this account section.">
+      <div className="flex min-h-20 items-center justify-center">
+        <Loader label="Loading account section" />
+      </div>
+    </SettingsSurface>
   )
+}
+
+const signedOutAccountPrompts: Record<string, string> = {
+  overview: "Sign in to sync your account",
+  profile: "Sign in to manage profile defaults",
+  security: "Sign in to manage security",
+  credentials: "Sign in to verify credentials",
+  activity: "Sign in to review account activity",
+  sync: "Sign in to sync account data",
+  "orders-invoices": "Sign in to review orders and purchases",
+  tools: "Sign in to use account tools",
+}
+
+/** Keeps guarded direct links useful while the guest index shows usable settings. */
+function SignedOutAccountTab({ tabId, returnPath }: { tabId: string; returnPath: string }) {
+  if (tabId === "app-settings") return <AccountAppSettingsPanel returnPath={returnPath} />
+  if (tabId === "therapist-defaults") return <LocalTherapistDefaultsPanel />
+  if (tabId === "membership") {
+    return (
+      <SignedOutAccountPrompt
+        title="Sign in to manage membership and billing"
+        description="Pricing can be viewed publicly, but checkout, subscription status, and billing portal access require an account."
+        secondaryHref="/pricing"
+        secondaryLabel="View pricing"
+      />
+    )
+  }
+  return <SignedOutAccountPrompt title={signedOutAccountPrompts[tabId] ?? signedOutAccountPrompts.overview} />
 }
 
 async function ActiveAccountTab({
@@ -338,12 +234,14 @@ async function ActiveAccountTab({
   sessionUser,
   googleReauthReturnHint,
   backgroundBilling,
+  returnPath,
 }: {
   tabId: string
   userId: string
   sessionUser: AccountSessionUser
   googleReauthReturnHint: TwoFactorGoogleReauthPurpose | null
   backgroundBilling?: string
+  returnPath: string
 }) {
   if (tabId === "profile") {
     return <ProfileTab userId={userId} sessionUser={sessionUser} />
@@ -362,21 +260,11 @@ async function ActiveAccountTab({
   }
 
   if (tabId === "app-settings") {
-    return (
-      <TabsContent value="app-settings" className="flex flex-col gap-5">
-        <TabPanelIntro tabId="app-settings" />
-        <AccountAppSettingsPanel />
-      </TabsContent>
-    )
+    return <AccountAppSettingsPanel returnPath={returnPath} />
   }
 
   if (tabId === "therapist-defaults") {
-    return (
-      <TabsContent value="therapist-defaults" className="flex flex-col gap-5">
-        <TabPanelIntro tabId="therapist-defaults" />
-        <LocalTherapistDefaultsPanel />
-      </TabsContent>
-    )
+    return <LocalTherapistDefaultsPanel />
   }
 
   if (tabId === "sync") {
@@ -384,7 +272,7 @@ async function ActiveAccountTab({
   }
 
   if (tabId === "membership") {
-    return <MembershipTab userId={userId} sessionUser={sessionUser} />
+    return <MembershipTab userId={userId} sessionUser={sessionUser} returnPath={returnPath} />
   }
 
   if (tabId === "orders-invoices") {
@@ -395,15 +283,23 @@ async function ActiveAccountTab({
     return <ToolsTab sessionUser={sessionUser} />
   }
 
-  return <OverviewTab userId={userId} sessionUser={sessionUser} />
+  return <OverviewTab userId={userId} sessionUser={sessionUser} returnPath={returnPath} />
 }
 
-async function OverviewTab({ userId, sessionUser }: { userId: string; sessionUser: AccountSessionUser }) {
+function AccountIdentity({ user }: { user: AccountSessionUser }) {
+  return (
+    <span className="block space-y-0.5 break-words">
+      <span className="block font-medium text-foreground">{user.name || `${PUBLIC_PRODUCT_IDENTITY.name} account`}</span>
+      {user.email && <span className="block">{user.email}</span>}
+    </span>
+  )
+}
+
+async function OverviewTab({ userId, sessionUser, returnPath }: { userId: string; sessionUser: AccountSessionUser; returnPath: string }) {
   const data = await getAccountSurfaceData("overview", userId, sessionUser)
 
   return (
-    <TabsContent value="overview" className="space-y-5">
-      <TabPanelIntro tabId="overview" />
+    <div className="space-y-5">
 
       <Card id="account-summary" className={settingsSurfaceClassName}>
         <CardHeader>
@@ -411,7 +307,7 @@ async function OverviewTab({ userId, sessionUser }: { userId: string; sessionUse
             <UserRound className="h-5 w-5 text-brand-orange" aria-hidden="true" />
             Account summary
           </CardTitle>
-          <CardDescription>Current account status across learning, templates, security, and feature access.</CardDescription>
+          <CardDescription><AccountIdentity user={sessionUser} /></CardDescription>
         </CardHeader>
         <CardContent>
           <div className="grid gap-3 md:grid-cols-3">
@@ -432,25 +328,25 @@ async function OverviewTab({ userId, sessionUser }: { userId: string; sessionUse
         </CardHeader>
         <CardContent className="grid gap-3 md:grid-cols-2">
           <AccountActionLink
-            href="/account?tab=security"
+            href={getAccountTabHref("security", returnPath)}
             icon={<Shield className="h-4 w-4" aria-hidden="true" />}
             title="Review security"
             description={sessionUser.twoFactorEnabled ? "2FA is enabled. Review sign-in methods or backup codes." : "Add 2FA and confirm sign-in methods."}
           />
           <AccountActionLink
-            href="/account?tab=membership"
+            href={getAccountTabHref("membership", returnPath)}
             icon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
             title="Manage membership and billing"
             description="Review pricing options, subscription status, and billing portal access."
           />
           <AccountActionLink
-            href="/account?tab=sync"
+            href={getAccountTabHref("sync", returnPath)}
             icon={<FileCheck2 className="h-4 w-4" aria-hidden="true" />}
             title="Sync preferences"
             description="Save safe local settings to your account while clinical data stays local-first."
           />
           <AccountActionLink
-            href="/account?tab=credentials"
+            href={getAccountTabHref("credentials", returnPath)}
             icon={<BadgeCheck className="h-4 w-4" aria-hidden="true" />}
             title="Verify credentials"
             description="Submit license or student enrollment details for role access."
@@ -478,7 +374,7 @@ async function OverviewTab({ userId, sessionUser }: { userId: string; sessionUse
           </div>
         </CardContent>
       </Card>
-    </TabsContent>
+    </div>
   )
 }
 
@@ -494,8 +390,7 @@ async function SecurityTab({
   const data = await getAccountSurfaceData("security", userId, sessionUser)
 
   return (
-    <TabsContent value="security" className="space-y-5">
-      <TabPanelIntro tabId="security" />
+    <div className="space-y-5">
       <div id="security-settings">
         <SecurityPanel
           twoFactorEnabled={Boolean(sessionUser.twoFactorEnabled)}
@@ -504,7 +399,7 @@ async function SecurityTab({
           googleReauthReturnHint={googleReauthReturnHint}
         />
       </div>
-    </TabsContent>
+    </div>
   )
 }
 
@@ -521,11 +416,11 @@ async function ProfileTab({ userId, sessionUser }: { userId: string; sessionUser
   const profile = data.profile
 
   return (
-    <TabsContent value="profile" className="space-y-5">
-      <TabPanelIntro tabId="profile" />
+    <div className="space-y-5">
       <Card id="profile-defaults" className={settingsSurfaceClassName}>
         <CardHeader>
           <CardTitle>Profile defaults</CardTitle>
+          <CardDescription><AccountIdentity user={sessionUser} /></CardDescription>
           <CardDescription>
             These fields can pre-fill your own profile and documentation defaults. Do not enter client-identifying information here.
           </CardDescription>
@@ -565,7 +460,7 @@ async function ProfileTab({ userId, sessionUser }: { userId: string; sessionUser
           </PendingSubmissionForm>
         </CardContent>
       </Card>
-    </TabsContent>
+    </div>
   )
 }
 
@@ -577,8 +472,7 @@ async function CredentialsTab({ userId, sessionUser }: { userId: string; session
   const therapistAgreementId = legalDocumentAcceptanceId(therapistAgreement)
 
   return (
-    <TabsContent value="credentials" className="space-y-5">
-      <TabPanelIntro tabId="credentials" />
+    <div className="space-y-5">
       <Card id="role-verification" className={settingsSurfaceClassName}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -709,7 +603,7 @@ async function CredentialsTab({ userId, sessionUser }: { userId: string; session
           </PendingSubmissionForm>
         </CardContent>
       </Card>
-    </TabsContent>
+    </div>
   )
 }
 
@@ -718,8 +612,7 @@ async function ActivityTab({ userId, sessionUser }: { userId: string; sessionUse
   const data = await getAccountSurfaceData("activity", userId, sessionUser)
 
   return (
-    <TabsContent value="activity" className="space-y-5">
-      <TabPanelIntro tabId="activity" />
+    <div className="space-y-5">
       <Card id="account-activity" className={settingsSurfaceClassName}>
         <CardHeader>
           <CardTitle>Account activity</CardTitle>
@@ -746,11 +639,11 @@ async function ActivityTab({ userId, sessionUser }: { userId: string; sessionUse
           )}
         </CardContent>
       </Card>
-    </TabsContent>
+    </div>
   )
 }
 
-async function MembershipTab({ userId, sessionUser }: { userId: string; sessionUser: AccountSessionUser }) {
+async function MembershipTab({ userId, sessionUser, returnPath }: { userId: string; sessionUser: AccountSessionUser; returnPath?: string }) {
   const data = await getAccountSurfaceData("membership", userId, sessionUser)
   const membershipSummary = data.membershipSummary
   const subscriptions = membershipSummary.subscriptions.filter(({ membershipLevel }) => membershipLevel !== BACKGROUND_SUBSCRIPTION_LEVEL)
@@ -791,8 +684,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
     : []
 
   return (
-    <TabsContent value="membership" className="space-y-5">
-      <TabPanelIntro tabId="membership" />
+    <div className="space-y-5">
       <Card id="membership" className={settingsSurfaceClassName}>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -812,7 +704,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
 
           {showBackgroundBillingLink ? (
             <Button asChild variant="outline">
-              <Link href="/account?tab=orders-invoices">Background subscriptions and purchases</Link>
+              <Link href={getAccountTabHref("orders-invoices", returnPath)}>Background subscriptions and purchases</Link>
             </Button>
           ) : null}
           <div className="rounded-md border border-primary/50 bg-primary/10 p-3 shadow-sm shadow-primary/10">
@@ -921,7 +813,7 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
           </div>
         </CardContent>
       </Card>
-    </TabsContent>
+    </div>
   )
 }
 
@@ -943,8 +835,7 @@ async function BackgroundCommerceTab({
   )
 
   return (
-    <TabsContent value="orders-invoices" className="space-y-5">
-      <TabPanelIntro tabId="orders-invoices" />
+    <div className="space-y-5">
       <BackgroundSubscriptionPanel
         summary={membershipData.membershipSummary}
         verified={Boolean(sessionUser.emailVerified)}
@@ -954,7 +845,7 @@ async function BackgroundCommerceTab({
         data={commerceData.backgroundCommerce}
         subscriberIncludesPremium={subscriberIncludesPremium}
       />
-    </TabsContent>
+    </div>
   )
 }
 
@@ -962,8 +853,7 @@ async function SyncTab({ userId, sessionUser }: { userId: string; sessionUser: A
   const data = await getAccountSurfaceData("sync", userId, sessionUser)
 
   return (
-    <TabsContent value="sync" className="space-y-5">
-      <TabPanelIntro tabId="sync" />
+    <div className="space-y-5">
       <div id="preference-sync">
         <PreferenceSync hasCloudPreferences={Boolean(data.preferences)} />
       </div>
@@ -984,7 +874,7 @@ async function SyncTab({ userId, sessionUser }: { userId: string; sessionUser: A
           </Button>
         </CardContent>
       </Card>
-    </TabsContent>
+    </div>
   )
 }
 
@@ -992,8 +882,7 @@ function ToolsTab({ sessionUser }: { sessionUser: AccountSessionUser }) {
   const canManageAnatomy = Boolean(sessionUser.capabilities?.canManageAnatomyContent)
 
   return (
-    <TabsContent value="tools" className="space-y-5">
-      <TabPanelIntro tabId="tools" />
+    <div className="space-y-5">
       <Card id="anatomy-feedback" className={settingsSurfaceClassName}>
         <CardHeader>
           <CardTitle>Content feedback</CardTitle>
@@ -1037,34 +926,7 @@ function ToolsTab({ sessionUser }: { sessionUser: AccountSessionUser }) {
           <SignOutButton />
         </CardContent>
       </Card>
-    </TabsContent>
-  )
-}
-
-const signedOutAccountItemStatuses = {
-  overview: "Sign in",
-  profile: "Sign in",
-  security: "Sign in",
-  credentials: "Sign in",
-  activity: "Sign in",
-  "app-settings": "Available",
-  "therapist-defaults": "Local only",
-  sync: "Sign in",
-  accessibility: "Coming later",
-  notifications: "Coming later",
-  membership: "Sign in",
-  "orders-invoices": "Sign in",
-  "practice-profile": "Coming later",
-  people: "Coming later",
-  "calendar-availability": "Open calendar",
-  tools: "Sign in",
-}
-
-function AccountShell({ children }: { children: React.ReactNode }) {
-  return (
-    <AppPageShell title="Account">
-        {children}
-    </AppPageShell>
+    </div>
   )
 }
 
@@ -1095,21 +957,6 @@ function SignedOutAccountPrompt({
         ) : null}
       </div>
     </SettingsSurface>
-  )
-}
-
-function TabPanelIntro({ tabId }: { tabId: string }) {
-  const tab = typedAccountPageTabs.find((candidate) => candidate.id === tabId)
-
-  if (!tab) {
-    return null
-  }
-
-  return (
-    <div className={cn(settingsInsetClassName, "p-4")}>
-      <h2 className="text-base font-semibold">{tab.label}</h2>
-      <p className="mt-1 text-sm text-muted-foreground">{tab.description}</p>
-    </div>
   )
 }
 

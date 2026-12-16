@@ -34,6 +34,7 @@ export function LayoutWrapper({
   const { ownerKey } = useAccountShellBootstrap()
   const isCalendarOperatorRoute = pathname === "/calendar" || pathname.startsWith("/calendar/")
   const isCalendarWorkspaceRoute = pathname === "/calendar"
+  const isSettingsRoute = pathname === "/account"
   const isPublicBookingRoute = pathname.startsWith("/book/")
   const isMusicWorkspaceRoute = pathname === "/music"
   const isBreathingWorkspaceRoute = pathname === "/wellness/breathing"
@@ -102,7 +103,9 @@ export function LayoutWrapper({
     </div>
   )
 
-  const content = isCalendarOperatorRoute ? (
+  const content = isSettingsRoute ? (
+    children
+  ) : isCalendarOperatorRoute ? (
     <CalendarOperatorToolbarProvider>{shell}</CalendarOperatorToolbarProvider>
   ) : shell
 

@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import {
   BookOpen,
   Brain,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { getAccountTabHref, getSettingsReturnPath } from "@/lib/account-page"
 import { resolveQuickActionGroups } from "@/lib/quick-actions"
 
 const quickActionIcons = {
@@ -53,6 +55,7 @@ export function QuickActionSpeedDial({
   onOpenChange: (open: boolean) => void
   returnFocusRef: React.RefObject<HTMLButtonElement | null>
 }) {
+  const pathname = usePathname()
   const groups = resolveQuickActionGroups({ signedIn: isSignedIn, onboarding })
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const [anchorStyle, setAnchorStyle] = React.useState<React.CSSProperties | undefined>(undefined)
@@ -165,11 +168,14 @@ export function QuickActionSpeedDial({
               </p>
               {group.actions.map((action) => {
                 const Icon = quickActionIcons[action.icon as keyof typeof quickActionIcons] ?? Settings2
+                const href = action.id === "customize_quick_actions"
+                  ? getAccountTabHref("app-settings", getSettingsReturnPath(pathname))
+                  : action.href
 
                 return (
                   <Link
                     key={action.id}
-                    href={action.href}
+                    href={href}
                     className="group flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                     onClick={() => onOpenChange(false)}
                   >

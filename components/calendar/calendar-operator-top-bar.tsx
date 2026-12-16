@@ -15,6 +15,7 @@ import {
 } from "lucide-react"
 import { useCalendarOperatorToolbarSlot } from "@/components/calendar/calendar-operator-toolbar-context"
 import { CommerceCartTrigger } from "@/components/commerce/CommerceCartTrigger"
+import { getAccountTabHref, getSettingsReturnPath } from "@/lib/account-page"
 import { useResolvedTheme, useSettings } from "@/components/providers/settings-provider"
 import type { SidebarNavigation, SidebarUser } from "@/components/sidebar/app-sidebar-client"
 import { useSidebarCalendarContext } from "@/components/sidebar/sidebar-calendar-provider"
@@ -128,7 +129,7 @@ function routeBreadcrumbs(pathname: string): TopbarBreadcrumb[] {
   }
 
   if (path === "/support") {
-    return [{ label: "Account", href: "/account" }, { label: "User Support" }]
+    return [{ label: "Account", href: getAccountTabHref("overview", getSettingsReturnPath(path)) }, { label: "User Support" }]
   }
 
   if (path === "/login" || path === "/register" || path === "/forgot-password" || path === "/reset-password" || path === "/verify-email") {

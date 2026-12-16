@@ -241,8 +241,8 @@ describe("Account page tab model", () => {
     assert.match(accountPageSource, /MembershipReturnStatus/)
     assert.equal((accountPageSource.match(/<MembershipReturnStatus/g) ?? []).length, 1)
     assert.match(accountPageSource, /<MembershipReturnStatus kind=\{returnState\.kind\} \/>/)
-    assert.equal((accountPageSource.match(/<AccountNotice/g) ?? []).length, 2)
-    assert.equal((accountPageSource.match(/<AccountNotice \{\.\.\.returnState\.notice\} \/>/g) ?? []).length, 1)
+    assert.equal((accountPageSource.match(/<AccountNotice/g) ?? []).length, 1)
+    assert.equal((accountPageSource.match(/<AccountNotice \{\.\.\.returnState\.notice\} returnKind=\{returnState\.kind\} \/>/g) ?? []).length, 1)
     assert.doesNotMatch(accountPageSource, /session_id|CHECKOUT_SESSION_ID/)
   })
 
@@ -411,7 +411,7 @@ describe("Account page tab model", () => {
     assert.doesNotMatch(accountPageSource, /label="Chimer colors"/)
     assert.match(
       accountPageSource,
-      /sessionHasActiveMembershipBenefits\(session\.user as AccountSessionUser\)/,
+      /data\.hasActiveMembershipBenefits/,
     )
   })
 
@@ -565,10 +565,10 @@ describe("Account page tab model", () => {
     )
   })
 
-  it("filters account navigation by label, group, and description", () => {
+  it("filters available account navigation by label and description", () => {
     assert.deepEqual(
       filterAccountPageGroups("billing").flatMap((group) => group.items.map((item) => item.id)),
-      ["membership", "orders-invoices"],
+      ["membership"],
     )
     assert.deepEqual(
       filterAccountPageGroups("sidebar position").flatMap((group) => group.items.map((item) => item.id)),
@@ -595,25 +595,14 @@ describe("Account page tab model", () => {
       ["tools"],
     )
     assert.deepEqual(
-      filterAccountPageGroups("practice").map((group) => group.id),
-      ["practice"],
+      filterAccountPageGroups("notifications"),
+      [],
     )
     assert.deepEqual(
       filterAccountPageGroups("authenticator").flatMap((group) => group.items.map((item) => item.id)),
       ["security"],
     )
     assert.deepEqual(filterAccountPageGroups("not-a-real-setting"), [])
-  })
-
-  it("keeps the signed-in account page led by navigation instead of a duplicate home card", async () => {
-    const [accountPage, accountShell] = await Promise.all([
-      readFile(new URL("../app/account/page.tsx", import.meta.url), "utf8"),
-      readFile(new URL("../app/account/account-settings-shell.tsx", import.meta.url), "utf8"),
-    ])
-
-    assert.doesNotMatch(accountPage, /Account home/)
-    assert.match(accountPage, /summaryLinks=\{accountSummaryLinks\}/)
-    assert.match(accountShell, /aria-label="Account shortcuts"/)
   })
 })
 
@@ -691,13 +680,12 @@ async function renderMembershipTab({
       MembershipPricingCards,
       StatusTile,
       SupporterInterestsPanel,
-      TabPanelIntro,
-      TabsContent,
       backgroundSubscriptionConfig,
       cn,
       formatAccountDate,
       formatMembershipLevel,
       getAccountSurfaceData,
+      getAccountTabHref,
       getPublicLaunchControls,
       resolveMembershipPricingMode,
       sponsorshipEnabled,
@@ -730,12 +718,11 @@ async function renderMembershipTab({
       MembershipPricingCards: passThroughElement("membership-pricing-cards"),
       StatusTile: passThroughElement("status-tile"),
       SupporterInterestsPanel: passThroughElement("supporter-interests"),
-      TabPanelIntro: passThroughElement("tab-panel-intro"),
-      TabsContent: passThroughElement("tabs-content"),
       backgroundSubscriptionConfig: () => ({ checkout: null, portal: null }),
       cn: (...classes) => classes.filter(Boolean).join(" "),
       formatAccountDate,
       formatMembershipLevel: (level) => level,
+      getAccountTabHref,
       getAccountSurfaceData: async () => ({
         pricingCatalog: { id: "pricing-catalog" },
         membershipSummary: {
