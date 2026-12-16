@@ -11,6 +11,12 @@ Start from the verified origin/main revision `02ec13af`. Keep each ticket in an 
 3. Run the existing Playwright browser seam with guest and synthetic signed-in sessions. Cover link entry, search and reset, route fallback, phone Back, return after browsing, preference persistence, and Security form and status presentation. Review both pages on desktop and phone in both themes, including visible keyboard focus and document overflow.
 4. Start the preview on DAKS loopback port 3000. Confirm the Windows forwarding path when accessible. Provide both pages and the steps to try. The owner must explicitly approve the preview before Security is accepted or any remaining ticket starts. Apply requested corrections and repeat affected checks.
 
+The owner explicitly approved App layout and Security at `f5012ba3`.
+Chromium verified both pages at 1280 px and 393 px in light and dark themes,
+including visible keyboard focus and no horizontal overflow. The synthetic
+email sign-in reached the real Security page on DAKS port 3000. The Windows
+tunnel was unverified from DAKS. Repository lint and typecheck passed.
+
 ## Work after visual approval
 
 - [#270](https://github.com/dsbowersock/atmoshaper/issues/270) updates Overview, Profile, Credentials, and Activity. Exercise the Account shortcut, existing deep links, and representative signed-in interactions with their current permissions and feedback.
