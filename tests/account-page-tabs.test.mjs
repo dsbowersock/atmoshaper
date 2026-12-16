@@ -395,15 +395,14 @@ describe("Account page tab model", () => {
       stripeCustomer: { stripeCustomerId: "cus_123" },
     })
     const text = elementText(active)
-    const statusTiles = findElements(
-      active,
-      (element) => element.type === "status-tile",
-    ).map((element) => element.props)
+    const statusList = findElement(active, (element) => element.type === "dl")
+    const terms = findElements(statusList, (element) => element.type === "dt").map(elementText)
+    const values = findElements(statusList, (element) => element.type === "dd").map(elementText)
 
     assert.match(text, /free Chimer color controls apply to every background you can access/i)
     assert.match(text, /every premium background/i)
-    assert.ok(statusTiles.some(({ label, value }) => label === "Premium backgrounds" && value === "Included"))
-    assert.ok(statusTiles.every(({ label }) => label !== "Saved Chimer colors"))
+    assert.equal(values[terms.indexOf("Premium backgrounds")], "Included")
+    assert.ok(!terms.includes("Saved Chimer colors"))
     assert.match(text, /backgrounds bought for \$1 or claimed with a credit remain permanently available/i)
     assert.doesNotMatch(text, /Paid memberships currently unlock Chimer custom colors/)
     assert.doesNotMatch(text, /Basic Chimer remains free/)
@@ -669,19 +668,11 @@ async function renderMembershipTab({
       BACKGROUND_SUBSCRIPTION_LEVEL,
       Button,
       BILLING_PORTAL_DESTINATIONS,
-      Card,
-      CardContent,
-      CardDescription,
-      CardHeader,
-      CardTitle,
-      CreditCard,
       FEATURE_KEYS,
       Link,
       MembershipPricingCards,
-      StatusTile,
       SupporterInterestsPanel,
       backgroundSubscriptionConfig,
-      cn,
       formatAccountDate,
       formatMembershipLevel,
       getAccountSurfaceData,
@@ -689,12 +680,9 @@ async function renderMembershipTab({
       getPublicLaunchControls,
       resolveMembershipPricingMode,
       sponsorshipEnabled,
-      settingsInsetClassName,
-      settingsSurfaceClassName,
     } from "test-dependencies"
   `
   const source = `${imports}\nexport ${membershipTabSource}`
-  const Div = passThroughElement("div")
   const compiledMembershipTab = loadCompiledModule(source, "app/account/membership-tab.test.tsx", {
     "react/jsx-runtime": {
       Fragment: Symbol.for("account-membership-tab-test.fragment"),
@@ -705,21 +693,13 @@ async function renderMembershipTab({
       BACKGROUND_SUBSCRIPTION_LEVEL,
       Button: passThroughElement("button"),
       BILLING_PORTAL_DESTINATIONS,
-      Card: Div,
-      CardContent: Div,
-      CardDescription: Div,
-      CardHeader: Div,
-      CardTitle: Div,
-      CreditCard: passThroughElement("credit-card"),
       FEATURE_KEYS: {
         premiumBackgrounds: "premium_backgrounds",
       },
       Link: passThroughElement("a"),
       MembershipPricingCards: passThroughElement("membership-pricing-cards"),
-      StatusTile: passThroughElement("status-tile"),
       SupporterInterestsPanel: passThroughElement("supporter-interests"),
       backgroundSubscriptionConfig: () => ({ checkout: null, portal: null }),
-      cn: (...classes) => classes.filter(Boolean).join(" "),
       formatAccountDate,
       formatMembershipLevel: (level) => level,
       getAccountTabHref,
@@ -739,8 +719,6 @@ async function renderMembershipTab({
       getPublicLaunchControls: () => ({ supporterCheckoutOpen }),
       resolveMembershipPricingMode,
       sponsorshipEnabled: () => false,
-      settingsInsetClassName: "settings-inset",
-      settingsSurfaceClassName: "settings-surface",
     },
   })
 

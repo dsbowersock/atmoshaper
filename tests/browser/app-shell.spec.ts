@@ -1295,6 +1295,101 @@ test("phone Settings opens the list, persists layout changes, and exits to the o
   )).toEqual(["Use dark theme", ...MAIN_BAR_TOOL_LABELS.slice(0, -1).reverse()])
 })
 
+test("Therapist defaults groups local fields and preserves edits until cleared", async ({ page }) => {
+  await gotoShell(page, "/account?tab=therapist-defaults")
+  const details = page.getByRole("region", { name: "Practice details" })
+  const identifiers = page.getByRole("region", { name: "Professional identifiers" })
+  const fullName = details.getByRole("textbox", { name: "Full name" })
+  const license = identifiers.getByRole("textbox", { name: "License number", exact: true })
+
+  await fullName.fill("Synthetic Therapist")
+  await license.fill("QA-123")
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(fullName).toHaveValue("Synthetic Therapist")
+  await expect(license).toHaveValue("QA-123")
+
+  await page.getByRole("button", { name: "Clear local therapist info" }).click()
+  await expect(fullName).toHaveValue("")
+  await expect(license).toHaveValue("")
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await expect(fullName).toHaveValue("")
+  await expect(license).toHaveValue("")
+})
+
+test("Data & sync reports preference sync and explains the clinical data boundary", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Data & sync requires the approved disposable browser-QA database.")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-271-sync"
+
+  try {
+    await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    await gotoShell(page, "/account?tab=sync")
+    const sync = page.getByRole("region", { name: "Preference sync" })
+    const button = sync.getByRole("button", { name: "Sync local preferences" })
+    const status = sync.getByRole("status")
+
+    // The first visit syncs automatically when the fixture has no cloud preferences.
+    await expect(status).toHaveText("Local preferences synced to your account.")
+    const response = page.waitForResponse((candidate) => (
+      new URL(candidate.url()).pathname === "/api/account/preferences" && candidate.request().method() === "PUT"
+    ))
+    await button.click()
+    expect((await response).ok()).toBe(true)
+    await expect(status).toHaveText("Local preferences synced to your account.")
+
+    await expect(page.getByText(/Notes, intake forms, journals, and range-of-motion data stay/)).toBeVisible()
+    await expect(page.getByRole("link", { name: "Support the clinical sync roadmap" })).toHaveAttribute("href", "/roadmap")
+  } finally {
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
+test("Tools and Billing retain account access, purchase status, and Checkout feedback", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Billing and Tools require the approved disposable browser-QA database.")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-271-billing"
+  const mobile = projectName === mobileProject
+
+  try {
+    await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    const back = page.getByRole("link", { name: "Back to Settings" })
+    const categories = page.getByRole("navigation", { name: "Settings categories" })
+    const billing = categories.getByRole("region", { name: "Billing" })
+
+    await gotoShell(page, "/account?tab=tools")
+    const tools = page.getByRole("region", { name: "Anatomy content" })
+    await expect(tools.getByRole("link", { name: "Flag anatomy content" })).toHaveAttribute("href", "/anatomy/corrections")
+    await expect(tools.getByRole("link", { name: "Open anatomy browser" })).toHaveCount(0)
+    await expect(page.getByRole("region", { name: "Browser session" }).getByRole("button", { name: "Sign out" })).toBeVisible()
+
+    if (mobile) await back.click()
+    await billing.getByRole("link", { name: "Membership & billing" }).click()
+    const membership = page.getByRole("region", { name: "Membership", exact: true })
+    await expect(membership.getByText("Current level")).toBeVisible()
+    await expect(page.getByText("You do not have a paid subscription yet.")).toBeVisible()
+    await expect(page.getByRole("button", { name: "Manage billing account" })).toHaveCount(0)
+    await expect.poll(() => page.getByRole("region", { name: "Membership & billing" }).evaluate(
+      (detail) => detail.scrollWidth <= detail.clientWidth,
+    )).toBe(true)
+
+    if (mobile) await back.click()
+    await billing.getByRole("link", { name: "Orders & purchases" }).click()
+    const credits = page.getByRole("region", { name: "Background credits" })
+    await expect(credits.getByRole("link", { name: "Choose a background" })).toHaveAttribute("href", "/clock?panel=background")
+    const history = page.getByRole("region", { name: "Background purchase history" })
+    await expect(history.getByText("No background orders yet.")).toBeVisible()
+    await expect.poll(() => page.getByRole("region", { name: "Orders & purchases" }).evaluate(
+      (detail) => detail.scrollWidth <= detail.clientWidth,
+    )).toBe(true)
+
+    await gotoShell(page, "/account?tab=orders-invoices&backgroundBilling=cancelled")
+    const notice = page.getByRole("region", { name: "Premium background subscription" }).getByRole("status")
+    await expect(notice).toHaveText("You left Checkout before completing the subscription.")
+  } finally {
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
 test("guest Settings deep links preserve their section and exit to Home without a tool", async ({ page }, testInfo) => {
   await gotoShell(page, "/settings")
   if (testInfo.project.name === mobileProject) {
@@ -1367,6 +1462,106 @@ test("signed-in Settings shortcuts expose available categories and retain a them
     await expect(page.getByRole("heading", { name: "Security", exact: true })).toBeVisible()
     await expect(page.getByRole("heading", { name: "Sign-in methods" })).toBeVisible()
     if (mobile) await expect(categories).toHaveCount(0)
+  } finally {
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
+test("signed-in Account opens Overview and saves Profile without losing the originating tool", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Account settings require the approved disposable browser-QA database.")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-account-profile"
+  const origin = "/tools/business-planner/income"
+  const mobile = projectName === mobileProject
+  const back = page.getByRole("link", { name: "Back to Settings" })
+  const categories = page.getByRole("navigation", { name: "Settings categories" })
+
+  try {
+    const fixture = await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    await gotoShell(page, origin)
+    await openAccountMenu(page)
+    await page.getByRole("menuitem", { name: "Account", exact: true }).click()
+    const overview = page.getByRole("region", { name: "Overview" })
+    await expect(overview.getByRole("heading", { name: "Account summary" })).toBeVisible()
+    await expect(overview.getByText(fixture.user.email, { exact: true })).toBeVisible()
+    if (mobile) await back.click()
+    await categories.getByRole("link", { name: "Profile", exact: true }).click()
+
+    const profile = page.getByRole("region", { name: "Profile", exact: true })
+    await expect(profile.getByText(fixture.user.email, { exact: true })).toBeVisible()
+    const defaults = profile.getByRole("form", { name: "Profile defaults" })
+    await defaults.getByLabel("Display name").fill("Synthetic profile display name")
+    await defaults.getByRole("button", { name: "Save profile" }).click()
+    await expect(page.getByText("Profile saved", { exact: true })).toBeVisible()
+    await expect(defaults.getByLabel("Display name")).toHaveValue("Synthetic profile display name")
+
+    if (mobile) await back.click()
+    await page.getByRole("link", { name: "Exit Settings" }).click()
+    await expect(page).toHaveURL((url) => url.pathname === origin)
+
+    await gotoShell(page, "/account?tab=profile#profile-defaults")
+    await expect(profile.getByRole("heading", { name: "Profile defaults" })).toBeVisible()
+    await expect(defaults.getByLabel("Display name")).toHaveValue("Synthetic profile display name")
+    await gotoShell(page, "/account?tab=overview#account-summary")
+    await expect(overview.getByText(fixture.user.email, { exact: true })).toBeVisible()
+  } finally {
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
+test("signed-in Credentials keeps agreement and pending review feedback for student enrollment", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Credentials require the approved disposable browser-QA database.")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-account-credentials"
+  const origin = "/tools/business-planner/income"
+
+  try {
+    await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    await gotoShell(page, `/account?tab=credentials&settingsFrom=${encodeURIComponent(origin)}#role-verification`)
+    const credentials = page.getByRole("region", { name: "Credentials" })
+    await expect(credentials.getByRole("heading", { name: "Role verification" })).toBeVisible()
+    const request = credentials.getByRole("form", { name: "Request verification" })
+    await request.getByLabel("Credential type").selectOption({ label: "Student enrollment" })
+    await request.getByLabel("License or enrollment identifier").fill("SYNTHETIC-270")
+    await request.getByLabel("Issuing school, board, or agency").fill("Synthetic Training School")
+    await request.getByLabel("Legal first name").fill("Synthetic")
+    await request.getByLabel("Legal last name").fill("Student")
+    const agreement = request.getByRole("checkbox", { name: /I agree to the/ })
+    await expect(agreement).toHaveJSProperty("required", true)
+    await expect(agreement).not.toBeChecked()
+    await agreement.check()
+    await request.getByRole("button", { name: "Request verification" }).click()
+
+    await expect(page.getByText("Verification submitted", { exact: true })).toBeVisible()
+    const recent = credentials.getByRole("region", { name: "Recent verification requests" })
+    await expect(recent.getByRole("heading", { name: "Student Enrollment", exact: true })).toBeVisible()
+    await expect(recent.getByText("Pending", { exact: true })).toBeVisible()
+    if (projectName === mobileProject) await page.getByRole("link", { name: "Back to Settings" }).click()
+    await page.getByRole("link", { name: "Exit Settings" }).click()
+    await expect(page).toHaveURL((url) => url.pathname === origin)
+  } finally {
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
+test("Activity deep links show private account history only when signed in", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Account activity requires the approved disposable browser-QA database.")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-account-activity"
+  const activityHref = "/account?tab=activity#account-activity"
+
+  await gotoShell(page, activityHref)
+  const activity = page.getByRole("region", { name: "Activity", exact: true })
+  await expect(activity.getByText("Sign in to review account activity", { exact: true })).toBeVisible()
+  await expect(activity.getByText("No account activity yet.", { exact: true })).toHaveCount(0)
+
+  try {
+    await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    // Fetch a fresh document after adding the session cookie. An identical link
+    // with a fragment can use same-document navigation and retain guest content.
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await expect(activity.getByRole("heading", { name: "Account activity", exact: true })).toBeVisible()
+    await expect(activity.getByText("No account activity yet.", { exact: true })).toBeVisible()
   } finally {
     await removeSignedInUserFixture(projectName, owner)
   }

@@ -2,11 +2,10 @@
 
 import Link from "next/link"
 import Image from "next/image"
-import { History, ImageIcon, ShoppingCart, WalletCards } from "lucide-react"
 import { useBackgroundCommerce } from "@/components/backgrounds/BackgroundCommerceProvider"
 import { backgroundRegistry } from "@/components/backgrounds/backgroundRegistry"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { SettingsRow } from "@/components/account/settings-surfaces"
 import { formatCommerceAmount } from "@/lib/background-commerce-client.js"
 
 type Ownership = {
@@ -208,7 +207,7 @@ export function BackgroundCommercePanel({
   }
 
   return (
-    <div id="background-commerce" className="space-y-5">
+    <div id="background-commerce" className="space-y-7 md:space-y-8">
       {state.status === "loading" && !live ? (
         <p role="status" className="text-sm text-muted-foreground">Loading current background commerce status...</p>
       ) : null}
@@ -216,64 +215,45 @@ export function BackgroundCommercePanel({
         <p role="alert" className="text-sm text-destructive">{state.error.message}</p>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <WalletCards className="size-5" aria-hidden="true" />
-            Background credits
-          </CardTitle>
-          <CardDescription>
-            Verified accounts receive two initial credits. Redemption creates permanent,
-            non-swappable ownership of one background.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-3xl font-semibold">{creditBalance}</p>
-          <Button asChild variant="outline">
-            <Link href="/clock?panel=background">Choose a background</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <section aria-labelledby="background-credits-heading">
+        <h2 id="background-credits-heading" className="mb-2 text-base font-semibold">Background credits</h2>
+        <div className="border-y border-border">
+          <SettingsRow
+            label={`${creditBalance} ${creditBalance === 1 ? "credit" : "credits"} available`}
+            description="Verified accounts receive two initial credits. Redemption creates permanent, non-swappable ownership of one background."
+          >
+            <Button asChild variant="outline">
+              <Link href="/clock?panel=background">Choose a background</Link>
+            </Button>
+          </SettingsRow>
+        </div>
+      </section>
 
       {subscriberIncludesPremium ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>Premium background access</CardTitle>
-            <CardDescription>
-              Premium backgrounds remain selectable while your access is active. Permanent
-              ownership remains after that access ends.
-            </CardDescription>
-          </CardHeader>
-        </Card>
+        <section aria-labelledby="premium-background-access-heading" className="rounded-lg border border-border bg-muted/40 p-4">
+          <h2 id="premium-background-access-heading" className="text-base font-semibold">Premium background access</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Premium backgrounds remain selectable while your access is active. Permanent ownership remains after that access ends.
+          </p>
+        </section>
       ) : null}
 
       {hasCart ? (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <ShoppingCart className="size-5" aria-hidden="true" />
-              Account cart
-            </CardTitle>
-            <CardDescription>
-              {cart.items.length} {cart.items.length === 1 ? "background" : "backgrounds"} ·{" "}
-              {formatCommerceAmount(cart.subtotalAmount, cart.currency)}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button type="button" onClick={openAccountCart}>Open account cart</Button>
-          </CardContent>
-        </Card>
+        <section aria-labelledby="account-cart-heading">
+          <h2 id="account-cart-heading" className="mb-2 text-base font-semibold">Account cart</h2>
+          <div className="border-y border-border">
+            <SettingsRow label={
+              <>{cart.items.length} {cart.items.length === 1 ? "background" : "backgrounds"} · {formatCommerceAmount(cart.subtotalAmount, cart.currency)}</>
+            }>
+              <Button type="button" onClick={openAccountCart}>Open account cart</Button>
+            </SettingsRow>
+          </div>
+        </section>
       ) : null}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ImageIcon className="size-5" aria-hidden="true" />
-            Permanent backgrounds
-          </CardTitle>
-          <CardDescription>Active permanent access grouped separately from inactive history.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
+      <section aria-labelledby="permanent-backgrounds-heading">
+        <h2 id="permanent-backgrounds-heading" className="mb-3 text-base font-semibold">Permanent backgrounds</h2>
+        <div className="space-y-5">
           {activeOwnerships.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {activeOwnerships.map((ownership) => (
@@ -293,23 +273,17 @@ export function BackgroundCommercePanel({
               </div>
             </section>
           ) : null}
-        </CardContent>
-      </Card>
+        </div>
+      </section>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <History className="size-5" aria-hidden="true" />
-            Background purchase history
-          </CardTitle>
-          <CardDescription>Account references and public order status without payment processor identifiers.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
+      <section aria-labelledby="background-purchase-history-heading">
+        <h2 id="background-purchase-history-heading" className="mb-3 text-base font-semibold">Background purchase history</h2>
+        <div className="space-y-3">
           {orders.length > 0 ? orders.map((order) => (
-            <article key={order.reference} className="grid gap-3 rounded-lg border border-border/70 p-4">
+            <article key={order.reference} className="min-w-0 space-y-3 border-t border-border py-3.5 last:border-b">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-semibold">Order {order.reference}</h3>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-semibold [overflow-wrap:anywhere]">Order {order.reference}</h3>
                   <p className="text-xs text-muted-foreground">{dateLabel(order.createdAt)}</p>
                 </div>
                 <span className="rounded-full border px-2 py-1 text-xs">{orderStatus(order.status)}</span>
@@ -340,7 +314,7 @@ export function BackgroundCommercePanel({
                 <p className="flex justify-between"><span>Tax</span><span>{formatCommerceAmount(order.taxAmount, order.currency)}</span></p>
                 <p className="flex justify-between font-semibold"><span>Total</span><span>{formatCommerceAmount(order.totalAmount, order.currency)}</span></p>
               </div>
-              <Button asChild size="sm" variant="outline" className="w-fit">
+              <Button asChild size="sm" variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal py-1.5 text-left">
                 <Link
                   href={`/support?topic=purchase-background-access&orderReference=${encodeURIComponent(order.reference)}`}
                 >
@@ -352,8 +326,8 @@ export function BackgroundCommercePanel({
             <p className="text-sm text-muted-foreground">No background orders yet.</p>
           )}
           <p className="sr-only">Dispute and Retired states remain visible in inactive history.</p>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   )
 }

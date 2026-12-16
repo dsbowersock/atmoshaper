@@ -1,12 +1,12 @@
 "use client"
 
 import { useId } from "react"
-import { Monitor, Moon, PanelBottom, PanelLeft, PanelRight, PanelTop, Sun, UserRound, Waves } from "lucide-react"
+import { Monitor, Moon, PanelBottom, PanelLeft, PanelRight, PanelTop, Sun, Waves } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
 import { useSettings } from "@/components/providers/settings-provider"
 import { useTherapistSettings } from "@/components/providers/therapist-settings-provider"
 import { cn } from "@/lib/utils"
-import { SettingsSectionSeparator, SettingsSurface } from "@/components/account/settings-surfaces"
+import { SettingsRow } from "@/components/account/settings-surfaces"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -160,75 +160,72 @@ export function LocalTherapistDefaultsPanel() {
   const { settings, updateSettings } = useTherapistSettings()
 
   return (
-    <SettingsSurface
-      id="local-therapist-defaults"
-      title="Local therapist defaults"
-      description="These values stay in this browser and pre-fill documentation fields on this device."
-      icon={<UserRound data-icon="inline-start" aria-hidden="true" />}
-    >
-      <div className="grid gap-5 md:grid-cols-2">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="local-therapist-name">Full name</Label>
-          <Input
-            id="local-therapist-name"
-            value={settings.name}
-            onChange={(event) => updateSettings({ name: event.target.value })}
-          />
+    <div id="local-therapist-defaults" className="space-y-7">
+      <section aria-labelledby="therapist-practice-heading">
+        <h2 id="therapist-practice-heading" className="mb-2 text-base font-semibold">Practice details</h2>
+        <div className="divide-y divide-border border-y border-border">
+          <SettingsRow label={<Label htmlFor="local-therapist-name">Full name</Label>}>
+            <Input
+              id="local-therapist-name"
+              className="w-full sm:w-64"
+              value={settings.name}
+              onChange={(event) => updateSettings({ name: event.target.value })}
+            />
+          </SettingsRow>
+          <SettingsRow label={<Label htmlFor="local-therapist-location">Practice location</Label>}>
+            <Input
+              id="local-therapist-location"
+              className="w-full sm:w-64"
+              value={settings.location}
+              onChange={(event) => updateSettings({ location: event.target.value })}
+            />
+          </SettingsRow>
         </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="local-therapist-location">Practice location</Label>
-          <Input
-            id="local-therapist-location"
-            value={settings.location}
-            onChange={(event) => updateSettings({ location: event.target.value })}
-          />
-        </div>
-      </div>
+      </section>
 
-      <SettingsSectionSeparator />
+      <section aria-labelledby="therapist-identifiers-heading">
+        <h2 id="therapist-identifiers-heading" className="mb-2 text-base font-semibold">Professional identifiers</h2>
+        <div className="divide-y divide-border border-y border-border">
+          <SettingsRow label={<Label htmlFor="local-license-number">License number</Label>}>
+            <Input
+              id="local-license-number"
+              className="w-full sm:w-64"
+              value={settings.licenseNumber}
+              onChange={(event) => updateSettings({ licenseNumber: event.target.value })}
+            />
+          </SettingsRow>
+          <SettingsRow label={<Label htmlFor="local-license-organization">Licensing organization</Label>}>
+            <Input
+              id="local-license-organization"
+              className="w-full sm:w-64"
+              value={settings.licenseOrganization}
+              onChange={(event) => updateSettings({ licenseOrganization: event.target.value })}
+            />
+          </SettingsRow>
+          <SettingsRow label={<Label htmlFor="local-npi-number">NPI number</Label>}>
+            <Input
+              id="local-npi-number"
+              className="w-full sm:w-64"
+              value={settings.npiNumber}
+              onChange={(event) => updateSettings({ npiNumber: event.target.value })}
+            />
+          </SettingsRow>
+        </div>
+      </section>
 
-      <div className="grid gap-5 md:grid-cols-3">
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="local-license-number">License number</Label>
-          <Input
-            id="local-license-number"
-            value={settings.licenseNumber}
-            onChange={(event) => updateSettings({ licenseNumber: event.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="local-license-organization">Licensing organization</Label>
-          <Input
-            id="local-license-organization"
-            value={settings.licenseOrganization}
-            onChange={(event) => updateSettings({ licenseOrganization: event.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="local-npi-number">NPI number</Label>
-          <Input
-            id="local-npi-number"
-            value={settings.npiNumber}
-            onChange={(event) => updateSettings({ npiNumber: event.target.value })}
-          />
-        </div>
-      </div>
-
-      <div>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => updateSettings({
-            name: "",
-            location: "",
-            licenseNumber: "",
-            licenseOrganization: "",
-            npiNumber: "",
-          })}
-        >
-          Clear local therapist info
-        </Button>
-      </div>
-    </SettingsSurface>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => updateSettings({
+          name: "",
+          location: "",
+          licenseNumber: "",
+          licenseOrganization: "",
+          npiNumber: "",
+        })}
+      >
+        Clear local therapist info
+      </Button>
+    </div>
   )
 }
