@@ -2,7 +2,6 @@ import { sponsorshipEnabled } from "@/lib/supporter-sponsorship/terms"
 import Link from "next/link"
 import { Suspense } from "react"
 import {
-  CreditCard,
   Database,
   ShieldAlert,
   Sparkles,
@@ -38,12 +37,10 @@ import {
   SettingsRow,
   SettingsSurface,
   settingsInsetClassName,
-  settingsSurfaceClassName,
 } from "@/components/account/settings-surfaces"
 import { MembershipPricingCards } from "@/components/membership/pricing-cards"
 import { AppNotice } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input, inputVariants } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader } from "@/components/ui/loader"
