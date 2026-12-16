@@ -108,3 +108,26 @@ export function SettingsCompactRow({
     </div>
   )
 }
+
+/** Aligns a setting’s label with its control, stacking them when either needs more room. */
+export function SettingsRow({
+  id,
+  label,
+  description,
+  children,
+}: {
+  id?: string
+  label: React.ReactNode
+  description?: React.ReactNode
+  children?: React.ReactNode
+}) {
+  return (
+    <div id={id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 py-3.5">
+      <div className="min-w-0 basis-full sm:flex-1 sm:basis-48">
+        <div className="text-sm font-medium">{label}</div>
+        {description ? <div className="mt-1 text-sm leading-snug text-muted-foreground">{description}</div> : null}
+      </div>
+      {children}
+    </div>
+  )
+}

@@ -40,6 +40,7 @@ import type { AccountRole, VerificationStatus } from "@/lib/domain-types"
 import { cn } from "@/lib/utils"
 import {
   SettingsActionLink,
+  SettingsRow,
   SettingsStatusTile,
   SettingsSurface,
   settingsInsetClassName,
@@ -684,67 +685,62 @@ async function MembershipTab({ userId, sessionUser, returnPath }: { userId: stri
     : []
 
   return (
-    <div className="space-y-5">
-      <Card id="membership" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CreditCard className="h-5 w-5 text-brand-orange" aria-hidden="true" />
-            Membership
-          </CardTitle>
-          <CardDescription>
-            Free Chimer color controls apply to every background you can access. Active Supporter membership includes every premium background, online client scheduling, and practice invitations for owners. You can set up your practice whenever you need client scheduling.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="grid gap-3 md:grid-cols-2">
-            <StatusTile label="Current level" value={formatMembershipLevel(membershipSummary.entitlements.level)} />
-            <StatusTile label="Billing profile" value={membershipSummary.stripeCustomer ? "Connected" : "Not started"} />
-            <StatusTile label="Premium backgrounds" value={canUsePremiumBackgrounds ? "Included" : "Access required"} />
-          </div>
-
-          {showBackgroundBillingLink ? (
-            <Button asChild variant="outline">
-              <Link href={getAccountTabHref("orders-invoices", returnPath)}>Background subscriptions and purchases</Link>
-            </Button>
-          ) : null}
-          <div className="rounded-md border border-primary/50 bg-primary/10 p-3 shadow-sm shadow-primary/10">
-            <p className="text-sm text-muted-foreground">
-              Every Supporter amount includes the same current benefits. Premium backgrounds remain available while membership is active; backgrounds bought for $1 or claimed with a credit remain permanently available to the account.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="space-y-7 md:space-y-8">
+      <section id="membership" aria-labelledby="membership-heading">
+        <h2 id="membership-heading" className="text-base font-semibold">Membership</h2>
+        <p className="mb-3 mt-1 text-sm text-muted-foreground">
+          Free Chimer color controls apply to every background you can access. Active Supporter membership includes every premium background, online client scheduling, and practice invitations for owners. You can set up your practice whenever you need client scheduling.
+        </p>
+        <dl className="divide-y divide-border border-y border-border text-sm">
+          {[
+            ["Current level", formatMembershipLevel(membershipSummary.entitlements.level)],
+            ["Billing profile", membershipSummary.stripeCustomer ? "Connected" : "Not started"],
+            ["Premium backgrounds", canUsePremiumBackgrounds ? "Included" : "Access required"],
+          ].map(([label, value]) => (
+            <div key={label} className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1 py-3.5">
+              <dt className="font-medium">{label}</dt>
+              <dd className="text-muted-foreground">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Every Supporter amount includes the same current benefits. Premium backgrounds remain available while membership is active. Backgrounds bought for $1 or claimed with a credit remain permanently available to the account.
+        </p>
+        {showBackgroundBillingLink ? (
+          <Button asChild variant="outline" className="mt-3 h-auto min-h-9 whitespace-normal text-left">
+            <Link href={getAccountTabHref("orders-invoices", returnPath)}>Background subscriptions and purchases</Link>
+          </Button>
+        ) : null}
+      </section>
 
       {temporaryAccess.length > 0 ? (
-        <Card
+        <section
           id="temporary-feature-access"
+          aria-labelledby="temporary-feature-access-heading"
           data-account-temporary-access="active"
-          className={settingsSurfaceClassName}
         >
-          <CardHeader>
-            <CardTitle>{temporaryAccess.some((access) => access.expiresAt === null) ? "Support-provided feature access" : "Temporary feature access"}</CardTitle>
-            <CardDescription>
-              Dated access ends automatically. This list shows distinct access sources.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="space-y-2">
-              {temporaryAccess.map((access) => (
-                <li
-                  key={`${access.featureKey}:${access.expiresAt}`}
-                  data-temporary-feature-key={access.featureKey}
-                  data-temporary-expires-at={access.expiresAt ?? undefined}
-                  className={cn(settingsInsetClassName, "p-3 text-sm")}
-                >
-                  <p className="font-medium">{access.label}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {access.expiresAt === null ? "Complimentary access with no expiry" : (<>Expires <time dateTime={access.expiresAt}>{access.expiresAt.slice(0, 10)} {access.expiresAt.slice(11, 16)} UTC</time></>)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
+          <h2 id="temporary-feature-access-heading" className="text-base font-semibold">
+            {temporaryAccess.some((access) => access.expiresAt === null) ? "Support-provided feature access" : "Temporary feature access"}
+          </h2>
+          <p className="mb-3 mt-1 text-sm text-muted-foreground">
+            Dated access ends automatically. This list shows distinct access sources.
+          </p>
+          <ul className="divide-y divide-border border-y border-border">
+            {temporaryAccess.map((access) => (
+              <li
+                key={`${access.featureKey}:${access.expiresAt}`}
+                data-temporary-feature-key={access.featureKey}
+                data-temporary-expires-at={access.expiresAt ?? undefined}
+                className="flex flex-wrap items-baseline justify-between gap-x-5 gap-y-1 py-3.5 text-sm"
+              >
+                <p className="font-medium">{access.label}</p>
+                <p className="text-muted-foreground">
+                  {access.expiresAt === null ? "Complimentary access with no expiry" : (<>Expires <time dateTime={access.expiresAt}>{access.expiresAt.slice(0, 10)} {access.expiresAt.slice(11, 16)} UTC</time></>)}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <SupporterInterestsPanel />
@@ -759,46 +755,48 @@ async function MembershipTab({ userId, sessionUser, returnPath }: { userId: stri
         />
       </div>
 
-      <Card id="subscription-status" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Subscription status</CardTitle>
-          <CardDescription>Membership status, recent subscriptions, and billing management.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
+      <section id="subscription-status" aria-labelledby="subscription-status-heading">
+        <h2 id="subscription-status-heading" className="mb-2 text-base font-semibold">Subscription status</h2>
+        <div className="divide-y divide-border border-y border-border">
           {subscriptions.length > 0 ? (
-            <div className="space-y-2">
+            <ul className="divide-y divide-border">
               {subscriptions.slice(0, 3).map((subscription) => (
-                <div key={subscription.id} className={cn(settingsInsetClassName, "p-3 text-sm")}>
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">{formatMembershipLevel(subscription.membershipLevel)}</span>
-                    <span className="rounded-sm border border-brand-orange/40 px-2 py-1 text-xs text-brand-orange">
-                      {subscription.status}
-                    </span>
+                <li key={subscription.id} className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3.5 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-medium">{formatMembershipLevel(subscription.membershipLevel)}</p>
+                    <p className="mt-1 break-words text-muted-foreground">
+                      {subscription.currentPeriodEnd ? `Renews through ${formatAccountDate(subscription.currentPeriodEnd)}` : "Current period unavailable"}
+                      {subscription.couponId ? ` · Coupon ${subscription.couponId}` : ""}
+                    </p>
                   </div>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {subscription.currentPeriodEnd ? `Renews through ${formatAccountDate(subscription.currentPeriodEnd)}` : "Current period unavailable"}
-                    {subscription.couponId ? ` · Coupon ${subscription.couponId}` : ""}
-                  </p>
-                </div>
+                  <span className="rounded-sm border border-primary/35 bg-primary/10 px-2 py-1 text-xs text-foreground">
+                    {subscription.status}
+                  </span>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : null}
 
           {(sponsorshipEnabled() || membershipSummary.sponsorshipClaimed) && (
-            <Button asChild variant="outline"><Link href="/calendar/sponsorship">View Supporter sponsorship</Link></Button>
+            <div className="py-3.5">
+              <Button asChild variant="outline"><Link href="/calendar/sponsorship">View Supporter sponsorship</Link></Button>
+            </div>
           )}
-          <div id="billing-portal" className="flex flex-col gap-3">
+          <div id="billing-portal" className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 [&:not(:empty)]:py-3.5">
             {canOpenBillingPortal ? (
-              <form action="/api/billing/portal" method="post">
-                <input
-                  type="hidden"
-                  name="destination"
-                  value={BILLING_PORTAL_DESTINATIONS.MANAGE}
-                />
-                <Button type="submit" variant="outline">
-                  Manage billing account
-                </Button>
-              </form>
+              <>
+                <span className="text-sm font-medium">Billing account</span>
+                <form action="/api/billing/portal" method="post">
+                  <input
+                    type="hidden"
+                    name="destination"
+                    value={BILLING_PORTAL_DESTINATIONS.MANAGE}
+                  />
+                  <Button type="submit" variant="outline">
+                    Manage billing account
+                  </Button>
+                </form>
+              </>
             ) : null}
             {!canOpenBillingPortal && subscriptions.length === 0 && !membershipSummary.sponsorshipClaimed ? (
               <p className="text-sm text-muted-foreground">
@@ -811,8 +809,8 @@ async function MembershipTab({ userId, sessionUser, returnPath }: { userId: stri
               </p>
             ) : null}
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </section>
     </div>
   )
 }
@@ -858,22 +856,26 @@ async function SyncTab({ userId, sessionUser }: { userId: string; sessionUser: A
         <PreferenceSync hasCloudPreferences={Boolean(data.preferences)} />
       </div>
 
-      <Card id="clinical-sync" className={cn(settingsSurfaceClassName, "border-primary/50 bg-primary/10")}>
-        <CardHeader className="flex flex-row items-start gap-3 space-y-0">
-          <ShieldAlert className="mt-1 h-5 w-5 text-brand-orange" aria-hidden="true" />
-          <div>
-            <CardTitle>{data.clinicalSyncReadiness.enabled ? "Clinical sync is gated" : "Clinical sync is not hosted yet"}</CardTitle>
-            <CardDescription>
-              Notes, intake forms, journals, and range-of-motion data stay on the user&apos;s device. {PUBLIC_PRODUCT_IDENTITY.name} is structured for future compliant sync, but it will stay off until BAAs, risk review, audit controls, and sustainable funding are in place.
-            </CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline">
-            <Link href="/roadmap">Support the clinical sync roadmap</Link>
-          </Button>
-        </CardContent>
-      </Card>
+      <section id="clinical-sync" aria-labelledby="clinical-sync-heading">
+        <h2 id="clinical-sync-heading" className="mb-2 text-base font-semibold">Clinical data</h2>
+        <div className="rounded-lg border border-border bg-muted/40 px-4">
+          <SettingsRow
+            label={
+              <span className="flex items-center gap-2">
+                <ShieldAlert className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                {data.clinicalSyncReadiness.enabled ? "Clinical sync is gated" : "Clinical sync is not hosted yet"}
+              </span>
+            }
+            description={
+              <>Notes, intake forms, journals, and range-of-motion data stay on the user&apos;s device. Hosted sync requires BAAs, risk review, audit controls, and sustainable funding.</>
+            }
+          >
+            <Button asChild variant="outline">
+              <Link href="/roadmap">Support the clinical sync roadmap</Link>
+            </Button>
+          </SettingsRow>
+        </div>
+      </section>
     </div>
   )
 }
@@ -882,50 +884,47 @@ function ToolsTab({ sessionUser }: { sessionUser: AccountSessionUser }) {
   const canManageAnatomy = Boolean(sessionUser.capabilities?.canManageAnatomyContent)
 
   return (
-    <div className="space-y-5">
-      <Card id="anatomy-feedback" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Content feedback</CardTitle>
-          <CardDescription>Flag anatomy content that needs correction or review.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button asChild variant="outline">
-            <Link href="/anatomy/corrections">Flag anatomy content</Link>
-          </Button>
-        </CardContent>
-      </Card>
-
-      {canManageAnatomy ? (
-        <Card id="anatomy-browser-access" className={settingsSurfaceClassName}>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Database className="h-5 w-5 text-brand-orange" aria-hidden="true" />
-              Anatomy browser
-            </CardTitle>
-            <CardDescription>
-              Access is limited to full Admins and users with the Anatomy Editor role.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-3">
-            <Button asChild>
-              <Link href="/admin/anatomy">Open anatomy browser</Link>
-            </Button>
+    <div className="space-y-7 md:space-y-8">
+      <section aria-labelledby="account-tools-heading">
+        <h2 id="account-tools-heading" className="mb-2 text-base font-semibold">Anatomy content</h2>
+        <div className="divide-y divide-border border-y border-border">
+          <SettingsRow
+            id="anatomy-feedback"
+            label="Content feedback"
+            description="Flag anatomy content that needs correction or review."
+          >
             <Button asChild variant="outline">
-              <Link href="/admin/anatomy?quick=scapula-attachments">Scapula attachments</Link>
+              <Link href="/anatomy/corrections">Flag anatomy content</Link>
             </Button>
-          </CardContent>
-        </Card>
-      ) : null}
+          </SettingsRow>
 
-      <Card id="account-session" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Session</CardTitle>
-          <CardDescription>Sign out of this browser session.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <SignOutButton />
-        </CardContent>
-      </Card>
+          {canManageAnatomy ? (
+            <SettingsRow
+              id="anatomy-browser-access"
+              label="Anatomy browser"
+              description="Access is limited to full Admins and users with the Anatomy Editor role."
+            >
+              <div className="flex flex-wrap gap-2">
+                <Button asChild>
+                  <Link href="/admin/anatomy">Open anatomy browser</Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href="/admin/anatomy?quick=scapula-attachments">Scapula attachments</Link>
+                </Button>
+              </div>
+            </SettingsRow>
+          ) : null}
+        </div>
+      </section>
+
+      <section id="account-session" aria-labelledby="account-session-heading">
+        <h2 id="account-session-heading" className="mb-2 text-base font-semibold">Browser session</h2>
+        <div className="border-y border-border">
+          <SettingsRow label="Current session" description="Sign out of this browser session.">
+            <SignOutButton />
+          </SettingsRow>
+        </div>
+      </section>
     </div>
   )
 }

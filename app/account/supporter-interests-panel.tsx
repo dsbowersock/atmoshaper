@@ -1,14 +1,12 @@
 "use client"
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { HeartHandshake } from "lucide-react"
 import {
   normalizeSupporterRoadmapInterests,
   supporterRoadmapInterestOptions,
 } from "@/lib/onboarding-preferences"
 import { resolveSupporterRoadmapInterestsAfterSave } from "@/lib/account-preferences"
 import { safeErrorCode } from "@/lib/safe-error-code"
-import { SettingsSurface } from "@/components/account/settings-surfaces"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Loader } from "@/components/ui/loader"
@@ -204,68 +202,61 @@ export function SupporterInterestsPanel() {
   }
 
   return (
-    <SettingsSurface
-      id="supporter-roadmap-interests"
-      title="Roadmap interests"
-      description={`Choose the broad areas you would most like ${PUBLIC_PRODUCT_IDENTITY.name} to prioritize. This does not change your membership amount, benefits, or billing.`}
-      icon={<HeartHandshake data-icon="inline-start" aria-hidden="true" />}
-    >
-      <div className="space-y-3">
-        <p className="text-sm text-muted-foreground">
+    <section id="supporter-roadmap-interests" aria-labelledby="supporter-roadmap-interests-heading" className="space-y-3">
+      <div>
+        <h2 id="supporter-roadmap-interests-heading" className="text-base font-semibold">Roadmap interests</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Choose areas you would like {PUBLIC_PRODUCT_IDENTITY.name} to prioritize. Your membership amount, benefits, and billing stay the same.
+        </p>
+        <p className="mt-1 text-sm text-muted-foreground">
           Select categories only. Do not include personal, client, or clinical details.
         </p>
-        <div
-          className="grid gap-3 sm:grid-cols-2"
-          aria-busy={isSaving}
-        >
-          {supporterRoadmapInterestOptions.map((option) => {
-            const checked = interests.includes(option.id)
-
-            return (
-              <label
-                key={option.id}
-                className="flex cursor-pointer items-center gap-3 rounded-md border border-border/80 bg-background/80 p-3 text-sm font-medium shadow-sm transition hover:border-primary/60 hover:bg-accent"
-              >
-                <Checkbox
-                  id={`supporter-roadmap-interest-${option.id}`}
-                  checked={checked}
-                  disabled={isLoading || !hasLoadedInterests}
-                  onCheckedChange={(value) => toggleInterest(option.id, value === true)}
-                />
-                {option.label}
-              </label>
-            )
-          })}
-        </div>
-        {isLoading ? <Loader label="Loading roadmap interests" size={18} color="currentColor" /> : null}
-        <div className="flex flex-wrap items-center gap-3">
-          <div aria-live="polite" aria-atomic="true">
-            {message?.variant === "success" ? (
-              <p className="text-sm text-muted-foreground">
-                {message.text}
-              </p>
-            ) : null}
-          </div>
-          <div aria-live="assertive" aria-atomic="true">
-            {message?.variant === "error" ? (
-              <p className="text-sm text-destructive">
-                {message.text}
-              </p>
-            ) : null}
-          </div>
-          {message?.variant === "error" && !hasLoadedInterests ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={isLoading}
-              onClick={() => void loadInterests()}
-            >
-              Retry
-            </Button>
+      </div>
+      <div aria-busy={isSaving} className="divide-y divide-border border-y border-border">
+        {supporterRoadmapInterestOptions.map((option) => (
+          <label
+            key={option.id}
+            className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-2.5 text-sm font-medium"
+          >
+            {option.label}
+            <Checkbox
+              id={`supporter-roadmap-interest-${option.id}`}
+              className="shrink-0"
+              checked={interests.includes(option.id)}
+              disabled={isLoading || !hasLoadedInterests}
+              onCheckedChange={(value) => toggleInterest(option.id, value === true)}
+            />
+          </label>
+        ))}
+      </div>
+      {isLoading ? <Loader label="Loading roadmap interests" size={18} color="currentColor" /> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <div aria-live="polite" aria-atomic="true">
+          {message?.variant === "success" ? (
+            <p className="text-sm text-muted-foreground">
+              {message.text}
+            </p>
           ) : null}
         </div>
+        <div aria-live="assertive" aria-atomic="true">
+          {message?.variant === "error" ? (
+            <p className="text-sm text-destructive">
+              {message.text}
+            </p>
+          ) : null}
+        </div>
+        {message?.variant === "error" && !hasLoadedInterests ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={isLoading}
+            onClick={() => void loadInterests()}
+          >
+            Retry
+          </Button>
+        ) : null}
       </div>
-    </SettingsSurface>
+    </section>
   )
 }

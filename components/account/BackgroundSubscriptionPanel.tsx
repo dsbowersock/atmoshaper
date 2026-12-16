@@ -1,6 +1,5 @@
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { getLegalDocumentByKey, legalDocumentAcceptanceId } from "@/lib/legal-documents"
 import { BACKGROUND_SUBSCRIPTION_LEVEL, FEATURE_KEYS } from "@/lib/membership"
 import { backgroundSubscriptionConfig } from "@/lib/background-subscription/config"
@@ -40,13 +39,13 @@ export function BackgroundSubscriptionPanel({ summary, verified, notice }: {
   if (!config.checkout && !subscriptions.length && !showManage && !message) return null
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Premium background subscription</CardTitle>
-        <CardDescription>Use the premium library, including eligible new releases, while subscribed. Permanent background purchases stay with your account.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4 text-sm">
-        {message && !(notice === "pending" && hasBackgroundCoverage) ? <p role="status">{message}</p> : null}
+    <section aria-labelledby="background-subscription-heading">
+      <h2 id="background-subscription-heading" className="text-base font-semibold">Premium background subscription</h2>
+      <p className="mb-3 mt-1 text-sm text-muted-foreground">
+        Use the premium library, including eligible new releases, while subscribed. Permanent background purchases stay with your account.
+      </p>
+      <div className="space-y-3 border-y border-border py-3.5 text-sm">
+        {message && !(notice === "pending" && hasBackgroundCoverage) ? <p role="status" className="rounded-md border border-border bg-muted/40 p-3">{message}</p> : null}
         {includedElsewhere && notice !== "covered" ? <p>Your account already includes premium background access.</p> : null}
         {hasBackgroundCoverage ? (
           <p>{current?.cancelAtPeriodEnd ? "Your subscription is scheduled to end" : "Your background subscription is active"}
@@ -59,7 +58,7 @@ export function BackgroundSubscriptionPanel({ summary, verified, notice }: {
           </form>
         ) : null}
         {canStartCheckout && verified ? (
-          <form action="/api/billing/background-subscription/checkout" method="post" className="space-y-3">
+          <form action="/api/billing/background-subscription/checkout" method="post" className="grid justify-items-start gap-3">
             <input type="hidden" name="acceptedLegalDocuments" value={legalDocumentAcceptanceId(billingTerms)} />
             <label className="flex items-start gap-2">
               <input type="checkbox" name="billingTermsAccepted" value="true" className="mt-1" required />
@@ -69,7 +68,7 @@ export function BackgroundSubscriptionPanel({ summary, verified, notice }: {
           </form>
         ) : null}
         {canStartCheckout && !verified ? <p>Verify your email to subscribe.</p> : null}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }
