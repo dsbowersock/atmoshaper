@@ -6,7 +6,8 @@
       "codex/clock-snapshot-review-gate": false,
       "codex/clock-review-codex-receipt": false,
       "codex/clock-background-247": false,
-      "codex/resumable-release": false
+      "codex/resumable-release": false,
+      "codex/permanent-feature-access": false
     }
   }
 }

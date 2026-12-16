@@ -815,7 +815,7 @@ describe("Membership and entitlement helpers", () => {
           FEATURE_KEYS.externalCalendarSync,
         ] },
         startsAt: { lte: now },
-        expiresAt: { gt: now },
+        OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
         revocation: null,
       },
       select: { id: true, featureKey: true, startsAt: true, expiresAt: true },
@@ -886,7 +886,7 @@ describe("Membership and entitlement helpers", () => {
     ])
 
     assert.equal(calls.length, 2)
-    assert.equal(calls.every(({ where }) => where.startsAt.lte === now && where.expiresAt.gt === now), true)
+    assert.equal(calls.every(({ where }) => where.startsAt.lte === now && where.OR[0].expiresAt.gt === now), true)
     assert.equal(calls.every((query) => query.take === 501), true)
     assert.equal(state.hasFeature(FEATURE_KEYS.premiumBackgrounds), true)
     assert.equal(summary.entitlements.hasFeature(FEATURE_KEYS.premiumBackgrounds), true)

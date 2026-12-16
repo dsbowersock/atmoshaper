@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient, Role, VerificationStatus } from "@prisma/cli
 import { normalizeRoleAssignments } from "../account-permissions.js"
 import { BILLING_GOODWILL_UNRESOLVED_STATUSES } from "./billing-goodwill.ts"
 import { activeMembershipSubscriptionWhere } from "./subscription-activity.ts"
-import { ADMIN_GRANTABLE_FEATURE_KEYS } from "./temporary-access-contract.ts"
+import { buildActiveFeatureGrantWhere } from "./temporary-access-contract.ts"
 
 const ROLE_FILTER_VALUES = new Set([
   "USER",
@@ -165,10 +165,10 @@ export async function getAdminUserMetrics(input: { prismaClient: DirectoryPrisma
     input.prismaClient.adminBillingGoodwillOperation.count({
       where: { status: { in: [...BILLING_GOODWILL_UNRESOLVED_STATUSES] } },
     }),
-    input.prismaClient.temporaryFeatureGrant.count({ where: activeTemporaryGrantWhere(now) }),
+    input.prismaClient.temporaryFeatureGrant.count({ where: buildActiveFeatureGrantWhere(now) }),
     input.prismaClient.temporaryFeatureGrant.count({
       where: {
-        ...activeTemporaryGrantWhere(now),
+        ...buildActiveFeatureGrantWhere(now),
         expiresAt: { gt: now, lt: expiringWindowEnd },
       },
     }),
@@ -264,10 +264,9 @@ function directoryWhere(query: AdminUserDirectoryQuery, now: Date): Prisma.UserW
     conditions.push({ OR: [{ backgroundCreditWallet: { is: null } }, { backgroundCreditWallet: { is: { balance: 0 } } }] })
   }
   if (query.temporaryAccess) {
-    // "none" negates the same half-open allowlisted active predicate; it does
-    // not mean that the account has no historical temporary-grant rows.
+    // "none" negates the current access predicate, allowing accounts with expired or revoked grants.
     const relationFilter = query.temporaryAccess === "active" ? "some" : "none"
-    conditions.push({ temporaryFeatureGrants: { [relationFilter]: activeTemporaryGrantWhere(now) } })
+    conditions.push({ temporaryFeatureGrants: { [relationFilter]: buildActiveFeatureGrantWhere(now) } })
   }
   if (query.unresolvedIssue) {
     const unresolved = unresolvedUserWhere()
@@ -319,16 +318,6 @@ function normalizeDirectoryQuery(value: Partial<AdminUserDirectoryQuery>): Admin
     temporaryAccess: value.temporaryAccess ?? undefined,
     unresolvedIssue: value.unresolvedIssue ?? undefined,
   })
-}
-
-/** Canonical half-open active predicate shared by directory filters and grant-count metrics. */
-function activeTemporaryGrantWhere(now: Date) {
-  return {
-    startsAt: { lte: now },
-    expiresAt: { gt: now },
-    revocation: null,
-    featureKey: { in: [...ADMIN_GRANTABLE_FEATURE_KEYS] },
-  }
 }
 
 function clampPageSize(value: string | undefined) {

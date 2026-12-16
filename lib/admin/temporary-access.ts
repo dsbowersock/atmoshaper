@@ -6,6 +6,7 @@ import { requireFullAdminUser } from "./access.ts"
 import { validateAdminReason, type AdminReasonCode } from "./operation-contract.ts"
 import {
   ADMIN_GRANTABLE_FEATURE_KEYS,
+  canGrantPermanentAccess,
   ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS,
   PER_FEATURE_ACTIVE_LIMIT,
   TEMPORARY_ACCESS_MAX_DAYS,
@@ -25,6 +26,7 @@ import {
 
 export {
   ADMIN_GRANTABLE_FEATURE_KEYS,
+  canGrantPermanentAccess,
   ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS,
   PER_FEATURE_ACTIVE_LIMIT,
   TEMPORARY_ACCESS_MAX_DAYS,
@@ -49,7 +51,7 @@ type TemporaryAccessBaseInput = {
 
 export type GrantTemporaryFeatureAccessInput = TemporaryAccessBaseInput & {
   featureKey: AdminGrantableFeatureKey
-  durationDays: number
+  durationDays: number | null
 }
 
 export type RevokeTemporaryFeatureAccessInput = TemporaryAccessBaseInput & {
@@ -59,7 +61,7 @@ export type RevokeTemporaryFeatureAccessInput = TemporaryAccessBaseInput & {
 type TemporaryFeatureAccessMutationResultBase = {
   grantId: string
   featureKey: AdminGrantableFeatureKey
-  expiresAt: string
+  expiresAt: string | null
   replayed: boolean
   emailIntentId: string
 }
@@ -102,7 +104,7 @@ export type ActiveTemporaryFeatureAccess = {
   grantId: string
   featureKey: AdminGrantableFeatureKey
   startsAt: string
-  expiresAt: string
+  expiresAt: string | null
 }
 
 type TemporaryAccessReader = Pick<PrismaClient, "temporaryFeatureGrant">
@@ -113,7 +115,7 @@ type ExistingAdminAction = Prisma.AdminActionGetPayload<{
 const TEMPORARY_ACCESS_DAY_MS = 24 * 60 * 60 * 1_000
 
 /**
- * Creates one immediately active, expiring grant. The append-only grant and
+ * Creates one immediately active grant. A null duration requires an eligible feature. The append-only grant and
  * Admin evidence bundle commit in the same serializable transaction; transport
  * remains owned by the existing post-commit email-intent path.
  */
@@ -122,9 +124,12 @@ export async function grantTemporaryFeatureAccess(
 ): Promise<GrantTemporaryFeatureAccessResult> {
   validateBaseMutationInput(input)
   assertGrantableFeatureKey(input.featureKey)
-  if (!Number.isInteger(input.durationDays)
+  if (input.durationDays === null && !canGrantPermanentAccess(input.featureKey)) {
+    throw new Error("This feature does not support permanent access.")
+  }
+  if (input.durationDays !== null && (!Number.isInteger(input.durationDays)
     || input.durationDays < TEMPORARY_ACCESS_MIN_DAYS
-    || input.durationDays > TEMPORARY_ACCESS_MAX_DAYS) {
+    || input.durationDays > TEMPORARY_ACCESS_MAX_DAYS)) {
     throw new Error("Temporary access must last a whole number of days from 1 through 365.")
   }
   const now = captureNow(input.now)
@@ -147,7 +152,7 @@ export async function grantTemporaryFeatureAccess(
       )
     }
     const startsAt = new Date(now)
-    const expiresAt = new Date(now.getTime() + input.durationDays * TEMPORARY_ACCESS_DAY_MS)
+    const expiresAt = input.durationDays === null ? null : new Date(now.getTime() + input.durationDays * TEMPORARY_ACCESS_DAY_MS)
     const grant = await tx.temporaryFeatureGrant.create({
       data: {
         userId: input.targetUserId,
@@ -206,7 +211,7 @@ export async function revokeTemporaryFeatureAccess(
     assertGrantableFeatureKey(grant.featureKey)
     const activeGrantIds = await loadExactActiveGrantIds(tx, input.targetUserId, grant.featureKey, now)
     requireMatchingActiveSnapshot(activeGrantIds, input.expectedActiveGrantIds)
-    if (grant.revocation || grant.startsAt.getTime() > now.getTime() || grant.expiresAt.getTime() <= now.getTime()) {
+    if (grant.revocation || grant.startsAt.getTime() > now.getTime() || (grant.expiresAt !== null && grant.expiresAt.getTime() <= now.getTime())) {
       throw operatorError(
         TEMPORARY_ACCESS_ERROR_CODES.INACTIVE_GRANT,
         "Only an active temporary feature grant can be revoked.",
@@ -280,7 +285,7 @@ export async function listActiveTemporaryFeatureAccess(input: {
       grantId: grant.id,
       featureKey: grant.featureKey,
       startsAt: grant.startsAt.toISOString(),
-      expiresAt: grant.expiresAt.toISOString(),
+      expiresAt: (grant.expiresAt?.toISOString() ?? null),
     }
   })
 }
@@ -438,12 +443,12 @@ function isTemporaryAccessUniqueRace(error: unknown): boolean {
 
 function buildGrantBundle(
   input: Omit<GrantTemporaryFeatureAccessInput, "prismaClient" | "now">,
-  facts: { grantId: string; startsAt: Date; expiresAt: Date; recipientEmail: string | null },
+  facts: { grantId: string; startsAt: Date; expiresAt: Date | null; recipientEmail: string | null },
 ): RecordAdminActionInput {
   const expectedActiveGrantSnapshot = snapshotExpectedActiveGrantIds(input.expectedActiveGrantIds)
-  const expiresAt = facts.expiresAt.toISOString()
+  const expiresAt = facts.expiresAt?.toISOString() ?? null
   const featureLabel = ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS[input.featureKey]
-  const readableExpiresAt = formatTemporaryAccessUtc(facts.expiresAt)
+  const readableExpiresAt = facts.expiresAt ? formatTemporaryAccessUtc(facts.expiresAt) : null
   return {
     actorUserId: input.actorUserId,
     targetUserId: input.targetUserId,
@@ -460,15 +465,17 @@ function buildGrantBundle(
       effective: true,
     },
     activity: {
-      title: "Temporary feature access granted",
-      explanation: `Massage Lab support granted temporary ${featureLabel} access through ${readableExpiresAt}.`,
-      effectiveValue: `${featureLabel} through ${readableExpiresAt}`,
+      title: expiresAt === null ? "Permanent feature access granted" : "Temporary feature access granted",
+      explanation: expiresAt === null ? `AtmoShaper support granted complimentary ${featureLabel} access with no expiry.` : `Massage Lab support granted temporary ${featureLabel} access through ${readableExpiresAt}.`,
+      effectiveValue: expiresAt === null ? `${featureLabel} with no expiry` : `${featureLabel} through ${readableExpiresAt}`,
     },
     email: {
       kind: "TEMPORARY_FEATURE_ACCESS_GRANTED",
       recipientEmail: facts.recipientEmail,
-      subject: "Temporary Massage Lab access was granted",
-      message: `Massage Lab support granted temporary ${featureLabel} access through ${readableExpiresAt}. If you did not expect this change, contact Massage Lab support.`,
+      subject: expiresAt === null ? "Complimentary AtmoShaper access was granted" : "Temporary Massage Lab access was granted",
+      message: expiresAt === null
+        ? `AtmoShaper support granted complimentary ${featureLabel} access with no expiry.`
+        : `Massage Lab support granted temporary ${featureLabel} access through ${readableExpiresAt}. If you did not expect this change, contact Massage Lab support.`,
     },
   }
 }
@@ -478,14 +485,14 @@ function buildRevocationBundle(
   facts: {
     featureKey: AdminGrantableFeatureKey
     startsAt: Date
-    expiresAt: Date
+    expiresAt: Date | null
     revokedAt: Date
     effective: boolean
     recipientEmail: string | null
   },
 ): RecordAdminActionInput {
   const expectedActiveGrantSnapshot = snapshotExpectedActiveGrantIds(input.expectedActiveGrantIds)
-  const expiresAt = facts.expiresAt.toISOString()
+  const expiresAt = facts.expiresAt?.toISOString() ?? null
   const featureLabel = ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS[facts.featureKey]
   return {
     actorUserId: input.actorUserId,
@@ -510,17 +517,17 @@ function buildRevocationBundle(
       effective: facts.effective,
     },
     activity: {
-      title: "Temporary feature access revoked",
-      explanation: facts.effective
+      title: expiresAt === null ? "Permanent feature grant revoked" : "Temporary feature access revoked",
+      explanation: expiresAt === null ? `AtmoShaper support revoked one complimentary ${featureLabel} grant.` : facts.effective
         ? `Massage Lab support revoked one temporary ${featureLabel} grant. Another temporary grant remains active.`
         : `Massage Lab support revoked temporary ${featureLabel} access.`,
-      effectiveValue: facts.effective ? `${featureLabel} remains active` : "Temporary access removed",
+      effectiveValue: facts.effective ? `${featureLabel} remains active` : expiresAt === null ? "Complimentary grant removed" : "Temporary access removed",
     },
     email: {
       kind: "TEMPORARY_FEATURE_ACCESS_REVOKED",
       recipientEmail: facts.recipientEmail,
-      subject: "Temporary Massage Lab access was revoked",
-      message: facts.effective
+      subject: expiresAt === null ? "Complimentary AtmoShaper grant was revoked" : "Temporary Massage Lab access was revoked",
+      message: expiresAt === null ? `AtmoShaper support revoked one complimentary ${featureLabel} grant. Other access sources may still apply.` : facts.effective
         ? `Massage Lab support revoked one temporary ${featureLabel} grant, but another temporary grant remains active. If you did not expect this change, contact Massage Lab support.`
         : `Massage Lab support revoked temporary ${featureLabel} access. If you did not expect this change, contact Massage Lab support.`,
     },
@@ -548,14 +555,15 @@ async function replayExistingGrant(
     || grant.reasonCode !== input.reasonCode
     || grant.internalNote !== input.internalNote
     || grant.idempotencyKey !== input.idempotencyKey
-    || grant.expiresAt.getTime() - grant.startsAt.getTime() !== input.durationDays * TEMPORARY_ACCESS_DAY_MS
+    || (grant.expiresAt === null ? null : grant.expiresAt.getTime() - grant.startsAt.getTime())
+      !== (input.durationDays === null ? null : input.durationDays * TEMPORARY_ACCESS_DAY_MS)
     || before?.featureKey !== input.featureKey
     || before.durationDays !== input.durationDays
     || !sameExpectedActiveGrantSnapshot(before.expectedActiveGrantSnapshot, expectedActiveGrantSnapshot)
     || after?.grantId !== grant.id
     || after.featureKey !== input.featureKey
     || after.startsAt !== grant.startsAt.toISOString()
-    || after.expiresAt !== grant.expiresAt.toISOString()
+    || after.expiresAt !== (grant.expiresAt?.toISOString() ?? null)
     || after.effective !== true
     || !existing.emailIntent) {
     throw operationKeyInUse()
@@ -602,16 +610,16 @@ async function replayExistingRevocation(
     || revocation.internalNote !== input.internalNote
     || revocation.idempotencyKey !== input.idempotencyKey
     || revocation.revokedAt.getTime() < grant.startsAt.getTime()
-    || revocation.revokedAt.getTime() >= grant.expiresAt.getTime()
+    || (grant.expiresAt !== null && revocation.revokedAt.getTime() >= grant.expiresAt.getTime())
     || before?.grantId !== input.grantId
     || before.featureKey !== grant.featureKey
     || before.startsAt !== grant.startsAt.toISOString()
-    || before.expiresAt !== grant.expiresAt.toISOString()
+    || before.expiresAt !== (grant.expiresAt?.toISOString() ?? null)
     || before.effective !== true
     || !sameExpectedActiveGrantSnapshot(before.expectedActiveGrantSnapshot, expectedActiveGrantSnapshot)
     || after?.grantId !== input.grantId
     || after.featureKey !== grant.featureKey
-    || after.expiresAt !== grant.expiresAt.toISOString()
+    || after.expiresAt !== (grant.expiresAt?.toISOString() ?? null)
     || after.revokedAt !== revocation.revokedAt.toISOString()
     || after.effective !== expectedEffective
     || !existing.emailIntent) {
@@ -633,22 +641,22 @@ async function replayExistingRevocation(
 function grantMutationResult(
   grantId: string,
   featureKey: AdminGrantableFeatureKey,
-  expiresAt: Date,
+  expiresAt: Date | null,
   replayed: boolean,
   emailIntentId: string,
 ): GrantTemporaryFeatureAccessResult {
-  return { kind: "grant", grantId, featureKey, expiresAt: expiresAt.toISOString(), replayed, emailIntentId }
+  return { kind: "grant", grantId, featureKey, expiresAt: expiresAt?.toISOString() ?? null, replayed, emailIntentId }
 }
 
 function revokeMutationResult(
   grantId: string,
   featureKey: AdminGrantableFeatureKey,
   featureStillActive: boolean,
-  expiresAt: Date,
+  expiresAt: Date | null,
   replayed: boolean,
   emailIntentId: string,
 ): RevokeTemporaryFeatureAccessResult {
-  return { kind: "revoke", grantId, featureKey, featureStillActive, expiresAt: expiresAt.toISOString(), replayed, emailIntentId }
+  return { kind: "revoke", grantId, featureKey, featureStillActive, expiresAt: expiresAt?.toISOString() ?? null, replayed, emailIntentId }
 }
 
 function operatorError(code: TemporaryAccessErrorCode, message: string) {

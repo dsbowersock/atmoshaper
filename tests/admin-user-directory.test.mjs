@@ -156,7 +156,7 @@ describe("admin user directory", () => {
         { backgroundCreditWallet: { is: { balance: { gt: 0 } } } },
         { temporaryFeatureGrants: { some: {
           startsAt: { lte: now },
-          expiresAt: { gt: now },
+          OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
           revocation: null,
           featureKey: { in: expectedGrantableFeatureKeys },
         } } },
@@ -195,7 +195,7 @@ describe("admin user directory", () => {
           { backgroundCreditWallet: { is: { balance: { gt: 0 } } } },
           { temporaryFeatureGrants: { some: {
             startsAt: { lte: now },
-            expiresAt: { gt: now },
+            OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
             revocation: null,
             featureKey: { in: expectedGrantableFeatureKeys },
           } } },
@@ -265,7 +265,7 @@ describe("admin user directory", () => {
     assert.equal(page.items[0].subscriptionStatus, "active")
   })
 
-  it("counts accounts, support state, active temporary grants, and the exclusive 30-day expiry window", async () => {
+  it("counts accounts, support state, active feature grants, and the exclusive 30-day expiry window", async () => {
     const calls = []
     const now = new Date("2026-08-09T12:00:00.000Z")
     const prismaClient = {
@@ -329,12 +329,13 @@ describe("admin user directory", () => {
       ["adminBillingGoodwillOperation", { where: { status: { in: ["PREPARED", "APPLIED", "RECONCILIATION_REQUIRED"] } } }],
       ["temporaryFeatureGrant", { where: {
         startsAt: { lte: now },
-        expiresAt: { gt: now },
+        OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
         revocation: null,
         featureKey: { in: expectedGrantableFeatureKeys },
       } }],
       ["temporaryFeatureGrant", { where: {
         startsAt: { lte: now },
+        OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
         expiresAt: { gt: now, lt: windowEnd },
         revocation: null,
         featureKey: { in: expectedGrantableFeatureKeys },
@@ -363,7 +364,7 @@ describe("admin user directory", () => {
       const relationFilter = temporaryAccess === "active" ? "some" : "none"
       const activePredicate = {
         startsAt: { lte: now },
-        expiresAt: { gt: now },
+        OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
         revocation: null,
         featureKey: { in: expectedGrantableFeatureKeys },
       }
@@ -377,7 +378,7 @@ describe("admin user directory", () => {
         ],
       })
     }
-    assert.match(directorySource, /import \{ ADMIN_GRANTABLE_FEATURE_KEYS \} from "\.\/temporary-access-contract\.ts"/)
+    assert.match(directorySource, /import \{ buildActiveFeatureGrantWhere \} from "\.\/temporary-access-contract\.ts"/)
   })
 
   it("keeps long directory identity metadata inside mobile cards", () => {
@@ -385,10 +386,10 @@ describe("admin user directory", () => {
     assert.match(directoryPageSource, /\[overflow-wrap:anywhere\]/)
   })
 
-  it("renders the temporary-access filter and grant-count metrics without calling them user counts", () => {
+  it("renders the feature-grants filter and grant-count metrics without calling them user counts", () => {
     assert.match(directoryPageSource, /name="temporaryAccess"/)
     assert.match(directoryPageSource, /\[\["active", "Active"\], \["none", "None"\]\]/)
-    assert.match(directoryPageSource, /Active temporary grants/)
+    assert.match(directoryPageSource, /Active feature grants/)
     assert.match(directoryPageSource, /Temporary grants expiring within 30 days/)
     assert.match(directoryPageSource, /query\.temporaryAccess[\s\S]*params\.set\("temporaryAccess"/)
     assert.doesNotMatch(directoryPageSource, /users with temporary access|accounts expiring/i)

@@ -578,7 +578,7 @@ export default function ChimerPage({
             }) as {
               settings: ChimerSettings
               featureKeys: string[]
-              premiumBackgroundAccessSource: "subscription" | "temporary" | "admin" | null
+              premiumBackgroundAccessSource: "subscription" | "complimentary" | "temporary" | "admin" | null
               ownedBackgroundIds: string[]
             } | null
           : null
@@ -1298,7 +1298,7 @@ export default function ChimerPage({
           }) as {
             settings: ChimerSettings
             featureKeys: string[]
-            premiumBackgroundAccessSource: "subscription" | "temporary" | "admin" | null
+            premiumBackgroundAccessSource: "subscription" | "complimentary" | "temporary" | "admin" | null
             ownedBackgroundIds: string[]
           } | null
         : null

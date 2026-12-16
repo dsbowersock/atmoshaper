@@ -322,7 +322,7 @@ function readTemporaryGrantEvidence(detail: Record<string, unknown>): {
       || !isGrantableFeature(item.featureKey)
       || snapshotFeatures.get(item.grantId) !== item.featureKey
       || typeof item.startsAt !== "string"
-      || typeof item.expiresAt !== "string"
+      || (item.expiresAt !== null && typeof item.expiresAt !== "string")
       || !isValidGrantWindow(item.startsAt, item.expiresAt)) return null
     displayedGrantIds.add(item.grantId)
     grants.push({
@@ -641,8 +641,9 @@ function isUsableEmail(value: string) {
   return value.length > 0 && value.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
 }
 
-function isValidGrantWindow(startsAt: string, expiresAt: string) {
+function isValidGrantWindow(startsAt: string, expiresAt: string | null) {
   const start = new Date(startsAt).getTime()
+  if (expiresAt === null) return Number.isFinite(start)
   const expiry = new Date(expiresAt).getTime()
   return Number.isFinite(start) && Number.isFinite(expiry) && start < expiry
 }

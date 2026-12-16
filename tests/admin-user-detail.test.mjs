@@ -479,7 +479,7 @@ function detailPrisma(calls, {
           userId: "user-1",
           featureKey: { in: [...ADMIN_GRANTABLE_FEATURE_KEYS] },
           startsAt: { lte: expectedEntitlementNow },
-          expiresAt: { gt: expectedEntitlementNow },
+          OR: [{ expiresAt: { gt: expectedEntitlementNow } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
           revocation: null,
         })
         assert.deepEqual(args.select, { id: true, featureKey: true, startsAt: true, expiresAt: true })

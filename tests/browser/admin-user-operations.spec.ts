@@ -247,9 +247,9 @@ test.describe("Admin user operations", () => {
       await page.goto(`${targetAdminUserPathname}?section=access`, { waitUntil: "domcontentloaded" })
 
       const temporaryCard = page.locator("article").filter({
-        has: page.getByRole("heading", { name: "Temporary feature access" }),
+        has: page.getByRole("heading", { name: "Feature grants" }),
       })
-      const feature = temporaryCard.getByLabel("Temporary feature")
+      const feature = temporaryCard.getByLabel("Feature", { exact: true })
       const featureOptions = feature.locator("option")
       await expect(feature).toBeVisible()
       await expect(featureOptions).toHaveCount(5)
@@ -331,7 +331,7 @@ test.describe("Admin user operations", () => {
       await expect(temporaryCard.getByText(/one temporary Premium backgrounds grant was revoked/i)).toBeVisible({
         timeout: 30_000,
       })
-      await expect(temporaryCard.getByText("No active temporary grants.", { exact: true })).toBeVisible()
+      await expect(temporaryCard.getByText("No active feature grants.", { exact: true })).toBeVisible()
 
       await page.getByRole("navigation", { name: "Account detail sections" }).getByRole("link", { name: "Activity" }).click()
       await expect(page.getByRole("listitem").filter({ hasText: "Temporary feature access granted" })).toHaveCount(1)
@@ -343,6 +343,51 @@ test.describe("Admin user operations", () => {
       expect(temporaryAccessPostCount).toBe(2)
     } finally {
       page.off("request", temporaryAccessPostObserver)
+      await targetContext.close()
+    }
+  })
+
+  test("Admin gives a verified account complimentary premium backgrounds with no expiry", async ({ page, browser }, testInfo) => {
+    const fixture = createBrowserAdminFixtureIdentity(testInfo.project.name)
+    const baseURL = String(testInfo.project.use.baseURL)
+    const targetContext = await browser.newContext()
+    try {
+      await installSignedInSessionCookie(targetContext, baseURL, {
+        ...fixture.target,
+        authSessionVersion: 0,
+      })
+      const targetPage = await targetContext.newPage()
+      await page.goto(`/admin/users/${encodeURIComponent(fixture.target.id)}?section=access`, { waitUntil: "domcontentloaded" })
+      const grants = page.locator("article").filter({
+        has: page.getByRole("heading", { name: "Feature grants", exact: true }),
+      })
+      const feature = grants.getByLabel("Feature", { exact: true })
+      const noExpiry = grants.getByRole("button", { name: "No expiry", exact: true })
+      await feature.selectOption("external_calendar_sync")
+      await expect(noExpiry).toHaveCount(0)
+      await feature.selectOption("premium_backgrounds")
+      await noExpiry.click()
+      await grants.getByLabel("Reason").selectOption("ACCESS_REMEDIATION")
+      await grants.getByLabel("I confirm complimentary premium background access with no expiry.").check()
+      await grants.getByRole("button", { name: "Grant access with no expiry" }).click()
+      const activeGrant = grants.locator('[data-temporary-grant="active"]')
+      await expect(activeGrant).toContainText("No expiry", { timeout: 30_000 })
+      await expect(activeGrant.locator('time[data-temporary-evidence="expires"]')).toHaveCount(0)
+
+      await targetPage.goto(new URL("/account?tab=membership", baseURL).href, { waitUntil: "domcontentloaded" })
+      await expect(targetPage.getByText("Complimentary access with no expiry", { exact: true })).toBeVisible()
+      const preferences = new URL("/api/account/preferences", baseURL).href
+      const response = await targetPage.request.get(preferences)
+      expect(response.ok()).toBe(true)
+      expect((await response.json()).premiumBackgroundAccessSource).toBe("complimentary")
+
+      await activeGrant.getByLabel("Reason").selectOption("ACCESS_REMEDIATION")
+      await activeGrant.getByLabel(/I confirm this ends the selected complimentary grant/).check()
+      await activeGrant.getByRole("button", { name: "Revoke this complimentary grant" }).click()
+      await expect(activeGrant).toHaveCount(0, { timeout: 30_000 })
+      await targetPage.reload({ waitUntil: "domcontentloaded" })
+      await expect(targetPage.getByText("Complimentary access with no expiry", { exact: true })).toHaveCount(0)
+    } finally {
       await targetContext.close()
     }
   })

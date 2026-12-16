@@ -53,6 +53,13 @@ After commit, the route action invokes `deliverAdminEmailIntent()` and revalidat
 
 ## Temporary feature access
 
+For a verified account, choose **Premium backgrounds** and **No expiry** in
+**Feature grants** to grant complimentary access to the current and future
+premium Clock catalog. This uses the same audited grant workflow. A full Admin
+can revoke the individual grant, and other access sources still apply. Dated
+grant options remain available. A no-expiry account grant can renew a finite
+device receipt for offline access.
+
 Temporary access is a full-Admin-only, append-only support source for exactly five low-risk feature keys:
 
 - `premium_backgrounds` — Premium backgrounds
@@ -65,9 +72,9 @@ The grant surface never offers `chimer_custom_colors`, `practice_management`, `c
 
 Each route action starts with `requireFullAdminUser()` before parsing, binds the submitted target to the route, validates the stable UUID, exact feature or grant, duration, sorted per-feature active-grant IDs, reason/note, and confirmation, then calls exactly one canonical grant or revoke service. The service compares the optimistic snapshot and preserves exact replay evidence. A revocation always appends a `TemporaryFeatureGrantRevocation`; it never updates or deletes the original grant. Overlapping grants stay independently visible and revocable, while membership and other temporary sources continue to contribute to effective access. Operator copy therefore describes one temporary source and never promises global feature removal.
 
-Expiration uses the half-open request-time predicate `startsAt <= now`, `expiresAt > now`, and `revocation: null`. Account and authorization loaders evaluate it on each request, so access disappears automatically at expiration without a scheduler. Account Membership lists every active temporary feature label and expiration without grant IDs, actor IDs, internal notes, or idempotency keys. Admin detail shows only bounded feature/start/expiration evidence, reports the displayed and total counts truthfully, and withholds mutation controls when the bounded rows are truncated or otherwise cannot prove a complete snapshot.
+Active access starts at `startsAt <= now` and requires `revocation: null`. Dated grants remain active while `expiresAt > now`. Only premium background grants can be active with a null expiry. Account and authorization loaders evaluate access on each request. Account Membership lists distinct active sources and their expiry where applicable. Admin detail shows bounded evidence for the individual grants and withholds mutation controls when that evidence cannot establish a complete snapshot.
 
-The user directory accepts only `temporaryAccess=active`, `temporaryAccess=none`, or no filter and applies the same active predicate to both forward and previous cursor queries. Full-Admin directory and dashboard metrics count active temporary grants—not users—and separately count grants expiring before the exclusive end of the named 30-day operator window. One captured request time owns both count predicates.
+The user directory accepts only `temporaryAccess=active`, `temporaryAccess=none`, or no filter and applies the same active predicate to both forward and previous cursor queries. Full-Admin directory and dashboard metrics count active grants, including no-expiry grants. The separate expiry metric counts dated grants before the exclusive end of the 30-day window. One captured request time owns both count predicates.
 
 After a committed grant or revocation, the action calls the locked initial `deliverAdminEmailIntent()` owner and revalidates target detail, `/admin/users`, `/admin`, and `/account` even when delivery cannot be confirmed. An exact replay may recover only a still-`PENDING` initial delivery; `FAILED` does not auto-resend and `DELIVERED` never resends. Mutation, replay, and notification copy remain distinct. Self-target delivery messages direct Admin to inspect Activity without promising the retry control that self detail does not render.
 

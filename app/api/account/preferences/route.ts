@@ -37,7 +37,7 @@ async function lockAccountPreferenceOwner(tx: Prisma.TransactionClient, userId: 
 
 /**
  * Reduces additive entitlement provenance to the carousel's presentation
- * source: membership wins over Admin, and Admin wins over temporary access.
+ * source: complimentary access takes precedence, followed by membership, Admin, and temporary access.
  * This presentation value neither changes billing level nor creates ownership.
  */
 function premiumBackgroundAccessSource(featureAccess: unknown) {
@@ -49,6 +49,9 @@ function premiumBackgroundAccessSource(featureAccess: unknown) {
   if (!premium || typeof premium !== "object" || !("sources" in premium) || !Array.isArray(premium.sources)) {
     return null
   }
+  if (premium.sources.some((source: unknown) => (
+    source !== null && typeof source === "object" && "source" in source && source.source === "complimentary"
+  ))) return "complimentary" as const
   if (premium.sources.some((source: unknown) => (
     source !== null && typeof source === "object" && "source" in source && (source.source === "membership" || source.source === "background_subscription")
   ))) return "subscription" as const
