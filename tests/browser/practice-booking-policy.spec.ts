@@ -11,7 +11,8 @@ const main = (page: Page) => page.locator("main:visible")
 
 /** A populated disposable practice drives the production staff and client routes. */
 async function bookingPolicyPractice(ownerPage: Page, baseURL: string, initialHours = true) {
-  const id = `booking-policy-${randomUUID()}`
+  const device = test.info().project.use.hasTouch ? "phone" : "desktop"
+  const id = `booking-policy-${device}-${randomUUID()}`
   const [owner, newcomer, returning] = ["owner", "new", "returning"].map((role) => ({
     id: `${id}-${role}`, name: `Synthetic ${role}`, email: `${id}-${role}@example.invalid`, authSessionVersion: 0,
   }))
@@ -296,6 +297,99 @@ test("Massage Lab booking identity keeps each practice and practitioner address 
     await guest.close()
     await prisma.practiceStripeMerchant.deleteMany({ where: { practiceId: practice.id } })
     await prisma.practice.deleteMany({ where: { id: collisionId } })
+    await practice.cleanup()
+  }
+})
+
+test("selected practice Booking rules keep role controls and independent saves", async ({ page, baseURL }) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(), "Requires a disposable Browser-QA database.")
+  if (!baseURL) throw new Error("Booking policy browser QA needs a base URL.")
+  test.setTimeout(120_000)
+  const practice = await bookingPolicyPractice(page, baseURL)
+  const context = page.context()
+  const policy = "Practice booking policy"
+  const payment = "Booking payment"
+  const credit = "Credit after cancellation"
+  const form = (name: string, target = page) => main(target).getByRole("form", { name, exact: true })
+  const notice = "Notice for ordinary cancellation (hours)"
+
+  async function openBookingRules(role: "Owner" | "Staff" | "Therapist") {
+    await page.goto(`/calendar?practice=${practice.id}&view=agenda`)
+    const practiceNavigation = main(page).getByRole("navigation", { name: "Selected practice management" })
+    await openServiceAction(page, practiceNavigation.getByRole("link", { name: "Booking settings", exact: true }))
+    await expect(page).toHaveURL(`${baseURL}${practice.settingsPath}`)
+    await expect(main(page).getByRole("tab", { name: "Booking rules" })).toHaveAttribute("aria-selected", "true")
+    const rules = main(page).getByRole("tabpanel", { name: "Booking rules" })
+    await expect(rules.getByRole("heading", { name: "Synthetic policy studio", exact: true })).toBeVisible()
+    await expect(rules.getByText(role, { exact: true })).toBeVisible()
+    await expect(main(page).getByRole("link", { name: "Calendar", exact: true })
+      .and(page.locator('a[href^="/calendar?practice="]'))).toHaveAttribute("href", `/calendar?practice=${practice.id}`)
+    await expect.poll(() => page.evaluate(() => {
+      const viewport = document.documentElement
+      return viewport.scrollWidth <= viewport.clientWidth
+    })).toBe(true)
+  }
+
+  try {
+    const readback = await context.newPage()
+    async function expectSavedValues(eligibility: string, paymentMode: string, cancellationHours: string) {
+      await readback.goto(practice.settingsPath)
+      await expect(form(policy, readback).getByLabel("Online appointment eligibility")).toHaveValue(eligibility)
+      await expect(form(payment, readback).getByLabel("Payment required when booking")).toHaveValue(paymentMode)
+      await expect(form(credit, readback).getByLabel(notice)).toHaveValue(cancellationHours)
+    }
+
+    await prisma.$transaction([
+      prisma.practice.update({ where: { id: practice.id }, data: { bookingPaymentMode: "FULL_PREPAYMENT" } }),
+      prisma.practiceMembership.create({ data: { practiceId: practice.id, userId: practice.newcomer.id, role: "STAFF" } }),
+      prisma.practiceMembership.create({ data: { practiceId: practice.id, userId: practice.returning.id, role: "THERAPIST" } }),
+    ])
+
+    await openBookingRules("Owner")
+    await expect(form(policy).getByLabel("Opening release mode")).toBeVisible()
+    await expect(form(policy).getByRole("combobox", { name: "Approval mode" })).toBeVisible()
+    await expect(form(policy).getByRole("combobox", { name: "Staff visibility" })).toBeVisible()
+    await form(policy).getByLabel("Online appointment eligibility").selectOption("RETURNING_CLIENTS")
+    await form(payment).getByLabel("Payment required when booking").selectOption("PAY_AT_APPOINTMENT")
+    await form(credit).getByLabel(notice).fill("31")
+    await expectSavedValues("ANY_CLIENT", "FULL_PREPAYMENT", "24")
+
+    await submitPublicPageAction(form(payment).getByRole("button", { name: "Save payment policy" }))
+    await expect(form(payment).getByRole("status")).toHaveText("Booking payment policy saved.")
+    await expectSavedValues("ANY_CLIENT", "PAY_AT_APPOINTMENT", "24")
+
+    await form(policy).getByLabel("Online appointment eligibility").selectOption("RETURNING_CLIENTS")
+    await submitPublicPageAction(form(policy).getByRole("button", { name: "Save booking policy" }))
+    await expect(form(policy).getByRole("status")).toHaveText("Booking policy saved.")
+    await expect(form(policy).getByRole("status")).toBeInViewport()
+    await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "24")
+
+    await form(credit).getByLabel(notice).fill("31")
+    await submitPublicPageAction(form(credit).getByRole("button", { name: "Save credit cancellation policy" }))
+    await expect(form(credit).getByRole("status")).toHaveText("Credit cancellation policy saved.")
+    await expect(form(credit).getByRole("status")).toBeInViewport()
+    await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "31")
+    await readback.close()
+
+    await context.clearCookies()
+    await installSignedInSessionCookie(context, baseURL, practice.newcomer)
+    await openBookingRules("Staff")
+    await expect(form(policy).getByRole("button", { name: "Save booking policy" })).toBeVisible()
+    await expect(form(policy).getByLabel("Opening release mode")).toHaveCount(0)
+    await expect(form(payment)).toHaveCount(0)
+    await expect(form(credit)).toHaveCount(0)
+
+    await context.clearCookies()
+    await installSignedInSessionCookie(context, baseURL, practice.returning)
+    await openBookingRules("Therapist")
+    await expect(main(page).getByRole("heading", { name: "Provider settings only" })).toBeVisible()
+    await expect(form(policy)).toHaveCount(0)
+    await expect(form(payment)).toHaveCount(0)
+    await expect(form(credit)).toHaveCount(0)
+    await main(page).getByRole("tab", { name: "Providers", exact: true }).click()
+    const saves = main(page).getByRole("button", { name: "Save provider policy" })
+    await expect(saves.and(page.locator(":enabled"))).toHaveCount(1)
+  } finally {
     await practice.cleanup()
   }
 })

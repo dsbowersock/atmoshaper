@@ -20,6 +20,7 @@ import {
   lockCalendarOperatorAccess,
 } from "./access"
 import { revalidateCalendarRoutes } from "./revalidation"
+import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
 import { assertCalendarDatabaseReady } from "@/lib/calendar-readiness"
 import { prisma } from "@/lib/prisma"
 import { lockPractitionerCalendar } from "@/lib/practitioner-calendar-lock"
@@ -48,6 +49,7 @@ function validLongitude(value: string) {
   return Number.isFinite(number) && number >= -180 && number <= 180 ? number : null
 }
 
+/** Saves the selected practice's policy and returns to the form's confirmation. */
 export async function saveBookingPolicy(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -191,7 +193,7 @@ export async function saveBookingPolicy(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
+  redirect(calendarPracticeHref("/calendar/booking#practice-booking-policy-feedback", practiceId, { policy: "saved" }))
 }
 
 export async function savePublicBookingUrl(formData: FormData) {
