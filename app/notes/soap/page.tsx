@@ -3,7 +3,7 @@ import SoapClientPage from "./client-page"
 
 export default function SoapNotesPage() {
   return (
-    <TherapistNotesGate>
+    <TherapistNotesGate origin="/notes/soap">
       <SoapClientPage />
     </TherapistNotesGate>
   )

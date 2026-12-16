@@ -3,7 +3,7 @@ import JournalClientPage from "./client-page"
 
 export default function JournalPage() {
   return (
-    <TherapistNotesGate>
+    <TherapistNotesGate origin="/notes/journal">
       <JournalClientPage />
     </TherapistNotesGate>
   )

@@ -19,6 +19,7 @@ import {
   filterAccountPageGroups,
   formatAccountDate,
   getAccountTabHref,
+  getSettingsReturnPath,
   selectAccountTab,
 } from "../lib/account-page.js"
 import { BILLING_PORTAL_DESTINATIONS } from "../lib/billing-portal-destinations.js"
@@ -361,6 +362,28 @@ describe("Account page tab model", () => {
     assert.equal(getAccountTabHref("profile"), "/account?tab=profile")
     assert.equal(getAccountTabHref("security"), "/account?tab=security")
     assert.equal(getAccountTabHref("membership"), "/account?tab=membership")
+  })
+
+  it("keeps only one safe, explicit practice in Calendar Settings origins", () => {
+    const origin = "/calendar/booking?practice=second-practice&tab=locations&appointment=private#details"
+    const account = new URL(getAccountTabHref("profile", origin), "https://example.test")
+    assert.equal(account.searchParams.get("settingsFrom"), "/calendar/booking?practice=second-practice")
+    assert.equal(getSettingsReturnPath(account.searchParams.get("settingsFrom")), "/calendar/booking?practice=second-practice")
+    assert.equal(getSettingsReturnPath("/calendar?view=agenda"), "/calendar")
+    assert.equal(getSettingsReturnPath("/calendar/personal?practice=second-practice"), "/calendar/personal")
+    assert.equal(getSettingsReturnPath("/calendar/sync?practice=second-practice"), "/calendar/sync")
+    assert.equal(getSettingsReturnPath("/notes?practice=second-practice#private"), "/notes")
+
+    for (const unsafe of [
+      ["/calendar?practice=first", "/calendar?practice=second"],
+      "/calendar?practice=first&practice=second",
+      "/calendar?practice=%2F%2Foutside.example",
+      "/calendar?practice=second%26appointment%3Dprivate",
+      "/calendar/../account?practice=second",
+      "//outside.example/calendar?practice=second",
+    ]) {
+      assert.equal(getSettingsReturnPath(unsafe), "/")
+    }
   })
 
   it("formats account dates with a stable ISO calendar date", () => {

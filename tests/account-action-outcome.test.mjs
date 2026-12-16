@@ -95,7 +95,7 @@ describe("account action outcome mapping", () => {
     const outcomeSource = await readFile(new URL("../lib/account-action-outcome.ts", import.meta.url), "utf8")
     const { settleAccountAction } = loadAccountOutcome(outcomeSource)
 
-    async function runScenario({ failPersistence = false, failRefreshAt = null } = {}) {
+    async function runScenario({ failPersistence = false, failRefreshAt = null, origins = [] } = {}) {
       const calls = []
       const redirect = (destination) => {
         const controlFlow = new Error("redirect")
@@ -161,6 +161,7 @@ describe("account action outcome mapping", () => {
       })
       const formData = new FormData()
       formData.set("display_name", "Safe profile")
+      for (const origin of origins) formData.append("settingsFrom", origin)
       const outcome = saveProfileAction(formData).then(
         () => ({ destination: null }),
         (error) => ({ destination: error.destination }),
@@ -177,6 +178,15 @@ describe("account action outcome mapping", () => {
     const failed = await runScenario({ failPersistence: true })
     assert.equal(failed.destination, "/account?tab=profile&profile=save-failed")
     assert.deepEqual(failed.calls, ["persist"])
+
+    const calendarOrigin = "/calendar/booking?practice=second-practice"
+    const fromCalendar = await runScenario({ origins: [calendarOrigin + "&tab=private"] })
+    const returnUrl = new URL(fromCalendar.destination, "https://example.test")
+    assert.equal(returnUrl.searchParams.get("profile"), "saved")
+    assert.equal(returnUrl.searchParams.get("settingsFrom"), calendarOrigin)
+
+    const ambiguous = await runScenario({ origins: [calendarOrigin, "/calendar?practice=other-practice"] })
+    assert.equal(ambiguous.destination, "/account?tab=profile&profile=saved")
   })
 
   it("keeps credential provider work outside one atomic durable-write boundary", async () => {

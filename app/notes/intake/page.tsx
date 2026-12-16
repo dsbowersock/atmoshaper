@@ -3,7 +3,7 @@ import IntakeClientPage from "./client-page"
 
 export default function IntakePage() {
   return (
-    <TherapistNotesGate>
+    <TherapistNotesGate origin="/notes/intake">
       <IntakeClientPage />
     </TherapistNotesGate>
   )

@@ -1,3 +1,4 @@
+import { getAccountTabHref } from "@/lib/account-page"
 import type { ReactNode } from "react"
 import Link from "next/link"
 import { LockKeyhole } from "lucide-react"
@@ -7,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 
 /** Explain the capability gate without implying that the current Supporter tier grants clinical access. */
-export async function TherapistNotesGate({ children }: { children: ReactNode }) {
+export async function TherapistNotesGate({ children, origin }: { children: ReactNode; origin: string }) {
   const session = await getCurrentSession()
 
   if (session?.user?.capabilities?.canUseLocalClinicalTools) {
@@ -34,7 +35,7 @@ export async function TherapistNotesGate({ children }: { children: ReactNode }) 
         />
         <div className="flex flex-wrap gap-2">
           <Button asChild className="bg-primary hover:bg-brand-orange-glow">
-            <Link href={signedIn ? "/account?tab=membership" : "/login"}>
+            <Link href={signedIn ? getAccountTabHref("membership", origin) : "/login"}>
               {signedIn ? "View account access" : "Sign in"}
             </Link>
           </Button>

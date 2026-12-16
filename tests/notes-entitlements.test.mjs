@@ -9,7 +9,7 @@ describe("therapist note tool entitlements", () => {
     assert.match(source, /getCurrentSession/)
     assert.match(source, /canUseLocalClinicalTools/)
     assert.match(source, /Documentation access required/)
-    assert.match(source, /account\?tab=membership/)
+    assert.match(source, /getAccountTabHref\("membership", "\/notes"\)/)
     assert.match(source, /href: "\/notes\/soap"/)
     assert.match(source, /href: "\/notes\/intake"/)
     assert.match(source, /href: "\/notes\/journal"/)
@@ -21,7 +21,7 @@ describe("therapist note tool entitlements", () => {
       const page = await readFile(new URL(`../app/notes/${route}/page.tsx`, import.meta.url), "utf8")
 
       assert.doesNotMatch(page, /^"use client"/)
-      assert.match(page, /TherapistNotesGate/)
+      assert.ok(page.includes(`<TherapistNotesGate origin="/notes/${route}">`))
       assert.match(page, /ClientPage/)
     }
   })
@@ -32,6 +32,7 @@ describe("therapist note tool entitlements", () => {
     assert.match(source, /getCurrentSession/)
     assert.match(source, /canUseLocalClinicalTools/)
     assert.match(source, /Documentation access required/)
+    assert.match(source, /getAccountTabHref\("membership", origin\)/)
     assert.doesNotMatch(source, /membershipLevel\s*===\s*"THERAPIST"/)
     assert.doesNotMatch(source, /membershipLevel\s*===\s*"PRACTICE"/)
   })

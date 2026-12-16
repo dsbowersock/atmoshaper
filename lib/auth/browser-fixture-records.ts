@@ -3,6 +3,7 @@ import type { PrismaClient } from "@prisma/client"
 
 import { getAuthSecret } from "../auth-env.ts"
 import { hashPassword } from "../auth-security.js"
+import { requiredLegalDocumentsForEvent } from "../legal-documents.js"
 import type { BrowserIdentityMethodFixtureIdentity, BrowserIdentityMethodFixtureScenario } from "./browser-fixture-identity.ts"
 import { assertBrowserQaDatabaseTarget } from "../../scripts/assert-browser-qa-database-target.mjs"
 
@@ -36,7 +37,7 @@ export function requireBrowserIdentityMethodFixtureAuthorization(environment: Qa
   assertBrowserQaDatabaseTarget({ environment: environment as NodeJS.ProcessEnv, mode: "expected", expectedFingerprint })
 }
 
-/** Creates only the exact User/method/account/private-intent rows for one scenario. */
+/** Creates a verified synthetic account with its sign-in methods and current registration acceptances. */
 export async function createBrowserIdentityMethodFixtureRecords(input: {
   prismaClient: FixtureClient
   identity: BrowserIdentityMethodFixtureIdentity
@@ -66,6 +67,12 @@ export async function createBrowserIdentityMethodFixtureRecords(input: {
       ...input.identity.user,
       emailVerified: now,
       authSessionVersion: 0,
+      legalAcceptances: {
+        create: requiredLegalDocumentsForEvent("registration").map(({ key, version }) => ({
+          documentKey: key,
+          documentVersion: version,
+        })),
+      },
       ...(hasPassword ? { passwordCredential: { create: { passwordHash } } } : {}),
       ...(hasGoogle ? {
         accounts: {
@@ -102,7 +109,7 @@ export async function createBrowserIdentityMethodFixtureRecords(input: {
   }
 }
 
-/** Deletes the deterministic user and exact runtime-owned credit side effects. */
+/** Removes the verified user and its restricted legal and credit rows in one transaction. */
 export async function removeBrowserIdentityMethodFixtureRecords(input: {
   prismaClient: FixtureClient
   identity: BrowserIdentityMethodFixtureIdentity
@@ -123,6 +130,7 @@ export async function removeBrowserIdentityMethodFixtureRecords(input: {
     await transaction.commerceEvent.deleteMany({ where: { userId: input.identity.user.id } })
     await transaction.backgroundCreditEntry.deleteMany({ where: { userId: input.identity.user.id } })
     await transaction.backgroundCreditWallet.deleteMany({ where: { userId: input.identity.user.id } })
+    await transaction.legalAcceptance.deleteMany({ where: { userId: input.identity.user.id } })
     const removed = await transaction.user.deleteMany({
       where: { id: input.identity.user.id, email: input.identity.user.email },
     })

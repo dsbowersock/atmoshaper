@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto"
-import { devices, expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test"
+import { devices, expect, test, type BrowserContext, type Locator, type Page, type Route } from "@playwright/test"
 import { hashPassword } from "../../lib/auth-security.js"
 import { requiredLegalDocumentsForEvent } from "../../lib/legal-documents.js"
 import { prisma } from "../../lib/prisma"
@@ -313,6 +313,32 @@ test("selected practice Booking rules keep role controls and independent saves",
   const form = (name: string, target = page) => main(target).getByRole("form", { name, exact: true })
   const notice = "Notice for ordinary cancellation (hours)"
 
+  // Hold the framework request long enough to inspect this form's own pending
+  // state before its action redirects to the existing outcome.
+  async function saveRedirectingPolicy(name: string, buttonName: string, outcome: string) {
+    const settingsUrl = (url: URL) => url.pathname === "/calendar/booking" && url.searchParams.get("practice") === practice.id
+    let release: () => void = () => undefined
+    const pending = new Promise<void>((resolve) => { release = resolve })
+    const holdAction = async (route: Route) => {
+      if (route.request().method() === "POST" && route.request().headers()["next-action"]) await pending
+      await route.continue()
+    }
+
+    await page.route(settingsUrl, holdAction)
+    const controls = form(name)
+    try {
+      await submitPublicPageAction(controls.getByRole("button", { name: buttonName }))
+      await expect(controls.getByRole("button", { name: "Saving…" })).toBeDisabled()
+    } finally {
+      release()
+      await page.unroute(settingsUrl, holdAction)
+    }
+
+    const saved = controls.getByRole("status").and(controls.getByText(outcome, { exact: true }))
+    await expect(saved).toBeInViewport()
+    await expect(controls.getByRole("button", { name: buttonName })).toBeEnabled()
+  }
+
   async function openBookingRules(role: "Owner" | "Staff" | "Therapist") {
     await page.goto(`/calendar?practice=${practice.id}&view=agenda`)
     const practiceNavigation = main(page).getByRole("navigation", { name: "Selected practice management" })
@@ -359,15 +385,11 @@ test("selected practice Booking rules keep role controls and independent saves",
     await expectSavedValues("ANY_CLIENT", "PAY_AT_APPOINTMENT", "24")
 
     await form(policy).getByLabel("Online appointment eligibility").selectOption("RETURNING_CLIENTS")
-    await submitPublicPageAction(form(policy).getByRole("button", { name: "Save booking policy" }))
-    await expect(form(policy).getByRole("status")).toHaveText("Booking policy saved.")
-    await expect(form(policy).getByRole("status")).toBeInViewport()
+    await saveRedirectingPolicy(policy, "Save booking policy", "Booking policy saved.")
     await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "24")
 
     await form(credit).getByLabel(notice).fill("31")
-    await submitPublicPageAction(form(credit).getByRole("button", { name: "Save credit cancellation policy" }))
-    await expect(form(credit).getByRole("status")).toHaveText("Credit cancellation policy saved.")
-    await expect(form(credit).getByRole("status")).toBeInViewport()
+    await saveRedirectingPolicy(credit, "Save credit cancellation policy", "Credit cancellation policy saved.")
     await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "31")
     await readback.close()
 

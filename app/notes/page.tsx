@@ -1,3 +1,4 @@
+import { getAccountTabHref } from "@/lib/account-page"
 import Link from "next/link"
 import { Activity, ClipboardCheck, ClipboardList, FileText, Footprints, HeartPulse, LifeBuoy, LockKeyhole, ShieldCheck } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
@@ -75,8 +76,8 @@ const documentationProofs = [
 export default async function NotesPage() {
   const session = await getCurrentSession()
   const canUseLocalClinicalTools = Boolean(session?.user?.capabilities?.canUseLocalClinicalTools)
-  const lockedHref = session?.user?.id ? "/account?tab=membership" : "/login"
-  const membershipHref = session?.user?.id ? "/account?tab=membership" : "/pricing"
+  const lockedHref = session?.user?.id ? getAccountTabHref("membership", "/notes") : "/login"
+  const membershipHref = session?.user?.id ? getAccountTabHref("membership", "/notes") : "/pricing"
 
   return (
     <AppPageShell title="Local-First Documentation" contentClassName="gap-6">

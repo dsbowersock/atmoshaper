@@ -3,7 +3,7 @@ import RomClientPage from "./client-page"
 
 export default function RomPage() {
   return (
-    <TherapistNotesGate>
+    <TherapistNotesGate origin="/notes/rom">
       <RomClientPage />
     </TherapistNotesGate>
   )

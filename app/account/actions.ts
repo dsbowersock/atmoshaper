@@ -39,7 +39,8 @@ function formString(formData: FormData, key: string) {
 
 /** Keeps the same validated Settings origin after a form's outcome redirect. */
 function withSettingsOrigin(destination: string, formData: FormData) {
-  const origin = getSettingsReturnPath(formData.get("settingsFrom"))
+  const origins = formData.getAll("settingsFrom")
+  const origin = getSettingsReturnPath(origins.length === 1 ? origins[0] : undefined)
   return origin === "/" ? destination : `${destination}&${new URLSearchParams({ settingsFrom: origin })}`
 }
 

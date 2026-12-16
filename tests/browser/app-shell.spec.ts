@@ -1412,6 +1412,58 @@ test("guest Settings deep links preserve their section and exit to Home without 
   await expect(page).toHaveURL(/\/$/)
 })
 
+test("Exit Settings returns to the explicitly selected second Calendar practice", async ({ context, page, baseURL }, testInfo) => {
+  test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Calendar Settings requires the approved disposable browser-QA database.")
+  const { prisma } = await import("../../lib/prisma")
+  const projectName = testInfo.project.name
+  const owner = "web-settings-calendar-origin"
+  const practiceIds = ["first", "second"].map((slot) => `browser-settings-${projectName}-${slot}-${randomUUID()}`)
+  const [first, second] = practiceIds
+
+  try {
+    const fixture = await installSignedInUserFixture({ context, baseURL: String(baseURL), projectName, owner })
+    await prisma.$transaction(practiceIds.map((id, index) => prisma.practice.create({
+      data: {
+        id,
+        slug: id,
+        name: `Synthetic Settings practice ${index + 1}`,
+        timezone: "UTC",
+        memberships: {
+          create: { userId: fixture.user.id, role: "OWNER", createdAt: new Date(Date.UTC(2026, 0, index + 1)) },
+        },
+      },
+    })))
+
+    await gotoShell(page, "/calendar?date=2026-12-03")
+    const practice = page.getByRole("combobox", { name: "Choose practice calendar" })
+    await expect(practice).toHaveValue(first)
+    await practice.selectOption(second)
+    await expect(page).toHaveURL((url) => url.searchParams.get("practice") === second && url.searchParams.has("date"))
+    await expect(practice).toHaveValue(second)
+
+    await openAccountMenu(page)
+    const siteSettings = page.getByRole("menuitem", { name: "Site Settings" })
+    const target = `/calendar?practice=${second}`
+    const entry = new URL(await siteSettings.getAttribute("href") ?? "", String(baseURL))
+    expect(entry.searchParams.get("settingsFrom")).toBe(target)
+    await siteSettings.click()
+
+    const categories = page.getByRole("navigation", { name: "Settings categories" })
+    const back = page.getByRole("link", { name: "Back to Settings" })
+    await categories.getByRole("link", { name: "Therapist defaults", exact: true }).click()
+    await expect(page.getByRole("heading", { name: "Therapist defaults", exact: true })).toBeVisible()
+    if (projectName === mobileProject) await back.click()
+    const exit = page.getByRole("link", { name: "Exit Settings" })
+    await expect(exit).toHaveAttribute("href", target)
+    await exit.click()
+    await expect(page).toHaveURL(`${baseURL}${target}`)
+    await expect(practice).toHaveValue(second)
+  } finally {
+    await prisma.practice.deleteMany({ where: { id: { in: practiceIds } } })
+    await removeSignedInUserFixture(projectName, owner)
+  }
+})
+
 test("signed-in Settings shortcuts expose available categories and retain a theme choice", async ({ context, page, baseURL }, testInfo) => {
   test.skip(!isBrowserQaDatabaseTargetAuthorized(process.env), "Signed-in Settings requires the approved disposable browser-QA database.")
   const projectName = testInfo.project.name

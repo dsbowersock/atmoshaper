@@ -1,3 +1,4 @@
+import { PendingSubmissionForm, PendingSubmitButton } from "@/components/forms/pending-submission-form"
 import { saveBookingCreditCancellationPolicy } from "@/app/calendar/actions/booking-credit-policy"
 import { MAX_CREDIT_CANCELLATION_HOURS, readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { waitlistCategoryRankingLabels } from "@/lib/booking-waitlist-category-ranking"
@@ -271,7 +272,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
               <h3 id="booking-credit-policy-title" className="text-base font-semibold">Credit after cancellation</h3>
               <p className="mt-1 text-sm text-muted-foreground">Set when to return a pass, package unit, or gift credit for future bookings.</p>
             </div>
-            <form aria-labelledby="booking-credit-policy-title" action={saveBookingCreditCancellationPolicy} className="space-y-4">
+            <PendingSubmissionForm aria-labelledby="booking-credit-policy-title" action={saveBookingCreditCancellationPolicy} className="space-y-4">
               <input type="hidden" name="practiceId" value={practice.id} />
               <div className="grid gap-2 sm:grid-cols-2 sm:items-center">
                 <Label htmlFor="creditCancellationHours">Notice for ordinary cancellation (hours)</Label>
@@ -293,11 +294,11 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 </label>
               </div>
               <div id="booking-credit-policy-feedback" className="scroll-mt-3 space-y-2">
-                <Button type="submit">Save credit cancellation policy</Button>
+                <PendingSubmitButton type="submit" pendingLabel="Saving…">Save credit cancellation policy</PendingSubmitButton>
                 {query?.creditCancellation === "saved" && <p role="status" className="text-sm">Credit cancellation policy saved.</p>}
                 {query?.creditCancellation === "invalid" && <p role="alert" className="text-sm text-destructive">Enter a whole number from 0 to {MAX_CREDIT_CANCELLATION_HOURS}.</p>}
               </div>
-            </form>
+            </PendingSubmissionForm>
           </section>}
           {(membership.role === "OWNER" || prepaymentPolicyKey) && (
             <section className="space-y-4 py-6">
@@ -357,7 +358,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 <h3 id="practice-booking-policy-title" className="text-base font-semibold">Practice booking policy</h3>
                 <p className="mt-1 text-sm text-muted-foreground">These defaults control public booking before provider-specific rules are applied.</p>
               </div>
-              <form aria-labelledby="practice-booking-policy-title" action={saveBookingPolicyAction} className="grid gap-5">
+              <PendingSubmissionForm aria-labelledby="practice-booking-policy-title" action={saveBookingPolicyAction} className="grid gap-5">
                 <input type="hidden" name="practiceId" value={practice.id} />
                 <div className="grid gap-4 sm:grid-cols-2">
                   <label className="flex items-center gap-2 text-sm">
@@ -540,10 +541,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 </div>
 
                 <div id="practice-booking-policy-feedback" className="scroll-mt-3 space-y-2">
-                  <Button type="submit">Save booking policy</Button>
+                  <PendingSubmitButton type="submit" pendingLabel="Saving…">Save booking policy</PendingSubmitButton>
                   {query?.policy === "saved" && <p role="status" className="text-sm">Booking policy saved.</p>}
                 </div>
-              </form>
+              </PendingSubmissionForm>
             </section>
           ) : (
             <section className="space-y-1 py-6">

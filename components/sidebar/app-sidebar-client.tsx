@@ -609,17 +609,41 @@ function NavSecondary({
   )
 }
 
-function AccountMenu({
-  accountRoutes,
-  compact = false,
-  pathname,
-  user,
-}: {
+type AccountMenuProps = {
   accountRoutes: NavigationRoute[]
   compact?: boolean
   pathname: string
   user: SidebarUser
+}
+
+/** Reads the Calendar query behind Suspense to keep other tool menus pathname-only. */
+function AccountMenu(props: AccountMenuProps & { calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"] }) {
+  if (props.pathname !== "/calendar" && !props.pathname.startsWith("/calendar/")) {
+    return <AccountMenuContent {...props} />
+  }
+
+  return (
+    <React.Suspense fallback={<AccountMenuContent {...props} />}>
+      <CalendarAccountMenu {...props} />
+    </React.Suspense>
+  )
+}
+
+function CalendarAccountMenu({ calendarPracticeMenus, ...props }: AccountMenuProps & {
+  calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"]
 }) {
+  const selectedPractice = selectedCalendarPractice(props.pathname, useSearchParams())
+  const practice = selectedPractice && selectCalendarPracticeMenu(calendarPracticeMenus ?? [], selectedPractice)?.practiceId
+  return <AccountMenuContent {...props} origin={calendarNavigationHref(props.pathname, practice)} />
+}
+
+function AccountMenuContent({
+  accountRoutes,
+  compact = false,
+  pathname,
+  user,
+  origin = pathname,
+}: AccountMenuProps & { origin?: string }) {
   const { isMobile } = useSidebar()
   const { status, requestInstall } = usePwaInstall()
   const { settings } = useSettings()
@@ -632,7 +656,7 @@ function AccountMenu({
   const isAccountRouteActive = accountRoutes.some((route) => isNavigationRouteActive(pathname, route.href))
   const installAvailable = status === "prompt" || status === "instructions"
   const siteSettingsRoute = accountRoutes.find((route) => route.id === "settings")
-  const settingsOrigin = getSettingsReturnPath(pathname)
+  const settingsOrigin = getSettingsReturnPath(origin)
   const authRoutes = accountRoutes.filter((route) => ["account", "account-security"].includes(route.id))
   const publicRoutes = accountRoutes.filter((route) => ["help-faq", "send-feedback", "legal"].includes(route.id))
 
@@ -849,13 +873,13 @@ export function AppSidebarClient({
             >
               <div className="flex flex-col gap-2">
                 <NavSecondary pathname={pathname} secondaryRoutes={navigation.secondaryNavigationRoutes} compact />
-                <AccountMenu accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
+                <AccountMenu calendarPracticeMenus={navigation.calendarPracticeMenus} accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
                 <ProprietaryCopyrightNotice />
               </div>
             </div>
           </SidebarContent>
           <SidebarFooter className="group-data-[state=expanded]:hidden">
-            <AccountMenu accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
+            <AccountMenu calendarPracticeMenus={navigation.calendarPracticeMenus} accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
           </SidebarFooter>
         </>
       ) : (
@@ -870,7 +894,7 @@ export function AppSidebarClient({
           </SidebarContent>
           <SidebarFooter className={cn(isDrawer && "gap-2 border-t border-sidebar-border")}>
             <NavSecondary pathname={pathname} secondaryRoutes={navigation.secondaryNavigationRoutes} />
-            <AccountMenu accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} />
+            <AccountMenu calendarPracticeMenus={navigation.calendarPracticeMenus} accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} />
             <ProprietaryCopyrightNotice className="group-data-[collapsible=icon]:hidden" />
           </SidebarFooter>
         </>

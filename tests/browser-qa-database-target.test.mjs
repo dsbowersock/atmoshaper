@@ -505,6 +505,7 @@ describe("disposable browser-QA database target guard", () => {
               return { count: 1 }
             },
           },
+          legalAcceptance: { async deleteMany() { mutations += 1; return { count: 0 } } },
           commerceEvent: { async deleteMany() { mutations += 1; return { count: 0 } } },
           backgroundCreditEntry: { async deleteMany() { mutations += 1; return { count: 0 } } },
           backgroundCreditWallet: { async deleteMany() { mutations += 1; return { count: 0 } } },
@@ -542,6 +543,7 @@ describe("disposable browser-QA database target guard", () => {
                   return { count: 1 }
                 },
               },
+              legalAcceptance: { async deleteMany(query) { calls.push(["legalAcceptance.deleteMany", query]); return { count: 0 } } },
               commerceEvent: { async deleteMany(query) { calls.push(["commerceEvent.deleteMany", query]); return { count: 0 } } },
               backgroundCreditEntry: { async deleteMany(query) { calls.push(["backgroundCreditEntry.deleteMany", query]); return { count: 0 } } },
               backgroundCreditWallet: { async deleteMany(query) { calls.push(["backgroundCreditWallet.deleteMany", query]); return { count: 0 } } },
@@ -558,12 +560,14 @@ describe("disposable browser-QA database target guard", () => {
       "user.findUnique",
       { where: { id: identity.user.id }, select: { email: true } },
     ]])
-    assert.deepEqual((await run(identity.user.email)).map(([name]) => name), [
-      "user.findUnique",
-      "commerceEvent.deleteMany",
-      "backgroundCreditEntry.deleteMany",
-      "backgroundCreditWallet.deleteMany",
-      "user.deleteMany",
+    const ownedRows = { where: { userId: identity.user.id } }
+    assert.deepEqual(await run(identity.user.email), [
+      ["user.findUnique", { where: { id: identity.user.id }, select: { email: true } }],
+      ["commerceEvent.deleteMany", ownedRows],
+      ["backgroundCreditEntry.deleteMany", ownedRows],
+      ["backgroundCreditWallet.deleteMany", ownedRows],
+      ["legalAcceptance.deleteMany", ownedRows],
+      ["user.deleteMany", { where: { id: identity.user.id, email: identity.user.email } }],
     ])
   })
 
