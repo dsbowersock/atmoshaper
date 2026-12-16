@@ -121,14 +121,12 @@ export function PreferenceSync({ hasCloudPreferences }: PreferenceSyncProps) {
   }, [didAutoSync, hasCloudPreferences, syncLocalPreferences])
 
   return (
-    <div className="space-y-3 rounded-md border border-neutral-800 bg-background/70 p-4">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h3 className="font-semibold">Preference sync</h3>
-          <p className="text-sm text-muted-foreground">
-            Account sync includes app settings, Chimer settings, Anatomime settings, calendar display settings, and note personalization defaults.
-          </p>
-        </div>
+    <section aria-labelledby="preference-sync-heading">
+      <h2 id="preference-sync-heading" className="mb-2 text-base font-semibold">Preference sync</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2.5 border-y border-border py-3.5">
+        <p className="min-w-0 basis-full text-sm text-muted-foreground sm:flex-1 sm:basis-48">
+          Account sync includes app settings, Chimer settings, Anatomime settings, calendar display settings, and note personalization defaults.
+        </p>
         <Button type="button" variant="outline" onClick={syncLocalPreferences} disabled={isSyncing}>
           {isSyncing ? (
             <Loader aria-hidden="true" label="Syncing preferences" size={18} color="currentColor" />
@@ -138,10 +136,10 @@ export function PreferenceSync({ hasCloudPreferences }: PreferenceSyncProps) {
           Sync local preferences
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="mt-3 text-sm text-muted-foreground">
         SOAP notes, intake contents, journals, ROM measurements, client names, dates of birth, and treatment details are not read from local storage or sent to your account.
       </p>
-      {status && <p className="text-sm text-muted-foreground">{status}</p>}
-    </div>
+      <p role="status" className={status ? "mt-2 text-sm text-muted-foreground" : "sr-only"}>{status}</p>
+    </section>
   )
 }
