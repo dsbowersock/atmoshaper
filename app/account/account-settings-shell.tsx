@@ -47,13 +47,16 @@ type AccountSettingsShellProps = {
 }
 
 /** Keeps the shared station transport within reach while Settings owns the screen. */
-function SettingsPauseControl() {
+function SettingsPauseControl({ onBeforePause }: { onBeforePause: () => void }) {
   const { activePlaybackKind, playbackState, pauseCurrent } = useMusic()
   if (activePlaybackKind !== "station" || playbackState !== "playing") return null
 
   return (
     <div className="col-span-full flex justify-end border-t border-border bg-card px-5 pb-[max(0.5rem,var(--ml-safe-bottom))] pt-2">
-      <Button type="button" variant="outline" onClick={() => void pauseCurrent()}>
+      <Button type="button" variant="outline" onClick={() => {
+        onBeforePause()
+        void pauseCurrent()
+      }}>
         <Pause aria-hidden="true" />Pause
       </Button>
     </div>
@@ -97,6 +100,13 @@ export function AccountSettingsShell({
       if (otherTitle?.getClientRects().length === 0) visibleTitle?.focus()
     }
   }, [section.id, showMobileIndex])
+
+  function focusVisibleHeading() {
+    // Pause removes its own control. Keep focus in the visible Settings pane.
+    const detailTitle = detailTitleRef.current
+    const heading = detailTitle?.getClientRects().length ? detailTitle : indexTitleRef.current
+    heading?.focus()
+  }
 
   // Settings buttons need an outline because the ghost style suppresses the shared button ring.
   return (
@@ -205,7 +215,7 @@ export function AccountSettingsShell({
           {children}
         </div>
       </section>
-      <SettingsPauseControl />
+      <SettingsPauseControl onBeforePause={focusVisibleHeading} />
     </div>
   )
 }

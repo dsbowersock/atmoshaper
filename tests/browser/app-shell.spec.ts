@@ -1511,7 +1511,7 @@ test("Exit Settings returns to Calendar practice setup when a first practice is 
   }
 })
 
-test("Settings can pause an already playing station without opening the navigation shell", async ({ page }) => {
+test("Settings can pause an already playing station without opening the navigation shell", async ({ page }, testInfo) => {
   await installInterruptionNoticeMediaFakes(page)
   const player = await startProofDrone(page)
   await expect(player).toHaveAttribute("data-playback-state", "playing")
@@ -1522,8 +1522,12 @@ test("Settings can pause an already playing station without opening the navigati
   await expect(pause).toBeVisible()
   await expect(player).toHaveCount(0)
   await expect(page.getByTestId("account-menu-trigger")).toHaveCount(0)
-  await pause.click()
+  await pause.press("Space")
   await expect(pause).toHaveCount(0)
+  const visibleHeading = testInfo.project.name === mobileProject ? "Settings" : "App layout"
+  const heading = page.getByRole("heading", { name: visibleHeading, exact: true })
+  await expect(heading).toBeFocused()
+  await expect(heading).toBeInViewport()
   await page.getByRole("link", { name: "Exit Settings" }).click()
   await expect(page).toHaveURL(/\/music$/)
   await expect(player).toHaveAttribute("data-playback-state", "paused")
