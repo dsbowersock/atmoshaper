@@ -53,6 +53,13 @@ After commit, the route action invokes `deliverAdminEmailIntent()` and revalidat
 
 ## Temporary feature access
 
+For a verified account, choose **Premium backgrounds** and **No expiry** in
+**Feature grants** to grant complimentary access to the current and future
+premium Clock catalog. This uses the same audited grant workflow. A full Admin
+can revoke the individual grant, and other access sources still apply. Dated
+grant options remain available. A no-expiry account grant can renew a finite
+device receipt for offline access.
+
 Temporary access is a full-Admin-only, append-only support source for exactly five low-risk feature keys:
 
 - `premium_backgrounds` — Premium backgrounds

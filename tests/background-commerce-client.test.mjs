@@ -579,6 +579,15 @@ describe("background card commerce states", () => {
     assert.equal(temporary.showKeepPermanently, true)
     assert.doesNotMatch(temporary.state, /subscription|membership/)
 
+    const complimentary = backgroundCardCommerceState({
+      background: premium,
+      access: { canUse: true, accessSource: "complimentary" },
+      snapshot: snapshot(),
+    })
+    assert.equal(complimentary.state, "included-complimentary")
+    assert.equal(complimentary.canSelect, true)
+    assert.equal(complimentary.showKeepPermanently, false)
+
     const administrative = backgroundCardCommerceState({
       background: premium,
       access: { canUse: true, accessSource: "admin" },

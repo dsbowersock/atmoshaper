@@ -50,6 +50,7 @@ test("monthly and annual leases use real paid-through evidence, missing expiry d
   assert.equal(offlinePremiumUntil(source([{ source: "membership", expiresAt: new Date(yearEnd).toISOString() }]), now), yearEnd)
   for (const expiresAt of [null, "invalid", new Date(now).toISOString()]) assert.equal(offlinePremiumUntil(source([{ source: "membership", expiresAt }]), now), null)
   assert.equal(offlinePremiumUntil(source([{ source: "temporary", expiresAt: new Date(monthEnd).toISOString() }]), now), monthEnd)
+  assert.equal(offlinePremiumUntil(source([{ source: "complimentary", expiresAt: null }]), now), now + 30 * 86400000)
   assert.equal(offlinePremiumUntil([{ featureKey: "made_up_plan", sources: [{ source: "membership", expiresAt: new Date(yearEnd).toISOString() }] }], now), null)
 })
 

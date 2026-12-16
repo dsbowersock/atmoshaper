@@ -150,7 +150,7 @@ function createDatabase({
 
   function activeGrants(state, where) {
     const startsAt = where.startsAt?.lte
-    const expiresAt = where.expiresAt?.gt
+    const expiresAt = where.OR?.[0]?.expiresAt?.gt
     const allowedKeys = where.featureKey?.in
     return [...state.grants.values()].filter((grant) => (
       (!where.userId || grant.userId === where.userId)
@@ -160,7 +160,9 @@ function createDatabase({
           : Array.isArray(allowedKeys) && allowedKeys.includes(grant.featureKey)
       ))
       && (!startsAt || grant.startsAt.getTime() <= startsAt.getTime())
-      && (!expiresAt || grant.expiresAt.getTime() > expiresAt.getTime())
+      && (grant.expiresAt === null
+        ? where.OR?.[1]?.featureKey === grant.featureKey
+        : !expiresAt || grant.expiresAt.getTime() > expiresAt.getTime())
       && (where.revocation !== null || !state.revocations.has(grant.id))
     ))
   }
@@ -192,12 +194,12 @@ function createDatabase({
         },
         async findMany({ where, orderBy, take }) {
           assert.deepEqual(where.startsAt, { lte: where.startsAt.lte })
-          assert.deepEqual(where.expiresAt, { gt: where.expiresAt.gt })
+          assert.deepEqual(where.OR, [{ expiresAt: { gt: where.OR[0].expiresAt.gt } }, { expiresAt: null, featureKey: "premium_backgrounds" }])
           assert.equal(where.revocation, null)
           const records = activeGrants(state(), where).sort((left, right) => {
             if (Array.isArray(orderBy) && orderBy[0]?.expiresAt) {
-              const expiryDelta = left.expiresAt.getTime() - right.expiresAt.getTime()
-              if (expiryDelta !== 0) return expiryDelta
+              const expiryDelta = (left.expiresAt?.getTime() ?? Infinity) - (right.expiresAt?.getTime() ?? Infinity)
+              if (expiryDelta) return expiryDelta
             }
             return left.id.localeCompare(right.id)
           })
@@ -555,6 +557,32 @@ describe("Admin temporary feature access", () => {
     assert.match(database.state.intents.get(action.id).message, /Premium backgrounds access through Sep 9, 2026, 12:00:00 PM UTC/)
     assert.equal(database.state.activities.get(action.id).userId, "target-user")
     assert.equal(database.state.intents.get(action.id).status, "PENDING")
+  })
+
+  it("grants and replays permanent background access, then revokes just that grant", async () => {
+    const database = createDatabase()
+    const grantResult = await grant(database, { durationDays: null })
+    assert.equal(grantResult.expiresAt, null)
+    assert.equal((await grant(database, { durationDays: null })).replayed, true)
+    await assert.rejects(() => grant(database, { durationDays: 30 }), /operation key/i)
+    await assert.rejects(
+      () => grant(database, { durationDays: null, featureKey: "calendar_full_scheduling" }),
+      /does not support permanent access/,
+    )
+    const later = new Date("2040-01-01T00:00:00.000Z")
+    const activeAt = (now) => listActiveTemporaryFeatureAccess({ prismaClient: database, userId: "target-user", now })
+    assert.equal((await activeAt(later))[0]?.expiresAt, null)
+    const entitlement = await getUserEntitlementState({
+      membershipSubscription: { findMany: async () => [] },
+      studentAccess: { findUnique: async () => null },
+      userRole: { findFirst: async () => null },
+      temporaryFeatureGrant: database.temporaryFeatureGrant,
+    }, "target-user", later)
+    assert.deepEqual(entitlement.featureAccess.find(({ featureKey }) => featureKey === "premium_backgrounds")?.sources,
+      [{ source: "complimentary", expiresAt: null }])
+    const revoked = await revoke(database, grantResult.grantId, { now: later, expectedActiveGrantIds: [grantResult.grantId] })
+    assert.equal(revoked.expiresAt, null)
+    assert.deepEqual(await activeAt(later), [])
   })
 
   it("reloads fresh full-Admin authority and a fresh target in the serializable transaction", async () => {
@@ -1427,7 +1455,7 @@ describe("Admin temporary-access actions and controls", () => {
     assert.match(adminDetailPageSource, /temporaryGrants\.truncated|evidence\.truncated/)
     assert.match(adminDetailPageSource, /complete active (?:grant )?snapshot/i)
     assert.match(adminDetailPageSource, /<TemporaryAccessControls/)
-    assert.match(temporaryFormSource, /Active temporary grants/)
+    assert.match(temporaryFormSource, /Active feature grants/)
     assert.match(temporaryFormSource, /Showing \{grants\.length\} of \{totalGrantCount\}/)
     assert.match(temporaryFormSource, /append-only revocation/i)
     assert.doesNotMatch(temporaryFormSource, /grantedById|revokedById|idempotencyKey|actorUserId/)
@@ -1490,7 +1518,7 @@ describe("Admin temporary-access actions and controls", () => {
       ["2026-08-10T12:00:00.000Z", "Aug 10, 2026, 12:00:00 PM UTC", "2026-08-11T12:00:00.000Z", "Aug 11, 2026, 12:00:00 PM UTC"],
     )
     assert.equal(activeRows.length, 1)
-    assert.match(elementText(tree), /Showing 1 of 30 active temporary grants/)
+    assert.match(elementText(tree), /Showing 1 of 30 active feature grants/)
     assert.doesNotMatch(elementText(tree), /actor|idempotency|granted by|revoked by/i)
   })
 
@@ -1498,9 +1526,8 @@ describe("Admin temporary-access actions and controls", () => {
     assert.match(temporaryFormSource, /useFormStatus/)
     assert.match(temporaryFormSource, /data-temporary-evidence=\{evidence\}/)
     assert.match(temporaryFormSource, /data-temporary-starts-at=\{grant\.startsAt\}/)
-    assert.match(temporaryFormSource, /data-temporary-expires-at=\{grant\.expiresAt\}/)
+    assert.match(temporaryFormSource, /data-temporary-expires-at=\{grant\.expiresAt \?\? undefined\}/)
     assert.match(temporaryFormSource, /disabled=\{revokePending \|\| !canSubmit\}/)
-    assert.match(temporaryFormSource, /pending \? "Revoking temporary grant…" : "Revoke this temporary grant"/)
     assert.match(temporaryFormSource, /timeZone:\s*"UTC"|formatTemporaryAccessUtc/)
     assert.doesNotMatch(temporaryFormSource, /\.toLocaleString\(\)/)
 

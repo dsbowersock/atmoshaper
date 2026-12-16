@@ -11,7 +11,7 @@ import { runCommerceTransaction } from "./transactions.ts"
 export type BackgroundAccessDecision = {
   canUse: boolean
   canCustomizeColors: boolean
-  accessSource: "free" | "subscription" | "temporary" | "admin" | "ownership" | "locked"
+  accessSource: "free" | "subscription" | "complimentary" | "temporary" | "admin" | "ownership" | "locked"
   isPermanentlyOwned: boolean
   ownershipStatus: BackgroundOwnershipStatus | null
   creditEligibility: { eligible: boolean; disabledReason: string | null }
@@ -174,13 +174,14 @@ async function resolveBackgroundAccessInTransaction(
   const hasMembershipAccess = premiumFeatureAccess?.sources.some(
     (source) => source.source === "membership" || source.source === "background_subscription",
   ) ?? false
+  const hasComplimentaryAccess = premiumFeatureAccess?.sources.some((source) => source.source === "complimentary") ?? false
   const hasTemporaryAccess = premiumFeatureAccess?.sources.some(
     (source) => source.source === "temporary",
   ) ?? false
   const hasAdminAccess = premiumFeatureAccess?.sources.some(
     (source) => source.source === "admin",
   ) ?? false
-  const hasPremiumAccess = hasMembershipAccess || hasTemporaryAccess || hasAdminAccess
+  const hasPremiumAccess = hasComplimentaryAccess || hasMembershipAccess || hasTemporaryAccess || hasAdminAccess
   const isFree = !background.requiresSubscription
   const reservation = reservedOrder?.reservationExpiresAt
     ? {
@@ -197,13 +198,15 @@ async function resolveBackgroundAccessInTransaction(
     ? "free"
     : isPermanentlyOwned
       ? "ownership"
-      : hasMembershipAccess
-        ? "subscription"
-        : hasAdminAccess
-          ? "admin"
-          : hasTemporaryAccess
-            ? "temporary"
-            : "locked"
+      : hasComplimentaryAccess
+        ? "complimentary"
+        : hasMembershipAccess
+          ? "subscription"
+          : hasAdminAccess
+            ? "admin"
+            : hasTemporaryAccess
+              ? "temporary"
+              : "locked"
 
   return {
     canUse,

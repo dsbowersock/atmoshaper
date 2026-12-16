@@ -27,6 +27,11 @@ export function isGrantableFeature(value: unknown): value is AdminGrantableFeatu
   return typeof value === "string" && ADMIN_GRANTABLE_FEATURE_KEY_SET.has(value)
 }
 
+/** Only features with an approved permanent-access policy can omit expiry. */
+export function canGrantPermanentAccess(featureKey: unknown) {
+  return featureKey === "premium_backgrounds"
+}
+
 export function isSafeRecordId(value: unknown): value is string {
   return typeof value === "string" && value.length <= 191 && /^[A-Za-z0-9_-]+$/.test(value)
 }
@@ -41,7 +46,7 @@ export function buildActiveTemporaryGrantWhere(
     userId,
     featureKey: featureKey ?? { in: [...ADMIN_GRANTABLE_FEATURE_KEYS] },
     startsAt: { lte: now },
-    expiresAt: { gt: now },
+    OR: [{ expiresAt: { gt: now } }, { expiresAt: null, featureKey: "premium_backgrounds" }],
     revocation: null,
   }
 }

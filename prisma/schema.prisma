@@ -817,7 +817,7 @@ model TemporaryFeatureGrant {
   userId         String
   featureKey     String
   startsAt       DateTime
-  expiresAt      DateTime
+  expiresAt      DateTime?
   grantedById    String
   reasonCode     String
   internalNote   String?

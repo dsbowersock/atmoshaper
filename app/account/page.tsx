@@ -780,13 +780,14 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
     ? membershipSummary.entitlements.featureAccess.flatMap((feature) => {
       const label = temporaryFeatureLabels[feature.featureKey]
       if (!label || !Array.isArray(feature.sources)) return []
-      return feature.sources.flatMap((source) => {
+      return feature.sources.flatMap<{ featureKey: string; label: string; expiresAt: string | null }>((source) => {
+        if (source.source === "complimentary") return [{ featureKey: feature.featureKey, label, expiresAt: null }]
         if (source.source !== "temporary" || typeof source.expiresAt !== "string") return []
         const expiresAt = new Date(source.expiresAt)
         if (!Number.isFinite(expiresAt.getTime())) return []
         return [{ featureKey: feature.featureKey, label, expiresAt: source.expiresAt }]
       })
-    }).sort((left, right) => left.label.localeCompare(right.label) || left.expiresAt.localeCompare(right.expiresAt))
+    }).sort((left, right) => left.label.localeCompare(right.label) || (left.expiresAt ?? "").localeCompare(right.expiresAt ?? ""))
     : []
 
   return (
@@ -829,9 +830,9 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
           className={settingsSurfaceClassName}
         >
           <CardHeader>
-            <CardTitle>Temporary feature access</CardTitle>
+            <CardTitle>{temporaryAccess.some((access) => access.expiresAt === null) ? "Support-provided feature access" : "Temporary feature access"}</CardTitle>
             <CardDescription>
-              Support-provided access expires automatically at request time. Each overlapping temporary source is listed separately.
+              Grants with an expiration date end automatically. Each active grant is listed separately.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -840,12 +841,12 @@ async function MembershipTab({ userId, sessionUser }: { userId: string; sessionU
                 <li
                   key={`${access.featureKey}:${access.expiresAt}`}
                   data-temporary-feature-key={access.featureKey}
-                  data-temporary-expires-at={access.expiresAt}
+                  data-temporary-expires-at={access.expiresAt ?? undefined}
                   className={cn(settingsInsetClassName, "p-3 text-sm")}
                 >
                   <p className="font-medium">{access.label}</p>
                   <p className="text-xs text-muted-foreground">
-                    Expires <time dateTime={access.expiresAt}>{access.expiresAt.slice(0, 10)} {access.expiresAt.slice(11, 16)} UTC</time>
+                    {access.expiresAt === null ? "Complimentary access with no expiry" : (<>Expires <time dateTime={access.expiresAt}>{access.expiresAt.slice(0, 10)} {access.expiresAt.slice(11, 16)} UTC</time></>)}
                   </p>
                 </li>
               ))}

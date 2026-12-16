@@ -120,7 +120,7 @@ export type MembershipPricingCatalog = {
 export type EffectiveFeatureAccess = {
   featureKey: string
   sources: Array<{
-    source: "admin" | "membership" | "background_subscription" | "student" | "temporary"
+    source: "admin" | "membership" | "background_subscription" | "student" | "temporary" | "complimentary"
     expiresAt: string | null
   }>
 }

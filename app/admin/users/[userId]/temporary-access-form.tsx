@@ -7,6 +7,7 @@ import { ADMIN_REASON_CODES } from "@/lib/admin/operation-contract"
 import {
   ADMIN_GRANTABLE_FEATURE_KEYS,
   ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS,
+  canGrantPermanentAccess,
   TEMPORARY_ACCESS_MAX_DAYS,
   TEMPORARY_ACCESS_MIN_DAYS,
   formatTemporaryAccessUtc,
@@ -46,7 +47,7 @@ export type TemporaryGrantPresentation = {
   grantId: string
   featureKey: AdminGrantableFeatureKey
   startsAt: string
-  expiresAt: string
+  expiresAt: string | null
   revokeOperationId: string
 }
 
@@ -85,10 +86,10 @@ export function TemporaryAccessControls({
   return (
     <article className="min-w-0 space-y-5 rounded-md border bg-background/60 p-4">
       <div className="space-y-1">
-        <h3 className="font-medium">Temporary feature access</h3>
+        <h3 className="font-medium">Feature grants</h3>
         <p className="break-words text-sm"><span className="font-medium">Target:</span> {targetLabel}</p>
         <p className="text-xs text-muted-foreground">
-          Temporary grants expire automatically at request time. No scheduled cleanup job changes the ledger, and every overlapping source remains independent.
+          Grants with an end date expire automatically. Each grant is managed independently.
         </p>
       </div>
 
@@ -111,13 +112,13 @@ export function TemporaryAccessControls({
 
       <section className="space-y-3" aria-labelledby="active-temporary-grants-heading">
         <div>
-          <h3 id="active-temporary-grants-heading" className="font-medium">Active temporary grants</h3>
+          <h3 id="active-temporary-grants-heading" className="font-medium">Active feature grants</h3>
           <p className="text-xs text-muted-foreground">
-            Showing {grants.length} of {totalGrantCount} active temporary grants{truncated ? "; additional active grants are omitted from this bounded view." : "."}
+            Showing {grants.length} of {totalGrantCount} active feature grants{truncated ? "; additional active grants are omitted from this bounded view." : "."}
           </p>
         </div>
         {grants.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No active temporary grants.</p>
+          <p className="text-sm text-muted-foreground">No active feature grants.</p>
         ) : (
           <div className="grid gap-3 xl:grid-cols-2">
             {grants.map((grant) => (
@@ -125,13 +126,13 @@ export function TemporaryAccessControls({
                 key={grant.grantId}
                 data-temporary-grant="active"
                 data-temporary-starts-at={grant.startsAt}
-                data-temporary-expires-at={grant.expiresAt}
+                data-temporary-expires-at={grant.expiresAt ?? undefined}
                 className="min-w-0 rounded-md border bg-background p-3 text-sm"
               >
                 <h4 className="font-medium">{ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS[grant.featureKey]}</h4>
                 <dl className="mt-2 grid gap-2 sm:grid-cols-2">
                   <DateEvidence label="Starts" value={grant.startsAt} evidence="starts" />
-                  <DateEvidence label="Expires" value={grant.expiresAt} evidence="expires" />
+                  {grant.expiresAt === null ? <div><dt>Expires</dt><dd>No expiry</dd></div> : <DateEvidence label="Expires" value={grant.expiresAt} evidence="expires" />}
                 </dl>
                 {controlsAvailable ? (
                   <RevokeGrantForm
@@ -175,13 +176,17 @@ function GrantFields({
   const [reasonCode, setReasonCode] = useState("")
   const [internalNote, setInternalNote] = useState("")
   const [confirmed, setConfirmed] = useState(false)
+  const permanent = durationDays === "permanent" && canGrantPermanentAccess(featureKey)
   const parsedDays = parseDays(durationDays)
   const startsAt = new Date(preparedAt)
   const expiresAt = parsedDays === null ? null : new Date(startsAt.getTime() + parsedDays * DAY_MS)
-  const validPreview = Number.isFinite(startsAt.getTime()) && expiresAt !== null && Number.isFinite(expiresAt.getTime())
+  const validPreview = Number.isFinite(startsAt.getTime()) && (permanent || (expiresAt !== null && Number.isFinite(expiresAt.getTime())))
   const canSubmit = validPreview && reasonReady(reasonCode, internalNote) && confirmed && !isPending
   const updateFeature = (value: string) => {
-    if (isFeatureKey(value)) setFeatureKey(value)
+    if (isFeatureKey(value)) {
+      setFeatureKey(value)
+      if (permanent && !canGrantPermanentAccess(value)) setDurationDays("7")
+    }
     setConfirmed(false)
   }
   const updateDuration = (value: string) => {
@@ -197,7 +202,7 @@ function GrantFields({
       ))}
 
       <div className="space-y-1">
-        <label htmlFor={`${formId}-feature`} className="text-sm font-medium">Temporary feature</label>
+        <label htmlFor={`${formId}-feature`} className="text-sm font-medium">Feature</label>
         <select
           id={`${formId}-feature`}
           name="featureKey"
@@ -224,27 +229,36 @@ function GrantFields({
               {preset} days
             </Button>
           ))}
+          {canGrantPermanentAccess(featureKey) ? (
+            <Button type="button" size="sm" aria-pressed={permanent}
+              variant={permanent ? "default" : "outline"}
+              onClick={() => updateDuration("permanent")}>
+              No expiry
+            </Button>
+          ) : null}
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${formId}-duration`} className="text-sm font-medium">Custom duration</label>
-          <input
-            id={`${formId}-duration`}
-            name="durationDays"
-            type="number"
-            min={TEMPORARY_ACCESS_MIN_DAYS}
-            max={TEMPORARY_ACCESS_MAX_DAYS}
-            step={1}
-            value={durationDays}
-            onChange={(event) => updateDuration(event.target.value)}
-            required
-            className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-          />
-        </div>
+        {permanent ? <input type="hidden" name="durationDays" value="permanent" /> : (
+          <div className="space-y-1">
+            <label htmlFor={`${formId}-duration`} className="text-sm font-medium">Custom duration</label>
+            <input
+              id={`${formId}-duration`}
+              name="durationDays"
+              type="number"
+              min={TEMPORARY_ACCESS_MIN_DAYS}
+              max={TEMPORARY_ACCESS_MAX_DAYS}
+              step={1}
+              value={durationDays}
+              onChange={(event) => updateDuration(event.target.value)}
+              required
+              className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+            />
+          </div>
+        )}
       </div>
 
       <dl className="grid gap-2 rounded-md border p-3 text-sm sm:grid-cols-2" aria-live="polite">
         <DateEvidence label="Starts" value={validPreview ? startsAt.toISOString() : null} preview="starts" />
-        <DateEvidence label="Expires" value={validPreview ? expiresAt.toISOString() : null} preview="expires" />
+        {permanent ? <div><dt>Expires</dt><dd>No expiry</dd></div> : <DateEvidence label="Expires" value={validPreview && expiresAt ? expiresAt.toISOString() : null} preview="expires" />}
       </dl>
 
       <ReasonFields
@@ -264,10 +278,10 @@ function GrantFields({
           required
           className="mt-1 size-4"
         />
-        <span>I confirm this exact temporary grant gives {ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS[featureKey]} access for {parsedDays ?? "the selected number of"} day{parsedDays === 1 ? "" : "s"}.</span>
+        {permanent ? <span>I confirm complimentary premium background access with no expiry.</span> : <span>I confirm this exact temporary grant gives {ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS[featureKey]} access for {parsedDays ?? "the selected number of"} day{parsedDays === 1 ? "" : "s"}.</span>}
       </label>
       <Button type="submit" disabled={!canSubmit}>
-        {isPending ? "Granting temporary access…" : "Grant temporary access"}
+        {isPending ? "Granting access…" : permanent ? "Grant access with no expiry" : "Grant temporary access"}
       </Button>
     </form>
   )
@@ -317,19 +331,28 @@ function RevokeGrantForm({
           required
           className="mt-1 size-4"
         />
-        <span>I confirm this append-only revocation ends only this temporary grant. Other membership or temporary sources may keep the feature available.</span>
+        <span>
+          {grant.expiresAt === null
+            ? "I confirm this ends the selected complimentary grant. Other access sources may still apply."
+            : "I confirm this append-only revocation ends only this temporary grant. Other membership or temporary sources may keep the feature available."}
+        </span>
       </label>
-      <RevokeSubmitButton revokePending={revokePending} canSubmit={canSubmit} />
+      <RevokeSubmitButton revokePending={revokePending} canSubmit={canSubmit} permanent={grant.expiresAt === null} />
     </form>
   )
 }
 
 /** Shows pending copy only inside the submitted form while the shared state disables every sibling. */
-function RevokeSubmitButton({ revokePending, canSubmit }: { revokePending: boolean; canSubmit: boolean }) {
+function RevokeSubmitButton({ revokePending, canSubmit, permanent }: {
+  revokePending: boolean
+  canSubmit: boolean
+  permanent: boolean
+}) {
   const { pending } = useFormStatus()
+  const grantLabel = permanent ? "complimentary grant" : "temporary grant"
   return (
     <Button type="submit" variant="destructive" disabled={revokePending || !canSubmit}>
-      {pending ? "Revoking temporary grant…" : "Revoke this temporary grant"}
+      {pending ? `Revoking ${grantLabel}…` : `Revoke this ${grantLabel}`}
     </Button>
   )
 }

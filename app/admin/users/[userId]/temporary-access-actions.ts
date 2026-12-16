@@ -20,6 +20,7 @@ import {
 } from "@/lib/admin/temporary-access"
 import {
   ADMIN_TEMPORARY_ACCESS_FEATURE_LABELS,
+  canGrantPermanentAccess,
   PER_FEATURE_ACTIVE_LIMIT,
   TEMPORARY_ACCESS_MAX_DAYS,
   TEMPORARY_ACCESS_MIN_DAYS,
@@ -63,8 +64,9 @@ export async function grantTemporaryAccessAction(
   const common = parseCommon(userId, formData)
   if (!common.ok) return common.state
   const featureKey = formValue(formData, "featureKey")
+  const permanent = formValue(formData, "durationDays") === "permanent"
   const durationDays = parseInteger(formValue(formData, "durationDays"), TEMPORARY_ACCESS_MIN_DAYS, TEMPORARY_ACCESS_MAX_DAYS)
-  if (!featureKey || !isGrantableFeature(featureKey) || durationDays === null) {
+  if (!featureKey || !isGrantableFeature(featureKey) || (permanent ? !canGrantPermanentAccess(featureKey) : durationDays === null)) {
     return { status: "error", message: "Select an available feature and a whole-number duration from 1 through 365 days." }
   }
   if (formValue(formData, "confirmation") !== GRANT_CONFIRMATION) {
@@ -78,7 +80,7 @@ export async function grantTemporaryAccessAction(
       actorUserId: actor.id,
       targetUserId: common.value.targetUserId,
       featureKey,
-      durationDays,
+      durationDays: permanent ? null : durationDays,
       expectedActiveGrantIds: common.value.expectedActiveGrantIds,
       reasonCode: common.value.reasonCode,
       internalNote: common.value.internalNote,
@@ -91,7 +93,9 @@ export async function grantTemporaryAccessAction(
 
   const delivery = await deliverNotification(result.emailIntentId, "GRANT_EMAIL")
   revalidateTemporaryAccessSurfaces(userId)
-  const prefix = result.replayed
+  const prefix = result.expiresAt === null
+    ? `Complimentary ${featureLabel(result.featureKey)} access was granted with no expiry.`
+    : result.replayed
     ? `This temporary-access grant was already completed. The recorded ${featureLabel(result.featureKey)} grant runs through ${result.expiresAt}.`
     : `Temporary ${featureLabel(result.featureKey)} access was granted through ${result.expiresAt}.`
   return notificationOutcome(prefix, delivery, result.replayed, actor.id === common.value.targetUserId)
@@ -135,7 +139,7 @@ export async function revokeTemporaryAccessAction(
   revalidateTemporaryAccessSurfaces(userId)
   const base = result.replayed
     ? `This temporary-access revocation was already completed. The recorded ${featureLabel(result.featureKey)} grant was revoked.`
-    : `One temporary ${featureLabel(result.featureKey)} grant was revoked.`
+    : `One ${result.expiresAt === null ? "complimentary" : "temporary"} ${featureLabel(result.featureKey)} grant was revoked.`
   const overlap = result.featureStillActive ? " Another temporary grant remains active." : ""
   const prefix = `${base}${overlap} Other membership or temporary sources may still keep this feature available.`
   return notificationOutcome(prefix, delivery, result.replayed, actor.id === common.value.targetUserId)

@@ -235,6 +235,25 @@ describe("canonical background access", () => {
     assert.equal(decision.purchaseEligibility.eligible, true)
   })
 
+  it("uses one complimentary feature grant for multiple backgrounds without creating ownership", async () => {
+    const { database } = createAccessDatabase({
+      temporaryGrants: [{
+        id: "complimentary",
+        featureKey: "premium_backgrounds",
+        startsAt: new Date("2026-01-01T00:00:00.000Z"),
+        expiresAt: null,
+      }],
+    })
+    for (const backgroundId of [PREMIUM_BACKGROUND, LATER_PREMIUM_BACKGROUND]) {
+      const decision = await resolve(database, backgroundId)
+      assert.equal(decision.accessSource, "complimentary")
+      assert.equal(decision.canUse, true)
+      assert.equal(decision.canCustomizeColors, true)
+      assert.equal(decision.isPermanentlyOwned, false)
+    }
+    assert.equal((await resolve(createAccessDatabase().database)).canUse, false)
+  })
+
   it("uses a freshly verified full-admin role without calling it a subscription", async () => {
     const { database, state } = createAccessDatabase({ admin: true })
 
@@ -396,7 +415,10 @@ describe("canonical background access", () => {
         userId: "user-1",
         featureKey: { in: [...TEMPORARY_ACCESS_FEATURE_KEYS] },
         startsAt: { lte: state.reservationQuery.where.reservationExpiresAt.gt },
-        expiresAt: { gt: state.reservationQuery.where.reservationExpiresAt.gt },
+        OR: [
+          { expiresAt: { gt: state.reservationQuery.where.reservationExpiresAt.gt } },
+          { expiresAt: null, featureKey: "premium_backgrounds" },
+        ],
         revocation: null,
       },
       select: { id: true, featureKey: true, startsAt: true, expiresAt: true },
