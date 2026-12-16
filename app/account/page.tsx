@@ -2,15 +2,10 @@ import { sponsorshipEnabled } from "@/lib/supporter-sponsorship/terms"
 import Link from "next/link"
 import { Suspense } from "react"
 import {
-  BadgeCheck,
   CreditCard,
   Database,
-  FileCheck2,
-  GraduationCap,
-  Shield,
   ShieldAlert,
   Sparkles,
-  UserRound,
 } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import { requestCredentialVerificationAction, saveProfileAction } from "@/app/account/actions"
@@ -49,7 +44,7 @@ import { MembershipPricingCards } from "@/components/membership/pricing-cards"
 import { AppNotice } from "@/components/ui/app-surface"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
+import { Input, inputVariants } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Loader } from "@/components/ui/loader"
 
@@ -244,7 +239,7 @@ async function ActiveAccountTab({
   returnPath: string
 }) {
   if (tabId === "profile") {
-    return <ProfileTab userId={userId} sessionUser={sessionUser} />
+    return <ProfileTab userId={userId} sessionUser={sessionUser} returnPath={returnPath} />
   }
 
   if (tabId === "security") {
@@ -252,7 +247,7 @@ async function ActiveAccountTab({
   }
 
   if (tabId === "credentials") {
-    return <CredentialsTab userId={userId} sessionUser={sessionUser} />
+    return <CredentialsTab userId={userId} sessionUser={sessionUser} returnPath={returnPath} />
   }
 
   if (tabId === "activity") {
@@ -283,7 +278,7 @@ async function ActiveAccountTab({
     return <ToolsTab sessionUser={sessionUser} />
   }
 
-  return <OverviewTab userId={userId} sessionUser={sessionUser} returnPath={returnPath} />
+  return <OverviewTab userId={userId} sessionUser={sessionUser} />
 }
 
 function AccountIdentity({ user }: { user: AccountSessionUser }) {
@@ -295,85 +290,55 @@ function AccountIdentity({ user }: { user: AccountSessionUser }) {
   )
 }
 
-async function OverviewTab({ userId, sessionUser, returnPath }: { userId: string; sessionUser: AccountSessionUser; returnPath: string }) {
+async function OverviewTab({ userId, sessionUser }: { userId: string; sessionUser: AccountSessionUser }) {
   const data = await getAccountSurfaceData("overview", userId, sessionUser)
+  const accountSummary = [
+    ["Progress items", data.counts.progressCount],
+    ["Achievements", data.counts.achievementCount],
+    ["Templates", data.counts.templateCount],
+    ["Security", sessionUser.twoFactorEnabled ? "2FA enabled" : "2FA available"],
+    ["Clinical sync", "Local-first only"],
+    ["Membership benefits", data.hasActiveMembershipBenefits ? "Active" : "Free access"],
+  ]
 
   return (
-    <div className="space-y-5">
-
-      <Card id="account-summary" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <UserRound className="h-5 w-5 text-brand-orange" aria-hidden="true" />
-            Account summary
-          </CardTitle>
-          <CardDescription><AccountIdentity user={sessionUser} /></CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="grid gap-3 md:grid-cols-3">
-            <StatusTile label="Progress items" value={String(data.counts.progressCount)} />
-            <StatusTile label="Achievements" value={String(data.counts.achievementCount)} />
-            <StatusTile label="Templates" value={String(data.counts.templateCount)} />
-            <StatusTile label="Security" value={sessionUser.twoFactorEnabled ? "2FA enabled" : "2FA available"} />
-            <StatusTile label="Clinical sync" value="Local-first only" />
-            <StatusTile label="Membership benefits" value={data.hasActiveMembershipBenefits ? "Active" : "Free access"} />
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card id="quick-actions" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Quick actions</CardTitle>
-          <CardDescription>Shortcuts to the account areas that usually need attention first.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          <AccountActionLink
-            href={getAccountTabHref("security", returnPath)}
-            icon={<Shield className="h-4 w-4" aria-hidden="true" />}
-            title="Review security"
-            description={sessionUser.twoFactorEnabled ? "2FA is enabled. Review sign-in methods or backup codes." : "Add 2FA and confirm sign-in methods."}
-          />
-          <AccountActionLink
-            href={getAccountTabHref("membership", returnPath)}
-            icon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
-            title="Manage membership and billing"
-            description="Review pricing options, subscription status, and billing portal access."
-          />
-          <AccountActionLink
-            href={getAccountTabHref("sync", returnPath)}
-            icon={<FileCheck2 className="h-4 w-4" aria-hidden="true" />}
-            title="Sync preferences"
-            description="Save safe local settings to your account while clinical data stays local-first."
-          />
-          <AccountActionLink
-            href={getAccountTabHref("credentials", returnPath)}
-            icon={<BadgeCheck className="h-4 w-4" aria-hidden="true" />}
-            title="Verify credentials"
-            description="Submit license or student enrollment details for role access."
-          />
-          <AccountActionLink
-            href="/onboarding"
-            icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
-            title="Guided account setup"
-            description="Optional help with your preferences and shortcuts. You can also edit your profile and settings directly."
-          />
-          {sessionUser.capabilities?.canManageAnatomyContent ? (
-            <AccountActionLink
-              href="/admin/anatomy"
-              icon={<Database className="h-4 w-4" aria-hidden="true" />}
-              title="Open anatomy browser"
-              description="Search and inspect the protected anatomy foundation database."
-            />
-          ) : null}
-          <div className={cn(settingsInsetClassName, "p-4")}>
-            <p className="text-sm font-medium">Session</p>
-            <p className="mt-1 text-sm text-muted-foreground">End this browser session and return to the public home page.</p>
-            <div className="mt-4">
-              <SignOutButton />
+    <div className="space-y-8">
+      <section id="account-summary" aria-labelledby="account-summary-heading" className="space-y-3">
+        <h2 id="account-summary-heading" className="text-base font-semibold">Account summary</h2>
+        <p className="text-sm text-muted-foreground"><AccountIdentity user={sessionUser} /></p>
+        <dl className="divide-y divide-border border-y border-border text-sm">
+          {accountSummary.map(([label, value]) => (
+            <div key={label} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3">
+              <dt className="font-medium">{label}</dt>
+              <dd className="text-muted-foreground">{value}</dd>
             </div>
-          </div>
-        </CardContent>
-      </Card>
+          ))}
+        </dl>
+      </section>
+
+      <section id="quick-actions" aria-labelledby="quick-actions-heading" className="space-y-3">
+        <h2 id="quick-actions-heading" className="text-base font-semibold">Account tools</h2>
+        <AccountActionLink
+          href="/onboarding"
+          icon={<Sparkles className="h-4 w-4" aria-hidden="true" />}
+          title="Guided account setup"
+          description="Get optional help with preferences and shortcuts."
+        />
+        {sessionUser.capabilities?.canManageAnatomyContent ? (
+          <AccountActionLink
+            href="/admin/anatomy"
+            icon={<Database className="h-4 w-4" aria-hidden="true" />}
+            title="Open anatomy browser"
+            description="Search and inspect the protected anatomy foundation database."
+          />
+        ) : null}
+      </section>
+
+      <section aria-labelledby="overview-session-heading" className={cn(settingsInsetClassName, "space-y-3 p-4")}>
+        <h2 id="overview-session-heading" className="text-base font-semibold">Session</h2>
+        <p className="text-sm text-muted-foreground">End this browser session and return to the public home page.</p>
+        <SignOutButton />
+      </section>
     </div>
   )
 }
@@ -411,60 +376,61 @@ function twoFactorGoogleReauthReturnHint(value: unknown): TwoFactorGoogleReauthP
   return null
 }
 
-async function ProfileTab({ userId, sessionUser }: { userId: string; sessionUser: AccountSessionUser }) {
+async function ProfileTab({
+  userId,
+  sessionUser,
+  returnPath,
+}: { userId: string; sessionUser: AccountSessionUser; returnPath: string }) {
   const data = await getAccountSurfaceData("profile", userId, sessionUser)
   const profile = data.profile
 
   return (
-    <div className="space-y-5">
-      <Card id="profile-defaults" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Profile defaults</CardTitle>
-          <CardDescription><AccountIdentity user={sessionUser} /></CardDescription>
-          <CardDescription>
+    <div className="space-y-8">
+      <section aria-labelledby="profile-identity-heading" className="space-y-2">
+        <h2 id="profile-identity-heading" className="text-base font-semibold">Account identity</h2>
+        <p className="text-sm text-muted-foreground"><AccountIdentity user={sessionUser} /></p>
+      </section>
+
+      <section id="profile-defaults" aria-labelledby="profile-defaults-heading" className="space-y-4">
+        <div className="space-y-1">
+          <h2 id="profile-defaults-heading" className="text-base font-semibold">Profile defaults</h2>
+          <p id="profile-defaults-description" className="text-sm text-muted-foreground">
             These fields can pre-fill your own profile and documentation defaults. Do not enter client-identifying information here.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {/* Layout gaps ignore hidden Server Action metadata before hydration. */}
-          <PendingSubmissionForm action={saveProfileAction} className="grid gap-5">
-            <div className="grid gap-5 md:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="display_name">Display name</Label>
-                <Input id="display_name" name="display_name" defaultValue={profile?.displayName ?? ""} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="therapist_name">Therapist name</Label>
-                <Input id="therapist_name" name="therapist_name" defaultValue={profile?.therapistName ?? ""} />
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="therapist_location">Practice location</Label>
-              <Input id="therapist_location" name="therapist_location" defaultValue={profile?.therapistLocation ?? ""} />
-            </div>
-            <div className="grid gap-5 md:grid-cols-3">
-              <div className="space-y-2">
-                <Label htmlFor="license_number">License number</Label>
-                <Input id="license_number" name="license_number" defaultValue={profile?.licenseNumber ?? ""} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="license_organization">Licensing organization</Label>
-                <Input id="license_organization" name="license_organization" defaultValue={profile?.licenseOrganization ?? ""} />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="npi_number">NPI number</Label>
-                <Input id="npi_number" name="npi_number" defaultValue={profile?.npiNumber ?? ""} />
-              </div>
-            </div>
-            <PendingSubmitButton className="justify-self-start" type="submit" idleLabel="Save profile" pendingLabel="Saving profile…" />
-          </PendingSubmissionForm>
-        </CardContent>
-      </Card>
+          </p>
+        </div>
+
+        {/* Layout gaps ignore hidden Server Action metadata before hydration. */}
+        <PendingSubmissionForm action={saveProfileAction} className="grid gap-5" aria-labelledby="profile-defaults-heading" aria-describedby="profile-defaults-description">
+          <input type="hidden" name="settingsFrom" value={returnPath} />
+          <div className="min-w-0 divide-y divide-border border-y border-border">
+            <ProfileField name="display_name" label="Display name" value={profile?.displayName} />
+            <ProfileField name="therapist_name" label="Therapist name" value={profile?.therapistName} />
+            <ProfileField name="therapist_location" label="Practice location" value={profile?.therapistLocation} />
+            <ProfileField name="license_number" label="License number" value={profile?.licenseNumber} />
+            <ProfileField name="license_organization" label="Licensing organization" value={profile?.licenseOrganization} />
+            <ProfileField name="npi_number" label="NPI number" value={profile?.npiNumber} />
+          </div>
+          <PendingSubmitButton className="justify-self-start" type="submit" idleLabel="Save profile" pendingLabel="Saving profile…" />
+        </PendingSubmissionForm>
+      </section>
     </div>
   )
 }
 
-async function CredentialsTab({ userId, sessionUser }: { userId: string; sessionUser: AccountSessionUser }) {
+function ProfileField({ name, label, value }: { name: string; label: string; value?: string | null }) {
+  return (
+    <div className="grid gap-2 py-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] sm:items-center sm:gap-4">
+      <Label htmlFor={name}>{label}</Label>
+      <Input id={name} name={name} defaultValue={value ?? ""} />
+    </div>
+  )
+}
+
+async function CredentialsTab({
+  userId,
+  sessionUser,
+  returnPath,
+}: { userId: string; sessionUser: AccountSessionUser; returnPath: string }) {
   const data = await getAccountSurfaceData("credentials", userId, sessionUser)
   const roleRows = data.roleAssignments
   const credentialVerifications = data.credentialVerifications
@@ -472,137 +438,133 @@ async function CredentialsTab({ userId, sessionUser }: { userId: string; session
   const therapistAgreementId = legalDocumentAcceptanceId(therapistAgreement)
 
   return (
-    <div className="space-y-5">
-      <Card id="role-verification" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <BadgeCheck className="h-5 w-5 text-brand-orange" aria-hidden="true" />
-            Role verification
-          </CardTitle>
-          <CardDescription>
+    <div className="space-y-8">
+      <section id="role-verification" aria-labelledby="role-verification-heading" className="space-y-3">
+        <div className="space-y-1">
+          <h2 id="role-verification-heading" className="text-base font-semibold">Role verification</h2>
+          <p className="text-sm text-muted-foreground">
             Ohio massage licenses can verify automatically. Student enrollment and other jurisdictions stay pending until {PUBLIC_PRODUCT_IDENTITY.name} can review the credential.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="grid gap-3 md:grid-cols-2">
-            {roleRows.map((roleRow) => (
-              <StatusTile key={roleRow.role} label={formatRole(roleRow.role)} value={formatStatus(roleRow.status)} />
-            ))}
+          </p>
+        </div>
+        <dl className="divide-y divide-border border-y border-border text-sm">
+          {roleRows.map((roleRow) => (
+            <div key={roleRow.role} className="flex flex-wrap justify-between gap-x-4 gap-y-1 py-3">
+              <dt className="font-medium">{formatRole(roleRow.role)}</dt>
+              <dd className="text-muted-foreground">{formatStatus(roleRow.status)}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+
+      {credentialVerifications.length > 0 ? (
+        <section aria-labelledby="recent-verification-heading" className="space-y-3">
+          <h2 id="recent-verification-heading" className="text-base font-semibold">Recent verification requests</h2>
+          <ul className="divide-y divide-border border-y border-border">
+            {credentialVerifications.map((verification) => {
+              const reasonLabel = verificationReasonLabel(verification.verificationPayload)
+              const proofSummary = verificationProofSummary(verification.verificationPayload)
+
+              return (
+                <li key={verification.id} className="space-y-1 break-words py-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                    <h3 className="font-medium">{formatCredentialKind(verification.kind)}</h3>
+                    <span className="rounded-sm border border-primary/40 bg-primary/10 px-2 py-1 text-xs">
+                      {formatStatus(verification.status as VerificationStatus)}
+                    </span>
+                  </div>
+                  <p className="text-sm text-muted-foreground">
+                    {[verification.jurisdictionCode, verification.issuingAuthority, verification.credentialNumber]
+                      .filter(Boolean)
+                      .join(" · ") || "Pending review"}
+                  </p>
+                  {reasonLabel ? <p className="text-sm text-muted-foreground">Result: {reasonLabel}</p> : null}
+                  {proofSummary ? <p className="text-sm text-muted-foreground">{proofSummary}</p> : null}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      <div className={cn(settingsInsetClassName, "space-y-4 p-4")}>
+        <h2 id="request-verification-heading" className="text-base font-semibold">Request verification</h2>
+        <PendingSubmissionForm action={requestCredentialVerificationAction} className="grid gap-4 lg:grid-cols-2" aria-labelledby="request-verification-heading">
+          <input type="hidden" name="settingsFrom" value={returnPath} />
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="credential_kind">Credential type</Label>
+            <select
+              id="credential_kind"
+              name="credential_kind"
+              className={inputVariants()}
+              defaultValue="MASSAGE_LICENSE"
+            >
+              <option value="MASSAGE_LICENSE">Massage license</option>
+              <option value="STUDENT_ENROLLMENT">Student enrollment</option>
+            </select>
           </div>
-
-          {credentialVerifications.length > 0 ? (
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold">Recent verification requests</h3>
-              <div className="space-y-2">
-                {credentialVerifications.map((verification) => {
-                  const reasonLabel = verificationReasonLabel(verification.verificationPayload)
-                  const proofSummary = verificationProofSummary(verification.verificationPayload)
-
-                  return (
-                    <div key={verification.id} className={cn(settingsInsetClassName, "p-3")}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-medium">{formatCredentialKind(verification.kind)}</p>
-                        <span className="rounded-sm border border-brand-orange/40 px-2 py-1 text-xs text-brand-orange">
-                          {formatStatus(verification.status as VerificationStatus)}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {[verification.jurisdictionCode, verification.issuingAuthority, verification.credentialNumber]
-                          .filter(Boolean)
-                          .join(" · ") || "Pending review"}
-                      </p>
-                      {reasonLabel ? <p className="mt-2 text-xs text-muted-foreground">Result: {reasonLabel}</p> : null}
-                      {proofSummary ? <p className="mt-1 text-xs text-muted-foreground">{proofSummary}</p> : null}
-                    </div>
-                  )
-                })}
-              </div>
-            </div>
-          ) : null}
-
-          <PendingSubmissionForm action={requestCredentialVerificationAction} className="grid gap-4 border-t border-border/80 pt-5 md:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="credential_kind">Credential type</Label>
-              <select
-                id="credential_kind"
-                name="credential_kind"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                defaultValue="MASSAGE_LICENSE"
-              >
-                <option value="MASSAGE_LICENSE">Massage license</option>
-                <option value="STUDENT_ENROLLMENT">Student enrollment</option>
-              </select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="jurisdiction_code">State or jurisdiction</Label>
-              <select
-                id="jurisdiction_code"
-                name="jurisdiction_code"
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                defaultValue="OH"
-              >
-                {US_MASSAGE_JURISDICTIONS.map(([code, name]) => (
-                  <option key={code} value={code}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="credential_number">License or enrollment identifier</Label>
-              <Input id="credential_number" name="credential_number" required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="issuing_authority">Issuing school, board, or agency</Label>
-              <Input id="issuing_authority" name="issuing_authority" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="legal_first_name">Legal first name</Label>
-              <Input id="legal_first_name" name="legal_first_name" autoComplete="given-name" required />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="legal_middle_name">Legal middle name or initial</Label>
-              <Input id="legal_middle_name" name="legal_middle_name" autoComplete="additional-name" />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="legal_last_name">Legal last name</Label>
-              <Input id="legal_last_name" name="legal_last_name" autoComplete="family-name" required />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="evidence_description">Evidence notes</Label>
-              <Input
-                id="evidence_description"
-                name="evidence_description"
-                placeholder="Example: enrollment letter dated 2026-05-01, or Ohio eLicense lookup available"
-              />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label htmlFor="student_start_date" className="flex items-center gap-2">
-                <GraduationCap className="h-4 w-4 text-brand-orange" aria-hidden="true" />
-                Student first day of class
-              </Label>
-              <Input id="student_start_date" name="student_start_date" type="date" />
-            </div>
-            <p className="text-xs text-muted-foreground md:col-span-2">
-              Ohio massage license requests run an automatic eLicense check. Other jurisdictions and student enrollment remain pending for review.
-            </p>
-            <input type="hidden" name="acceptedLegalDocuments" value={therapistAgreementId} />
-            <label className="flex gap-3 rounded-md border border-border/80 bg-background/70 p-3 text-sm text-muted-foreground md:col-span-2">
-              <input type="checkbox" name="therapistAgreementAccepted" value="true" className="mt-1" required />
-              <span>
-                I agree to the{" "}
-                <Link href={therapistAgreement.route} className="text-brand-orange underline-offset-4 hover:underline">
-                  {therapistAgreement.label}
-                </Link>{" "}
-                before requesting professional or practice access.
-              </span>
-            </label>
-            <div className="md:col-span-2">
-              <PendingSubmitButton type="submit" variant="outline" idleLabel="Request verification" pendingLabel="Submitting verification…" />
-            </div>
-          </PendingSubmissionForm>
-        </CardContent>
-      </Card>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="jurisdiction_code">State or jurisdiction</Label>
+            <select
+              id="jurisdiction_code"
+              name="jurisdiction_code"
+              className={inputVariants()}
+              defaultValue="OH"
+            >
+              {US_MASSAGE_JURISDICTIONS.map(([code, name]) => (
+                <option key={code} value={code}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="credential_number">License or enrollment identifier</Label>
+            <Input id="credential_number" name="credential_number" required />
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="issuing_authority">Issuing school, board, or agency</Label>
+            <Input id="issuing_authority" name="issuing_authority" />
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="legal_first_name">Legal first name</Label>
+            <Input id="legal_first_name" name="legal_first_name" autoComplete="given-name" required />
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="legal_middle_name">Legal middle name or initial</Label>
+            <Input id="legal_middle_name" name="legal_middle_name" autoComplete="additional-name" />
+          </div>
+          <div className="min-w-0 space-y-2">
+            <Label htmlFor="legal_last_name">Legal last name</Label>
+            <Input id="legal_last_name" name="legal_last_name" autoComplete="family-name" required />
+          </div>
+          <div className="min-w-0 space-y-2 lg:col-span-2">
+            <Label htmlFor="evidence_description">Evidence notes</Label>
+            <Input
+              id="evidence_description"
+              name="evidence_description"
+              placeholder="Example: enrollment letter dated 2026-05-01, or Ohio eLicense lookup available"
+            />
+          </div>
+          <div className="min-w-0 space-y-2 lg:col-span-2">
+            <Label htmlFor="student_start_date">Student first day of class</Label>
+            <Input id="student_start_date" name="student_start_date" type="date" className="min-w-0" />
+          </div>
+          <input type="hidden" name="acceptedLegalDocuments" value={therapistAgreementId} />
+          <label className="flex gap-3 rounded-md border border-border/80 bg-background/70 p-3 text-sm text-muted-foreground lg:col-span-2">
+            <input type="checkbox" name="therapistAgreementAccepted" value="true" className="mt-1 shrink-0 accent-primary" required />
+            <span>
+              I agree to the{" "}
+              <Link href={therapistAgreement.route} className="text-brand-orange underline-offset-4 hover:underline">
+                {therapistAgreement.label}
+              </Link>{" "}
+              before requesting professional or practice access.
+            </span>
+          </label>
+          <div className="lg:col-span-2">
+            <PendingSubmitButton type="submit" variant="outline" idleLabel="Request verification" pendingLabel="Submitting verification…" />
+          </div>
+        </PendingSubmissionForm>
+      </div>
     </div>
   )
 }
@@ -612,34 +574,30 @@ async function ActivityTab({ userId, sessionUser }: { userId: string; sessionUse
   const data = await getAccountSurfaceData("activity", userId, sessionUser)
 
   return (
-    <div className="space-y-5">
-      <Card id="account-activity" className={settingsSurfaceClassName}>
-        <CardHeader>
-          <CardTitle>Account activity</CardTitle>
-          <CardDescription>Changes made to your account and the support updates that explain them.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {data.activity.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No account activity yet.</p>
-          ) : (
-            <ol className="space-y-3">
-              {data.activity.map((entry) => (
-                <li key={entry.id} className={`${settingsInsetClassName} space-y-1 p-3`}>
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                    <p className="font-medium">{entry.title}</p>
-                    <time dateTime={entry.occurredAt} className="text-xs text-muted-foreground">
-                      {new Date(entry.occurredAt).toLocaleString()}
-                    </time>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{entry.explanation}</p>
-                  {entry.effectiveValue ? <p className="text-sm">{entry.effectiveValue}</p> : null}
-                </li>
-              ))}
-            </ol>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+    <section id="account-activity" aria-labelledby="account-activity-heading" className="space-y-4">
+      <div className="space-y-1">
+        <h2 id="account-activity-heading" className="text-base font-semibold">Account activity</h2>
+        <p className="text-sm text-muted-foreground">Changes made to your account and the support updates that explain them.</p>
+      </div>
+      {data.activity.length === 0 ? (
+        <p className="border-y border-border py-3 text-sm text-muted-foreground">No account activity yet.</p>
+      ) : (
+        <ol className="divide-y divide-border border-y border-border">
+          {data.activity.map((entry) => (
+            <li key={entry.id} className="space-y-1 break-words py-3">
+              <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <h3 className="text-sm font-medium">{entry.title}</h3>
+                <time dateTime={entry.occurredAt} className="text-xs text-muted-foreground">
+                  {new Date(entry.occurredAt).toLocaleString()}
+                </time>
+              </div>
+              <p className="text-sm text-muted-foreground">{entry.explanation}</p>
+              {entry.effectiveValue ? <p className="text-sm">{entry.effectiveValue}</p> : null}
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
   )
 }
 
