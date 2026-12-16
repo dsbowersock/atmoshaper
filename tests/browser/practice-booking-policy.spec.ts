@@ -329,14 +329,15 @@ test("selected practice Booking rules keep role controls and independent saves",
     try {
       await submitPublicPageAction(controls.getByRole("button", { name: buttonName }))
       await expect(controls.getByRole("button", { name: "Saving…" })).toBeDisabled()
+      release()
+
+      const saved = controls.getByRole("status").and(controls.getByText(outcome, { exact: true }))
+      await expect(saved).toBeInViewport()
+      await expect(controls.getByRole("button", { name: buttonName })).toBeEnabled()
     } finally {
       release()
       await page.unroute(settingsUrl, holdAction)
     }
-
-    const saved = controls.getByRole("status").and(controls.getByText(outcome, { exact: true }))
-    await expect(saved).toBeInViewport()
-    await expect(controls.getByRole("button", { name: buttonName })).toBeEnabled()
   }
 
   async function openBookingRules(role: "Owner" | "Staff" | "Therapist") {
