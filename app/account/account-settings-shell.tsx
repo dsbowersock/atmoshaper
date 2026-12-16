@@ -69,8 +69,14 @@ export function AccountSettingsShell({
     if (target) target.focus()
   }, [section.id, showMobileIndex])
 
+  // Settings buttons need an outline because the ghost style suppresses the shared button ring.
   return (
-    <div className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] md:grid-cols-[15.5rem_minmax(0,1fr)]">
+    <div
+      className="grid h-full min-w-0 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] md:grid-cols-[15.5rem_minmax(0,1fr)]
+        [&_.ml-button-press-motion:focus-visible]:outline-2
+        [&_.ml-button-press-motion:focus-visible]:outline-offset-2
+        [&_.ml-button-press-motion:focus-visible]:outline-ring"
+    >
       <aside className={cn(
         "min-h-0 min-w-0 overflow-y-auto overscroll-contain bg-card md:block md:border-r md:border-border",
         !showMobileIndex && "hidden",

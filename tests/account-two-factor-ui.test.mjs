@@ -125,6 +125,10 @@ async function createPanelHarness({
           })
         },
       },
+      "@/components/account/settings-surfaces": {
+        SettingsCompactRow: passThroughElement("div"),
+        settingsInsetClassName: "",
+      },
       "@/components/ui/app-surface": {
         AppInset: passThroughElement("div"),
         AppSurface({ title, description, children, ...surfaceProps }) {

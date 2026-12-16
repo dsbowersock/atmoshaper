@@ -75,7 +75,17 @@ export function SecurityPanel({
   }
 
   return (
-    <div className="space-y-6">
+    <div
+      className="space-y-7 md:space-y-8
+        [&_button]:h-auto [&_button]:min-h-10 [&_button]:max-w-full [&_button]:whitespace-normal
+        [&_input:is([type=checkbox],[type=radio])]:mt-0.5
+        [&_input:is([type=checkbox],[type=radio])]:size-4
+        [&_input:is([type=checkbox],[type=radio])]:shrink-0
+        [&_input:is([type=checkbox],[type=radio])]:accent-primary
+        [&_input:is([type=checkbox],[type=radio]):focus-visible]:outline-2
+        [&_input:is([type=checkbox],[type=radio]):focus-visible]:outline-offset-2
+        [&_input:is([type=checkbox],[type=radio]):focus-visible]:outline-ring"
+    >
       <SignInMethodsPanel
         hasPasswordCredential={methodAvailability.hasPasswordCredential}
         googleLinked={methodAvailability.googleLinked}

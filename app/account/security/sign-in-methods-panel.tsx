@@ -5,7 +5,8 @@ import { signIn, signOut } from "next-auth/react"
 import { useRouter } from "next/navigation"
 
 import { AsyncActionButton } from "@/components/forms/async-action-button"
-import { AppInset, AppSurface } from "@/components/ui/app-surface"
+import { SettingsCompactRow, settingsInsetClassName } from "@/components/account/settings-surfaces"
+import { AppInset } from "@/components/ui/app-surface"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { PendingSecurityAction, SignInMethodAvailability } from "@/app/account/security/security-panel"
@@ -238,20 +239,22 @@ export function SignInMethodsPanel({
   const canDisablePassword = passwordAvailable && googleAccountLinked && reauthComplete
 
   return (
-    <AppSurface
-      title={<h2>Sign-in methods</h2>}
-      description="Keep at least one verified way to sign in. A method is removed only after direct confirmation."
-      contentClassName="gap-5"
-    >
-      <div className="grid gap-3 sm:grid-cols-2">
-        <AppInset className="p-3">
-          <p className="text-xs uppercase tracking-normal text-muted-foreground">Email/password</p>
-          <p className="mt-1 text-sm font-medium">{passwordAvailable ? "Enabled" : "Not enabled"}</p>
-        </AppInset>
-        <AppInset className="p-3">
-          <p className="text-xs uppercase tracking-normal text-muted-foreground">Google</p>
-          <p className="mt-1 text-sm font-medium">{googleAccountLinked ? "Linked" : "Not linked"}</p>
-        </AppInset>
+    <section aria-labelledby="security-methods-heading" className="space-y-4">
+      <div className="space-y-1">
+        <h2 id="security-methods-heading" className="text-base font-semibold">Sign-in methods</h2>
+        <p className="text-sm text-muted-foreground">Keep at least one verified way to sign in. A method is removed only after direct confirmation.</p>
+      </div>
+      <div className="divide-y divide-border border-y border-border">
+        <SettingsCompactRow
+          title="Email/password"
+          trailing={<span className="text-sm text-muted-foreground">{passwordAvailable ? "Enabled" : "Not enabled"}</span>}
+          className="px-0"
+        />
+        <SettingsCompactRow
+          title="Google"
+          trailing={<span className="text-sm text-muted-foreground">{googleAccountLinked ? "Linked" : "Not linked"}</span>}
+          className="px-0"
+        />
       </div>
 
       {!googleAccountLinked ? (
@@ -266,16 +269,17 @@ export function SignInMethodsPanel({
       ) : null}
 
       {passwordAvailable ? (
-        <form className="space-y-3" onSubmit={savePassword} aria-busy={busy}>
-          <div className="space-y-2">
+        <form className={`${settingsInsetClassName} space-y-3 p-4`} onSubmit={savePassword} aria-busy={busy} aria-labelledby="change-password-heading">
+          <h3 id="change-password-heading" className="text-sm font-semibold">Change password</h3>
+          <div className="max-w-lg space-y-2">
             <Label htmlFor="changeCurrentPassword">Current password</Label>
             <Input id="changeCurrentPassword" type="password" autoComplete="current-password" value={changeCurrentPassword} onChange={(event) => setChangeCurrentPassword(event.target.value)} required disabled={busy} />
           </div>
-          <div className="space-y-2">
+          <div className="max-w-lg space-y-2">
             <Label htmlFor="changeNewPassword">New password</Label>
             <Input id="changeNewPassword" type="password" autoComplete="new-password" minLength={12} value={changeNewPassword} onChange={(event) => setChangeNewPassword(event.target.value)} required disabled={busy} />
           </div>
-          <div className="space-y-2">
+          <div className="max-w-lg space-y-2">
             <Label htmlFor="changeTwoFactorCode">Authenticator or backup code (if enabled)</Label>
             <Input id="changeTwoFactorCode" autoComplete="one-time-code" value={changeTwoFactorCode} onChange={(event) => setChangeTwoFactorCode(event.target.value)} disabled={busy} />
           </div>
@@ -288,8 +292,9 @@ export function SignInMethodsPanel({
       ) : null}
 
       {canAddPassword ? (
-        <form className="space-y-3" onSubmit={savePassword} aria-busy={busy}>
-          <div className="space-y-2">
+        <form className={`${settingsInsetClassName} space-y-3 p-4`} onSubmit={savePassword} aria-busy={busy} aria-labelledby="add-password-heading">
+          <h3 id="add-password-heading" className="text-sm font-semibold">Add password sign-in</h3>
+          <div className="max-w-lg space-y-2">
             <Label htmlFor="addPassword">Create password</Label>
             <Input id="addPassword" type="password" autoComplete="new-password" minLength={12} value={addPassword} onChange={(event) => setAddPassword(event.target.value)} required disabled={busy} />
           </div>
@@ -302,12 +307,13 @@ export function SignInMethodsPanel({
       ) : null}
 
       {googleAccountLinked && passwordAvailable ? (
-        <form className="space-y-3" onSubmit={unlinkGoogle} aria-busy={busy}>
-          <div className="space-y-2">
+        <form className={`${settingsInsetClassName} space-y-3 p-4`} onSubmit={unlinkGoogle} aria-busy={busy} aria-labelledby="unlink-google-heading">
+          <h3 id="unlink-google-heading" className="text-sm font-semibold">Remove Google sign-in</h3>
+          <div className="max-w-lg space-y-2">
             <Label htmlFor="unlinkPassword">Password to remove Google</Label>
             <Input id="unlinkPassword" type="password" autoComplete="current-password" value={unlinkPassword} onChange={(event) => setUnlinkPassword(event.target.value)} required disabled={busy} />
           </div>
-          <div className="space-y-2">
+          <div className="max-w-lg space-y-2">
             <Label htmlFor="unlinkTwoFactorCode">Authenticator or backup code to remove Google (if enabled)</Label>
             <Input id="unlinkTwoFactorCode" autoComplete="one-time-code" value={unlinkTwoFactorCode} onChange={(event) => setUnlinkTwoFactorCode(event.target.value)} disabled={busy} />
           </div>
@@ -325,13 +331,14 @@ export function SignInMethodsPanel({
         <AsyncActionButton type="button" variant="outline" disabled={busy} pending={pendingAction === "google-proof"} idleLabel="Confirm Google to disable password" pendingLabel="Saving sign-in method…" onClick={() => startGoogleProof("REMOVE_PASSWORD")} />
       ) : null}
       {canDisablePassword ? (
-        <div className="space-y-3" aria-busy={busy}>
+        <section className={`${settingsInsetClassName} space-y-3 p-4`} aria-busy={busy} aria-labelledby="disable-password-heading">
+          <h3 id="disable-password-heading" className="text-sm font-semibold">Disable password sign-in</h3>
           <label className="flex gap-3 text-sm text-muted-foreground">
             <input type="checkbox" aria-label="Confirm disable password sign-in" checked={disablePasswordConfirmed} onChange={(event) => setDisablePasswordConfirmed(event.target.checked)} disabled={busy} />
             <span>Confirm that password sign-in should be disabled.</span>
           </label>
           <AsyncActionButton type="button" variant="outline" disabled={busy || !disablePasswordConfirmed} pending={pendingAction === "disable-password"} idleLabel="Disable password sign-in" pendingLabel="Saving sign-in method…" onClick={disablePassword} />
-        </div>
+        </section>
       ) : null}
 
       {message ? (
@@ -339,6 +346,6 @@ export function SignInMethodsPanel({
           <p role={actionState === "error" ? "alert" : busy ? undefined : "status"} aria-live={actionState === "error" ? "assertive" : busy ? undefined : "polite"}>{message}</p>
         </AppInset>
       ) : null}
-    </AppSurface>
+    </section>
   )
 }
