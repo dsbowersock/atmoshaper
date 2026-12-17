@@ -15,14 +15,14 @@ export async function saveBookingCreditCancellationPolicy(data: FormData) {
   const practiceId = fieldString(data, "practiceId")
   if (!userId || !canAccessAppointmentPilotRecord("owner", userId, practiceId)) return
   const hours = fieldString(data, "cancellationHours")
-  const path = calendarPracticeHref("/calendar/booking", practiceId, { creditCancellation: "saved" })
+  const feedbackPath = "/calendar/booking#booking-credit-policy-feedback"
   const policy = readCreditCancellationPolicy({
     cancellationHours: hours ? Number(hours) : NaN,
     ordinary: fieldBoolean(data, "restoreOrdinary"),
     late: fieldBoolean(data, "restoreLate"),
     noShow: fieldBoolean(data, "restoreNoShow"),
   })
-  if (!policy) redirect(calendarPracticeHref("/calendar/booking", practiceId, { creditCancellation: "invalid" }))
+  if (!policy) redirect(calendarPracticeHref(feedbackPath, practiceId, { creditCancellation: "invalid" }))
 
   await prisma.$transaction(async (tx) => {
     await lockCalendarOperatorAccess(tx, practiceId, userId, ["OWNER"])
@@ -33,5 +33,5 @@ export async function saveBookingCreditCancellationPolicy(data: FormData) {
     })
   })
   revalidateCalendarRoutes()
-  redirect(path)
+  redirect(calendarPracticeHref(feedbackPath, practiceId, { creditCancellation: "saved" }))
 }

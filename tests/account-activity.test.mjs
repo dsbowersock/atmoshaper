@@ -58,7 +58,7 @@ describe("account activity surfaces", () => {
     assert.match(accountPageSource, /id="account-activity"/)
     assert.match(accountPageSource, /No account activity yet/i)
     assert.match(accountPageSource, /<time dateTime=\{entry\.occurredAt\}/)
-    assert.match(accountPageSource, /activity:\s*"Sign in"/)
+    assert.match(accountPageSource, /activity:\s*"Sign in to review account activity"/)
   })
 
   it("renders an explicit retry for recoverable pending or failed non-password email intents", () => {

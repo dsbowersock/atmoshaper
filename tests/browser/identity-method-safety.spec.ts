@@ -306,7 +306,8 @@ test.describe("private identity-method journeys", () => {
     await confirm.dblclick()
     await expect(page).toHaveURL("/account?tab=security")
     await expect(page.getByRole("heading", { name: "Sign-in methods" })).toBeVisible()
-    const googleMethod = page.getByText("Google", { exact: true }).locator("..")
+    const methods = page.getByRole("region", { name: "Sign-in methods", exact: true })
+    const googleMethod = methods.getByRole("group", { name: "Google", exact: true })
     await expect(googleMethod.getByText("Linked", { exact: true })).toBeVisible()
   })
 
@@ -432,6 +433,67 @@ test.describe("private identity-method journeys", () => {
     await page.getByLabel("Password").fill(installed.password)
     await page.getByRole("button", { name: "Confirm same AtmoShaper account" }).click()
     await expect(page).toHaveURL(/\/account\?tab=security/)
+  })
+
+  test("Security opens directly with named forms, keyboard controls, and sign-in status", async ({ context, page }, testInfo) => {
+    const { installIdentityMethodSafetyFixture } = await import("./identity-method-safety-fixture")
+    await installIdentityMethodSafetyFixture({
+      context,
+      baseURL: String(testInfo.project.use.baseURL),
+      projectName: testInfo.project.name,
+      scenario: "BOTH_METHODS",
+    })
+
+    await page.goto("/account/security", { waitUntil: "domcontentloaded" })
+    await expect(page).toHaveURL("/account?tab=security")
+    const detail = page.getByRole("region", { name: "Security", exact: true })
+    await expect(detail.getByRole("heading", { name: "Security", exact: true })).toBeVisible()
+
+    const methods = detail.getByRole("region", { name: "Sign-in methods", exact: true })
+    await expect(methods.getByText("Enabled", { exact: true })).toBeVisible()
+    await expect(methods.getByText("Linked", { exact: true })).toBeVisible()
+    const passwordForm = methods.getByRole("form", { name: "Change password" })
+    const currentPassword = passwordForm.getByLabel("Current password")
+    const newPassword = passwordForm.getByLabel("New password")
+    const secondFactor = passwordForm.getByLabel("Authenticator or backup code (if enabled)")
+    const confirmation = passwordForm.getByRole("checkbox", { name: "Confirm this password sign-in change." })
+    const save = passwordForm.getByRole("button", { name: "Update password" })
+    await expect(save).toBeDisabled()
+    await expect(newPassword).toHaveAttribute("minlength", "12")
+    await currentPassword.focus()
+    await page.keyboard.press("Tab")
+    await expect(newPassword).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(secondFactor).toBeFocused()
+    await page.keyboard.press("Tab")
+    await expect(confirmation).toBeFocused()
+    await page.keyboard.press("Space")
+    await expect(save).toBeEnabled()
+    await page.keyboard.press("Tab")
+    await expect(save).toBeFocused()
+    await expect(save).not.toHaveCSS("outline-color", "rgba(0, 0, 0, 0)")
+
+    const googleForm = methods.getByRole("form", { name: "Remove Google sign-in" })
+    await expect(googleForm.getByRole("button", { name: "Unlink Google" })).toBeDisabled()
+    const twoFactor = detail.getByRole("region", { name: "Authenticator-app 2FA", exact: true })
+    await expect(twoFactor.getByText("Not enabled", { exact: true })).toBeVisible()
+    const setup = twoFactor.getByRole("form", { name: "Set up authenticator-app 2FA" })
+    await expect(setup.getByLabel("Password for two-factor setup")).toBeVisible()
+    await expect(setup.getByRole("button", { name: "Start two-factor setup" })).toBeDisabled()
+
+    const exit = page.getByRole("link", { name: "Exit Settings" })
+    const back = page.getByRole("link", { name: "Back to Settings" })
+    if (testInfo.project.use.isMobile) {
+      await expect(back).toBeVisible()
+      await back.focus()
+      await expect(back).toHaveCSS("outline-width", "2px")
+      await expect(back).not.toHaveCSS("outline-color", "rgba(0, 0, 0, 0)")
+      await page.keyboard.press("Enter")
+      await expect(page.getByRole("heading", { name: "Settings", exact: true })).toBeFocused()
+    }
+    await exit.focus()
+    await expect(exit).toHaveCSS("outline-width", "2px")
+    await expect(exit).not.toHaveCSS("outline-color", "rgba(0, 0, 0, 0)")
   })
 
   test("password-only setup requires password proof and explicit confirmation", async ({ context, page }, testInfo) => {

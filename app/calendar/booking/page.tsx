@@ -1,11 +1,11 @@
+import { PendingSubmissionForm, PendingSubmitButton } from "@/components/forms/pending-submission-form"
 import { saveBookingCreditCancellationPolicy } from "@/app/calendar/actions/booking-credit-policy"
 import { MAX_CREDIT_CANCELLATION_HOURS, readCreditCancellationPolicy } from "@/lib/practice-payments/booking-credit-cancellation"
 import { waitlistCategoryRankingLabels } from "@/lib/booking-waitlist-category-ranking"
 import Link from "next/link"
-import { CalendarCog, Clock, MapPin, SlidersHorizontal, UserRound } from "lucide-react"
+import { CalendarCog, Clock, MapPin, UserRound } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import {
-  saveBookingPolicyAction,
   saveProviderBookingPolicyAction,
   saveProviderCapacityRulesAction,
   savePublicBookingUrlAction,
@@ -13,7 +13,7 @@ import {
 import { acceptPractitionerCardReservePolicy, acceptPractitionerPrepaymentPolicy } from "@/app/calendar/actions/booking-prepayment"
 import { bookingPaymentModeRouteAvailable, squareBookingDepositAvailable, squareBookingPolicyRoute, squarePractitionerPolicyKey } from "@/lib/practice-payments/square-booking-policy"
 import { squareConfig, SQUARE_SETUP_PATH } from "@/lib/practice-payments/square-appointment-provider"
-import { calendarPracticeHref } from "@/lib/calendar-practice-navigation"
+import { calendarPracticeHref, calendarPracticeRoleLabel } from "@/lib/calendar-practice-navigation"
 import { manageSquareReception } from "@/app/calendar/actions/square-appointment"
 import { practitionerCardReserveKey } from "@/lib/practice-payments/card-reserve-settings"
 import { practiceCardReserveTerms } from "@/lib/practice-payments/booking-card-reserve"
@@ -33,7 +33,7 @@ import { isServiceProviderEligible } from "@/lib/service-catalog"
 import { AppSurface, appSurfaceClassName } from "@/components/ui/app-surface"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -48,8 +48,11 @@ import { FixedLocationSettings } from "./fixed-location-settings"
 import { PublicServiceEntrySettings } from "./public-service-entry-settings"
 import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
+import { PracticeBookingPolicyForm } from "./practice-booking-policy-form"
 import { BookingPaymentPolicyForm } from "./booking-payment-policy-form"
 import { BookingIdentityForm } from "./booking-identity-form"
+import { BookingSettingsPanel } from "./booking-settings-panel"
+import styles from "./booking-settings.module.css"
 
 const weekdays = [
   ["0", "Sunday"],
@@ -249,7 +252,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
 
       {membership.role === "OWNER" && <Link className="w-fit text-sm text-primary underline"
         href={`/calendar/booking/credits?practice=${encodeURIComponent(practice.id)}`}>Passes, packages and gift credit</Link>}
-      <Tabs defaultValue={query?.tab === "public-page" || query?.tab === "providers" ? query.tab : query?.tab === "locations" && canManagePracticePolicy ? "locations" : "booking-rules"} className="space-y-4">
+      <Tabs defaultValue={query?.tab === "public-page" || query?.tab === "providers" || query?.tab === "capacity" || query?.tab === "service-roles" ? query.tab : query?.tab === "locations" && canManagePracticePolicy ? "locations" : "booking-rules"} className="space-y-4">
         <TabsList className="flex h-auto flex-wrap justify-start">
           <TabsTrigger value="booking-rules">Booking rules</TabsTrigger>
           <TabsTrigger value="public-page">Public page</TabsTrigger>
@@ -259,47 +262,259 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
           <TabsTrigger value="service-roles">Service roles</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="booking-rules" className="space-y-4">
-          {membership.role === "OWNER" && <Card className={appSurfaceClassName}>
-            <CardHeader>
-              <CardTitle><h2>Credit after cancellation</h2></CardTitle>
-              <CardDescription>Set when to return a pass, package unit, or gift credit for future bookings.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form action={saveBookingCreditCancellationPolicy} className="space-y-3">
+        <TabsContent value="booking-rules" className="max-w-5xl space-y-5">
+          <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4 px-0.5 py-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h2 className="text-xl font-semibold tracking-tight [overflow-wrap:anywhere]">{practice.name}</h2>
+                <Badge variant="outline">{calendarPracticeRoleLabel(membership.role)}</Badge>
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">Manage how appointments are booked, paid for, and cancelled.</p>
+            </div>
+            {membership.role === "OWNER" && (
+              <nav aria-label="Booking rules sections" className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                <a className={styles.sectionLink} href="#practice-booking-policy-title">Booking policy</a>
+                <a className={styles.sectionLink} href="#booking-payment-policy-title">Payment</a>
+                <a className={styles.sectionLink} href="#booking-credit-policy-title">Credits</a>
+              </nav>
+            )}
+          </header>
+          {canManagePracticePolicy ? (
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <h3 id="practice-booking-policy-title" className="scroll-mt-5 text-base font-semibold">Practice booking policy</h3>
+                <p className="mt-1 text-sm text-muted-foreground">These defaults control public booking before provider-specific rules are applied.</p>
+              </div>
+              <PracticeBookingPolicyForm key={practice.id}>
                 <input type="hidden" name="practiceId" value={practice.id} />
-                <div className="max-w-sm space-y-2">
-                  <Label htmlFor="creditCancellationHours">Notice for ordinary cancellation (hours)</Label>
-                  <Input id="creditCancellationHours" name="cancellationHours" type="number" min="0" max={MAX_CREDIT_CANCELLATION_HOURS}
-                    required defaultValue={creditCancellation?.cancellationHours ?? 24} />
+                <div className={styles.rows}>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="requireClientAccount" className="shrink-0" defaultChecked={policy.requireClientAccount} />
+                    <span>Require client accounts</span>
+                  </label>
+                  <label className="flex items-center gap-2 text-sm">
+                    <Checkbox name="allowBookingForOthers" aria-describedby="booking-for-others-help" className="shrink-0" defaultChecked={policy.allowBookingForOthers} />
+                    <span>Allow booking for guests and dependents</span>
+                  </label>
+                  <p id="booking-for-others-help" className="text-sm text-muted-foreground sm:col-span-2">
+                    The purchaser signs in. Guest email requires a confirmation or reminder time below.
+                  </p>
+                  <div className={styles.field}>
+                    <Label htmlFor="clientEligibility">Online appointment eligibility</Label>
+                    <select id="clientEligibility" name="clientEligibility" defaultValue={policy.clientEligibility}
+                      aria-describedby="client-eligibility-help" className="block w-full rounded-md border bg-background px-3 py-2 text-sm">
+                      <option value="ANY_CLIENT">New and returning clients</option>
+                      <option value="NEW_CLIENTS">New clients only</option>
+                      <option value="RETURNING_CLIENTS">Returning clients only</option>
+                    </select>
+                    <p id="client-eligibility-help" className="text-sm text-muted-foreground">
+                      Restricted booking checks the client&apos;s past visits. For appointments on behalf of someone else, clients can contact the practice.
+                    </p>
+                  </div>
+                  <div className={styles.field}>
+                    <Label htmlFor="booking-approval-mode">Approval mode</Label>
+                    <Select name="approvalMode" defaultValue={policy.approvalMode}>
+                      <SelectTrigger id="booking-approval-mode"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="MANUAL">Manual approval</SelectItem>
+                        <SelectItem value="AUTO_CONFIRM">Auto-confirm</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className={styles.field}>
+                    <Label htmlFor="booking-staff-visibility">Staff visibility</Label>
+                    <Select name="staffVisibility" defaultValue={policy.staffVisibility}>
+                      <SelectTrigger id="booking-staff-visibility"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="PUBLIC_LABELS">Show public labels</SelectItem>
+                        <SelectItem value="HIDE_STAFF">Hide staff names</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className={styles.field}>
+                    <Label htmlFor="minNoticeMinutes">Minimum notice minutes</Label>
+                    <Input id="minNoticeMinutes" name="minNoticeMinutes" type="number" min="0" defaultValue={policy.minNoticeMinutes} />
+                  </div>
+                  <div className={styles.field}>
+                    <Label htmlFor="maxAdvanceDays">Max advance days</Label>
+                    <Input id="maxAdvanceDays" name="maxAdvanceDays" type="number" min="1" defaultValue={policy.maxAdvanceDays} />
+                  </div>
+                  <div className={styles.field}>
+                    <Label htmlFor="dailyAppointmentLimit">Practice daily appointment limit</Label>
+                    <Input id="dailyAppointmentLimit" name="dailyAppointmentLimit" type="number" min="1" defaultValue={policy.dailyAppointmentLimit ?? ""} placeholder="No limit" />
+                  </div>
                 </div>
-                <div className="grid gap-2 sm:grid-cols-3">
+
+                <div className="grid gap-3 sm:grid-cols-2">
                   <label className="flex items-center gap-2 text-sm">
-                    <Checkbox name="restoreOrdinary" defaultChecked={creditCancellation?.ordinary ?? false} />
-                    Restore after ordinary cancellation
+                    <Checkbox name="anyProviderEnabled" className="shrink-0" defaultChecked={policy.anyProviderEnabled} />
+                    <span>Offer any-available provider</span>
                   </label>
                   <label className="flex items-center gap-2 text-sm">
-                    <Checkbox name="restoreLate" defaultChecked={creditCancellation?.late ?? false} />
-                    Restore after late cancellation
+                    <Checkbox name="teamSequencingEnabled" className="shrink-0" defaultChecked={policy.teamSequencingEnabled} />
+                    <span>Allow team sequences</span>
                   </label>
                   <label className="flex items-center gap-2 text-sm">
-                    <Checkbox name="restoreNoShow" defaultChecked={creditCancellation?.noShow ?? false} />
-                    Restore after no-show
+                    <Checkbox name="dualTimezoneDisplay" className="shrink-0" defaultChecked={policy.dualTimezoneDisplay} />
+                    <span>Show client-local time helper</span>
                   </label>
                 </div>
-                <Button type="submit">Save credit cancellation policy</Button>
-                {query?.creditCancellation === "saved" && <p role="status">Credit cancellation policy saved.</p>}
-                {query?.creditCancellation === "invalid" && <p role="alert">Enter a whole number from 0 to {MAX_CREDIT_CANCELLATION_HOURS}.</p>}
-              </form>
-            </CardContent>
-          </Card>}
+
+                <Separator />
+                <fieldset className="grid gap-3 sm:grid-cols-2" aria-describedby="appointment-notice-help">
+                  <legend className="mb-2 font-medium">Appointment messages</legend>
+                  <div className="space-y-2">
+                    <Label htmlFor="confirmationDelayMinutes">Confirmation delay (minutes)</Label>
+                    <Input id="confirmationDelayMinutes" name="confirmationDelayMinutes" type="number" min="0"
+                      max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.confirmationDelayMinutes ?? ""} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="reminderLeadMinutes">Reminder before arrival (minutes)</Label>
+                    <Input id="reminderLeadMinutes" name="reminderLeadMinutes" type="number" min="1"
+                      max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.reminderLeadMinutes ?? ""} />
+                  </div>
+                  <p id="appointment-notice-help" className="text-sm text-muted-foreground sm:col-span-2">
+                    Leave a field blank to turn that message off. Use 0 to send a confirmation as soon as a booking is confirmed.
+                    Clients choose how to receive messages.
+                  </p>
+                </fieldset>
+                <Separator />
+                <fieldset className="grid gap-3 sm:grid-cols-2">
+                  <legend className="mb-2 font-medium">Appointment waitlist</legend>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="waitlistMinNoticeMinutes">Waitlist minimum notice (minutes)</Label>
+                    <Input id="waitlistMinNoticeMinutes" name="waitlistMinNoticeMinutes" type="number" min="0" max="525600"
+                      defaultValue={policy.waitlistMinNoticeMinutes ?? ""} aria-describedby="waitlist-notice-help" />
+                    <p id="waitlist-notice-help" className="text-sm text-muted-foreground">
+                      Leave blank to use the normal booking notice. A shorter notice still allows 15 minutes for manual
+                      approval and the required time for card setup or payment before appointment preparation begins.
+                    </p>
+                  </div>
+                  {membership.role === "OWNER" && <div className="space-y-2">
+                    <Label htmlFor="waitlistReleaseMode">Opening release mode</Label>
+                    <select id="waitlistReleaseMode" name="waitlistReleaseMode" defaultValue={policy.waitlistReleaseMode}
+                      className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
+                      <option value="FIRST_COME">First-come alerts</option>
+                      <option value="TIMED">Timed offers</option>
+                      <option value="STAFF_ONLY">Staff-led only</option>
+                    </select>
+                  </div>}
+                  <div className="space-y-2">
+                    <Label htmlFor="waitlistOfferMinutes">Timed offer minutes</Label>
+                    <Input id="waitlistOfferMinutes" name="waitlistOfferMinutes" type="number" min="1" max="120" required
+                      defaultValue={policy.waitlistOfferMinutes} />
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="waitlistTimedPriority">Timed offer priority</Label>
+                    <select id="waitlistTimedPriority" name="waitlistTimedPriority"
+                      defaultValue={practice.bookingPolicy?.waitlistTimedPriority ?? "LONGEST_WAITING"}
+                      className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
+                      <option value="LONGEST_WAITING">Longest waiting</option>
+                      <option value="HIGHEST_SERVICE_PRICE">Highest service price</option>
+                    </select>
+                    <p className="text-sm text-muted-foreground">Price priority uses the primary service price. Equal prices, missing prices, or different currencies use longest waiting.</p>
+                  </div>
+                  <div className="space-y-2 sm:col-span-2">
+                    <Label htmlFor="waitlistCategoryRanking">Category-only waitlist requests</Label>
+                    <select id="waitlistCategoryRanking" name="waitlistCategoryRanking"
+                      defaultValue={practice.bookingPolicy?.waitlistCategoryRanking ?? ""}
+                      className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
+                      <option value="">Off</option>
+                      {Object.entries(waitlistCategoryRankingLabels).map(([value, label]) => (
+                        <option key={value} value={value}>{label}</option>
+                      ))}
+                    </select>
+                    <p className="text-sm text-muted-foreground">
+                      Rank eligible services within a client’s category. Ties, missing prices, and different currencies use the client’s preferences and earliest time.
+                    </p>
+                  </div>
+                </fieldset>
+                <Separator />
+                <fieldset className="space-y-2">
+                  <legend className="mb-2 font-medium">Class waitlists</legend>
+                  <input type="hidden" name="classWaitlistSettings" value="present" />
+                  <label className="flex items-center gap-2 text-sm">
+                    <input type="checkbox" name="classWaitlistEnabled" defaultChecked={practice.bookingPolicy?.classWaitlistEnabled}
+                      className="h-4 w-4 shrink-0 accent-primary" />
+                    <span>Enable class waitlists</span>
+                  </label>
+                  <p className="text-sm text-muted-foreground">
+                    Enable a waitlist from each eligible class roster. Signed-in clients can join a full class and return to the booking page to accept an opening.
+                  </p>
+                </fieldset>
+                <Separator />
+                <div className="grid gap-4 md:grid-cols-4">
+                  <div className="space-y-2 md:col-span-2">
+                    <Label htmlFor="publicLocationLabel">Public location label</Label>
+                    <Input id="publicLocationLabel" name="publicLocationLabel" defaultValue={practice.publicLocationLabel ?? ""} placeholder="Downtown Columbus studio" />
+                    <p className="text-sm text-muted-foreground">This label is used for bookings without a fixed location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="publicLatitude">Latitude</Label>
+                    <Input id="publicLatitude" name="publicLatitude" type="number" step="0.000001" defaultValue={practice.publicLatitude ?? ""} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="publicLongitude">Longitude</Label>
+                    <Input id="publicLongitude" name="publicLongitude" type="number" step="0.000001" defaultValue={practice.publicLongitude ?? ""} />
+                  </div>
+                  <label className="flex items-center gap-2 text-sm md:col-span-2">
+                    <Checkbox name="proximityNoticeEnabled" className="shrink-0" defaultChecked={policy.proximityNoticeEnabled} />
+                    <span>Offer optional distance notice</span>
+                  </label>
+                  <div className="space-y-2">
+                    <Label htmlFor="proximityRadiusMiles">Distance notice miles</Label>
+                    <Input id="proximityRadiusMiles" name="proximityRadiusMiles" type="number" min="1" defaultValue={policy.proximityRadiusMiles} />
+                  </div>
+                </div>
+
+              </PracticeBookingPolicyForm>
+            </section>
+          ) : (
+            <section className={styles.panelHeader}>
+              <h3 className="text-base font-semibold">Provider settings only</h3>
+              <p className="max-w-prose text-sm text-muted-foreground">Manage your public label, account requirement and rest gap in Providers. To manage your workload, open Capacity.</p>
+            </section>
+          )}
+          {membership.role === "OWNER" && <section className={styles.panel}>
+            <div className={styles.panelHeader}>
+              <h3 id="booking-credit-policy-title" className="scroll-mt-5 text-base font-semibold">Credit after cancellation</h3>
+              <p className="mt-1 text-sm text-muted-foreground">Set when to return a pass, package unit, or gift credit for future bookings.</p>
+            </div>
+            <PendingSubmissionForm aria-labelledby="booking-credit-policy-title" action={saveBookingCreditCancellationPolicy} className={styles.panelBody}>
+              <input type="hidden" name="practiceId" value={practice.id} />
+              <div className={styles.field}>
+                <Label htmlFor="creditCancellationHours">Notice for ordinary cancellation (hours)</Label>
+                <Input id="creditCancellationHours" name="cancellationHours" type="number" min="0" max={MAX_CREDIT_CANCELLATION_HOURS}
+                  className="max-w-40" required defaultValue={creditCancellation?.cancellationHours ?? 24} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox name="restoreOrdinary" className="shrink-0" defaultChecked={creditCancellation?.ordinary ?? false} />
+                  Restore after ordinary cancellation
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox name="restoreLate" className="shrink-0" defaultChecked={creditCancellation?.late ?? false} />
+                  Restore after late cancellation
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  <Checkbox name="restoreNoShow" className="shrink-0" defaultChecked={creditCancellation?.noShow ?? false} />
+                  Restore after no-show
+                </label>
+              </div>
+              <div id="booking-credit-policy-feedback" className={styles.actions}>
+                <PendingSubmitButton type="submit" pendingLabel="Saving…">Save credit cancellation policy</PendingSubmitButton>
+                {query?.creditCancellation === "saved" && <p role="status" className="text-sm">Credit cancellation policy saved.</p>}
+                {query?.creditCancellation === "invalid" && <p role="alert" className="text-sm text-destructive">Enter a whole number from 0 to {MAX_CREDIT_CANCELLATION_HOURS}.</p>}
+              </div>
+            </PendingSubmissionForm>
+          </section>}
           {(membership.role === "OWNER" || prepaymentPolicyKey) && (
-            <Card className={appSurfaceClassName}>
-              <CardHeader>
-                <CardTitle>Booking payment</CardTitle>
-                <CardDescription>Full prepayment and deposits confirm an appointment after the collecting business verifies payment. Manual requests open payment after approval.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+            <section className={styles.panel}>
+              <div className={styles.panelHeader}>
+                <h3 id="booking-payment-policy-title" className="scroll-mt-5 text-base font-semibold">Booking payment</h3>
+                <p className="mt-1 max-w-prose text-sm text-muted-foreground">Full prepayment and deposits confirm an appointment after the collecting business verifies payment. Manual requests open payment after approval.</p>
+              </div>
+              <div className={styles.panelBody}>
                 {membership.role === "OWNER" && query?.payment === "square-route-cleared" && <p role="status">Square routing was removed for future bookings.</p>}
                 {membership.role === "OWNER" && query?.payment === "square-route-unavailable" && <p role="status">The Square route could not be removed. Review the current routes below.</p>}
                 {membership.role === "OWNER" && hasSquareRoutes && <section className="space-y-2">
@@ -318,7 +533,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   </form>)}
                   {squareRoutes.length > 0 && <p className="text-sm text-muted-foreground">Practitioner-routed bookings require a ready collecting business and that practitioner’s acceptance of the policy.</p>}
                 </section>}
-                {membership.role === "OWNER" && <BookingPaymentPolicyForm key={practice.id} practiceId={practice.id}
+                {membership.role === "OWNER" && <BookingPaymentPolicyForm ariaLabelledBy="booking-payment-policy-title" key={practice.id} practiceId={practice.id}
                   savedMode={practice.bookingPaymentMode ?? "PAY_AT_APPOINTMENT"} prepaymentAvailable={prepaymentAvailable}
                   depositAvailable={depositAvailable} cardReserveAvailable={cardReserveAvailable}
                   deposit={savedDeposit} cardTerms={reserveTerms} waiveWaitlistBookingFees={practice.waiveWaitlistBookingFees} />}
@@ -342,214 +557,15 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     ? <p role="status">Card reserve policy accepted.</p>
                     : <Button type="submit">Accept card reserve policy</Button>}
                 </form>}
-              </CardContent>
-            </Card>
-          )}
-          {canManagePracticePolicy ? (
-            <Card className={appSurfaceClassName}>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <SlidersHorizontal className="size-5 text-brand-orange" />
-                  Practice booking policy
-                </CardTitle>
-                <CardDescription>These defaults control public booking before provider-specific rules are applied.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form action={saveBookingPolicyAction} className="grid gap-4">
-                  <input type="hidden" name="practiceId" value={practice.id} />
-                  <div className="grid gap-4 md:grid-cols-3">
-                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
-                      <Checkbox name="requireClientAccount" defaultChecked={policy.requireClientAccount} />
-                      <span>Require client accounts</span>
-                    </label>
-                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
-                      <Checkbox name="allowBookingForOthers" defaultChecked={policy.allowBookingForOthers} />
-                      <span>Allow booking for guests and dependents</span>
-                    </label>
-                    <p className="self-center text-sm text-muted-foreground">
-                      The purchaser signs in. Guest email requires a confirmation or reminder time below.
-                    </p>
-                    <div className="space-y-2">
-                      <Label htmlFor="clientEligibility">Online appointment eligibility</Label>
-                      <select id="clientEligibility" name="clientEligibility" defaultValue={policy.clientEligibility}
-                        aria-describedby="client-eligibility-help" className="w-full rounded-md border bg-background p-2 text-sm">
-                        <option value="ANY_CLIENT">New and returning clients</option>
-                        <option value="NEW_CLIENTS">New clients only</option>
-                        <option value="RETURNING_CLIENTS">Returning clients only</option>
-                      </select>
-                      <p id="client-eligibility-help" className="text-sm text-muted-foreground">
-                        Restricted booking checks the client&apos;s past visits. For appointments on behalf of someone else, clients can contact the practice.
-                      </p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Approval mode</Label>
-                      <Select name="approvalMode" defaultValue={policy.approvalMode}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="MANUAL">Manual approval</SelectItem>
-                          <SelectItem value="AUTO_CONFIRM">Auto-confirm</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label>Staff visibility</Label>
-                      <Select name="staffVisibility" defaultValue={policy.staffVisibility}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="PUBLIC_LABELS">Show public labels</SelectItem>
-                          <SelectItem value="HIDE_STAFF">Hide staff names</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="minNoticeMinutes">Minimum notice minutes</Label>
-                      <Input id="minNoticeMinutes" name="minNoticeMinutes" type="number" min="0" defaultValue={policy.minNoticeMinutes} />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="maxAdvanceDays">Max advance days</Label>
-                      <Input id="maxAdvanceDays" name="maxAdvanceDays" type="number" min="1" defaultValue={policy.maxAdvanceDays} />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="dailyAppointmentLimit">Practice daily appointment limit</Label>
-                      <Input id="dailyAppointmentLimit" name="dailyAppointmentLimit" type="number" min="1" defaultValue={policy.dailyAppointmentLimit ?? ""} placeholder="No limit" />
-                    </div>
-                  </div>
-
-                  <div className="grid gap-3 md:grid-cols-3">
-                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
-                      <Checkbox name="anyProviderEnabled" defaultChecked={policy.anyProviderEnabled} />
-                      <span>Offer any-available provider</span>
-                    </label>
-                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
-                      <Checkbox name="teamSequencingEnabled" defaultChecked={policy.teamSequencingEnabled} />
-                      <span>Allow team sequences</span>
-                    </label>
-                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
-                      <Checkbox name="dualTimezoneDisplay" defaultChecked={policy.dualTimezoneDisplay} />
-                      <span>Show client-local time helper</span>
-                    </label>
-                  </div>
-
-                  <Separator />
-                  <fieldset className="grid gap-3 sm:grid-cols-2" aria-describedby="appointment-notice-help">
-                    <legend className="mb-2 font-medium">Appointment messages</legend>
-                    <div className="space-y-2">
-                      <Label htmlFor="confirmationDelayMinutes">Confirmation delay (minutes)</Label>
-                      <Input id="confirmationDelayMinutes" name="confirmationDelayMinutes" type="number" min="0"
-                        max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.confirmationDelayMinutes ?? ""} />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="reminderLeadMinutes">Reminder before arrival (minutes)</Label>
-                      <Input id="reminderLeadMinutes" name="reminderLeadMinutes" type="number" min="1"
-                        max={APPOINTMENT_NOTICE_MAX_MINUTES} defaultValue={practice.bookingPolicy?.reminderLeadMinutes ?? ""} />
-                    </div>
-                    <p id="appointment-notice-help" className="text-sm text-muted-foreground sm:col-span-2">
-                      Leave a field blank to turn that message off. Use 0 to send a confirmation as soon as a booking is confirmed.
-                      Clients choose how to receive messages.
-                    </p>
-                  </fieldset>
-                  <Separator />
-                  <fieldset className="grid gap-3 sm:grid-cols-2">
-                    <legend className="mb-2 font-medium">Appointment waitlist</legend>
-                    <div className="space-y-2 sm:col-span-2">
-                      <Label htmlFor="waitlistMinNoticeMinutes">Waitlist minimum notice (minutes)</Label>
-                      <Input id="waitlistMinNoticeMinutes" name="waitlistMinNoticeMinutes" type="number" min="0" max="525600"
-                        defaultValue={policy.waitlistMinNoticeMinutes ?? ""} aria-describedby="waitlist-notice-help" />
-                      <p id="waitlist-notice-help" className="text-sm text-muted-foreground">
-                        Leave blank to use the normal booking notice. A shorter notice still allows 15 minutes for manual
-                        approval and the required time for card setup or payment before appointment preparation begins.
-                      </p>
-                    </div>
-                    {membership.role === "OWNER" && <div className="space-y-2">
-                      <Label htmlFor="waitlistReleaseMode">Opening release mode</Label>
-                      <select id="waitlistReleaseMode" name="waitlistReleaseMode" defaultValue={policy.waitlistReleaseMode}
-                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
-                        <option value="FIRST_COME">First-come alerts</option>
-                        <option value="TIMED">Timed offers</option>
-                        <option value="STAFF_ONLY">Staff-led only</option>
-                      </select>
-                    </div>}
-                    <div className="space-y-2">
-                      <Label htmlFor="waitlistOfferMinutes">Timed offer minutes</Label>
-                      <Input id="waitlistOfferMinutes" name="waitlistOfferMinutes" type="number" min="1" max="120" required
-                        defaultValue={policy.waitlistOfferMinutes} />
-                    </div>
-                    <div className="space-y-2 sm:col-span-2">
-                      <Label htmlFor="waitlistTimedPriority">Timed offer priority</Label>
-                      <select id="waitlistTimedPriority" name="waitlistTimedPriority"
-                        defaultValue={practice.bookingPolicy?.waitlistTimedPriority ?? "LONGEST_WAITING"}
-                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
-                        <option value="LONGEST_WAITING">Longest waiting</option>
-                        <option value="HIGHEST_SERVICE_PRICE">Highest service price</option>
-                      </select>
-                      <p className="text-sm text-muted-foreground">Price priority uses the primary service price. Equal prices, missing prices, or different currencies use longest waiting.</p>
-                    </div>
-                    <div className="space-y-2 sm:col-span-2">
-                      <Label htmlFor="waitlistCategoryRanking">Category-only waitlist requests</Label>
-                      <select id="waitlistCategoryRanking" name="waitlistCategoryRanking"
-                        defaultValue={practice.bookingPolicy?.waitlistCategoryRanking ?? ""}
-                        className="block w-full rounded-md border border-input bg-background px-3 py-2 text-sm sm:max-w-sm">
-                        <option value="">Off</option>
-                        {Object.entries(waitlistCategoryRankingLabels).map(([value, label]) => (
-                          <option key={value} value={value}>{label}</option>
-                        ))}
-                      </select>
-                      <p className="text-sm text-muted-foreground">
-                        Rank eligible services within a client’s category. Ties, missing prices, and different currencies use the client’s preferences and earliest time.
-                      </p>
-                    </div>
-                  </fieldset>
-                  <Separator />
-                  <fieldset className="space-y-2">
-                    <legend className="mb-2 font-medium">Class waitlists</legend>
-                    <input type="hidden" name="classWaitlistSettings" value="present" />
-                    <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="classWaitlistEnabled" defaultChecked={practice.bookingPolicy?.classWaitlistEnabled}
-                        className="h-4 w-4 shrink-0 accent-primary" />
-                      <span>Enable class waitlists</span>
-                    </label>
-                    <p className="text-sm text-muted-foreground">
-                      Enable a waitlist from each eligible class roster. Signed-in clients can join a full class and return to the booking page to accept an opening.
-                    </p>
-                  </fieldset>
-                  <Separator />
-                  <div className="grid gap-4 md:grid-cols-4">
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="publicLocationLabel">Public location label</Label>
-                      <Input id="publicLocationLabel" name="publicLocationLabel" defaultValue={practice.publicLocationLabel ?? ""} placeholder="Downtown Columbus studio" />
-                      <p className="text-sm text-muted-foreground">This label is used for bookings without a fixed location. Propose venue changes for existing bookings in <Link className="underline" href={`/calendar/handoffs?practice=${encodeURIComponent(practice.id)}`}>Appointment handoffs</Link>.</p>
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="publicLatitude">Latitude</Label>
-                      <Input id="publicLatitude" name="publicLatitude" type="number" step="0.000001" defaultValue={practice.publicLatitude ?? ""} />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="publicLongitude">Longitude</Label>
-                      <Input id="publicLongitude" name="publicLongitude" type="number" step="0.000001" defaultValue={practice.publicLongitude ?? ""} />
-                    </div>
-                    <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm md:col-span-2">
-                      <Checkbox name="proximityNoticeEnabled" defaultChecked={policy.proximityNoticeEnabled} />
-                      <span>Offer optional distance notice</span>
-                    </label>
-                    <div className="space-y-2">
-                      <Label htmlFor="proximityRadiusMiles">Distance notice miles</Label>
-                      <Input id="proximityRadiusMiles" name="proximityRadiusMiles" type="number" min="1" defaultValue={policy.proximityRadiusMiles} />
-                    </div>
-                  </div>
-
-                  <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">Save booking policy</Button>
-                </form>
-              </CardContent>
-            </Card>
-          ) : (
-            <Notice title="Provider settings only" description="Therapists can manage their own public label, account requirement, rest gap, and capacity rules. Owners and staff manage practice-wide policy." />
+              </div>
+            </section>
           )}
         </TabsContent>
 
-        {canManagePracticePolicy && <TabsContent value="locations" className="space-y-4">
-          {owner && <AppSurface title="Practice details" description="Manage the business name and main address clients see on the booking page. The optional state-prefixed address is in Public page.">
+        {canManagePracticePolicy && <TabsContent value="locations" className="max-w-5xl space-y-5">
+          {owner && <BookingSettingsPanel title="Practice details" description="Manage the business name and main address clients see on the booking page. The optional state-prefixed address is in Public page.">
             <BookingIdentityForm practiceId={practice.id} savedName={practice.name} savedSlug={mainBookingSlug} pathPrefixes={[{ path: "/book/" }]} />
-          </AppSurface>}
+          </BookingSettingsPanel>}
           <FixedLocationSettings practiceId={practice.id} timezone={practice.timezone} status={query?.locationStatus}
             canAdd={locationAccess.view.allLocations && locationAccess.change.allLocations}
             locations={(practice.fixedLocations ?? []).filter(({ id }) => allowsCalendarLocation(locationAccess.view, id))
@@ -562,13 +578,12 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 .map((variant) => ({ id: variant.id, label: `${name} · ${variant.name}` })))} />}
         </TabsContent>}
 
-        <TabsContent value="public-page" className="space-y-4">
+        <TabsContent value="public-page" className="max-w-5xl space-y-5">
           {publicationMessage ? <p role="status" className="text-sm">{publicationMessage}</p> : null}
           {membership.role === "OWNER" ? (
-            <AppSurface
+            <BookingSettingsPanel
               title={privatePilot ? "Private booking pilot" : published ? "Booking page is published" : "Booking page draft"}
               description={privatePilot ? "The approved buyer can use the booking link after signing in." : "Publish when a listed practitioner has an available appointment time or an eligible Call service."}
-              contentClassName="gap-4"
             >
               <form action={savePublicBookingRoster} className="grid gap-4">
                 <input type="hidden" name="practiceId" value={practice.id} />
@@ -582,7 +597,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     const selected = isPublicBookingProvider(policy.publicRosterConfigured, providerPolicy)
                     const label = practitionerPublicName(providerPolicy?.displayLabel, provider.user)
                     return (
-                      <div key={provider.userId} className="flex flex-wrap items-center gap-3 rounded-md border border-border/70 p-3">
+                      <div key={provider.userId} className="flex flex-wrap items-center justify-between gap-3 border-b border-border py-3">
                         <label className="flex items-center gap-2 text-sm">
                           <input type="checkbox" name="providerUserIds" value={provider.userId} defaultChecked={selected} className="size-4 accent-primary" />
                           {label}
@@ -596,7 +611,9 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                     )
                   })}
                 </fieldset>
-                <Button type="submit" variant="outline" className="w-fit">Save public page settings</Button>
+                <div className={styles.actions}>
+                  <Button type="submit" variant="outline">Save public page settings</Button>
+                </div>
               </form>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline">
@@ -609,10 +626,10 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 </form>}
                 {privatePilot && <Button asChild variant="outline"><Link href={activeBookingPath}>Approved buyer booking link</Link></Button>}
               </div>
-            </AppSurface>
+            </BookingSettingsPanel>
           ) : null}
           {membership.role === "OWNER" && !privatePilot && (
-            <AppSurface
+            <BookingSettingsPanel
               title="Practice discovery"
               description="List your practice name, public location label, and bookable services in Find a practice."
             >
@@ -631,7 +648,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   <Link prefetch={false} href="/find-a-practice">Find a practice</Link>
                 </Button>
               </div>
-            </AppSurface>
+            </BookingSettingsPanel>
           )}
           {canManageServiceActions && publicServiceOffers.length > 0 && (
             <PublicServiceEntrySettings practiceId={practice.id} manualApproval={policy.approvalMode === "MANUAL"}
@@ -641,170 +658,152 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
             activePath={activeBookingPath} socialBookingLinks={socialBookingLinks} />}
           {practitionerShares.map(({ name, path, locationName }) => <PublicBookingLinkCard key={path} name={name} activePath={path} locationName={locationName} practitioner />)}
           {canManagePublicBookingUrl ? (
-            <Card className={appSurfaceClassName}>
-              <CardHeader>
-                <CardTitle>Branded booking URL</CardTitle>
-                <CardDescription>Set an optional state-prefixed address. Manage the main booking address under Practice details.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <form action={savePublicBookingUrlAction} className="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_auto] md:items-end">
-                  <input type="hidden" name="practiceId" value={practice.id} />
-                  <div className="space-y-2">
-                    <Label htmlFor="publicBookingStateSlug">State</Label>
-                    <select
-                      id="publicBookingStateSlug"
-                      name="publicBookingStateSlug"
-                      defaultValue={practice.publicBookingStateSlug ?? ""}
-                      className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
-                    >
-                      <option value="">No branded state</option>
-                      {US_STATE_OPTIONS.map(([slug, label]) => (
-                        <option key={slug} value={slug}>{label}</option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="publicBookingSlug">URL name</Label>
-                    <Input id="publicBookingSlug" name="publicBookingSlug" defaultValue={practice.publicBookingSlug ?? ""} placeholder="massagewithderrick" />
-                  </div>
+            <BookingSettingsPanel title="Branded booking URL"
+              description="Set an optional state-prefixed address. Manage the main booking address under Practice details.">
+              <form action={savePublicBookingUrlAction} className={styles.rows}>
+                <input type="hidden" name="practiceId" value={practice.id} />
+                <div className={styles.field}>
+                  <Label htmlFor="publicBookingStateSlug">State</Label>
+                  <select
+                    id="publicBookingStateSlug"
+                    name="publicBookingStateSlug"
+                    defaultValue={practice.publicBookingStateSlug ?? ""}
+                    className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background"
+                  >
+                    <option value="">No branded state</option>
+                    {US_STATE_OPTIONS.map(([slug, label]) => (
+                      <option key={slug} value={slug}>{label}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className={styles.field}>
+                  <Label htmlFor="publicBookingSlug">URL name</Label>
+                  <Input id="publicBookingSlug" name="publicBookingSlug" defaultValue={practice.publicBookingSlug ?? ""} placeholder="massagewithderrick" />
+                </div>
+                <div className={styles.actions}>
                   <Button type="submit" className="bg-primary hover:bg-brand-orange-glow">Save URL</Button>
-                </form>
-              </CardContent>
-            </Card>
+                </div>
+              </form>
+            </BookingSettingsPanel>
           ) : (
-            <Notice title="Public URL is read-only" description="Ask a practice owner or staff member to change the branded booking URL." />
+            <BookingSettingsPanel title="Public URL is read-only" description="Ask a practice owner or staff member to change the branded booking URL." />
           )}
         </TabsContent>
 
-        <TabsContent value="providers" className="space-y-4">
-          <div className="grid gap-4 xl:grid-cols-2">
+        <TabsContent value="providers" className="max-w-5xl space-y-5">
+          <div className="grid gap-5">
             {practice.memberships.map((provider) => {
               const providerPolicy = providerPolicyByUserId.get(provider.userId)
               const canManageProvider = membership.role !== "THERAPIST" || provider.userId === session.user.id
               const displayName = provider.user.name ?? provider.user.email ?? "Provider"
 
               return (
-                <Card key={provider.userId} className={appSurfaceClassName}>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <UserRound className="size-5 text-brand-orange" />
-                      {displayName}
-                    </CardTitle>
-                    <CardDescription>Public visibility, labels, rest gaps, account requirements, and appointment limits.</CardDescription>
-                  </CardHeader>
-                  <CardContent className="space-y-5">
-                    {owner && <BookingIdentityForm practiceId={practice.id} providerUserId={provider.userId}
-                      savedName={practitionerPublicName(providerPolicy?.displayLabel, provider.user)}
-                      savedSlug={providerPolicy?.practitionerSlug ?? ""} pathPrefixes={practitionerPublicBookingLinks(mainBookingSlug, "", publishedLocations)} />}
-                    <form action={saveProviderBookingPolicyAction} className="grid gap-3">
-                      <input type="hidden" name="practiceId" value={practice.id} />
-                      <input type="hidden" name="providerUserId" value={provider.userId} />
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <label className="flex items-center gap-2 rounded-md border border-border/70 bg-background/60 p-3 text-sm">
-                          <Checkbox name="requireClientAccount" defaultChecked={providerPolicy?.requireClientAccount ?? false} disabled={!canManageProvider} />
-                          <span>Require client accounts</span>
-                        </label>
-                        {!owner && <label className="space-y-2 text-sm">
-                          <span>Practitioner public name</span>
-                          <Input name="displayLabel" defaultValue={providerPolicy?.displayLabel ?? ""} placeholder={displayName} disabled={!canManageProvider} />
-                        </label>}
-                        <div className="space-y-2">
-                          <Label>Rest minutes between sessions</Label>
-                          <Input name="minRestMinutes" type="number" min="0" defaultValue={providerPolicy?.minRestMinutes ?? 0} disabled={!canManageProvider} />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Daily appointment limit</Label>
-                          <Input name="dailyAppointmentLimit" type="number" min="1" defaultValue={providerPolicy?.dailyAppointmentLimit ?? ""} placeholder="No limit" disabled={!canManageProvider} />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>Weekly appointment limit</Label>
-                          <Input name="weeklyAppointmentLimit" type="number" min="1" defaultValue={providerPolicy?.weeklyAppointmentLimit ?? ""} placeholder="No limit" disabled={!canManageProvider} />
-                        </div>
-                      </div>
+                <BookingSettingsPanel key={provider.userId} title={displayName}
+                  icon={<UserRound className="size-5 shrink-0 text-brand-orange" aria-hidden="true" />}
+                  description="Public visibility, labels, rest gaps, account requirements, and appointment limits.">
+                  {owner && <BookingIdentityForm practiceId={practice.id} providerUserId={provider.userId}
+                    savedName={practitionerPublicName(providerPolicy?.displayLabel, provider.user)}
+                    savedSlug={providerPolicy?.practitionerSlug ?? ""} pathPrefixes={practitionerPublicBookingLinks(mainBookingSlug, "", publishedLocations)} />}
+                  <form action={saveProviderBookingPolicyAction} className="grid gap-3">
+                    <input type="hidden" name="practiceId" value={practice.id} />
+                    <input type="hidden" name="providerUserId" value={provider.userId} />
+                    <div className={styles.rows}>
+                      <label className="flex items-center gap-2 text-sm">
+                        <Checkbox name="requireClientAccount" defaultChecked={providerPolicy?.requireClientAccount ?? false} disabled={!canManageProvider} />
+                        <span>Require client accounts</span>
+                      </label>
+                      {!owner && <label className={styles.field}>
+                        <span>Practitioner public name</span>
+                        <Input name="displayLabel" defaultValue={providerPolicy?.displayLabel ?? ""} placeholder={displayName} disabled={!canManageProvider} />
+                      </label>}
+                      <label className={styles.field}>
+                        <span className="text-sm font-medium">Rest minutes between sessions</span>
+                        <Input name="minRestMinutes" type="number" min="0" defaultValue={providerPolicy?.minRestMinutes ?? 0} disabled={!canManageProvider} />
+                      </label>
+                      <label className={styles.field}>
+                        <span className="text-sm font-medium">Daily appointment limit</span>
+                        <Input name="dailyAppointmentLimit" type="number" min="1" defaultValue={providerPolicy?.dailyAppointmentLimit ?? ""} placeholder="No limit" disabled={!canManageProvider} />
+                      </label>
+                      <label className={styles.field}>
+                        <span className="text-sm font-medium">Weekly appointment limit</span>
+                        <Input name="weeklyAppointmentLimit" type="number" min="1" defaultValue={providerPolicy?.weeklyAppointmentLimit ?? ""} placeholder="No limit" disabled={!canManageProvider} />
+                      </label>
+                    </div>
+                    <div className={styles.actions}>
                       <Button type="submit" variant="outline" disabled={!canManageProvider}>Save provider policy</Button>
-                    </form>
-                  </CardContent>
-                </Card>
+                    </div>
+                  </form>
+                </BookingSettingsPanel>
               )
             })}
           </div>
         </TabsContent>
 
-        <TabsContent value="capacity" className="space-y-4">
-          <div className="grid gap-4 xl:grid-cols-2">
+        <TabsContent value="capacity" className="max-w-5xl space-y-5">
+          <div className="grid gap-5">
             {practice.memberships.map((provider) => {
               const canManageProvider = membership.role !== "THERAPIST" || provider.userId === session.user.id
               const capacityRules = practice.providerBookingCapacityRules.filter((rule) => rule.providerUserId === provider.userId)
               const displayName = provider.user.name ?? provider.user.email ?? "Provider"
 
               return (
-                <Card key={provider.userId} className={appSurfaceClassName}>
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <Clock className="size-5 text-brand-orange" />
-                      {displayName}
-                    </CardTitle>
-                    <CardDescription>Massage-hour pressure capacity protects the provider&apos;s day and week.</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <form action={saveProviderCapacityRulesAction} className="grid gap-3">
-                      <input type="hidden" name="practiceId" value={practice.id} />
-                      <input type="hidden" name="providerUserId" value={provider.userId} />
-                      <div className="grid gap-2">
-                        {Array.from({ length: 12 }, (_, index) => {
-                          const rule = capacityRules[index]
-                          return (
-                            <div key={rule?.id ?? index} className="grid gap-2 rounded-md border border-border/70 bg-background/60 p-2 md:grid-cols-[1fr_1fr_1fr_1fr]">
-                              <Select name={`capacityPeriod${index}`} defaultValue={rule?.period ?? "WEEKLY"} disabled={!canManageProvider}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="WEEKLY">Weekly</SelectItem>
-                                  <SelectItem value="DAILY">Daily</SelectItem>
-                                </SelectContent>
-                              </Select>
-                              <Select name={`capacityDayOfWeek${index}`} defaultValue={String(rule?.dayOfWeek ?? -1)} disabled={!canManageProvider}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="-1">Any day</SelectItem>
-                                  {weekdays.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-                                </SelectContent>
-                              </Select>
-                              <Select name={`capacityPressureLevel${index}`} defaultValue={String(rule?.pressureLevel ?? 0)} disabled={!canManageProvider}>
-                                <SelectTrigger><SelectValue /></SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="0">Total minutes</SelectItem>
-                                  {[1, 2, 3, 4, 5].map((level) => <SelectItem key={level} value={String(level)}>Pressure {level}</SelectItem>)}
-                                </SelectContent>
-                              </Select>
-                              <Input name={`capacityMaxMinutes${index}`} type="number" min="0" defaultValue={rule?.maxMinutes ?? ""} placeholder="Max minutes" disabled={!canManageProvider} />
-                            </div>
-                          )
-                        })}
-                      </div>
+                <BookingSettingsPanel key={provider.userId} title={displayName}
+                  icon={<Clock className="size-5 shrink-0 text-brand-orange" aria-hidden="true" />}
+                  description="Massage-hour pressure capacity protects the provider’s day and week.">
+                  <form action={saveProviderCapacityRulesAction} className="grid gap-3">
+                    <input type="hidden" name="practiceId" value={practice.id} />
+                    <input type="hidden" name="providerUserId" value={provider.userId} />
+                    <div className="grid gap-2">
+                      {Array.from({ length: 12 }, (_, index) => {
+                        const rule = capacityRules[index]
+                        return (
+                          <div key={rule?.id ?? index} className={styles.capacityRow}>
+                            <Select name={`capacityPeriod${index}`} defaultValue={rule?.period ?? "WEEKLY"} disabled={!canManageProvider}>
+                              <SelectTrigger className="min-w-0" aria-label={`Period for rule ${index + 1}`}><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="WEEKLY">Weekly</SelectItem>
+                                <SelectItem value="DAILY">Daily</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <Select name={`capacityDayOfWeek${index}`} defaultValue={String(rule?.dayOfWeek ?? -1)} disabled={!canManageProvider}>
+                              <SelectTrigger className="min-w-0" aria-label={`Day for rule ${index + 1}`}><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="-1">Any day</SelectItem>
+                                {weekdays.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                            <Select name={`capacityPressureLevel${index}`} defaultValue={String(rule?.pressureLevel ?? 0)} disabled={!canManageProvider}>
+                              <SelectTrigger className="min-w-0" aria-label={`Pressure for rule ${index + 1}`}><SelectValue /></SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="0">Total minutes</SelectItem>
+                                {[1, 2, 3, 4, 5].map((level) => <SelectItem key={level} value={String(level)}>Pressure {level}</SelectItem>)}
+                              </SelectContent>
+                            </Select>
+                            <Input name={`capacityMaxMinutes${index}`} type="number" min="0" defaultValue={rule?.maxMinutes ?? ""} placeholder="Max minutes" aria-label={`Maximum minutes for rule ${index + 1}`} disabled={!canManageProvider} />
+                          </div>
+                        )
+                      })}
+                    </div>
+                    <div className={styles.actions}>
                       <Button type="submit" variant="outline" disabled={!canManageProvider}>Save capacity rules</Button>
-                    </form>
-                  </CardContent>
-                </Card>
+                    </div>
+                  </form>
+                </BookingSettingsPanel>
               )
             })}
           </div>
         </TabsContent>
 
-        <TabsContent value="service-roles">
-          <Card className={appSurfaceClassName}>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <MapPin className="size-5 text-brand-orange" />
-                Service role guidance
-              </CardTitle>
-              <CardDescription>Primary services start a booking. Add-ons can be chained after a primary service.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid gap-2 md:grid-cols-2">
+        <TabsContent value="service-roles" className="max-w-5xl">
+          <BookingSettingsPanel title="Service role guidance"
+            icon={<MapPin className="size-5 shrink-0 text-brand-orange" aria-hidden="true" />}
+            description="Primary services start a booking. Add-ons can be chained after a primary service.">
+            <div className="grid gap-2 md:grid-cols-2">
               {practice.serviceTypes.map((service) => (
                 <Link key={service.id} href={`/calendar/services/${service.id}?practice=${encodeURIComponent(practice.id)}`} className="rounded-md border border-border/70 bg-background/60 p-3 hover:border-brand-orange/60">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="font-medium">{service.name}</p>
+                      <p className="break-words font-medium [overflow-wrap:anywhere]">{service.name}</p>
                       <p className="text-sm text-muted-foreground">{service.variants.length} active variant{service.variants.length === 1 ? "" : "s"}</p>
                     </div>
                     <Badge variant={service.bookingRole === "PRIMARY" ? "secondary" : "outline"}>
@@ -813,8 +812,8 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   </div>
                 </Link>
               ))}
-            </CardContent>
-          </Card>
+            </div>
+          </BookingSettingsPanel>
         </TabsContent>
       </Tabs>
     </BookingSettingsShell>

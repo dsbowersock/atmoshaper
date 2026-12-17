@@ -1,6 +1,7 @@
 import type { ServicePublicEntryAction } from "@prisma/client"
 import { savePublicServiceEntryAction } from "@/app/calendar/actions/booking-publication"
-import { AppSurface } from "@/components/ui/app-surface"
+import { BookingSettingsPanel } from "./booking-settings-panel"
+import styles from "./booking-settings.module.css"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 
@@ -10,17 +11,17 @@ export function PublicServiceEntrySettings({ practiceId, manualApproval, service
   practiceId: string; manualApproval: boolean; services: Service[]
 }) {
   return (
-    <AppSurface title="Public service actions"
+    <BookingSettingsPanel title="Public service actions"
       description="Choose what clients see on your published booking page. Request requires manual approval. Call shares the supplied number.">
       {services.map((service) => (
         <form key={`${service.id}:${service.publicEntryAction}:${service.publicCallPhone}`} action={savePublicServiceEntryAction}
           aria-label={`Public action for ${service.name}`} className="grid gap-3 rounded-md border border-border/70 p-3">
           <input type="hidden" name="practiceId" value={practiceId} />
           <input type="hidden" name="serviceId" value={service.id} />
-          <h3 className="break-words text-sm font-medium">{service.name}</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-2 text-sm">
-              Public action
+          <h3 className="break-words text-base font-semibold">{service.name}</h3>
+          <div className={styles.rows}>
+            <label className={styles.field}>
+              <span className="text-sm font-medium">Public action</span>
               <select name="publicEntryAction" defaultValue={service.publicEntryAction ?? "DEFAULT"}
                 className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm">
                 <option value="DEFAULT">Use ordinary booking</option>
@@ -29,15 +30,17 @@ export function PublicServiceEntrySettings({ practiceId, manualApproval, service
                 <option value="CALL">Call</option>
               </select>
             </label>
-            <label className="grid gap-2 text-sm">
-              Public phone number for Call
+            <label className={styles.field}>
+              <span className="text-sm font-medium">Public phone number for Call</span>
               <Input name="publicCallPhone" type="tel" maxLength={32} placeholder="+1 202 555 0100"
                 defaultValue={service.publicCallPhone ?? ""} />
             </label>
           </div>
-          <Button type="submit" variant="outline" className="w-fit">Save public action</Button>
+          <div className={styles.actions}>
+            <Button type="submit" variant="outline">Save public action</Button>
+          </div>
         </form>
       ))}
-    </AppSurface>
+    </BookingSettingsPanel>
   )
 }

@@ -5,6 +5,7 @@ import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import type { Prisma, StudentAccessStatus, VerificationSourceType, VerificationStatus } from "@prisma/client"
 import { getCurrentSession } from "@/auth"
+import { getSettingsReturnPath } from "@/lib/account-page"
 import { settleAccountAction } from "@/lib/account-action-outcome"
 import { clearAccountSurfaceDataCache } from "@/lib/account-surface-data"
 import { roleStatusForCredentialStatus, shouldUpdateCredentialRole } from "@/lib/credential-verification-roles"
@@ -34,6 +35,13 @@ const CREDENTIAL_SUBMISSION_FAILURE_PATH = "/account?tab=credentials&credential=
 function formString(formData: FormData, key: string) {
   const value = formData.get(key)
   return typeof value === "string" ? value.trim() : ""
+}
+
+/** Keeps the same validated Settings origin after a form's outcome redirect. */
+function withSettingsOrigin(destination: string, formData: FormData) {
+  const origins = formData.getAll("settingsFrom")
+  const origin = getSettingsReturnPath(origins.length === 1 ? origins[0] : undefined)
+  return origin === "/" ? destination : `${destination}&${new URLSearchParams({ settingsFrom: origin })}`
 }
 
 function formDate(formData: FormData, key: string) {
@@ -85,7 +93,7 @@ export async function saveProfileAction(formData: FormData) {
     refreshAccountSurface(session.user.id)
   }
 
-  redirect(destination)
+  redirect(withSettingsOrigin(destination, formData))
 }
 
 function credentialRole(kind: CredentialKind): AccountRole {
@@ -152,7 +160,7 @@ export async function requestCredentialVerificationAction(formData: FormData) {
   const missingLegalDocuments = missingRequiredLegalDocuments({ acceptedDocumentIds, documents: requiredDocuments })
 
   if (missingLegalDocuments.length > 0) {
-    redirect("/account?tab=credentials&legal=therapist-agreement-required")
+    redirect(withSettingsOrigin("/account?tab=credentials&legal=therapist-agreement-required", formData))
   }
 
   const destination = await settleAccountAction({
@@ -170,7 +178,7 @@ export async function requestCredentialVerificationAction(formData: FormData) {
     refreshAccountSurface(session.user.id)
   }
 
-  redirect(destination)
+  redirect(withSettingsOrigin(destination, formData))
 }
 
 /** Cache refresh is best-effort after a durable commit and never changes its outcome. */

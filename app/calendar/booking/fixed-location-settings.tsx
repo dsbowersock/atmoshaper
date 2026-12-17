@@ -1,5 +1,6 @@
 import { saveFixedPracticeLocation } from "../actions/fixed-locations"
-import { AppSurface } from "@/components/ui/app-surface"
+import { BookingSettingsPanel } from "./booking-settings-panel"
+import styles from "./booking-settings.module.css"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -17,22 +18,22 @@ function FixedLocationForm({ practiceId, defaultTimezone, location }: {
   const prefix = location?.id ?? "new-location"
   const hours = new Map(location?.weeklyHours.map((hour) => [hour.dayOfWeek, hour]))
   return (
-    <AppSurface title={location?.name ?? "Add a fixed location"}>
+    <BookingSettingsPanel title={location?.name ?? "Add a fixed location"}>
       <form action={saveFixedPracticeLocation} className="grid gap-4">
         <input type="hidden" name="practiceId" value={practiceId} />
         {location && <input type="hidden" name="locationId" value={location.id} />}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="grid gap-2">
+        <div className={styles.rows}>
+          <div className={styles.field}>
             <Label htmlFor={`${prefix}-name`}>Location name</Label>
             <Input id={`${prefix}-name`} name="name" required maxLength={120} defaultValue={location?.name} />
           </div>
-          <div className="grid gap-2">
+          <div className={styles.field}>
             <Label htmlFor={`${prefix}-timezone`}>Time zone</Label>
             <Input id={`${prefix}-timezone`} name="timezone" required maxLength={100}
               defaultValue={location?.timezone ?? defaultTimezone} aria-describedby={`${prefix}-timezone-help`} />
             <p id={`${prefix}-timezone-help`} className="text-xs text-muted-foreground">Use a time zone name such as America/New_York.</p>
           </div>
-          <div className="grid gap-2 sm:col-span-2">
+          <div className={styles.field}>
             <Label htmlFor={`${prefix}-address`}>Public address (optional)</Label>
             <Input id={`${prefix}-address`} name="address" maxLength={300} defaultValue={location?.address ?? ""} />
           </div>
@@ -44,7 +45,7 @@ function FixedLocationForm({ practiceId, defaultTimezone, location }: {
           </p>
           {FIXED_LOCATION_WEEKDAYS.map((day, index) => {
             const rule = hours.get(index)
-            return <div key={day} className="grid grid-cols-[minmax(5.5rem,1fr)_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)] items-center gap-2">
+            return <div key={day} className={styles.hoursRow}>
               <span className="text-sm">{day}</span>
               <Input name={`open-${index}`} aria-label={`${day} opens`} placeholder="09:00" maxLength={5}
                 defaultValue={rule ? wallTime(rule.startMinute) : ""} />
@@ -57,9 +58,11 @@ function FixedLocationForm({ practiceId, defaultTimezone, location }: {
           <input type="checkbox" name="published" defaultChecked={location?.published ?? true} className="accent-primary" />
           Offer this location on the booking page
         </label>
-        <Button type="submit" className="w-fit">{location ? "Save location" : "Add location"}</Button>
+        <div className={styles.actions}>
+          <Button type="submit">{location ? "Save location" : "Add location"}</Button>
+        </div>
       </form>
-    </AppSurface>
+    </BookingSettingsPanel>
   )
 }
 
@@ -72,7 +75,7 @@ export function FixedLocationSettings({ practiceId, timezone, locations, canAdd,
       {status === "invalid" && <p role="alert">Enter a location name, a valid time zone, and complete opening hours for each open day.</p>}
       {locations.map((location) => location.canEdit
         ? <FixedLocationForm key={location.id} practiceId={practiceId} location={location} defaultTimezone={timezone} />
-        : <AppSurface key={location.id} title={location.name} description={location.timezone} />)}
+        : <BookingSettingsPanel key={location.id} title={location.name} description={location.timezone} />)}
       {canAdd && <FixedLocationForm practiceId={practiceId} defaultTimezone={timezone} />}
       {!canAdd && locations.length === 0 && <p>No fixed locations are available to you.</p>}
     </div>

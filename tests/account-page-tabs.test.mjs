@@ -19,6 +19,9 @@ import {
   filterAccountPageGroups,
   formatAccountDate,
   getAccountTabHref,
+  getCalendarSettingsOrigin,
+  getSettingsCategoryGroups,
+  getSettingsReturnPath,
   selectAccountTab,
 } from "../lib/account-page.js"
 import { BILLING_PORTAL_DESTINATIONS } from "../lib/billing-portal-destinations.js"
@@ -241,8 +244,8 @@ describe("Account page tab model", () => {
     assert.match(accountPageSource, /MembershipReturnStatus/)
     assert.equal((accountPageSource.match(/<MembershipReturnStatus/g) ?? []).length, 1)
     assert.match(accountPageSource, /<MembershipReturnStatus kind=\{returnState\.kind\} \/>/)
-    assert.equal((accountPageSource.match(/<AccountNotice/g) ?? []).length, 2)
-    assert.equal((accountPageSource.match(/<AccountNotice \{\.\.\.returnState\.notice\} \/>/g) ?? []).length, 1)
+    assert.equal((accountPageSource.match(/<AccountNotice/g) ?? []).length, 1)
+    assert.equal((accountPageSource.match(/<AccountNotice \{\.\.\.returnState\.notice\} returnKind=\{returnState\.kind\} \/>/g) ?? []).length, 1)
     assert.doesNotMatch(accountPageSource, /session_id|CHECKOUT_SESSION_ID/)
   })
 
@@ -363,6 +366,41 @@ describe("Account page tab model", () => {
     assert.equal(getAccountTabHref("membership"), "/account?tab=membership")
   })
 
+  it("keeps only one safe, explicit practice in Calendar Settings origins", () => {
+    const origin = "/calendar/booking?practice=second-practice&tab=locations&appointment=private#details"
+    const account = new URL(getAccountTabHref("profile", origin), "https://example.test")
+    assert.equal(account.searchParams.get("settingsFrom"), "/calendar/booking?practice=second-practice")
+    assert.equal(getSettingsReturnPath(account.searchParams.get("settingsFrom")), "/calendar/booking?practice=second-practice")
+    assert.equal(getSettingsReturnPath("/calendar?view=agenda"), "/calendar")
+    assert.equal(getSettingsReturnPath("/calendar/personal?practice=second-practice"), "/calendar/personal")
+    assert.equal(getSettingsReturnPath("/calendar/sync?practice=second-practice"), "/calendar/sync")
+    assert.equal(getSettingsReturnPath("/notes?practice=second-practice#private"), "/notes")
+
+    for (const unsafe of [
+      ["/calendar?practice=first", "/calendar?practice=second"],
+      "/calendar?practice=first&practice=second",
+      "/calendar?practice=%2F%2Foutside.example",
+      "/calendar?practice=second%26appointment%3Dprivate",
+      "/calendar/../account?practice=second",
+      "//outside.example/calendar?practice=second",
+    ]) {
+      assert.equal(getSettingsReturnPath(unsafe), "/")
+    }
+  })
+
+  it("captures the explicit practice and either root Calendar setup selector", () => {
+    const params = new URLSearchParams("practice=second&setup=practice&date=2026-12-03")
+    assert.equal(getCalendarSettingsOrigin("/calendar/booking", params), "/calendar/booking?practice=second")
+    assert.equal(getCalendarSettingsOrigin("/calendar/booking", new URLSearchParams("practice=first&practice=second")), "/")
+    assert.equal(getCalendarSettingsOrigin("/calendar", new URLSearchParams("setup=practice&date=2026-12-03")), "/calendar?setup=practice")
+    assert.equal(getSettingsReturnPath("/calendar?setup=practice&date=2026-12-03#private"), "/calendar?setup=practice")
+    assert.equal(getSettingsReturnPath("/calendar/booking?setup=practice"), "/calendar/booking")
+    assert.equal(getSettingsReturnPath("/calendar?setup=practice&setup=practice"), "/calendar")
+    assert.equal(getSettingsReturnPath("/calendar?setup=complete"), "/calendar")
+    assert.equal(getCalendarSettingsOrigin("/calendar", new URLSearchParams("setup=independent&date=2026-12-03")), "/calendar?setup=independent")
+    assert.equal(getSettingsReturnPath("/calendar?setup=independent"), "/calendar?setup=independent")
+  })
+
   it("formats account dates with a stable ISO calendar date", () => {
     assert.equal(formatAccountDate(new Date("2026-05-18T14:30:00.000Z")), "2026-05-18")
   })
@@ -395,15 +433,14 @@ describe("Account page tab model", () => {
       stripeCustomer: { stripeCustomerId: "cus_123" },
     })
     const text = elementText(active)
-    const statusTiles = findElements(
-      active,
-      (element) => element.type === "status-tile",
-    ).map((element) => element.props)
+    const statusList = findElement(active, (element) => element.type === "dl")
+    const terms = findElements(statusList, (element) => element.type === "dt").map(elementText)
+    const values = findElements(statusList, (element) => element.type === "dd").map(elementText)
 
     assert.match(text, /free Chimer color controls apply to every background you can access/i)
     assert.match(text, /every premium background/i)
-    assert.ok(statusTiles.some(({ label, value }) => label === "Premium backgrounds" && value === "Included"))
-    assert.ok(statusTiles.every(({ label }) => label !== "Saved Chimer colors"))
+    assert.equal(values[terms.indexOf("Premium backgrounds")], "Included")
+    assert.ok(!terms.includes("Saved Chimer colors"))
     assert.match(text, /backgrounds bought for \$1 or claimed with a credit remain permanently available/i)
     assert.doesNotMatch(text, /Paid memberships currently unlock Chimer custom colors/)
     assert.doesNotMatch(text, /Basic Chimer remains free/)
@@ -411,7 +448,7 @@ describe("Account page tab model", () => {
     assert.doesNotMatch(accountPageSource, /label="Chimer colors"/)
     assert.match(
       accountPageSource,
-      /sessionHasActiveMembershipBenefits\(session\.user as AccountSessionUser\)/,
+      /data\.hasActiveMembershipBenefits/,
     )
   })
 
@@ -565,9 +602,19 @@ describe("Account page tab model", () => {
     )
   })
 
-  it("filters account navigation by label, group, and description", () => {
+  it("filters available account navigation by displayed group, section, and description", () => {
+    const signedInGroups = getSettingsCategoryGroups(true)
+    const guestGroups = getSettingsCategoryGroups(false)
     assert.deepEqual(
-      filterAccountPageGroups("billing").flatMap((group) => group.items.map((item) => item.id)),
+      filterAccountPageGroups("  GENERAL ", signedInGroups).flatMap((group) => group.items.map((item) => item.id)),
+      ["overview", "app-settings"],
+    )
+    assert.deepEqual(
+      filterAccountPageGroups("general", guestGroups).flatMap((group) => group.items.map((item) => item.id)),
+      ["app-settings"],
+    )
+    assert.deepEqual(
+      filterAccountPageGroups("billing", signedInGroups).flatMap((group) => group.items.map((item) => item.id)),
       ["membership", "orders-invoices"],
     )
     assert.deepEqual(
@@ -595,25 +642,14 @@ describe("Account page tab model", () => {
       ["tools"],
     )
     assert.deepEqual(
-      filterAccountPageGroups("practice").map((group) => group.id),
-      ["practice"],
+      filterAccountPageGroups("notifications"),
+      [],
     )
     assert.deepEqual(
       filterAccountPageGroups("authenticator").flatMap((group) => group.items.map((item) => item.id)),
       ["security"],
     )
     assert.deepEqual(filterAccountPageGroups("not-a-real-setting"), [])
-  })
-
-  it("keeps the signed-in account page led by navigation instead of a duplicate home card", async () => {
-    const [accountPage, accountShell] = await Promise.all([
-      readFile(new URL("../app/account/page.tsx", import.meta.url), "utf8"),
-      readFile(new URL("../app/account/account-settings-shell.tsx", import.meta.url), "utf8"),
-    ])
-
-    assert.doesNotMatch(accountPage, /Account home/)
-    assert.match(accountPage, /summaryLinks=\{accountSummaryLinks\}/)
-    assert.match(accountShell, /aria-label="Account shortcuts"/)
   })
 })
 
@@ -680,33 +716,21 @@ async function renderMembershipTab({
       BACKGROUND_SUBSCRIPTION_LEVEL,
       Button,
       BILLING_PORTAL_DESTINATIONS,
-      Card,
-      CardContent,
-      CardDescription,
-      CardHeader,
-      CardTitle,
-      CreditCard,
       FEATURE_KEYS,
       Link,
       MembershipPricingCards,
-      StatusTile,
       SupporterInterestsPanel,
-      TabPanelIntro,
-      TabsContent,
       backgroundSubscriptionConfig,
-      cn,
       formatAccountDate,
       formatMembershipLevel,
       getAccountSurfaceData,
+      getAccountTabHref,
       getPublicLaunchControls,
       resolveMembershipPricingMode,
       sponsorshipEnabled,
-      settingsInsetClassName,
-      settingsSurfaceClassName,
     } from "test-dependencies"
   `
   const source = `${imports}\nexport ${membershipTabSource}`
-  const Div = passThroughElement("div")
   const compiledMembershipTab = loadCompiledModule(source, "app/account/membership-tab.test.tsx", {
     "react/jsx-runtime": {
       Fragment: Symbol.for("account-membership-tab-test.fragment"),
@@ -717,25 +741,16 @@ async function renderMembershipTab({
       BACKGROUND_SUBSCRIPTION_LEVEL,
       Button: passThroughElement("button"),
       BILLING_PORTAL_DESTINATIONS,
-      Card: Div,
-      CardContent: Div,
-      CardDescription: Div,
-      CardHeader: Div,
-      CardTitle: Div,
-      CreditCard: passThroughElement("credit-card"),
       FEATURE_KEYS: {
         premiumBackgrounds: "premium_backgrounds",
       },
       Link: passThroughElement("a"),
       MembershipPricingCards: passThroughElement("membership-pricing-cards"),
-      StatusTile: passThroughElement("status-tile"),
       SupporterInterestsPanel: passThroughElement("supporter-interests"),
-      TabPanelIntro: passThroughElement("tab-panel-intro"),
-      TabsContent: passThroughElement("tabs-content"),
       backgroundSubscriptionConfig: () => ({ checkout: null, portal: null }),
-      cn: (...classes) => classes.filter(Boolean).join(" "),
       formatAccountDate,
       formatMembershipLevel: (level) => level,
+      getAccountTabHref,
       getAccountSurfaceData: async () => ({
         pricingCatalog: { id: "pricing-catalog" },
         membershipSummary: {
@@ -752,8 +767,6 @@ async function renderMembershipTab({
       getPublicLaunchControls: () => ({ supporterCheckoutOpen }),
       resolveMembershipPricingMode,
       sponsorshipEnabled: () => false,
-      settingsInsetClassName: "settings-inset",
-      settingsSurfaceClassName: "settings-surface",
     },
   })
 

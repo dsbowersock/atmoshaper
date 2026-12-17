@@ -808,7 +808,7 @@ describe("App settings helpers", () => {
     assert.match(sidebarSource, /visibleControl\?\.focus\(\)/)
     assert.match(mainBarSource, /ml-mobile-main-bar pointer-events-auto/)
     assert.match(mainBarSource, /data-sidebar-open=\{isMobile && openMobile \? "true" : "false"\}/)
-    assert.match(layoutSource, /<MobileMainBar user=\{user\} \/>\}[\s\S]*<MusicMiniPlayer/)
+    assert.match(layoutSource, /<MobileMainBar\b[^>]*user=\{user\}[^>]*\/>\}[\s\S]*<MusicMiniPlayer/)
     assert.match(sheetSource, /overlayClassName\?: string/)
     assert.match(sidebarSource, /ml-mobile-sidebar-overlay pointer-events-none backdrop-blur-sm/)
     assert.match(sidebarSource, /ml-mobile-sidebar-sheet/)
@@ -833,7 +833,7 @@ describe("App settings helpers", () => {
     const sidebarSource = readFileSync(new URL("../components/sidebar/app-sidebar-client.tsx", import.meta.url), "utf8")
 
     assert.match(sidebarSource, /const siteSettingsRoute = accountRoutes\.find\(\(route\) => route\.id === "settings"\)/)
-    assert.match(sidebarSource, /<DropdownMenuItem[\s\S]*href=\{siteSettingsRoute\.href\}[\s\S]*Site Settings/)
+    assert.match(sidebarSource, /<DropdownMenuItem[\s\S]*href=\{getSettingsEntryHref\(settingsOrigin\)\}[\s\S]*Site Settings/)
   })
 
   it("keeps the mobile main bar controls styled as physical buttons", () => {

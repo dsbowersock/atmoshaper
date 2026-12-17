@@ -48,6 +48,7 @@ function validLongitude(value: string) {
   return Number.isFinite(number) && number >= -180 && number <= 180 ? number : null
 }
 
+/** Persists the selected practice's policy before the action can report success. */
 export async function saveBookingPolicy(formData: FormData) {
   const userId = await currentUserId()
   await assertCalendarDatabaseReady()
@@ -191,7 +192,6 @@ export async function saveBookingPolicy(formData: FormData) {
   })
 
   revalidateCalendarRoutes(practice.slug, publicBookingPathForPractice(practice))
-  redirect(`/calendar/booking?practice=${encodeURIComponent(practiceId)}`)
 }
 
 export async function savePublicBookingUrl(formData: FormData) {

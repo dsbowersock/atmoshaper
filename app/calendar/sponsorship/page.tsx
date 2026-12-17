@@ -1,3 +1,4 @@
+import { getAccountTabHref } from "@/lib/account-page"
 import Link from "next/link"
 import { prisma } from "@/lib/prisma"
 import { getCurrentRscSession } from "@/lib/rsc-session"
@@ -83,7 +84,7 @@ export default async function PracticeSponsorshipPage({ searchParams }: {
   return (
     <CalendarOperatorShell width="standard">
       <Button asChild variant="outline" className="self-end">
-        <Link href={practice ? `/calendar/team?practice=${encodeURIComponent(practice)}` : "/account?tab=membership"}>
+        <Link href={practice ? `/calendar/team?practice=${encodeURIComponent(practice)}` : getAccountTabHref("membership", "/calendar/sponsorship")}>
           {practice ? "Back to practice team" : "Back to membership"}
         </Link>
       </Button>
@@ -129,7 +130,7 @@ async function PersonalSponsorships({ actorId, enabled }: { actorId: string; ena
           )}
           {row.providerEndedAt && <>
             <p>This sponsorship ended. Review coverage options to start new activity that requires Supporter.</p>
-            <Button asChild variant="outline"><Link href="/account?tab=membership">Review self-payment options</Link></Button>
+            <Button asChild variant="outline"><Link href={getAccountTabHref("membership", "/calendar/sponsorship")}>Review self-payment options</Link></Button>
           </>}
           {(row.state === "OFFERED" || row.state === "ACCEPTED") && (
             <form action={decideSponsorshipAction} className="flex flex-wrap gap-2">

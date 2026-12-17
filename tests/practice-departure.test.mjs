@@ -1,3 +1,4 @@
+import * as calendarPracticeNavigation from "../lib/calendar-practice-navigation.ts"
 import * as bookingPrepayment from "../lib/practice-payments/booking-prepayment.js"
 import * as calendarPermissions from "../lib/calendar-location-permissions.js"
 import * as fixedPracticeLocations from "../lib/fixed-practice-locations.ts"
@@ -228,6 +229,7 @@ function revokedOperatorFixture({
     "@/lib/calendar-readiness": { assertCalendarDatabaseReady: async () => true } })
   const booking = load(operatorActionSources[1], "booking.ts", {
     ...deps, "@/lib/booking-policy": bookingPolicy, "@/lib/public-booking-url": publicBookingUrl,
+    "@/lib/calendar-practice-navigation": calendarPracticeNavigation,
     "@/lib/booking-waitlist-release-policy": waitlistReleasePolicy,
   })
   const events = load(operatorActionSources[2], "events.ts", { ...deps,

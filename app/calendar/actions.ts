@@ -1,5 +1,7 @@
 "use server"
 
+import { unstable_rethrow } from "next/navigation"
+
 import { processAppointmentSeries } from "./actions/appointment-series"
 import {
   saveBookingPolicy,
@@ -45,8 +47,21 @@ export async function cancelPersonalEventAction(formData: FormData) {
   return cancelPersonalEvent(formData)
 }
 
-export async function saveBookingPolicyAction(formData: FormData) {
-  return saveBookingPolicy(formData)
+export type BookingPolicySaveResult = {
+  status: "idle" | "saved" | "error"
+  refreshed: boolean
+}
+
+/** Publishes the confirmation only after the authorized policy write completes. */
+export async function saveBookingPolicyAction(previous: BookingPolicySaveResult, formData: FormData): Promise<BookingPolicySaveResult> {
+  const refreshed = previous?.refreshed === true
+  try {
+    await saveBookingPolicy(formData)
+    return { status: "saved", refreshed: !refreshed }
+  } catch (error) {
+    unstable_rethrow(error)
+    return { status: "error", refreshed }
+  }
 }
 
 export async function savePublicBookingUrlAction(formData: FormData) {

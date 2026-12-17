@@ -9,7 +9,8 @@ import type {
   TwoFactorGoogleReauthPurpose,
 } from "@/app/account/security/security-panel"
 import { AsyncActionButton } from "@/components/forms/async-action-button"
-import { AppInset, AppSurface } from "@/components/ui/app-surface"
+import { SettingsCompactRow, settingsInsetClassName } from "@/components/account/settings-surfaces"
+import { AppInset } from "@/components/ui/app-surface"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { resolveTwoFactorManagementRecovery } from "@/lib/two-factor-management-recovery"
@@ -345,12 +346,16 @@ export function TwoFactorManagementPanel({
   }
 
   return (
-    <AppSurface
-      title={<h2>Authenticator-app 2FA</h2>}
-      description="Protect password sign-in with an authenticator app. Security changes end existing sessions after they commit."
-      contentClassName="gap-5"
-    >
-      <p className="text-sm text-muted-foreground">Current status: {enabled ? "Enabled" : "Not enabled"}</p>
+    <section aria-labelledby="security-two-factor-heading" className="space-y-4">
+      <div className="space-y-1">
+        <h2 id="security-two-factor-heading" className="text-base font-semibold">Authenticator-app 2FA</h2>
+        <p className="text-sm text-muted-foreground">Protect password sign-in with an authenticator app. Security changes end existing sessions after they commit.</p>
+      </div>
+      <SettingsCompactRow
+        title="Current status"
+        trailing={<span className="text-sm text-muted-foreground">{enabled ? "Enabled" : "Not enabled"}</span>}
+        className="border-y border-border px-0"
+      />
 
       {googleLinked && (enabled || hasPasswordCredential) ? (
         <div ref={googleSurfaceRef} tabIndex={-1} className="space-y-2" data-two-factor-surface="google-proof">
@@ -408,10 +413,10 @@ export function TwoFactorManagementPanel({
       ) : null}
 
       {setupAvailable ? (
-        <div ref={setupSurfaceRef} tabIndex={-1} className="space-y-4" data-two-factor-surface="setup">
-          <h3 className="font-medium">Set up authenticator-app 2FA</h3>
+        <div ref={setupSurfaceRef} tabIndex={-1} className={`${settingsInsetClassName} space-y-4 p-4`} data-two-factor-surface="setup">
+          <h3 id="two-factor-setup-heading" className="text-sm font-semibold">Set up authenticator-app 2FA</h3>
           {!setup.enrollment ? (
-            <form data-two-factor-action="setup" className="space-y-3" aria-busy={busy} onSubmit={startSetup}>
+            <form data-two-factor-action="setup" className="space-y-3" aria-busy={busy} aria-labelledby="two-factor-setup-heading" onSubmit={startSetup}>
               <ProofMethodFields
                 idPrefix="setup"
                 value={setup.proofMethod}
@@ -422,7 +427,7 @@ export function TwoFactorManagementPanel({
                 onChange={(proofMethod) => setSetup((current) => ({ ...current, proofMethod }))}
               />
               {setup.proofMethod === "PASSWORD" ? (
-                <div className="space-y-2">
+                <div className="max-w-lg space-y-2">
                   <Label htmlFor="setupPassword">Password for two-factor setup</Label>
                   <Input id="setupPassword" type="password" autoComplete="current-password" required disabled={busy} value={setup.password} onChange={(event) => setSetup((current) => ({ ...current, password: event.target.value }))} />
                 </div>
@@ -444,8 +449,9 @@ export function TwoFactorManagementPanel({
             <AppInset className="space-y-4 p-4">
               <Image src={setup.enrollment.qrCode} alt="Authenticator setup QR code" width={220} height={220} unoptimized />
               <p className="break-all text-sm text-muted-foreground">Manual code: <code>{setup.enrollment.manualCode}</code></p>
-              <form data-two-factor-action="enable" className="space-y-3" aria-busy={busy} onSubmit={enableTwoFactor}>
-                <div className="space-y-2">
+              <form data-two-factor-action="enable" className="space-y-3" aria-busy={busy} aria-labelledby="two-factor-verify-heading" onSubmit={enableTwoFactor}>
+                <h4 id="two-factor-verify-heading" className="text-sm font-semibold">Verify and enable</h4>
+                <div className="max-w-lg space-y-2">
                   <Label htmlFor="enableCode">New authenticator code</Label>
                   <Input id="enableCode" autoComplete="one-time-code" inputMode="numeric" required disabled={busy} value={setup.code} onChange={(event) => setSetup((current) => ({ ...current, code: event.target.value }))} />
                 </div>
@@ -468,7 +474,7 @@ export function TwoFactorManagementPanel({
       ) : null}
 
       {enabled && hasUsablePrimaryMethod ? (
-        <div className="grid gap-5 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-2">
           <ManagementForm
             action="backup-codes"
             title="Regenerate backup codes"
@@ -520,7 +526,7 @@ export function TwoFactorManagementPanel({
             {backupCodes.length > 0 ? (
               <>
                 <p className="font-medium">Save these backup codes now. They will not be shown again.</p>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className="grid gap-2 sm:grid-cols-2 [&_code]:break-all">
                   {backupCodes.map((backupCode) => <code key={backupCode} className="rounded-sm bg-black/30 px-2 py-1">{backupCode}</code>)}
                 </div>
                 <label className="flex gap-3 text-sm text-muted-foreground">
@@ -572,7 +578,7 @@ export function TwoFactorManagementPanel({
           </p>
         </AppInset>
       ) : null}
-    </AppSurface>
+    </section>
   )
 }
 
@@ -646,9 +652,9 @@ function ManagementForm({
   canSubmit: boolean
 }) {
   return (
-    <div ref={surfaceRef} tabIndex={-1} className="space-y-3" data-two-factor-surface={idPrefix}>
-      <h3 className="font-medium">{title}</h3>
-      <form data-two-factor-action={action} className="space-y-3" aria-busy={busy} onSubmit={onSubmit}>
+    <div ref={surfaceRef} tabIndex={-1} className={`${settingsInsetClassName} min-w-0 space-y-3 p-4`} data-two-factor-surface={idPrefix}>
+      <h3 id={`${idPrefix}-two-factor-heading`} className="text-sm font-semibold">{title}</h3>
+      <form data-two-factor-action={action} className="space-y-3" aria-busy={busy} aria-labelledby={`${idPrefix}-two-factor-heading`} onSubmit={onSubmit}>
         <ProofMethodFields
           idPrefix={idPrefix}
           value={state.proofMethod}

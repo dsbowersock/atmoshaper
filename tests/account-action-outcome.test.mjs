@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { describe, it } from "node:test"
 import { createCompiledModuleLoader } from "./helpers/compiled-module.mjs"
+import { getSettingsReturnPath } from "../lib/account-page.js"
 import { claimVerifiedCredential } from "../lib/credential-claims.js"
 import { safeErrorCode } from "../lib/safe-error-code.js"
 
@@ -82,10 +83,10 @@ describe("account action outcome mapping", () => {
     for (const action of [profileAction, credentialAction]) {
       const settlementIndex = action.indexOf("const destination = await settleAccountAction")
       const refreshIndex = action.indexOf("refreshAccountSurface")
-      const redirectIndex = action.indexOf("redirect(destination)")
+      const redirectIndex = action.indexOf("redirect(withSettingsOrigin(destination, formData))")
       assert.ok(settlementIndex >= 0 && refreshIndex > settlementIndex && redirectIndex > refreshIndex)
     }
-    assert.equal((actions.match(/redirect\(destination\)/g) ?? []).length, 2)
+    assert.equal((actions.match(/redirect\(withSettingsOrigin\(destination, formData\)\)/g) ?? []).length, 2)
   })
 
   it("keeps a durable profile save successful when cache refresh fails and maps true persistence failure", async (context) => {
@@ -94,7 +95,7 @@ describe("account action outcome mapping", () => {
     const outcomeSource = await readFile(new URL("../lib/account-action-outcome.ts", import.meta.url), "utf8")
     const { settleAccountAction } = loadAccountOutcome(outcomeSource)
 
-    async function runScenario({ failPersistence = false, failRefreshAt = null } = {}) {
+    async function runScenario({ failPersistence = false, failRefreshAt = null, origins = [] } = {}) {
       const calls = []
       const redirect = (destination) => {
         const controlFlow = new Error("redirect")
@@ -122,6 +123,7 @@ describe("account action outcome mapping", () => {
         "next/headers": { headers: async () => new Headers() },
         "next/navigation": { redirect },
         "@/auth": { getCurrentSession: async () => ({ user: { id: "user-1" } }) },
+        "@/lib/account-page": { getSettingsReturnPath },
         "@/lib/account-action-outcome": { settleAccountAction },
         "@/lib/account-surface-data": {
           clearAccountSurfaceDataCache: () => {
@@ -159,6 +161,7 @@ describe("account action outcome mapping", () => {
       })
       const formData = new FormData()
       formData.set("display_name", "Safe profile")
+      for (const origin of origins) formData.append("settingsFrom", origin)
       const outcome = saveProfileAction(formData).then(
         () => ({ destination: null }),
         (error) => ({ destination: error.destination }),
@@ -175,6 +178,15 @@ describe("account action outcome mapping", () => {
     const failed = await runScenario({ failPersistence: true })
     assert.equal(failed.destination, "/account?tab=profile&profile=save-failed")
     assert.deepEqual(failed.calls, ["persist"])
+
+    const calendarOrigin = "/calendar/booking?practice=second-practice"
+    const fromCalendar = await runScenario({ origins: [calendarOrigin + "&tab=private"] })
+    const returnUrl = new URL(fromCalendar.destination, "https://example.test")
+    assert.equal(returnUrl.searchParams.get("profile"), "saved")
+    assert.equal(returnUrl.searchParams.get("settingsFrom"), calendarOrigin)
+
+    const ambiguous = await runScenario({ origins: [calendarOrigin, "/calendar?practice=other-practice"] })
+    assert.equal(ambiguous.destination, "/account?tab=profile&profile=saved")
   })
 
   it("keeps credential provider work outside one atomic durable-write boundary", async () => {
@@ -295,6 +307,7 @@ describe("account action outcome mapping", () => {
       "next/headers": { headers: async () => new Headers() },
       "next/navigation": { redirect },
       "@/auth": { getCurrentSession: async () => ({ user: { id: "user-1" } }) },
+      "@/lib/account-page": { getSettingsReturnPath },
       "@/lib/account-action-outcome": { settleAccountAction },
       "@/lib/account-surface-data": { clearAccountSurfaceDataCache() {} },
       "@/lib/credential-verification-roles": {

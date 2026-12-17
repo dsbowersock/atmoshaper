@@ -83,6 +83,7 @@ import {
 import { useSidebarCalendarContext } from "@/components/sidebar/sidebar-calendar-provider"
 import { calendarNavigationHref, selectedCalendarPractice } from "@/lib/calendar-practice-navigation"
 import { isNavigationRouteActive, selectCalendarPracticeMenu } from "@/lib/navigation"
+import { getAccountTabHref, getCalendarSettingsOrigin, getSettingsEntryHref, getSettingsReturnPath, isCalendarSettingsOrigin } from "@/lib/account-page"
 import { shouldExpandSidebarFromRail } from "@/lib/sidebar-layout"
 import { cn } from "@/lib/utils"
 
@@ -608,17 +609,38 @@ function NavSecondary({
   )
 }
 
-function AccountMenu({
-  accountRoutes,
-  compact = false,
-  pathname,
-  user,
-}: {
+type AccountMenuProps = {
   accountRoutes: NavigationRoute[]
   compact?: boolean
   pathname: string
   user: SidebarUser
-}) {
+}
+
+/** Reads the Calendar query behind Suspense to keep other tool menus pathname-only. */
+function AccountMenu(props: AccountMenuProps) {
+  if (!isCalendarSettingsOrigin(props.pathname)) {
+    return <AccountMenuContent {...props} />
+  }
+
+  return (
+    <React.Suspense fallback={<AccountMenuContent {...props} />}>
+      <CalendarAccountMenu {...props} />
+    </React.Suspense>
+  )
+}
+
+function CalendarAccountMenu(props: AccountMenuProps) {
+  const origin = getCalendarSettingsOrigin(props.pathname, useSearchParams())
+  return <AccountMenuContent {...props} origin={origin} />
+}
+
+function AccountMenuContent({
+  accountRoutes,
+  compact = false,
+  pathname,
+  user,
+  origin = pathname,
+}: AccountMenuProps & { origin?: string }) {
   const { isMobile } = useSidebar()
   const { status, requestInstall } = usePwaInstall()
   const { settings } = useSettings()
@@ -631,6 +653,7 @@ function AccountMenu({
   const isAccountRouteActive = accountRoutes.some((route) => isNavigationRouteActive(pathname, route.href))
   const installAvailable = status === "prompt" || status === "instructions"
   const siteSettingsRoute = accountRoutes.find((route) => route.id === "settings")
+  const settingsOrigin = getSettingsReturnPath(origin)
   const authRoutes = accountRoutes.filter((route) => ["account", "account-security"].includes(route.id))
   const publicRoutes = accountRoutes.filter((route) => ["help-faq", "send-feedback", "legal"].includes(route.id))
 
@@ -647,7 +670,8 @@ function AccountMenu({
   return (
     <SidebarMenu>
       <SidebarMenuItem>
-        <DropdownMenu>
+        {/* The phone drawer already owns modal focus and pointer dismissal. */}
+        <DropdownMenu modal={!isMobile}>
           <DropdownMenuTrigger asChild>
             <SidebarMenuButton
               data-testid="account-menu-trigger"
@@ -697,7 +721,11 @@ function AccountMenu({
 
                     return (
                       <DropdownMenuItem key={route.id} asChild>
-                        <Link href={route.href} onNavigate={closeMobileSidebar} className="group relative">
+                        <Link
+                          href={getAccountTabHref(route.id === "account" ? "overview" : "security", settingsOrigin)}
+                          onNavigate={closeMobileSidebar}
+                          className="group relative"
+                        >
                           <SidebarPendingLinkContent icon={Icon} className="mr-2">
                             {route.label}
                           </SidebarPendingLinkContent>
@@ -738,7 +766,7 @@ function AccountMenu({
               {siteSettingsRoute ? (
                 <DropdownMenuItem asChild>
                   <Link
-                    href={siteSettingsRoute.href}
+                    href={getSettingsEntryHref(settingsOrigin)}
                     onNavigate={closeMobileSidebar}
                     className="group relative"
                   >
@@ -805,6 +833,8 @@ export function AppSidebarClient({
       setOpen(false)
     }
   }, [pathname, renderMode, setOpen])
+
+  if (pathname === "/account") return null
 
   return (
     <Sidebar side={settings.sidebarPosition} collapsible="icon" className="ml-app-sidebar-frame">

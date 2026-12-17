@@ -34,6 +34,7 @@ export function LayoutWrapper({
   const { ownerKey } = useAccountShellBootstrap()
   const isCalendarOperatorRoute = pathname === "/calendar" || pathname.startsWith("/calendar/")
   const isCalendarWorkspaceRoute = pathname === "/calendar"
+  const isSettingsRoute = pathname === "/account"
   const isPublicBookingRoute = pathname.startsWith("/book/")
   const isMusicWorkspaceRoute = pathname === "/music"
   const isBreathingWorkspaceRoute = pathname === "/wellness/breathing"
@@ -97,12 +98,12 @@ export function LayoutWrapper({
       </div>
       {routeShowsMobileMainBar && <MobileMainBar user={user} />}
       <MusicMiniPlayer placement={musicPlayerPlacement} />
-      {/* Only the quick-guide controller resets on navigation, not shared media. */}
-      <BreathingQuickAccess key={pathname} onBreathingPage={isBreathingWorkspaceRoute} />
     </div>
   )
 
-  const content = isCalendarOperatorRoute ? (
+  const content = isSettingsRoute ? (
+    children
+  ) : isCalendarOperatorRoute ? (
     <CalendarOperatorToolbarProvider>{shell}</CalendarOperatorToolbarProvider>
   ) : shell
 
@@ -110,6 +111,8 @@ export function LayoutWrapper({
     <BackgroundCommerceProvider ownerKey={ownerKey} backgroundPurchasesAvailable={backgroundPurchasesAvailable}>
       <ClockBackgroundTrialFaceProvider enabled={pathname === "/clock"}>
         {content}
+        {/* The shortcut is available in Settings and only its dialog state resets on navigation. */}
+        <BreathingQuickAccess key={pathname} onBreathingPage={isBreathingWorkspaceRoute} />
         <BackgroundCommerceCart variant="dialog" />
       </ClockBackgroundTrialFaceProvider>
       <BackgroundCheckoutReturnStatus />
