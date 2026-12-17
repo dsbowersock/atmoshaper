@@ -1350,8 +1350,9 @@ test("CI workflow parallelizes browser QA and aggregates every upstream result",
   assertWorkflowStepBefore(browserQaJob, "npm run build:browser-qa", "npm run test:browser")
   assertWorkflowStepBefore(browserQaJob, "npm run test:browser", "npm run test:browser:disposable-postgres")
   assert.match(browserQaJob, /Signed-in Settings, Calendar, and transferred approval with disposable PostgreSQL\r?\n        run: npm run test:browser:disposable-postgres/)
-  const postgresRunner = await readFile(new URL("./browser/disposable-postgres-ci.sh", import.meta.url), "utf8")
+  const postgresRunner = await readFile(new URL("./browser/transferred-approval-ci.sh", import.meta.url), "utf8")
   assert.match(postgresRunner, /resolveCiBrowserQaLaneProjects/)
+  assert.match(postgresRunner, /projects\?\.some\([^\n]*\?\? true/)
   assert.match(postgresRunner, /--output=test-results\/transferred-approval/)
   assert.match(postgresRunner, /signed-in-settings-ci\.mjs "\$fixture_dir\/settings-report\.json"/)
   assert.match(
@@ -1955,6 +1956,7 @@ test("the disposable settings runner schedules each required desktop and mobile 
   const journeys = selectSettingsJourneys()
   assert.equal(journeys.length, 18)
   assert.deepEqual(selectSettingsJourneys("4"), [])
+  assert.deepEqual(selectSettingsJourneys("   "), journeys)
   const hosted = ["1", "2", "3", "4"].flatMap(selectSettingsJourneys)
   assert.deepEqual(hosted.map((journey) => JSON.stringify(journey)).sort(), journeys.map((journey) => JSON.stringify(journey)).sort())
   for (const project of BROWSER_QA_PROJECT_NAMES) {

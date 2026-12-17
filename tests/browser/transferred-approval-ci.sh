@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-run_settings=true
-if [[ "${1:-}" == "--transferred-only" ]]; then
-  run_settings=false
+run_settings=false
+if [[ "${1:-}" == "--with-settings" ]]; then
+  run_settings=true
   shift
 fi
 
@@ -13,7 +13,7 @@ if [[ -n "${PLAYWRIGHT_CI_LANE:-}" ]]; then
   run_transferred=$(node --input-type=module -e '
     import { resolveCiBrowserQaLaneProjects } from "./tests/browser/ci-lanes.mjs"
     const projects = resolveCiBrowserQaLaneProjects(process.env.PLAYWRIGHT_CI_LANE)
-    console.log(projects.some(({ testMatch }) => testMatch.includes("**/transferred-approval.spec.ts")))
+    console.log(projects?.some(({ testMatch }) => testMatch.includes("**/transferred-approval.spec.ts")) ?? true)
   ')
 fi
 if [[ "$run_settings" == true ]]; then
