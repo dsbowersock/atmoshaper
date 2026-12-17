@@ -22,6 +22,7 @@ import {
 } from "./browser/ci-lanes.mjs"
 import { isHeldRouteTeardownCancellation } from "./browser/held-route-teardown.ts"
 import { withBrowserFixtureCleanup } from "./browser/browser-fixture-cleanup.ts"
+import { assertSettingsJourneysPassed, selectSettingsJourneys } from "./browser/signed-in-settings-ci.mjs"
 
 test("browser fixture cleanup retains the test failure and attempts every teardown step", async () => {
   const primary = new Error("journey assertion failed")
@@ -1347,11 +1348,12 @@ test("CI workflow parallelizes browser QA and aggregates every upstream result",
   assert.equal((browserQaJob.match(/^        run: npm run build:browser-qa$/gm) ?? []).length, 1)
   assertWorkflowStepBefore(browserQaJob, "id: download_browser_runtime", "npm run build:browser-qa")
   assertWorkflowStepBefore(browserQaJob, "npm run build:browser-qa", "npm run test:browser")
-  assertWorkflowStepBefore(browserQaJob, "npm run test:browser", "npm run test:browser:transferred-approval")
-  assert.match(browserQaJob, /Transferred approval with disposable PostgreSQL\r?\n        run: npm run test:browser:transferred-approval/)
-  const approvalRunner = await readFile(new URL("./browser/transferred-approval-ci.sh", import.meta.url), "utf8")
-  assert.match(approvalRunner, /resolveCiBrowserQaLaneProjects/)
-  assert.match(approvalRunner, /--output=test-results\/transferred-approval/)
+  assertWorkflowStepBefore(browserQaJob, "npm run test:browser", "npm run test:browser:disposable-postgres")
+  assert.match(browserQaJob, /Signed-in Settings, Calendar, and transferred approval with disposable PostgreSQL\r?\n        run: npm run test:browser:disposable-postgres/)
+  const postgresRunner = await readFile(new URL("./browser/disposable-postgres-ci.sh", import.meta.url), "utf8")
+  assert.match(postgresRunner, /resolveCiBrowserQaLaneProjects/)
+  assert.match(postgresRunner, /--output=test-results\/transferred-approval/)
+  assert.match(postgresRunner, /signed-in-settings-ci\.mjs "\$fixture_dir\/settings-report\.json"/)
   assert.match(
     ciWorkflow,
     /if: \$\{\{ always\(\) \}\}\r?\n        uses: actions\/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a\r?\n        with:\r?\n          name: browser-diagnostics-\$\{\{ github\.sha \}\}-\$\{\{ github\.run_attempt \}\}-lane-\$\{\{ matrix\.lane \}\}\r?\n          path: test-results\r?\n          if-no-files-found: ignore\r?\n          retention-days: 7\r?\n          include-hidden-files: true/,
@@ -1946,5 +1948,37 @@ test("Atmosphere heading assertions distinguish accessible page and category lev
   } finally {
     await browser.close()
     assert.equal(requests, 0, "heading readiness fixtures must remain completely offline")
+  }
+})
+
+test("the disposable settings runner schedules each required desktop and mobile journey once", () => {
+  const journeys = selectSettingsJourneys()
+  assert.equal(journeys.length, 18)
+  assert.deepEqual(selectSettingsJourneys("4"), [])
+  const hosted = ["1", "2", "3", "4"].flatMap(selectSettingsJourneys)
+  assert.deepEqual(hosted.map((journey) => JSON.stringify(journey)).sort(), journeys.map((journey) => JSON.stringify(journey)).sort())
+  for (const project of BROWSER_QA_PROJECT_NAMES) {
+    assert.equal(journeys.filter((journey) => journey.project === project && journey.spec === "practice-booking-policy.spec.ts").length, 1)
+  }
+})
+
+test("the disposable settings runner rejects omitted, skipped, duplicate, and failed journeys", () => {
+  const journeys = selectSettingsJourneys("1")
+  const [{ project, spec, title }] = journeys
+  const testRun = { projectName: project, expectedStatus: "passed", results: [{ status: "passed" }] }
+  function report(tests) {
+    return { suites: [{ suites: [{ specs: [{ file: spec, title, tests }] }] }] }
+  }
+
+  assert.doesNotThrow(() => assertSettingsJourneysPassed(journeys, report([testRun])))
+  for (const tests of [
+    [],
+    [testRun, testRun],
+    [{ ...testRun, expectedStatus: "skipped", results: [{ status: "skipped" }] }],
+    [{ ...testRun, results: [] }],
+    [{ ...testRun, projectName: "unknown-project" }],
+    [{ ...testRun, results: [{ status: "failed" }] }],
+  ]) {
+    assert.throws(() => assertSettingsJourneysPassed(journeys, report(tests)), /must run exactly once and pass/)
   }
 })
