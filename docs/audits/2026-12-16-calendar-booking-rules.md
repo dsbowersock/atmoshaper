@@ -27,3 +27,17 @@ before booking with synthetic credits.
 The role samples use a synthetic team without practitioner payment routing.
 A follow-up for the routed practitioner acceptance screen would use a
 synthetic collecting business.
+
+## December 17 Calendar settings layout
+
+The owner approved the grouped Booking rules preview and extended that visual
+direction to the other Calendar Booking settings tabs. Public page, Practice
+details, Providers, Capacity, and Service roles now use the same framed sections
+and responsive controls. Public roster, publication, discovery, URL, location,
+practitioner identity, provider rules, and capacity retain their existing actions
+and access checks. Capacity and Service roles have direct review links through
+the existing tab query parameter.
+
+The signed-in synthetic owner preview rendered each of the six tabs in light
+and dark themes at 1280 × 900 and 393 × 852, with no horizontal overflow. The
+sample practice displays example services and a fixed location.

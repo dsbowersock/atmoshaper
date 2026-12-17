@@ -2,7 +2,8 @@
 
 import { useState, useSyncExternalStore } from "react"
 import { Copy, Download, ExternalLink, QrCode, Share2 } from "lucide-react"
-import { AppInset, AppSurface } from "@/components/ui/app-surface"
+import { AppInset } from "@/components/ui/app-surface"
+import { BookingSettingsPanel } from "./booking-settings-panel"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { publicBookingEmbedCode } from "@/lib/public-booking-sharing"
@@ -95,12 +96,11 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
 
   return (
     <section aria-label={title} className="min-w-0">
-      <AppSurface
+      <BookingSettingsPanel
         title={title}
         description={legalPath && legalPath !== activePath
           ? "Clients can book through either the branded link or the main booking link."
           : undefined}
-        contentClassName="gap-4"
       >
         <div className="grid gap-3">
           <AppInset className="p-3">
@@ -187,7 +187,7 @@ export function PublicBookingLinkCard({ name, activePath, legalPath, practitione
           </div>
         </details>
         <p role="status" className={message ? "text-sm text-muted-foreground" : "sr-only"}>{message}</p>
-      </AppSurface>
+      </BookingSettingsPanel>
     </section>
   )
 }

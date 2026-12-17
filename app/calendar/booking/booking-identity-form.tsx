@@ -8,6 +8,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import styles from "./booking-settings.module.css"
 
 export function BookingIdentityForm({ practiceId, providerUserId, savedName, savedSlug, pathPrefixes }: {
   practiceId: string
@@ -35,12 +36,12 @@ export function BookingIdentityForm({ practiceId, providerUserId, savedName, sav
     <form action={submit} className="grid gap-3" onChange={() => setShowResult(false)}>
       <input type="hidden" name="practiceId" value={practiceId} />
       {providerUserId && <input type="hidden" name="providerUserId" value={providerUserId} />}
-      <fieldset disabled={pending} className="grid gap-3">
-        <div className="grid gap-2">
+      <fieldset disabled={pending} className={styles.rows}>
+        <div className={styles.field}>
           <Label htmlFor={`${id}-name`}>{providerUserId ? "Practitioner public name" : "Business name"}</Label>
           <Input id={`${id}-name`} name="name" value={name} onChange={(event) => setName(event.target.value)} maxLength={120} required />
         </div>
-        <div className="grid gap-2">
+        <div className={styles.field}>
           <Label htmlFor={`${id}-slug`}>{providerUserId ? "Practitioner URL name" : "Main booking URL name"}</Label>
           <Input id={`${id}-slug`} name="bookingSlug" value={slug} onChange={(event) => setSlug(event.target.value)}
             autoCapitalize="none" spellCheck={false} aria-describedby={`${id}-url-help`} required={!providerUserId || Boolean(savedSlug)} />
@@ -63,9 +64,11 @@ export function BookingIdentityForm({ practiceId, providerUserId, savedName, sav
           <AlertDescription>{result.message}</AlertDescription>
         </Alert>
       )}
-      <Button type="submit" className="w-fit" disabled={pending}>
-        {pending ? "Saving…" : providerUserId ? "Save practitioner details" : "Save practice details"}
-      </Button>
+      <div className={styles.actions}>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : providerUserId ? "Save practitioner details" : "Save practice details"}
+        </Button>
+      </div>
     </form>
   )
 }

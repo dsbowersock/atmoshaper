@@ -1,0 +1,94 @@
+.panel {
+  min-width: 0;
+  padding: 0.375rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 1rem;
+  background: hsl(var(--muted));
+}
+
+.panelHeader {
+  padding: 0.875rem 1rem;
+}
+
+.panelBody {
+  display: grid;
+  min-width: 0;
+  gap: 1.125rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid hsl(var(--border));
+  border-radius: 0.75rem;
+  background: hsl(var(--card));
+}
+
+.rows {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.rows > label {
+  min-height: 2.75rem;
+}
+
+.field {
+  display: grid;
+  min-width: 0;
+  gap: 0.5rem;
+  padding-block: 0.75rem;
+  border-block-end: 1px solid hsl(var(--border));
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid hsl(var(--border));
+  scroll-margin-top: 1rem;
+}
+
+/* Repeated capacity rules keep controls together as they wrap on phones. */
+.capacityRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 0.5rem;
+  border-bottom: 1px solid hsl(var(--border));
+  padding-block: 0.625rem;
+}
+
+.hoursRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 1.2fr));
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.hoursRow > input {
+  min-width: 0;
+  padding-inline: 0.375rem;
+}
+
+.sectionLink {
+  padding-block: 0.25rem;
+  color: hsl(var(--foreground));
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+@media (min-width: 640px) {
+  .panelHeader,
+  .panelBody {
+    padding-inline: 1.25rem;
+  }
+
+  .field {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 18rem);
+    align-items: center;
+    column-gap: 1.5rem;
+  }
+
+  .field > :nth-child(n + 3) {
+    grid-column: 1 / -1;
+  }
+}

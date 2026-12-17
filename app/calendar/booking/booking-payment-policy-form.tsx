@@ -9,6 +9,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import styles from "./booking-settings.module.css"
 
 export function BookingPaymentPolicyForm({
   ariaLabelledBy, practiceId, savedMode, prepaymentAvailable, depositAvailable, cardReserveAvailable,
@@ -54,11 +55,11 @@ export function BookingPaymentPolicyForm({
     <form aria-labelledby={ariaLabelledBy} action={submit} onSubmit={submitPolicy} onChange={() => setShowResult(false)} className="space-y-3">
       <input type="hidden" name="practiceId" value={practiceId} />
       <fieldset className="space-y-3" disabled={pending}>
-        <div className="grid gap-2 sm:grid-cols-2 sm:items-center">
+        <div className={styles.field}>
           <Label htmlFor="booking-payment-mode">Payment required when booking</Label>
           <select id="booking-payment-mode" name="bookingPaymentMode" value={mode}
             onChange={(event) => setMode(event.target.value as PracticeBookingPaymentMode)}
-            className="w-full max-w-sm rounded-md border bg-background p-2 text-sm">
+            className="w-full rounded-md border bg-background px-3 py-2 text-sm">
             <option value="PAY_AT_APPOINTMENT">Pay at the appointment</option>
             <option value="FULL_PREPAYMENT" disabled={!prepaymentAvailable && savedMode !== "FULL_PREPAYMENT"}>Full prepayment</option>
             <option value="DEPOSIT" disabled={!depositAvailable && savedMode !== "DEPOSIT"}>Deposit</option>
@@ -97,7 +98,9 @@ export function BookingPaymentPolicyForm({
           </label>
         </fieldset>}
         {!prepaymentAvailable && <p className="text-sm text-muted-foreground">Full prepayment is unavailable until online payment and its hold are configured.</p>}
-        <Button type="submit" disabled={pending}>{pending ? "Saving payment policy…" : "Save payment policy"}</Button>
+        <div className={styles.actions}>
+          <Button type="submit" disabled={pending}>{pending ? "Saving payment policy…" : "Save payment policy"}</Button>
+        </div>
       </fieldset>
       {showResult && !pending && result.message && <Alert role={error ? "alert" : "status"} variant={error ? "destructive" : "default"}
         className={error ? undefined : "border-primary/50"}>

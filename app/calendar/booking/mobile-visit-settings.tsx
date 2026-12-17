@@ -1,4 +1,5 @@
-import { AppSurface } from "@/components/ui/app-surface"
+import { BookingSettingsPanel } from "./booking-settings-panel"
+import styles from "./booking-settings.module.css"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -20,19 +21,19 @@ export function MobileVisitSettings({ practiceId, timezone, settings, providers,
 }) {
   const hours = new Map(fixedLocationHours(settings?.weeklyHours).map((hour) => [hour.dayOfWeek, hour]))
   return (
-    <AppSurface title="Mobile visits" description="Offer appointments at client addresses in a covered ZIP code.">
+    <BookingSettingsPanel title="Mobile visits" description="Offer appointments at client addresses in a covered ZIP code.">
       {status === "saved" && <p role="status">Mobile visit settings saved.</p>}
       {status === "invalid" && <p role="alert">Review the ZIP codes, hours, travel time, providers, and services before saving.</p>}
       <form action={saveMobileVisitSettings} className="grid gap-4">
         <input type="hidden" name="practiceId" value={practiceId} />
-        <div className="grid max-w-lg gap-2">
+        <div className={styles.field}>
           <Label htmlFor="mobile-postal-codes">Covered US ZIP codes</Label>
           <textarea id="mobile-postal-codes" name="postalCodes" maxLength={2250} rows={2}
             className="rounded-md border border-input bg-background px-3 py-2 text-sm"
             aria-describedby="mobile-postal-help" defaultValue={settings?.postalCodes.join(", ")} />
           <p id="mobile-postal-help" className="text-sm text-muted-foreground">Separate five-digit ZIP codes with commas or spaces.</p>
         </div>
-        <div className="grid max-w-lg gap-2">
+        <div className={styles.field}>
           <Label htmlFor="mobile-travel-minutes">Travel minutes each way</Label>
           <Input id="mobile-travel-minutes" name="travelMinutes" type="number" min={5} max={MAX_MOBILE_TRAVEL_MINUTES} required
             aria-describedby="mobile-travel-help" defaultValue={settings?.travelMinutes ?? 30} />
@@ -60,7 +61,7 @@ export function MobileVisitSettings({ practiceId, timezone, settings, providers,
           </p>
           {FIXED_LOCATION_WEEKDAYS.map((day, index) => {
             const rule = hours.get(index)
-            return <div key={day} className="grid grid-cols-[minmax(5.5rem,1fr)_minmax(4.5rem,1fr)_minmax(4.5rem,1fr)] items-center gap-2">
+            return <div key={day} className={styles.hoursRow}>
               <span className="text-sm">{day}</span>
               <Input name={`open-${index}`} aria-label={`${day} mobile opens`} placeholder="09:00" maxLength={5}
                 defaultValue={rule ? wallTime(rule.startMinute) : ""} />
@@ -73,8 +74,10 @@ export function MobileVisitSettings({ practiceId, timezone, settings, providers,
           <input type="checkbox" name="published" defaultChecked={settings?.published} />
           Offer mobile visits on the booking page
         </label>
-        <Button type="submit" className="w-fit">Save mobile visit settings</Button>
+        <div className={styles.actions}>
+          <Button type="submit">Save mobile visit settings</Button>
+        </div>
       </form>
-    </AppSurface>
+    </BookingSettingsPanel>
   )
 }
