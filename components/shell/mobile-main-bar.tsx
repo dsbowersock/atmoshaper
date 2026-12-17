@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { useSidebar } from "@/components/ui/sidebar"
 import { useResolvedTheme, useSettings } from "@/components/providers/settings-provider"
-import type { SidebarNavigation, SidebarUser } from "@/components/sidebar/app-sidebar-client"
+import type { SidebarUser } from "@/components/sidebar/app-sidebar-client"
 import { resolveMainBarLayout } from "@/lib/app-shell"
 import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { cn } from "@/lib/utils"
@@ -21,10 +21,7 @@ type MainBarRenderItem = {
   node: React.ReactNode
 }
 
-export function MobileMainBar({ user, calendarPracticeMenus }: {
-  user: SidebarUser
-  calendarPracticeMenus?: SidebarNavigation["calendarPracticeMenus"]
-}) {
+export function MobileMainBar({ user }: { user: SidebarUser }) {
   const { settings } = useSettings()
   const resolvedTheme = useResolvedTheme()
   const { isMobile, openMobile, state, toggleSidebar } = useSidebar()
@@ -118,7 +115,6 @@ export function MobileMainBar({ user, calendarPracticeMenus }: {
       <QuickActionSpeedDial
         isSignedIn={Boolean(user)}
         onboarding={user?.quickActionOnboarding}
-        calendarPracticeMenus={calendarPracticeMenus}
         open={quickActionsOpen}
         onOpenChange={setQuickActionsOpen}
         returnFocusRef={quickCreateButtonRef}

@@ -617,7 +617,7 @@ type AccountMenuProps = {
 }
 
 /** Reads the Calendar query behind Suspense to keep other tool menus pathname-only. */
-function AccountMenu(props: AccountMenuProps & { calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"] }) {
+function AccountMenu(props: AccountMenuProps) {
   if (!isCalendarSettingsOrigin(props.pathname)) {
     return <AccountMenuContent {...props} />
   }
@@ -629,10 +629,8 @@ function AccountMenu(props: AccountMenuProps & { calendarPracticeMenus: SidebarN
   )
 }
 
-function CalendarAccountMenu({ calendarPracticeMenus, ...props }: AccountMenuProps & {
-  calendarPracticeMenus: SidebarNavigation["calendarPracticeMenus"]
-}) {
-  const origin = getCalendarSettingsOrigin(props.pathname, useSearchParams(), calendarPracticeMenus)
+function CalendarAccountMenu(props: AccountMenuProps) {
+  const origin = getCalendarSettingsOrigin(props.pathname, useSearchParams())
   return <AccountMenuContent {...props} origin={origin} />
 }
 
@@ -872,13 +870,13 @@ export function AppSidebarClient({
             >
               <div className="flex flex-col gap-2">
                 <NavSecondary pathname={pathname} secondaryRoutes={navigation.secondaryNavigationRoutes} compact />
-                <AccountMenu calendarPracticeMenus={navigation.calendarPracticeMenus} accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
+                <AccountMenu accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
                 <ProprietaryCopyrightNotice />
               </div>
             </div>
           </SidebarContent>
           <SidebarFooter className="group-data-[state=expanded]:hidden">
-            <AccountMenu calendarPracticeMenus={navigation.calendarPracticeMenus} accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
+            <AccountMenu accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} compact />
           </SidebarFooter>
         </>
       ) : (
@@ -893,7 +891,7 @@ export function AppSidebarClient({
           </SidebarContent>
           <SidebarFooter className={cn(isDrawer && "gap-2 border-t border-sidebar-border")}>
             <NavSecondary pathname={pathname} secondaryRoutes={navigation.secondaryNavigationRoutes} />
-            <AccountMenu calendarPracticeMenus={navigation.calendarPracticeMenus} accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} />
+            <AccountMenu accountRoutes={navigation.accountMenuRoutes} user={user} pathname={pathname} />
             <ProprietaryCopyrightNotice className="group-data-[collapsible=icon]:hidden" />
           </SidebarFooter>
         </>

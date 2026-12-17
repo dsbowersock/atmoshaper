@@ -314,8 +314,8 @@ test("selected practice Booking rules keep role controls and independent saves",
   const notice = "Notice for ordinary cancellation (hours)"
 
   // Hold the framework request long enough to inspect this form's own pending
-  // state before its action redirects to the existing outcome.
-  async function saveRedirectingPolicy(name: string, buttonName: string, outcome: string) {
+  // state before its action reports the outcome.
+  async function savePolicyWithFeedback(name: string, buttonName: string, outcome: string) {
     const settingsUrl = (url: URL) => url.pathname === "/calendar/booking" && url.searchParams.get("practice") === practice.id
     let release: () => void = () => undefined
     const pending = new Promise<void>((resolve) => { release = resolve })
@@ -386,11 +386,14 @@ test("selected practice Booking rules keep role controls and independent saves",
     await expectSavedValues("ANY_CLIENT", "PAY_AT_APPOINTMENT", "24")
 
     await form(policy).getByLabel("Online appointment eligibility").selectOption("RETURNING_CLIENTS")
-    await saveRedirectingPolicy(policy, "Save booking policy", "Booking policy saved.")
+    await savePolicyWithFeedback(policy, "Save booking policy", "Booking policy saved.")
     await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "24")
+    await expect(form(policy).getByLabel("Online appointment eligibility")).toHaveValue("RETURNING_CLIENTS")
+    await readback.goto(practice.settingsPath + "&policy=saved")
+    await expect(form(policy, readback).getByText("Booking policy saved.", { exact: true })).toHaveCount(0)
 
     await form(credit).getByLabel(notice).fill("31")
-    await saveRedirectingPolicy(credit, "Save credit cancellation policy", "Credit cancellation policy saved.")
+    await savePolicyWithFeedback(credit, "Save credit cancellation policy", "Credit cancellation policy saved.")
     await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "31")
     await readback.close()
 

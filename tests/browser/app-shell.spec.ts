@@ -1223,7 +1223,11 @@ test("desktop Settings opens a searchable rail and returns to the originating to
   await expect(categories.getByRole("link", { name: /Security|Membership|Calendar availability|Notifications/ })).toHaveCount(0)
 
   const search = page.getByRole("searchbox", { name: "Search settings" })
-  await page.getByRole("link", { name: "Exit Settings" }).focus()
+  const exit = page.getByRole("link", { name: "Exit Settings" })
+  await exit.press("Alt+Shift+B")
+  await expect(page.getByRole("dialog", { name: "Breathing guide" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(exit).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(search).toBeFocused()
   await search.fill("pre-fill documentation")
@@ -1483,6 +1487,14 @@ test("Exit Settings returns to the explicitly selected second Calendar practice"
     await expect(exit).toHaveAttribute("href", bookingTarget)
     await exit.click()
     await expect(page).toHaveURL(`${baseURL}${bookingTarget}`)
+
+    const independentTarget = "/calendar?setup=independent"
+    await gotoShell(page, independentTarget + "&date=2026-12-03")
+    await openAccountMenu(page)
+    await siteSettings.click()
+    await expect(exit).toHaveAttribute("href", independentTarget)
+    await exit.click()
+    await expect(page).toHaveURL(`${baseURL}${independentTarget}`)
   } finally {
     await prisma.practice.deleteMany({ where: { id: { in: practiceIds } } })
     await removeSignedInUserFixture(projectName, owner)

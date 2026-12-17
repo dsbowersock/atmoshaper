@@ -46,10 +46,10 @@ type AccountSettingsShellProps = {
   returnPath: string
 }
 
-/** Keeps the shared station transport within reach while Settings owns the screen. */
+/** Keeps the shared playback transport within reach while Settings owns the screen. */
 function SettingsPauseControl({ onBeforePause }: { onBeforePause: () => void }) {
   const { activePlaybackKind, playbackState, pauseCurrent } = useMusic()
-  if (activePlaybackKind !== "station" || playbackState !== "playing") return null
+  if (activePlaybackKind === null || playbackState !== "playing") return null
 
   return (
     <div className="col-span-full flex justify-end border-t border-border bg-card px-5 pb-[max(0.5rem,var(--ml-safe-bottom))] pt-2">

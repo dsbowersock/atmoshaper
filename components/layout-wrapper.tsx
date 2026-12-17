@@ -96,10 +96,8 @@ export function LayoutWrapper({
           {children}
         </div>
       </div>
-      {routeShowsMobileMainBar && <MobileMainBar user={user} calendarPracticeMenus={navigation.calendarPracticeMenus} />}
+      {routeShowsMobileMainBar && <MobileMainBar user={user} />}
       <MusicMiniPlayer placement={musicPlayerPlacement} />
-      {/* Only the quick-guide controller resets on navigation, not shared media. */}
-      <BreathingQuickAccess key={pathname} onBreathingPage={isBreathingWorkspaceRoute} />
     </div>
   )
 
@@ -113,6 +111,8 @@ export function LayoutWrapper({
     <BackgroundCommerceProvider ownerKey={ownerKey} backgroundPurchasesAvailable={backgroundPurchasesAvailable}>
       <ClockBackgroundTrialFaceProvider enabled={pathname === "/clock"}>
         {content}
+        {/* The shortcut is available in Settings and only its dialog state resets on navigation. */}
+        <BreathingQuickAccess key={pathname} onBreathingPage={isBreathingWorkspaceRoute} />
         <BackgroundCommerceCart variant="dialog" />
       </ClockBackgroundTrialFaceProvider>
       <BackgroundCheckoutReturnStatus />

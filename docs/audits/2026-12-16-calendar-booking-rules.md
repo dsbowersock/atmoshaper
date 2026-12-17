@@ -41,3 +41,14 @@ the existing tab query parameter.
 The signed-in synthetic owner preview rendered each of the six tabs in light
 and dark themes at 1280 × 900 and 393 × 852, with no horizontal overflow. The
 sample practice displays example services and a fixed location.
+
+## Review corrections
+
+The practice-policy form shows an inline result from its own action after the
+write completes. Opening a URL with a saved status cannot show that result.
+Credit cancellation and payment keep their existing confirmation paths.
+
+Exit Settings keeps an explicit Calendar practice even when the sidebar list
+is unavailable, and preserves both Calendar practice setup destinations.
+Calendar continues to authorize practice access. Settings can open the
+breathing guide by shortcut and pause either a station or a committed mix.

@@ -388,17 +388,17 @@ describe("Account page tab model", () => {
     }
   })
 
-  it("captures only available practices and a single root Calendar practice setup selector", () => {
-    const practiceMenus = [{ practiceId: "first" }, { practiceId: "second" }]
+  it("captures the explicit practice and either root Calendar setup selector", () => {
     const params = new URLSearchParams("practice=second&setup=practice&date=2026-12-03")
-    assert.equal(getCalendarSettingsOrigin("/calendar/booking", params, practiceMenus), "/calendar/booking?practice=second")
-    assert.equal(getCalendarSettingsOrigin("/calendar/booking", params, practiceMenus.slice(0, 1)), "/calendar/booking")
+    assert.equal(getCalendarSettingsOrigin("/calendar/booking", params), "/calendar/booking?practice=second")
+    assert.equal(getCalendarSettingsOrigin("/calendar/booking", new URLSearchParams("practice=first&practice=second")), "/")
     assert.equal(getCalendarSettingsOrigin("/calendar", new URLSearchParams("setup=practice&date=2026-12-03")), "/calendar?setup=practice")
     assert.equal(getSettingsReturnPath("/calendar?setup=practice&date=2026-12-03#private"), "/calendar?setup=practice")
     assert.equal(getSettingsReturnPath("/calendar/booking?setup=practice"), "/calendar/booking")
     assert.equal(getSettingsReturnPath("/calendar?setup=practice&setup=practice"), "/calendar")
     assert.equal(getSettingsReturnPath("/calendar?setup=complete"), "/calendar")
-    assert.equal(getSettingsReturnPath("/calendar?setup=independent"), "/calendar")
+    assert.equal(getCalendarSettingsOrigin("/calendar", new URLSearchParams("setup=independent&date=2026-12-03")), "/calendar?setup=independent")
+    assert.equal(getSettingsReturnPath("/calendar?setup=independent"), "/calendar?setup=independent")
   })
 
   it("formats account dates with a stable ISO calendar date", () => {

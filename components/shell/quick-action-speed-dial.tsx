@@ -21,7 +21,6 @@ import {
   X,
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import type { SidebarNavigation } from "@/components/sidebar/app-sidebar-client"
 import { getAccountTabHref, getCalendarSettingsOrigin, isCalendarSettingsOrigin } from "@/lib/account-page"
 import { resolveQuickActionGroups } from "@/lib/quick-actions"
 
@@ -46,7 +45,6 @@ const quickActionTriggerSelector = 'button[data-quick-action-trigger="true"][ari
 type QuickActionSpeedDialProps = {
   isSignedIn?: boolean
   onboarding?: { primaryRole?: unknown; useCases?: unknown; quickActions?: unknown }
-  calendarPracticeMenus?: SidebarNavigation["calendarPracticeMenus"]
   open: boolean
   onOpenChange: (open: boolean) => void
   returnFocusRef: React.RefObject<HTMLButtonElement | null>
@@ -66,8 +64,8 @@ export function QuickActionSpeedDial({ open, ...props }: QuickActionSpeedDialPro
 }
 
 /** Reads the current workspace only for an open Calendar speed dial. */
-function CalendarQuickActionDialog({ pathname, calendarPracticeMenus, ...props }: Omit<QuickActionSpeedDialProps, "open"> & { pathname: string }) {
-  const settingsOrigin = getCalendarSettingsOrigin(pathname, useSearchParams(), calendarPracticeMenus)
+function CalendarQuickActionDialog({ pathname, ...props }: Omit<QuickActionSpeedDialProps, "open"> & { pathname: string }) {
+  const settingsOrigin = getCalendarSettingsOrigin(pathname, useSearchParams())
   return <QuickActionDialog {...props} settingsOrigin={settingsOrigin} />
 }
 
@@ -77,7 +75,7 @@ function QuickActionDialog({
   onOpenChange,
   returnFocusRef,
   settingsOrigin,
-}: Omit<QuickActionSpeedDialProps, "open" | "calendarPracticeMenus"> & { settingsOrigin: string }) {
+}: Omit<QuickActionSpeedDialProps, "open"> & { settingsOrigin: string }) {
   const groups = resolveQuickActionGroups({ signedIn: isSignedIn, onboarding })
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const [anchorStyle, setAnchorStyle] = React.useState<React.CSSProperties>()

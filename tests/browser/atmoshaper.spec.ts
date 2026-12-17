@@ -1245,6 +1245,22 @@ test("layers preview over a committed mix and promotes the exact handle into one
   expect((await readDiagnostics(page)).playbackState).toBe("stopped")
 })
 
+test("Settings can pause a committed Atmosphere mix", async ({ page }) => {
+  await openAtmoShaper(page)
+  await addNoise(page, "Pink")
+  await playAtmoShaper(page)
+  await waitForAtmoStatus(page, "playing")
+  await closeFullMix(page)
+
+  const trigger = page.getByTestId("account-menu-trigger")
+  if (!await trigger.isVisible()) await press(page.getByRole("button", { name: "Open navigation" }))
+  await press(trigger)
+  await press(page.getByRole("menuitem", { name: "Site Settings" }))
+  await expect.poll(async () => (await readDiagnostics(page)).activePlaybackKind).toBe("atmoshaper")
+  await press(page.getByRole("button", { name: "Pause", exact: true }))
+  await expect.poll(async () => (await readDiagnostics(page)).playbackState).toBe("paused")
+})
+
 test("preview replaces a station and an immediately started station becomes the sole owner", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("massagelab-atmosphere-interruption-v1", JSON.stringify({
     version: 1,

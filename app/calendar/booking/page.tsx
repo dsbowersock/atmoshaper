@@ -6,7 +6,6 @@ import Link from "next/link"
 import { CalendarCog, Clock, MapPin, UserRound } from "lucide-react"
 import { getCurrentRscSession as getCurrentSession } from "@/lib/rsc-session"
 import {
-  saveBookingPolicyAction,
   saveProviderBookingPolicyAction,
   saveProviderCapacityRulesAction,
   savePublicBookingUrlAction,
@@ -49,6 +48,7 @@ import { FixedLocationSettings } from "./fixed-location-settings"
 import { PublicServiceEntrySettings } from "./public-service-entry-settings"
 import { publicServiceCanSchedule } from "@/lib/public-service-entry"
 import { PublicBookingLinkCard } from "./public-booking-link-card"
+import { PracticeBookingPolicyForm } from "./practice-booking-policy-form"
 import { BookingPaymentPolicyForm } from "./booking-payment-policy-form"
 import { BookingIdentityForm } from "./booking-identity-form"
 import { BookingSettingsPanel } from "./booking-settings-panel"
@@ -65,7 +65,7 @@ const weekdays = [
 ] as const
 
 export default async function CalendarBookingSettingsPage({ searchParams }: {
-  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; policy?: string; payment?: string; locationStatus?: string; mobileStatus?: string; creditCancellation?: string }>
+  searchParams?: Promise<{ practice?: string; tab?: string; publication?: string; payment?: string; locationStatus?: string; mobileStatus?: string; creditCancellation?: string }>
 }) {
   const session = await getCurrentSession()
   const query = await searchParams
@@ -285,7 +285,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                 <h3 id="practice-booking-policy-title" className="scroll-mt-5 text-base font-semibold">Practice booking policy</h3>
                 <p className="mt-1 text-sm text-muted-foreground">These defaults control public booking before provider-specific rules are applied.</p>
               </div>
-              <PendingSubmissionForm aria-labelledby="practice-booking-policy-title" action={saveBookingPolicyAction} className={styles.panelBody}>
+              <PracticeBookingPolicyForm key={practice.id}>
                 <input type="hidden" name="practiceId" value={practice.id} />
                 <div className={styles.rows}>
                   <label className="flex items-center gap-2 text-sm">
@@ -467,11 +467,7 @@ export default async function CalendarBookingSettingsPage({ searchParams }: {
                   </div>
                 </div>
 
-                <div id="practice-booking-policy-feedback" className={styles.actions}>
-                  <PendingSubmitButton type="submit" pendingLabel="Saving…">Save booking policy</PendingSubmitButton>
-                  {query?.policy === "saved" && <p role="status" className="text-sm">Booking policy saved.</p>}
-                </div>
-              </PendingSubmissionForm>
+              </PracticeBookingPolicyForm>
             </section>
           ) : (
             <section className={styles.panelHeader}>
