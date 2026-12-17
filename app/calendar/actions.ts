@@ -49,17 +49,18 @@ export async function cancelPersonalEventAction(formData: FormData) {
 
 export type BookingPolicySaveResult = {
   status: "idle" | "saved" | "error"
-  revision?: string
+  refreshed: boolean
 }
 
 /** Publishes the confirmation only after the authorized policy write completes. */
-export async function saveBookingPolicyAction(_previous: BookingPolicySaveResult, formData: FormData): Promise<BookingPolicySaveResult> {
+export async function saveBookingPolicyAction(previous: BookingPolicySaveResult, formData: FormData): Promise<BookingPolicySaveResult> {
+  const refreshed = previous?.refreshed === true
   try {
     await saveBookingPolicy(formData)
-    return { status: "saved", revision: crypto.randomUUID() }
+    return { status: "saved", refreshed: !refreshed }
   } catch (error) {
     unstable_rethrow(error)
-    return { status: "error" }
+    return { status: "error", refreshed }
   }
 }
 

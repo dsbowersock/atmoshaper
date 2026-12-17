@@ -1259,6 +1259,7 @@ test("Settings can pause a committed Atmosphere mix", async ({ page }) => {
   await expect.poll(async () => (await readDiagnostics(page)).activePlaybackKind).toBe("atmoshaper")
   await press(page.getByRole("button", { name: "Pause", exact: true }))
   await expect.poll(async () => (await readDiagnostics(page)).playbackState).toBe("paused")
+  await waitForAtmoStatus(page, "paused")
 })
 
 test("preview replaces a station and an immediately started station becomes the sole owner", async ({ page }) => {

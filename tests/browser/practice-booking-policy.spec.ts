@@ -392,6 +392,28 @@ test("selected practice Booking rules keep role controls and independent saves",
     await readback.goto(practice.settingsPath + "&policy=saved")
     await expect(form(policy, readback).getByText("Booking policy saved.", { exact: true })).toHaveCount(0)
 
+    const advanceDays = form(policy).getByLabel("Max advance days")
+    const category = form(policy).getByLabel("Category-only waitlist requests")
+    const savedCategory = await category.inputValue()
+    const savedAdvanceDays = await advanceDays.inputValue()
+    // A stale category choice reaches the server-side validation and is rejected.
+    await category.evaluate((select) => {
+      (select as HTMLSelectElement).add(new Option("Stale category", "STALE_CATEGORY"))
+    })
+    await category.selectOption("STALE_CATEGORY")
+    await advanceDays.fill("30")
+    await submitPublicPageAction(form(policy).getByRole("button", { name: "Save booking policy" }))
+    await expect(form(policy).getByRole("alert")).toContainText("The save could not be confirmed.")
+    await expect(advanceDays).toHaveValue("30")
+    await expect(category).toHaveValue("STALE_CATEGORY")
+    await readback.reload()
+    await expect(form(policy, readback).getByLabel("Max advance days")).toHaveValue(savedAdvanceDays)
+
+    await category.selectOption(savedCategory)
+    await savePolicyWithFeedback(policy, "Save booking policy", "Booking policy saved.")
+    await readback.reload()
+    await expect(form(policy, readback).getByLabel("Max advance days")).toHaveValue("30")
+
     await form(credit).getByLabel(notice).fill("31")
     await savePolicyWithFeedback(credit, "Save credit cancellation policy", "Credit cancellation policy saved.")
     await expectSavedValues("RETURNING_CLIENTS", "PAY_AT_APPOINTMENT", "31")
