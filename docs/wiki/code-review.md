@@ -47,8 +47,9 @@ head and merge base, any uncovered paths and the next action. If a completed
 Codex machine receipt leaves both findings fields null, the check requires the
 same GitHub app’s fresh public receipt for the exact commit and verifies that
 Codex left no findings on that commit or unresolved review threads. Missing or conflicting evidence keeps
-the gate closed. The step log
-has the full lists. Rerun from GitHub Actions if a receipt or correction has
+the gate closed. The summary identifies rejected or incomplete CodeRabbit evidence by bot item,
+commit range when available, and reason. An architecture summary alone leaves
+the source range uncovered. The step log has the full evidence lists. Rerun from GitHub Actions if a receipt or correction has
 arrived without triggering a check. Prose-only changes are exempt from app receipts
 under this check.
 

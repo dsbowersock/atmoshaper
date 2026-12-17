@@ -225,8 +225,8 @@ jobs:
       - name: Browser QA
         run: npm run test:browser
 
-      - name: Transferred approval with disposable PostgreSQL
-        run: npm run test:browser:transferred-approval
+      - name: Signed-in Settings, Calendar, and transferred approval with disposable PostgreSQL
+        run: npm run test:browser:disposable-postgres
 
       - name: Upload browser diagnostics
         if: ${{ always() }}

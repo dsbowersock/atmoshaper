@@ -8,7 +8,8 @@
       "codex/clock-background-247": false,
       "codex/resumable-release": false,
       "codex/permanent-feature-access": false,
-      "codex/web-settings": false
+      "codex/web-settings": false,
+      "codex/settings-ci-review-diagnostics": false
     }
   }
 }

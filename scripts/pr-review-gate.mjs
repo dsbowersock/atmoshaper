@@ -164,19 +164,39 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, revie
   const baseline = tree(mergeBase)
   const current = tree(head)
   if (!baseline || !current) throw new Error("The PR source or merge-base tree is unavailable")
+  const rejectedCodeRabbitReceipts = []
   const receipts = readCodeRabbitGitHubReceipts(
     pr.number, reviews.filter((item) => isBot(item, rabbit)),
     comments.filter((item) => isBot(item, rabbit)),
+    (receipt) => rejectedCodeRabbitReceipts.push(receipt),
   )
   const shippingPaths = new Set(sourcePaths)
   const transitions = new Map()
   const reviewedRanges = new Set()
   for (const receipt of receipts) {
-    if (receipt.selected !== receipt.parsed) continue
+    const noteReceipt = (reason) => rejectedCodeRabbitReceipts.push({
+      id: Number.isSafeInteger(receipt.id) ? receipt.id : null,
+      base: receipt.base,
+      head: receipt.head,
+      reason,
+    })
+    if (receipt.selected !== receipt.parsed) {
+      noteReceipt("Selected-file count does not match the parsed list (" + receipt.selected + " selected, " + receipt.parsed + " parsed)")
+      continue
+    }
     const before = tree(receipt.base)
     const after = tree(receipt.head)
-    if (!before || !after || !git.isAncestor(receipt.base, receipt.head)
-      || !git.isAncestor(receipt.head, head)) continue
+    if (!before || !after) {
+      noteReceipt("Commit tree unavailable")
+      continue
+    }
+    if (!git.isAncestor(receipt.base, receipt.head) || !git.isAncestor(receipt.head, head)) {
+      noteReceipt("Commit range is out of order or outside this PR head’s ancestry")
+      continue
+    }
+    if (receipt.unavailable.some((path) => shippingPaths.has(path))) {
+      noteReceipt("Some changed files were reported as not fully reviewed")
+    }
     for (const path of receipt.paths) {
       if (!shippingPaths.has(path)) continue
       const from = before.get(path) ?? null
@@ -205,6 +225,7 @@ export function evaluateReviews({ pr, mergeBase, paths, comments, reviews, revie
     code: uncovered.length ? "CodeRabbit coverage incomplete" : "Review coverage verified",
     uncovered,
     reviewedRanges: [...reviewedRanges].sort(),
+    ...(rejectedCodeRabbitReceipts.length ? { rejectedCodeRabbitReceipts } : {}),
     ...(publicReceipt ? { codexReviewCommentId: publicReceipt.id } : {}),
     ...(visuallyReviewed.length ? {
       visuallyReviewed, visualReviewPr: pr.number, visualReviewCommentId: approval.comment.id,
@@ -263,8 +284,16 @@ export function formatReviewSummary({ head, mergeBase, result, evidenceError = f
     }
     if (uncovered.length) {
       lines.push("", textBlock(uncovered.slice(0, 40)))
-      if (uncovered.length > 40 || reviewedRanges.length > 20) {
-        lines.push("", "The step log contains the complete path and range lists.")
+      const rejected = result.rejectedCodeRabbitReceipts ?? []
+      if (rejected.length) {
+        lines.push("", "### CodeRabbit evidence rejected or incomplete", "", textBlock(rejected.slice(-20).map((receipt) => {
+          const item = receipt.id === null ? "Bot item" : "Bot item " + receipt.id
+          const range = receipt.base && receipt.head ? " (" + receipt.base + " → " + receipt.head + ")" : ""
+          return item + range + " — " + receipt.reason
+        })))
+      }
+      if (uncovered.length > 40 || reviewedRanges.length > 20 || rejected.length > 20) {
+        lines.push("", "The step log contains the complete evidence lists.")
       }
       lines.push(
         "",

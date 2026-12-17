@@ -155,6 +155,44 @@ test("pending CodeRabbit and a correction with an unreviewed starting blob leave
   assert.deepEqual(verify([codexComment(), rabbitComment({ from: skipped })]).uncovered, [path])
 })
 
+
+test("a carried architecture summary explains the rejected receipt and leaves exact source uncovered", () => {
+  const receipt = {
+    ...rabbitComment({ note: [
+      "<!-- recent_review_status_start -->",
+      "Architecture findings still apply to this revision. See Security Architecture Review.",
+      "<script>untrusted receipt content</script>",
+      "<!-- recent_review_status_end -->",
+    ].join("\n") }),
+    id: 273,
+  }
+  const result = verify([codexComment(), receipt])
+  assert.equal(result.passed, false)
+  assert.deepEqual(result.uncovered, [path])
+  assert.deepEqual(result.rejectedCodeRabbitReceipts, [{
+    id: 273, base, head, reason: "Architecture-findings summary does not establish completed source review",
+  }])
+  const summary = formatReviewSummary({ head, mergeBase: base, result })
+  assert.match(summary, /Bot item 273.*Architecture-findings summary/)
+  assert.doesNotMatch(summary, /untrusted receipt content/)
+  assert.equal(verify([codexComment(), rabbitComment(), receipt]).passed, true)
+})
+
+test("CodeRabbit explains unfinished, skipped, rate-limited and incomplete file evidence", () => {
+  for (const [receipt, reason] of [
+    [rabbitComment({ note: "<!-- This is an auto-generated comment: review in progress by coderabbit.ai -->" }), /still in progress/],
+    [rabbitComment({ note: "Review skipped" }), /Review skipped/],
+    [rabbitComment({ note: "<!-- This is an auto-generated comment: rate limited by coderabbit.ai -->" }), /rate-limited/],
+    [{ ...rabbitComment(), body: rabbitComment().body.replace("processing (1)", "processing (2)") }, /2 selected, 1 parsed/],
+    [{ ...rabbitComment(), body: rabbitComment().body.replace(/<!-- final_review_risk_coverage:.* -->\n/, "") }, /Missing completion evidence/],
+  ]) {
+    const result = verify([codexComment(), receipt])
+    assert.equal(result.passed, false)
+    assert.deepEqual(result.uncovered, [path])
+    assert.match(result.rejectedCodeRabbitReceipts[0].reason, reason)
+  }
+})
+
 test("full coverage or a complete reviewed delta chain passes", () => {
   assert.equal(verify([codexComment(), rabbitComment()]).passed, true)
   assert.equal(verify([codexComment(), rabbitComment({ to: skipped }), rabbitComment({ from: skipped })]).passed, true)

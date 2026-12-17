@@ -1,15 +1,25 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Derive the focused step from the same project/spec assignments as Browser QA.
+run_settings=false
+if [[ "${1:-}" == "--with-settings" ]]; then
+  run_settings=true
+  shift
+fi
+
+# Select only the cases assigned to this job by the ordinary project/spec lane map.
+run_transferred=true
 if [[ -n "${PLAYWRIGHT_CI_LANE:-}" ]]; then
-  assigned=$(node --input-type=module -e '
+  run_transferred=$(node --input-type=module -e '
     import { resolveCiBrowserQaLaneProjects } from "./tests/browser/ci-lanes.mjs"
     const projects = resolveCiBrowserQaLaneProjects(process.env.PLAYWRIGHT_CI_LANE)
     console.log(projects?.some(({ testMatch }) => testMatch.includes("**/transferred-approval.spec.ts")) ?? true)
   ')
-  if [[ "$assigned" != true ]]; then exit 0; fi
 fi
+if [[ "$run_settings" == true ]]; then
+  run_settings=$(node tests/browser/signed-in-settings-ci.mjs --assigned)
+fi
+if [[ "$run_transferred" != true && "$run_settings" != true ]]; then exit 0; fi
 
 db_container=
 proxy_pid=
@@ -63,4 +73,9 @@ for attempt in {1..30}; do
   sleep 1
 done
 
-npm run test:browser -- transferred-approval.spec.ts --output=test-results/transferred-approval "$@"
+if [[ "$run_transferred" == true ]]; then
+  npm run test:browser -- transferred-approval.spec.ts --output=test-results/transferred-approval "$@"
+fi
+if [[ "$run_settings" == true ]]; then
+  node tests/browser/signed-in-settings-ci.mjs "$fixture_dir/settings-report.json"
+fi
