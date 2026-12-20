@@ -88,3 +88,26 @@ Original-gain clip index and raw preservation receipt are retained with the hold
 Sevenths misses the initial modern cold threshold distribution and the one-second warm goal. Readiness itself is often slower than two seconds when cold. Post-readiness note timing varies with the authored arpeggio; early warm scheduling is fast. The two cached-media reopens reached threshold in under one second. Both five-Mbps observations took over 12 s and the one-Mbps observations took about a minute. All held-index runs retained one request until Play and used no completed prewarm.
 
 The 30-minute scheduled observation spans the required wall-clock interval and contains paired sample-frame discontinuity candidates, so the uninterrupted-capture criterion remains open. The strongest within-window paired count is 384 missing and 384 overlapping frames at context frame 3,566,080. There are no detector clipping or ≥0.25 adjacent-delta candidates. The longest below-threshold post-Play opening group spans 195,553 captured frames (4.43 s); the authored random first chord arpeggio can place notes anywhere in the opening 0.25–5 s arpeggio. This provides a plausible musical explanation for the post-readiness interval, subject to actual listening. The final raw file includes additional frames emitted after the snapshot; its full file is losslessly retained with verified hash, and individual flagged windows remain indexed relative to the recorded frame offsets. The 82 clips include unflagged passages, below-threshold groups, and capture timestamp gaps and overlaps. Physical discontinuity and the intended musical-event dispositions remain open. The next action is human listening followed by a controlled repeat hold with a validated capture path and further profiling of cold sample transfer/decode. Native measurements remain pending.
+
+### Splash (`generative-fm-splash`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations; the attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset and do not certify continuous playback. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`splash-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 19 / 20 | 2.133 / 2.345 | 1.953 / 2.161 | 3 / 20 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 18 / 20 | 0.198 / 0.209 | 0.082 / 0.09 | 20 / 20 / 20 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 209 / 134 / 20 | 16.189 | 24 / 114.857 / 2507.8 | 0 / — / — | 33.42 | 1090.949 / 1053.676 | 20.997 / 18.808 | 0 / 1915.4 / 8.3 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.02 | 1065.965 / 1048.316 | 21.593 / 19.091 | 0 / 3.2 / 3.5 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 640/768, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 1536/1536, clipping/large-change windows 0/0.
+
+Splash achieves its initial 95% within-three-seconds cold threshold margin and one-second warm threshold condition in this shared-host reference. Its cold median and readiness still exceed two seconds. Incomplete short capture observations remain diagnosable alongside the target distribution. No certainty of physical quality follows from the digital measurements. Cached-media, constrained network, long hold and native evidence remain in progress.
