@@ -101,6 +101,21 @@ priority manifest before any optimization. [Web harness QA](qa/2026-12-20-music-
 [Native harness QA](qa/2026-12-20-music-performance-native.md)
 
 
+Opened draft [PR #300](https://github.com/dsbowersock/atmoshaper/pull/300) for
+`codex/spec-275`. Hosted Codex found no major issues at `bc6fdcc1`. CodeRabbit's
+explicit full review completed for `0a9c9915..bc6fdcc1`, selecting all 22 changed
+paths, and the trusted review-coverage check passed. Its three supported harness
+findings (partial native PCM/sidecar file writes, repeated station arguments
+colliding with receipts, and aggregate mixer playing despite station-layer
+failure) are corrected at `aef03525`. Focused measurement tests passed 25/25 and
+lint/diff checks passed. The real corrected concurrent workload smoke observed
+both Drone and White noise individually playing, visualizer background motion and
+Clock visible. Its 384-frame overlap and 384-frame gap leave capture completeness
+open; it verifies the layer-state correction only. CodeRabbit and hosted Codex
+correction-range review remains pending. Baseline work in isolated #278, #279 and
+#280 branches is underway. Shared app source and published media were not changed.
+
+
 ## 2026-12-14 — Clock release closeout
 
 Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)

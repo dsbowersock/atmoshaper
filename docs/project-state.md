@@ -46,7 +46,10 @@ and same-context native warm replay remain open. The S22 Ultra is reachable with
 an earlier installed preview; the owner-device playback receipt remains pending.
 Both source-bound build wrappers and targeted tests/lint passed. Independent Codex
 Standards and Spec reviews and bounded correction reviews through `f26e8f50`
-resolved the supported harness findings. CodeRabbit coverage remains pending.
+resolved the supported harness findings. GitHub Codex review and CodeRabbit
+completed the initial 22-path draft PR #300 range through `bc6fdcc1`. Three
+CodeRabbit harness findings were corrected in `aef03525`; focused tests and
+real mixer-layer state readback passed. Correction-range review is pending.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. Physical listening/device and complete catalog acceptance remain pending.
