@@ -158,3 +158,28 @@ test('calibration requires uninterrupted known control frames independently of p
   assert.equal(excursion.complete, false)
   assert.equal(excursion.windows.length, 4)
 })
+
+import { spawnSync } from 'node:child_process'
+import { access } from 'node:fs/promises'
+
+test('duplicate station requests are refused before allocating measurement receipts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'music-performance-duplicate-'))
+  try {
+    const path = join(root, 'campaign')
+    const result = spawnSync(process.execPath, ['scripts/music-performance/web.mjs', '--station', 'mlab-proof-drone', '--station', 'mlab-proof-drone', '--output', path], { encoding: 'utf8' })
+    assert.notEqual(result.status, 0)
+    assert.match(result.stderr, /duplicate station/i)
+    await assert.rejects(access(path))
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+import { requiredMixLayerStates } from '../scripts/music-performance/web-workloads.mjs'
+
+test('concurrent workload requires each named layer to be playing, including the station', () => {
+  const noise = { title: 'White noise', state: 'playing' }
+  const station = { title: 'Little Bells', state: 'failed' }
+  const expected = ['Little Bells', 'White noise']
+  assert.deepEqual(requiredMixLayerStates([noise, station], expected), ['failed', 'playing'])
+  assert.deepEqual(requiredMixLayerStates([noise], expected), [null, 'playing'])
+  assert.deepEqual(requiredMixLayerStates([noise, { ...station, state: 'playing' }], expected), ['playing', 'playing'])
+})

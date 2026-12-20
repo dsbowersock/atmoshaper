@@ -37,6 +37,9 @@ const { values } = parseArgs({ options: {
   condition: { type: 'string', default: 'all' },
 } })
 const stations = stationInventory()
+if (values.station && new Set(values.station).size !== values.station.length) {
+  throw Error("Duplicate station IDs would overwrite the campaign receipts.")
+}
 const output = resolve(values.output)
 await makeRunDirectory(output)
 await writeFile(join(output, 'catalog.json'), JSON.stringify({

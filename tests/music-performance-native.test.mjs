@@ -173,3 +173,20 @@ test('warm replay with a recreated service contributes only to the attempted cou
   assert.equal(summary.p50Ms, 900)
   assert.equal(summary.p50ReadinessMs, 700)
 })
+
+import { writeComplete } from '../scripts/music-performance/native-pcm.mjs'
+
+test('native PCM and sidecar writes retain every byte when a file write is partial', () => {
+  const data = Buffer.from([1, 2, 3, 4, 5])
+  const stored = []
+  const offsets = []
+  writeComplete(1, data, 44, (_fd, buffer, offset, length, position) => {
+    offsets.push(position)
+    const written = Math.min(length, 2)
+    stored.push(...buffer.subarray(offset, offset + written))
+    return written
+  })
+  assert.deepEqual(offsets, [44, 46, 48])
+  assert.deepEqual(stored, [...data])
+  assert.throws(() => writeComplete(1, data, null, () => 0), /no progress/i)
+})

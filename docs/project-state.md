@@ -38,15 +38,20 @@ and keeps raw evidence with calibrated capture flags. Drone's 20 cold and 20
 warm observations all detected signal within one second (p95 174/154 ms). Moment
 and Little Bells measurements expose startup misses for the later baseline.
 Little Bells completed a 30-minute scheduled playback run with no clipping or
-large-change candidates; a paired 128-frame overlap/gap and outstanding quiet
-passage listening remain open. The owner listened to the three representative
-Drone, Little Bells and Moment excerpts and reported good sound. Connected and
+large-change candidates; a paired 128-frame overlap/gap remains open. The owner
+reported good sound in the representative Drone, Little Bells and Moment excerpts
+and no audible problems in the seven indexed Little Bells quiet/transition excerpts. Connected and
 verified saved/airplane-mode Android PCM was observed; emulator stream coverage
 and same-context native warm replay remain open. The S22 Ultra is reachable with
 an earlier installed preview; the owner-device playback receipt remains pending.
 Both source-bound build wrappers and targeted tests/lint passed. Independent Codex
 Standards and Spec reviews and bounded correction reviews through `f26e8f50`
-resolved the supported harness findings. CodeRabbit coverage remains pending.
+resolved the supported harness findings. GitHub Codex review and CodeRabbit
+completed the initial 22-path draft PR #300 range through `bc6fdcc1`. Three
+CodeRabbit harness findings were corrected in `aef03525`; focused tests and
+real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRabbit rejected the correction request
+under its free OSS quota and reported a 42-minute reset. Retry after the reset;
+second-review correction coverage remains open.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. Physical listening/device and complete catalog acceptance remain pending.

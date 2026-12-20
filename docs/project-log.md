@@ -79,7 +79,8 @@ results remained slow. The Little Bells 30-minute scheduled hold recorded
 of complete uninterrupted signal. The later corrected 1 Mbps/150 ms test
 recorded readiness 15.648 s and first digital signal 37.186 s, followed by 5.068 s
 of contiguous capture. The owner reported the three representative excerpts
-sounded good. The seven indexed long-run excerpts await listening. Synthetic
+sounded good, then reported “I don't hear any problems” across the seven indexed
+Little Bells sustained excerpts. The paired render-frame coverage gap remains open. Synthetic
 native tests played Little Bells connected and from a verified pack after an
 airplane-mode restart; late PCM packets and timestamp gaps remain explicit
 limits. Current S22 Ultra ADB read-only preflight identified Android 16 and
@@ -98,6 +99,23 @@ The full harness source/evidence is integrated, with CodeRabbit review and
 baseline work pending. Continue the eight baseline cohorts and freeze the
 priority manifest before any optimization. [Web harness QA](qa/2026-12-20-music-performance-harness.md) ·
 [Native harness QA](qa/2026-12-20-music-performance-native.md)
+
+
+Opened draft [PR #300](https://github.com/dsbowersock/atmoshaper/pull/300) for
+`codex/spec-275`. Hosted Codex found no major issues at `bc6fdcc1`. CodeRabbit's
+explicit full review completed for `0a9c9915..bc6fdcc1`, selecting all 22 changed
+paths, and the trusted review-coverage check passed. Its three supported harness
+findings (partial native PCM/sidecar file writes, repeated station arguments
+colliding with receipts, and aggregate mixer playing despite station-layer
+failure) are corrected at `aef03525`. Focused measurement tests passed 25/25 and
+lint/diff checks passed. The real corrected concurrent workload smoke observed
+both Drone and White noise individually playing, visualizer background motion and
+Clock visible. Its 384-frame overlap and 384-frame gap leave capture completeness
+open; it verifies the layer-state correction only. Hosted Codex completed at `ae26aebe` with no major issues. CodeRabbit rate-limited
+its `bc6fdcc1..ae26aebe` correction review with a 42-minute reset message at
+21:41 UTC; the trusted status reports five uncovered correction paths. Retry
+after reset and verify completion. Baseline work in isolated #278, #279 and
+#280 branches is underway. Shared app source and published media were not changed.
 
 
 ## 2026-12-14 — Clock release closeout
