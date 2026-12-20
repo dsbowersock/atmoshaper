@@ -55,6 +55,22 @@ priority ranking, shared fixes, station optimization cohorts and final catalog
 acceptance. [Parent #275](https://github.com/dsbowersock/atmoshaper/issues/275) ·
 [Ticket map](superpowers/plans/2026-12-20-music-station-performance.md#implementation-tickets)
 
+Started the isolated `codex/spec-275` integration at main `0a9c9915` and
+verified the live GitHub dependency graph. #276 is the initial frontier. The
+first harness demonstration derives 58 web and 57 native entries. Chromium
+records real digital audio at the graph destination, a detector calibration,
+and timing separately from scheduling readiness. Single-attempt smoke results
+for Drone (cold/warm/media-cached first digital signal 166/142/212 ms) and
+Moment (15.211/11.105/10.864 s) are preliminary measurements under concurrent
+host workloads. An unprepared Little Bells smoke at configured 5 Mbps measured
+7.767 s to first digital signal and 2.922 s to readiness. A representative
+30-minute Little Bells capture is running. The owner can participate in listening
+checks and has an S22 available; the Note 8 and Moto X are at the salon. The
+Windows ADB reverse-forward and the physical listening/device receipts are
+pending. These results support the measurement method; the full catalog baseline
+and optimization priorities are still pending.
+
+
 ## 2026-12-14 — Clock release closeout
 
 Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)

@@ -31,7 +31,13 @@ test seams. The specification is published in [GitHub issue #275](https://github
 with `ready-for-agent`. All 24 implementation sub-issues (#276–#299) are published
 with that label and their 39 native dependency edges verified. Work can start with
 [the measurement harness (#276)](https://github.com/dsbowersock/atmoshaper/issues/276).
-Baseline measurement and implementation are pending.
+Implementation has started on `codex/spec-275`, based on main `0a9c9915`.
+The native dependency graph was rechecked: all 24 tickets are open and #276 is
+the sole initial unblocked ticket. Representative Chromium output capture is
+underway. Initial single-attempt digital signal measurements for Drone and
+Moment and real Little Bells audio have been captured; these are harness
+demonstrations. The 30-minute run, native current-source measurement, physical
+listening and full baseline remain in progress. No optimization has started.
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
 
 ## December 14 Clock release closeout
