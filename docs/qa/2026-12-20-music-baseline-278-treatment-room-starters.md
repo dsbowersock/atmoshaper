@@ -67,6 +67,29 @@ The prior harness demonstration under `276/drone-20x20/` measured 20/20 observed
 
 The receipt records 156 page-level requests, 80 media requests, zero observed media cache hits, 13,998,028 transferred bytes (12,813,787 media bytes, including other stations' opportunistic requests), no audio decode or render allocations, sampled peak/retained JS heap of 43,440,608/29,690,620 bytes, peak/retained sampled browser RSS of 1,011,613,696/983,265,280 bytes, observed browser-process CPU 2,890.72 s and renderer task time 664.61 s. These are shared-host measurements inclusive of harness instrumentation. The selected synth has no instrument media.
 
-The raw recorder snapshot reports exactly 636,410,880 available/expected bytes for the captured context. The finalized append stream contains 637,020,160 bytes including later frames; the compressed file's decompressed SHA-256 is `e9fde9a759c26add9bacaded6e5ba2a41310577bb29e08e16bce134a1f9d60f1`, matching the finalized raw bytes. The original-gain clip index `hold/mlab-proof-drone-01-cold-listening/index.json` retains one opening quiet group, 48 timestamp-discontinuity groups (43 clips) and three representative unflagged 12-second clips. Human listening and capture-gap diagnosis remain open. The sustained waveform supports retention of the synthesis approach, with fresh startup distributions, network screens and physical acceptance still pending.
+The raw recorder snapshot reports exactly 636,410,880 available/expected bytes for the captured context. The finalized append stream contains 637,020,160 bytes including later frames; the compressed file's decompressed SHA-256 is `e9fde9a759c26add9bacaded6e5ba2a41310577bb29e08e16bce134a1f9d60f1`, matching the finalized raw bytes. The original-gain clip index `hold/mlab-proof-drone-01-cold-listening/index.json` retains one opening quiet group, 48 timestamp-discontinuity groups (43 clips) and three representative unflagged 12-second clips. Human listening and capture-gap diagnosis remain open. Each of the 48 candidate windows contains exactly one 128-frame overlap and one 128-frame gap; there are zero frame-coordinate mismatches between reporting windows. Every candidate window contains above-threshold signal and no clipped samples. Candidate-window maximum adjacent differences have median 0.001878 and maximum 0.00233426, compared with 0.001891 and 0.00233432 respectively for other audible windows. These waveform observations do not resolve the coverage defect or establish physical output continuity.
+
+Fresh source-bound startup campaign `reference/` used runner `a55ad551` at 25 Mbps/30 ms with 20 independent cold starts and 20 in-session Stop/Play replays, each requesting five seconds of post-onset capture. The last attempts overlapped the checksum-verified NAS transfer of the completed hold, as part of the shared-host workload. The source-bound reference results are:
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observed / attempts | Complete capture / attempts | Within 1 s / attempts |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 167.693 / 174.711 | 216.8 / 247.2 | 20/20 | 16/20 | 20/20 |
+| Warm | 147.739 / 152.831 | 81.8 / 87.7 | 20/20 | 12/20 | 20/20 |
+
+No first signal was left-censored and no clipping or abrupt-change windows occurred in either group. The capture-incomplete attempts preserve the observed candidate startup timing, with 1,408/1,408 cold missing/overlapping frames and 4,864/4,864 warm. All 40 detected signals landed inside both approved timing targets. The source and application-build receipts match, and hardware audibility and continuous capture remain open.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Page requests / media requests | 153 / 80 | 1 / 1 |
+| Media cache hits | 0 | 1 |
+| Total transferred bytes / media bytes | 13,996,321 / 12,813,848 | 0 / 0 |
+| Peak / retained sampled JS heap bytes | 21,612,084 / 17,067,732 | 21,826,304 / 15,984,772 |
+| Peak / retained sampled browser RSS bytes | 944,898,048 / 901,652,480 | 917,536,768 / 906,412,032 |
+| Observed browser CPU seconds | 23.46 | 11.05 |
+| Decode / render calls | 0 / 0 | 0 / 0 |
+
+The separate `cached/` fresh-page/new-context observation produced signal/readiness at 220.774/129.1 ms, complete five-second capture, 79 of 80 page media requests reported cache hits, 243 media bytes transferred and no sample work for the selected synth. This is an incidental page-cache measurement. The selected station itself has no instrument-media cache. With 5 Mbps/75 ms (`network-5/`), first signal was 160.928 ms and UI readiness 758 ms; with 1 Mbps/150 ms (`network-1/`), first signal was 172.071 ms and UI readiness 3,281.3 ms. Both attempts each recorded a paired 128-frame within-window overlap/gap, with 2.657 and 2.323 seconds respectively of contiguous post-onset coverage. Both provide physical-output-independent onset observations ahead of the UI state under throttling. Both raw clips and receipts are retained. Deliberately held metadata is inapplicable for this synthesized station.
+
+The measured timing and lack of clipping, threshold-scale transients or in-session fully quiet windows support retaining Drone's synthesis approach at this stage. The shared-host capture timestamp irregularity remains unresolved, owner listening of the original-gain flagged and representative excerpts is pending, and physical device/browser profiles remain uncovered. Native connected and saved paths are inapplicable.
 
 The remaining station measurements, Android connected and saved playback receipts, and participant listening dispositions are pending.
