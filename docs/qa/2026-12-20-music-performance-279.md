@@ -184,6 +184,14 @@ Startup results use nearest-rank p50/p95 in seconds over available digital thres
 | --- | --- | --- | --- | --- | ---: |
 | 25 Mbps cold (`reference`) | 20 / 18 / 20 | 48.585 / 50.216 | 47.442 / 49.055 | 0 / 0 / 0 | 0 |
 | 25 Mbps warm (`reference`) | 20 / 17 / 20 | 46.32 / 47.69 | 45.172 / 46.492 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached (`cache`) | 2 / 2 / 2 | 41.708 / 47.026 | 40.535 / 45.876 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold (`cache`) | 2 / 2 / 2 | 43.88 / 47.782 | 42.731 / 46.636 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cache`) | 2 / 2 / 2 | 41.805 / 46.001 | 40.651 / 44.853 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 57.196 / 57.196 | 56.051 / 56.051 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 117.506 / 117.506 | 116.351 / 116.351 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 43.55 / 43.55 | 42.387 / 42.387 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 1 / 1 | 55.175 / 55.175 | 54.031 / 54.031 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 0 / 1 | 117.902 / 117.902 | 116.754 / 116.754 | 0 / 0 / 0 | 0 |
 
 Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
 
@@ -191,10 +199,26 @@ Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU sec
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 25 Mbps cold | 220 / 145 / 27 | 16.092 | 34 / 129.828 / 3444.2 | 73 / 484.945 / 39089.4 | 147.46 | 3479.891 / 2169.348 | 26.551 / 15.857 | 0 / 47401.4 / 2.3 |
 | 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 72 / 484.945 / 39294.5 | 122.95 | 3603.789 / 2632.438 | 26.544 / 19.882 | 0 / 45155.3 / 1.2 |
+| 25 Mbps cached | 184 / 109 / 106 | 0 | 34 / 129.828 / 3105.9 | 73 / 484.945 / 34261.2 | 129.08 | 3799.309 / 2819.633 | 26.521 / 14.814 | 0 / 40506.5 / 2.4 |
+| 25 Mbps cache-prime cold | 220 / 145 / 27 | 16.072 | 34 / 129.828 / 3153.6 | 73 / 484.945 / 34769.2 | 132.53 | 3654.871 / 2443.516 | 25.683 / 16.169 | 0 / 42696.3 / 1.8 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 72 / 484.945 / 35012.1 | 112.19 | 3634.141 / 2316.371 | 24.876 / 14.774 | 0 / 40638.7 / 0.8 |
+| 5 Mbps normal | 220 / 145 / 27 | 16.173 | 34 / 129.828 / 2913.5 | 73 / 484.945 / 34757.3 | 156.56 | 3927.742 / 2633.66 | 20.448 / 17.2 | 0 / 56019.7 / 2.1 |
+| 1 Mbps normal | 217 / 142 / 27 | 14.856 | 34 / 129.828 / 2609 | 73 / 484.945 / 34813.6 | 260.17 | 3581.375 / 2321.75 | 21.135 / 15.292 | 0 / 116322.7 / 1.9 |
+| 25 Mbps held index | 190 / 115 / 0 | 16.173 | 34 / 129.828 / 3604.3 | 73 / 484.945 / 34354.4 | 124.92 | 3900.789 / 2297.445 | 29.413 / 14.859 | 139.1 / 42215.5 / 1.8 |
+| 5 Mbps held index | 190 / 115 / 0 | 16.173 | 34 / 129.828 / 2710.7 | 73 / 484.945 / 34762.5 | 148.11 | 3712.379 / 2582.922 | 20.926 / 19.365 | 89.4 / 53911.9 / 2 |
+| 1 Mbps held index | 187 / 112 / 0 | 14.856 | 34 / 129.828 / 3234.3 | 73 / 484.945 / 34517.3 | 251.5 | 3589.586 / 2591.438 | 20.456 / 19.605 | 245.2 / 116480.8 / 2.3 |
 
 Preparation and capture diagnostics.
 
 - 25 Mbps cold. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 1408/1536, clipping/large-change windows 0/0.
 - 25 Mbps warm. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 33 / 33; missing/overlapping frames 768/768, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 33 / 33; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.4 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
 
-All 20 cold and 20 warm starts reached digital threshold, with 18 and 17 complete short post-threshold captures. None met the relevant three-second cold or one-second warm target. Both distributions are dominated by piece activation (median cold 47.401 s, warm 45.155 s), with 73 and 72 offline render observations on every cold and warm attempt respectively. Cold rendered allocation is exactly 508,502,020 bytes per attempt and warm 508,502,016; summed median render interval times are 39.089 and 39.294 s. All cold attempts decoded 136,134,944 bytes across 34 observed calls. All warm attempts reused 33 selected sample URLs and recorded zero native decodes, yet repeat offline rendering persisted. Median sampled peak browser RSS was 3,648,929,792 cold, with observed maximum 3,995,348,992 bytes. No host OOM was observed. These measured repeat activation costs support investigating the two unpublished rendered-group fallbacks while preserving the authored pitch shifts, reverbs, note timing and envelopes. Final priority assignment is part of the full-catalog ranking. Cache/network, extended hold and installed evidence remain in progress.
+All 20 cold and 20 warm starts reached digital threshold, with 18 and 17 complete short post-threshold captures. None met the relevant three-second cold or one-second warm target. Both distributions are dominated by piece activation (median cold 47.401 s, warm 45.155 s), with 73 and 72 offline render observations on every cold and warm attempt respectively. Cold rendered allocation is exactly 508,502,020 bytes per attempt and warm 508,502,016; summed median render interval times are 39.089 and 39.294 s. All cold attempts decoded 136,134,944 bytes across 34 observed calls. All warm attempts reused 33 selected sample URLs and recorded zero native decodes, yet repeat offline rendering persisted. Median sampled peak browser RSS was 3,648,929,792 cold, with observed maximum 3,995,348,992 bytes. No host OOM was observed. Both media-cached reopens (41.708 and 47.026 s) still decoded 34 times and rendered 73 times despite 106/107 page-level media cache hits. The normal 5/1 Mbps starts took 57.196/117.506 s; held-index 25/5/1 Mbps starts took 43.550/55.175/117.902 s. Transfer costs add to repeat offline rendering under constrained bandwidth. These measured repeat activation costs support investigating the two unpublished rendered-group fallbacks while preserving the authored pitch shifts, reverbs, note timing and envelopes. Final priority assignment is part of the full-catalog ranking. Extended hold and installed evidence remain in progress.
