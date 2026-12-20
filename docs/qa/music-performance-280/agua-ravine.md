@@ -6,9 +6,15 @@ Station `generative-fm-agua-ravine`, generator `5.2.0`. See the [cohort inventor
 
 | Campaign and condition | Observed signal / attempts | Complete captures | First signal p50 / p95 (ms) | Ready p50 / p95 (ms) | Signal ≤2s / ≤3s / ≤1s | Left censored |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `agua-ravine-cached` / media-cached | 1/1 | 1 | 27,662.49 / 27,662.49 | 26,596.00 / 26,596.00 | 0 / 0 / 0 | 0 |
+| `agua-ravine-cached` / cold | 1/1 | 0 | 31,619.29 / 31,619.29 | 29,897.10 / 29,897.10 | 0 / 0 / 0 | 0 |
+| `agua-ravine-cached` / warm | 1/1 | 1 | 27,358.27 / 27,358.27 | 26,323.90 / 26,323.90 | 0 / 0 / 0 | 0 |
 | `agua-ravine-hold` / cold | 1/1 | 0 | 28,498.76 / 28,498.76 | 27,296.90 / 27,296.90 | 0 / 0 / 0 | 0 |
 | `agua-ravine-reference` / cold | 20/20 | 16 | 31,368.06 / 46,488.09 | 30,220.50 / 31,003.80 | 0 / 0 / 0 | 0 |
 | `agua-ravine-reference` / warm | 20/20 | 16 | 28,075.87 / 39,757.79 | 27,005.80 / 27,728.40 | 0 / 0 / 0 | 0 |
+| `agua-ravine-unprepared-1` / cold | 1/1 | 1 | 109,075.51 / 109,075.51 | 101,549.70 / 101,549.70 | 0 / 0 / 0 | 0 |
+| `agua-ravine-unprepared-25` / cold | 1/1 | 1 | 28,878.46 / 28,878.46 | 27,954.60 / 27,954.60 | 0 / 0 / 0 | 0 |
+| `agua-ravine-unprepared-5` / cold | 1/1 | 0 | 45,477.80 / 45,477.80 | 40,552.90 / 40,552.90 | 0 / 0 / 0 | 0 |
 
 Readiness and first signal describe separate observations. Percentiles use nearest rank over finite measurements while the attempt denominator includes all failures. Capture completeness has a separate count. All reference attempts are on the shared DAKS host.
 
@@ -18,16 +24,29 @@ The table reports p50 / p95 over available recordings. CPU seconds and peak/reta
 
 | Campaign / condition | Preparation wait / piece activation p50 (ms) | CPU seconds p50 / p95 | Peak / post-Stop RSS p50 (MiB) | Requests / media-cache hits p50 | Network / media transfer p50 (MiB) | Decode count / MiB / ms p50 | Render count / MiB / ms p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `agua-ravine-cached` / media-cached | 0 / 26,560 | 88 / 88 | 3,824 / 3,170 | 203 / 128 | 0.01 / 0.00 | 35 / 148.28 / 3,951 | 58 / 354.58 / 21,458 |
+| `agua-ravine-cached` / cold | 0 / 29,862 | 101 / 101 | 3,316 / 2,857 | 219 / 21 | 18.43 / 17.30 | 35 / 148.28 / 3,399 | 58 / 354.58 / 22,376 |
+| `agua-ravine-cached` / warm | 0 / 26,308 | 78 / 78 | 4,343 / 2,784 | 1 / 1 | 0.00 / 0.00 | 0 / 0.00 / 0 | 57 / 354.58 / 22,250 |
 | `agua-ravine-hold` / cold | 0 / 27,272 | 2,998 / 2,998 | 3,663 / 1,281 | 222 / 26 | 17.91 / 16.78 | 35 / 148.28 / 2,689 | 58 / 354.58 / 19,530 |
 | `agua-ravine-reference` / cold | 0 / 30,181 | 101 / 129 | 3,325 / 2,844 | 219 / 21 | 18.44 / 17.31 | 35 / 148.28 / 3,814 | 58 / 354.58 / 22,590 |
 | `agua-ravine-reference` / warm | 0 / 26,991 | 80 / 97 | 4,310 / 2,546 | 1 / 1 | 0.00 / 0.00 | 0 / 0.00 / 0 | 57 / 354.58 / 22,826 |
+| `agua-ravine-unprepared-1` / cold | 160 / 101,358 | 226 / 226 | 3,275 / 2,614 | 170 / 0 | 14.31 / 13.19 | 35 / 148.28 / 2,946 | 58 / 354.58 / 19,968 |
+| `agua-ravine-unprepared-25` / cold | 84 / 27,842 | 94 / 94 | 3,304 / 2,530 | 189 / 0 | 17.91 / 16.78 | 35 / 148.28 / 3,345 | 58 / 354.58 / 21,143 |
+| `agua-ravine-unprepared-5` / cold | 142 / 40,373 | 124 / 124 | 3,259 / 2,429 | 189 / 0 | 17.91 / 16.78 | 35 / 148.28 / 3,270 | 58 / 354.58 / 21,542 |
 
+- `agua-ravine-cached` / media-cached. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 2. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `agua-ravine-cached` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 2. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `agua-ravine-cached` / warm. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 34 / 34. Tone start/schedule p50 (ms) 0 / 0. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
 - `agua-ravine-hold` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 2. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
-
 - `agua-ravine-reference` / cold. Actual format opus: 20; prewarm used 20/20 preparation records; index release by Play 0/20. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 2. Outcomes completed: 16, capture-incomplete: 4. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
 - `agua-ravine-reference` / warm. Actual format opus: 20; prewarm used 20/20 preparation records; index release by Play 0/20. Sample URL count/cache-hit count p50 34 / 34. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 16, capture-incomplete: 4. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `agua-ravine-unprepared-1` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `agua-ravine-unprepared-25` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 2. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `agua-ravine-unprepared-5` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 34 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
 
 The 20 cold and 20 warm normal-prewarm attempts observed signal and readiness in all cases, with four incomplete 5-second digital holds in each condition. Total missing/overlapping render frames were 1,408 each for cold and 1,536 each for warm; no full-scale or large-adjacent-sample-difference windows occurred. Warm preparation retained a median 34/34 sample URLs and no decode work or transferred media bytes, while rerendering 57 offline renders (354.58 MiB). This supports costly instrument activation as a measurable baseline contribution; cold and warm observed readiness remain far above the startup goal. Some raw signal values follow readiness by tens of seconds, consistent with variable authored phrase timing as a candidate explanation requiring opening-rest listening.
+
+The separate media-cached page observed 128 cache hits out of 129 media requests with only 7,357 bytes transferred page-wide (243 media bytes), no retained decoded sample URL hits, 35 decode events and 58 offline renders. Signal 27.662 s and readiness 26.596 s still miss the target. All three held-index screens observed one held request released by Play with `usedPrewarm=false`. At 25/30 ms, 5/75 ms and 1/150 ms the candidate signal was 28.878 s, 45.478 s and 109.076 s, respectively; observed readiness was 27.955 s, 40.553 s and 101.550 s. All three crossed the digital threshold. The 5 Mbps hold had incomplete render-frame coverage. Normal-prewarm 5 and 1 Mbps comparison remains pending.
 
 ## Thirty-minute digital hold and audio candidates
 
@@ -51,4 +70,4 @@ Guest logcat (`agua-ravine-native-guest-kill-events-stream.log`) provides causal
 
 ## Baseline disposition
 
-Open. Prioritize Agua Ravine for investigation of 27.272 s activation, 58 offline renders and high observed peak RSS (3.58 GiB sampled process RSS sum). The source instrument groups have no hosted rendered equivalents in the current manifest, and the generator supports prerendered piano and vibraphone keys. The 15/30-second reverb tails and phrase scheduling should be preserved in a prepared-sample comparison. The single 30-minute wall-clock run has incomplete digital frame coverage and warrants a repeated hold. Plan a 90-minute concurrent-feature run once the baseline capture and listeners are reconciled. Modern cold/warm distributions confirm 0/20 starts within the approved thresholds; cached and constrained-network observations are in progress. The 2 GiB guest renderer-kill failures increase the priority for preparation-resource investigation; verified saved pack integrity was observed and playback under the constrained guest remains incomplete. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open. Prioritize Agua Ravine for investigation of 27.272 s activation, 58 offline renders and high observed peak RSS (3.58 GiB sampled process RSS sum). The source instrument groups have no hosted rendered equivalents in the current manifest, and the generator supports prerendered piano and vibraphone keys. The 15/30-second reverb tails and phrase scheduling should be preserved in a prepared-sample comparison. The single 30-minute wall-clock run has incomplete digital frame coverage and warrants a repeated hold. Plan a 90-minute concurrent-feature run once the baseline capture and listeners are reconciled. Modern cold/warm distributions confirm 0/20 starts within the approved thresholds; cached and held-index constrained-network observations confirm additional misses. Normal-prewarm constrained profiles are pending. The 2 GiB guest renderer-kill failures increase the priority for preparation-resource investigation; verified saved pack integrity was observed and playback under the constrained guest remains incomplete. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
