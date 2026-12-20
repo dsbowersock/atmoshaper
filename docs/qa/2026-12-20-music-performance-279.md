@@ -40,6 +40,14 @@ Startup results use nearest-rank p50/p95 in seconds over available digital thres
 | --- | --- | --- | --- | --- | ---: |
 | 25 Mbps cold (`reference`) | 20 / 19 / 20 | 2.377 / 3.813 | 2.018 / 2.194 | 3 / 16 / 0 | 0 |
 | 25 Mbps warm (`reference`) | 20 / 17 / 20 | 0.469 / 1.06 | 0.089 / 0.119 | 20 / 20 / 17 | 0 |
+| 25 Mbps cached (`cache`) | 2 / 2 / 2 | 0.951 / 0.974 | 0.495 / 0.511 | 2 / 2 / 2 | 0 |
+| 25 Mbps cache-prime cold (`cache`) | 2 / 1 / 2 | 2.672 / 2.836 | 2.127 / 2.18 | 0 / 2 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cache`) | 2 / 1 / 2 | 0.657 / 1.257 | 0.091 / 0.093 | 2 / 2 / 1 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 13.102 / 13.102 | 11.937 / 11.937 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 59.664 / 59.664 | 59.292 / 59.292 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 3.57 / 3.57 | 2.932 / 2.932 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 0 / 1 | 12.266 / 12.266 | 11.561 / 11.561 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 62.533 / 62.533 | 60.465 / 60.465 | 0 / 0 / 0 | 0 |
 
 Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
 
@@ -47,10 +55,26 @@ Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU sec
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 25 Mbps cold | 209 / 134 / 20 | 16.183 | 24 / 114.857 / 2740.5 | 0 / — / — | 34.98 | 1084.934 / 1046.117 | 21.087 / 17.586 | 0 / 1979.9 / 4.3 |
 | 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.73 | 1060.613 / 1047.219 | 21.79 / 18.46 | 0 / 4.5 / 1.5 |
+| 25 Mbps cached | 183 / 108 / 105 | 0 | 24 / 114.857 / 2937.9 | 0 / — / — | 29.34 | 1365.258 / 1245.465 | 21.466 / 16.256 | 0 / 458.8 / 4.2 |
+| 25 Mbps cache-prime cold | 209 / 134 / 20 | 16.177 | 24 / 114.857 / 2730.7 | 0 / — / — | 34 | 1077.172 / 1045.684 | 20.437 / 18.632 | 0 / 2091 / 4.5 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.78 | 1058.262 / 1031.539 | 21.323 / 19.34 | 0 / 4.8 / 1.3 |
+| 5 Mbps normal | 203 / 128 / 26 | 13.637 | 24 / 114.857 / 2767.2 | 0 / — / — | 53.43 | 1062.484 / 1061.785 | 21.475 / 16.489 | 0 / 11894.3 / 7.9 |
+| 1 Mbps normal | 166 / 91 / 26 | 7.488 | 24 / 114.857 / 2553 | 0 / — / — | 133.43 | 964.66 / 964.168 | 21.089 / 13.894 | 0 / 59252.1 / 5.5 |
+| 25 Mbps held index | 180 / 105 / 0 | 15.699 | 24 / 114.857 / 2441.9 | 0 / — / — | 31.32 | 1035.57 / 1023.168 | 20.88 / 17.384 | 168.1 / 2719 / 4.5 |
+| 5 Mbps held index | 155 / 80 / 0 | 11.265 | 24 / 114.857 / 3028.9 | 0 / — / — | 45.27 | 1005.859 / 1005.859 | 21.235 / 20.336 | 97.1 / 11415.3 / 3.8 |
+| 1 Mbps held index | 137 / 62 / 0 | 7.489 | 24 / 114.857 / 2966.5 | 0 / — / — | 131.43 | 953.66 / 950.867 | 20.371 / 12.927 | 174.2 / 60250.8 / 5 |
 
 Preparation and capture diagnostics.
 
 - 25 Mbps cold. Formats opus (20); prepared-before-Play 20/20, held-index release 0/20; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 512/512, clipping/large-change windows 0/0.
 - 25 Mbps warm. Formats opus (20); prepared-before-Play 20/20, held-index release 0/20; median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 640/640, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (2); prepared-before-Play 2/2, held-index release 0/2; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (2); prepared-before-Play 2/2, held-index release 0/2; median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (2); prepared-before-Play 2/2, held-index release 0/2; median Tone start 0 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1); prepared-before-Play 1/1, held-index release 0/1; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1); prepared-before-Play 1/1, held-index release 0/1; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1); prepared-before-Play 0/1, held-index release 1/1; median Tone start 0.4 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1); prepared-before-Play 0/1, held-index release 1/1; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1); prepared-before-Play 0/1, held-index release 1/1; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 384/384, clipping/large-change windows 0/0.
 
-Sevenths misses the initial modern cold threshold distribution and the one-second warm goal. Readiness itself is often slower than two seconds when cold. Note timing after readiness varies with the authored arpeggio; early warm scheduling is fast. The capture gap/overlap events and slower opening sound require separate listening and quality disposition. Cached-media, constrained connection, extended hold and native measurements are in progress.
+Sevenths misses the initial modern cold threshold distribution and the one-second warm goal. Readiness itself is often slower than two seconds when cold. Note timing after readiness varies with the authored arpeggio; early warm scheduling is fast. The two cached-media reopens reached threshold in under one second. Both five-Mbps observations took over 12 s and the one-Mbps observations took about a minute; the held-index condition further shows incomplete preparation at Play. The frame gap/overlap events and slower opening sound require separate listening and quality disposition. The extended hold and native measurements are in progress.
