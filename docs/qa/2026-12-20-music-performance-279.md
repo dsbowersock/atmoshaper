@@ -31,3 +31,26 @@ Installed `@generative-music/piece-*` package code indicates the following varia
 ## Per-station measurement receipts
 
 The web engineering reference uses Chromium at 1440 × 900 on DAKS and the local Browser QA build `B3hlpYW4BLc82tPPTT1b7` on port 3014, configured CDP network limits 25 Mbps / 30 ms, 5 Mbps / 75 ms, and 1 Mbps / 150 ms. The build-proof source is `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The runner records its own revision, observed build identity and the exact attempt profile separately. The host runs other cohort measurements, including extended browser holds, and these reference runs are therefore shared-host measurements. Short reference campaigns are serialized. All digital threshold times precede physical transducer output and listener classification.
+
+### Sevenths (`generative-fm-sevenths`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations; the attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset and do not certify continuous playback. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`sevenths-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 19 / 20 | 2.377 / 3.813 | 2.018 / 2.194 | 3 / 16 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 17 / 20 | 0.469 / 1.06 | 0.089 / 0.119 | 20 / 20 / 17 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 209 / 134 / 20 | 16.183 | 24 / 114.857 / 2740.5 | 0 / — / — | 34.98 | 1084.934 / 1046.117 | 21.087 / 17.586 | 0 / 1979.9 / 4.3 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.73 | 1060.613 / 1047.219 | 21.79 / 18.46 | 0 / 4.5 / 1.5 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20); prepared-before-Play 20/20, held-index release 0/20; median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 512/512, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20); prepared-before-Play 20/20, held-index release 0/20; median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 640/640, clipping/large-change windows 0/0.
+
+Sevenths misses the initial modern cold threshold distribution and the one-second warm goal. Readiness itself is often slower than two seconds when cold. Note timing after readiness varies with the authored arpeggio; early warm scheduling is fast. The capture gap/overlap events and slower opening sound require separate listening and quality disposition. Cached-media, constrained connection, extended hold and native measurements are in progress.
