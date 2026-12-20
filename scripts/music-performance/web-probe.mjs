@@ -3,8 +3,8 @@ import { createSignalWindow, readSignalFrames } from './signal.mjs'
 /** A silent parallel monitor samples the exact graph sent to WebAudio's device
  * destination. The production connection remains intact. No media replacement,
  * fake AudioContext, carrier interception, or forced activation is involved. */
-export function buildWebProbe({ threshold = 0.0001, raw = false } = {}) {
-  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw })}, ${JSON.stringify(`
+export function buildWebProbe({ threshold = 0.0001, raw = false, rawToken = null } = {}) {
+  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken })}, ${JSON.stringify(`
     ${createSignalWindow.toString()}
     ${readSignalFrames.toString()}
     (${registerCapture.toString()})()
@@ -56,7 +56,7 @@ function registerCapture() {
   globalThis.registerProcessor('atmo-performance-monitor', CaptureProcessor)
 }
 
-function installProbe({ threshold, raw }, workletSource) {
+function installProbe({ threshold, raw, rawToken }, workletSource) {
   const probe = window.__atmoPerformance = {
     timing: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
@@ -123,7 +123,7 @@ function installProbe({ threshold, raw }, workletSource) {
           const bytes = new Uint8Array(pcm.buffer)
           let binary = ''
           for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096))
-          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary) }).catch(error => probe.errors.push(String(error))).finally(() => pendingWrites.delete(write))
+          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary), token: rawToken }).catch(error => probe.errors.push(String(error))).finally(() => pendingWrites.delete(write))
           pendingWrites.add(write)
         }
       }
