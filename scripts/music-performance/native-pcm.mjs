@@ -1,5 +1,5 @@
 import { connect, constants } from 'node:http2'
-import { closeSync, openSync, writeSync } from 'node:fs'
+import { closeSync, ftruncateSync, openSync, writeSync } from 'node:fs'
 import { createSignalWindow, readSignalFrames } from './signal.mjs'
 
 const sampleRate = 48_000
@@ -109,6 +109,16 @@ function wavHeader(bytes) {
   return header
 }
 
+/** Write a complete buffer even when the filesystem accepts a partial write. */
+export function writeComplete(fd, buffer, position = null, write = writeSync) {
+  let offset = 0
+  while (offset < buffer.length) {
+    const written = write(fd, buffer, offset, buffer.length - offset, position === null ? null : position + offset)
+    if (written <= 0) throw Error('PCM write made no progress.')
+    offset += written
+  }
+}
+
 /** Capture Android emulator output (including hardware emulation) through the
  * SDK's local EmulatorController.streamAudio RPC. Packet gaps are retained as
  * candidate capture gaps because this endpoint can block when no audio runs. */
@@ -116,7 +126,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
   const fd = openSync(file, 'wx')
   const timingFile = file.replace(/\.wav$/, '.packets.ndjson')
   const packetFd = openSync(timingFile, 'wx')
-  writeSync(fd, wavHeader(0))
+  writeComplete(fd, wavHeader(0))
   const client = connect(`http://127.0.0.1:${port}`)
   const stream = client.request({
     ':method': 'POST', ':path': '/android.emulation.control.EmulatorController/streamAudio',
@@ -129,6 +139,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     packetTimingFile: timingFile.split(/[\\/]/).at(-1), error: null }
   let window = createSignalWindow(0)
   let previousDuration = 0
+  let persistedTimingBytes = 0
   let closed = false
   const finishWindow = () => {
     if (!window.frames) return
@@ -166,14 +177,16 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     state.lastPacketMicros = packet.timestampMicros
     previousDuration = packetDuration
     const startFrame = state.frames
+    // Account for a packet only when its audio and timestamp receipt are persisted.
+    const timing = Buffer.from(JSON.stringify({ startFrame, frames: count, timestampMicros: packet.timestampMicros, arrivedEpochMs }) + '\n')
+    writeComplete(fd, packet.pcm)
+    writeComplete(packetFd, timing)
+    persistedTimingBytes += timing.length
     readSignalFrames(window, packet.channels, startFrame, threshold)
     if (!state.firstSignal && window.firstAudibleFrame !== null) {
       state.firstSignal = { frame: window.firstAudibleFrame, packetTimestampMicros: packet.timestampMicros,
         packetDurationMicros: packetDuration, frameOffset: window.firstAudibleFrame - startFrame }
     }
-    // A WAV file retains rendered signal samples for review without storing all audio in RAM.
-    writeSync(fd, packet.pcm)
-    writeSync(packetFd, JSON.stringify({ startFrame, frames: count, timestampMicros: packet.timestampMicros, arrivedEpochMs }) + '\n')
     state.frames += count
     state.packets += 1
     if (window.frames >= sampleRate) finishWindow()
@@ -193,10 +206,18 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
       stream.close(constants.NGHTTP2_CANCEL)
       client.destroy()
       finishWindow()
-      const header = wavHeader(state.frames * frameBytes)
-      writeSync(fd, header, 0, header.length, 0)
-      closeSync(fd)
-      closeSync(packetFd)
+      try {
+        const bytes = state.frames * frameBytes
+        // Discard any incomplete packet tail and keep its stream error on the receipt.
+        ftruncateSync(fd, 44 + bytes)
+        ftruncateSync(packetFd, persistedTimingBytes)
+        writeComplete(fd, wavHeader(bytes), 0)
+      } catch (error) {
+        state.error ??= String(error?.message ?? error)
+      } finally {
+        closeSync(fd)
+        closeSync(packetFd)
+      }
       return state
     },
   }
