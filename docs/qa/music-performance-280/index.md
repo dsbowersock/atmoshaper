@@ -8,7 +8,7 @@ The desktop reference is DAKS Intel Core i5-14500, 20 logical CPUs, approximatel
 
 Each pinned individual generator is version `5.2.0` (collection `5.2.2`). The supported web path is `/music`, with Opus, AAC, MP3 and WAV sample-index and download-manifest coverage advertised by the catalog. All nine support native Music connected Opus and Downloads verified Opus. Actual selected format and transfer are measured separately. Instrument alternatives are listed in runtime preference order. Hosted groups follow the deployed catalog's source-index rollout and explicit hosted rendered entries.
 
-| Stable station ID | Requested sample groups | Catalog hosted groups | Generator scheduling or effects relevant to baseline listening |
+| Stable station ID | Requested sample groups | Catalog preferred hosted groups | Generator scheduling or effects relevant to baseline listening |
 | --- | --- | --- | --- |
 | `generative-fm-agua-ravine` | `agua-ravine__vsco2-piano-mf` / `vsco2-piano-mf`, `agua-ravine__vcsl-vibraphone-soft-mallets-mp` / `vcsl-vibraphone-soft-mallets-mp` | Both source groups | Piano phrases may contain varying numbers of notes, repeated after 3–8 seconds; vibraphone pairs after 20–60 seconds before the next attack. The prerender paths use 15-second and 30-second reverbs. |
 | `generative-fm-buttafingers` | `vcsl-wine-glasses-slow`, `buttafingers__vcsl-claves` / `vcsl-claves` | Both source groups | Swelling wine-glass tones (3-second attack/release), pitch shading, bouncing clave strikes and feedback delay. |
@@ -21,6 +21,24 @@ Each pinned individual generator is version `5.2.0` (collection `5.2.2`). The su
 | `generative-fm-return-to-form` | `return-to-form__vsco2-piano-mf` / `vsco2-piano-mf` | Source piano | Prerenderable piano, repeated timed patterns and feedback delay. |
 
 These scheduling observations identify possible sources of intentional musical pauses and transients. Specific captured events remain open until assessed against listening and the corresponding source/control context.
+
+## Public metadata coverage
+
+On December 20, 2026, all 36 sample indexes and 36 corresponding manifests returned successful public GET responses and parsed. For each station, the same group/note counts were present across WAV, Opus, AAC and MP3. Raw public metadata, checksum and payload byte receipts are under `public-format-metadata/`; format availability and manifest sizes are distinct from the bytes observed during playback or installed-pack verification. The WAV manifest explicitly identifies the rendered asset entries.
+
+| Station | Actual groups and note/file count | WAV rendered asset entries | WAV payload bytes | Opus payload bytes | AAC payload bytes | MP3 payload bytes |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `generative-fm-agua-ravine` | `vsco2-piano-mf` (23), `vcsl-vibraphone-soft-mallets-mp` (11) | 0 | 107,865,404 | 4,788,720 | 5,362,069 | 7,089,308 |
+| `generative-fm-buttafingers` | `vcsl-wine-glasses-slow` (4), `vcsl-claves` (6) | 0 | 19,737,146 | 1,242,463 | 931,918 | 1,238,848 |
+| `generative-fm-expand-collapse` | `vsco2-piano-mf` (23) | 0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| `generative-fm-little-bells` | `vsco2-glock` (6), `little-bells__vsco2-glock` (10) | 10 | 19,417,432 | 1,201,099 | 1,081,638 | 1,778,694 |
+| `generative-fm-no-refrain` | `vsco2-piano-mf` (23), `no-refrain__vsco2-piano-mf` (12) | 12 | 127,063,228 | 6,018,061 | 6,727,990 | 8,832,660 |
+| `generative-fm-oxalis-1` | `vsco2-piano-mf` (23), `vsco2-glock` (6) | 0 | 96,720,688 | 4,100,439 | 4,566,000 | 6,072,614 |
+| `generative-fm-pinwheels` | `vsco2-piano-mf` (23) | 0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| `generative-fm-remembering` | `vsco2-piano-mf` (23) | 0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| `generative-fm-return-to-form` | `vsco2-piano-mf` (23) | 0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+
+These metadata receipts confirm source-only delivery for Agua Ravine, Buttafingers, Expand/Collapse, Oxalis 1, Pinwheels, Remembering and Return to Form. Little Bells and No Refrain also have their exact rendered groups and original source groups. The matching piano-group payload sizes for four stations establish equivalent manifest size, with sample byte identity and reuse remaining separate investigation items.
 
 ## Acceptance coverage
 
