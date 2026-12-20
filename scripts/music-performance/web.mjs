@@ -11,7 +11,7 @@ import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
-import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload } from './provenance.mjs'
+import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
 
 const profile = {
   '25': { mbps: 25, latencyMs: 30 },
@@ -99,6 +99,7 @@ async function sampleBrowserProcesses() {
 async function openPage(context, name, station) {
   const page = await context.newPage()
   page.on('pageerror', error => browserErrors.push(String(error)))
+  const documentGuard = createMeasurementDocumentGuard()
   const rawToken = values.raw ? randomUUID() : null
   let authorizePcm
   const authorization = new Promise(resolve => { authorizePcm = resolve })
@@ -132,6 +133,7 @@ async function openPage(context, name, station) {
     // Navigation-time probe output may arrive before build verification. No host
     // file write is authorized until the served build is independently verified.
     if (!await authorization || !verifyPcmSource(source, page, origin.origin)) throw Error('Unverified PCM recording source.')
+    documentGuard.assert(payload.documentId)
     const { contextId, fileFrameOffset, frames } = payload
     const path = checkedPcmDestination(output, name, contextId)
     if (fileFrameOffset !== (pcmOffsets.get(contextId) ?? 0)) throw Error('PCM frame order mismatch.')
@@ -141,6 +143,8 @@ async function openPage(context, name, station) {
     return pending
   })
   const cdp = await context.newCDPSession(page)
+  await cdp.send('Page.enable')
+  cdp.on('Page.frameNavigated', ({ frame }) => { if (!frame.parentId) documentGuard.noteNavigation() })
   await cdp.send('Network.enable')
   await cdp.send('Network.emulateNetworkConditions', {
     offline: false, latency: network.latencyMs,
@@ -170,16 +174,26 @@ async function openPage(context, name, station) {
   await sampleResources()
   let provenance
   try {
+    const beforeNavigation = documentGuard.navigationCount
     const response = await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded', timeout: setupTimeoutMs })
     if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
     provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
+    const documentId = await page.evaluate(() => window.__atmoPerformance?.documentId)
+    documentGuard.verify(documentId, beforeNavigation)
+    provenance.measuredDocumentId = documentId
     authorizePcm(true)
   } catch (error) {
     authorizePcm(false)
     throw error
   }
   await sampleResources()
-  return { page, requests, samples, sampleResources, unprepared, provenance, async rawEvidence(contexts) {
+  return { page, requests, samples, unprepared, provenance,
+    assertDocument: documentGuard.assert,
+    async sampleResources() {
+      documentGuard.assert()
+      await sampleResources()
+      documentGuard.assert()
+    }, async rawEvidence(contexts) {
     if (!values.raw) return []
     await Promise.allSettled([...pcmWrites.values()])
     return Promise.all(contexts.map(async context => {
@@ -231,7 +245,9 @@ async function observeHold(session, afterAt, holdSeconds) {
 
 async function captureRun(session, station, condition, name, play) {
   const { page, requests, samples } = session
-  const before = await page.evaluate(() => ({ at: performance.now(), windowCount: window.__atmoPerformance.windows.length, controlCount: window.__atmoPerformance.controls.length }))
+  session.assertDocument()
+  const before = await page.evaluate(() => ({ documentId: window.__atmoPerformance.documentId, at: performance.now(), windowCount: window.__atmoPerformance.windows.length, controlCount: window.__atmoPerformance.controls.length }))
+  session.assertDocument(before.documentId)
   const requestStart = condition === 'warm' ? requests.length : 0
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
@@ -261,6 +277,7 @@ async function captureRun(session, station, condition, name, play) {
   } catch (caught) {
     error = String(caught)
   }
+  session.assertDocument()
   const stationObservationEndedAt = stationHold?.observedEndAt ?? await page.evaluate(() => performance.now())
   let stoppedAt = null
   if (await player.getByRole('button', { name: 'Stop', exact: true }).isVisible()) {
@@ -270,6 +287,7 @@ async function captureRun(session, station, condition, name, play) {
   }
   await session.sampleResources()
   const probe = await page.evaluate(() => window.__atmoPerformance.snapshot())
+  session.assertDocument(probe.documentId)
   const input = probe.controls.slice(before.controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))
   const playAt = input?.observedAt ?? null
   const windows = probe.windows.slice(before.windowCount)

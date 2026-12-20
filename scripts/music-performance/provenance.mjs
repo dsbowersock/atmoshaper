@@ -67,3 +67,27 @@ export function validatePcmPayload(payload, token) {
   if (bytes.length !== frames * 8) throw Error('PCM byte length mismatch.')
   return bytes
 }
+
+/** Bind measurement to one verified main-frame document. CDP reports full
+ * document navigation separately from history/hash navigation. Never reuse the
+ * original build attribution after a replacement document commits. */
+export function createMeasurementDocumentGuard() {
+  let navigationCount = 0
+  let verified = null
+  return {
+    get navigationCount() { return navigationCount },
+    noteNavigation() { navigationCount += 1 },
+    verify(documentId, beforeNavigation) {
+      if (verified || typeof documentId !== 'string' || !documentId || navigationCount !== beforeNavigation + 1) {
+        throw Error('Cannot establish the verified document identity.')
+      }
+      verified = { documentId, navigationCount }
+    },
+    assert(documentId) {
+      if (!verified || navigationCount !== verified.navigationCount ||
+          (arguments.length > 0 && documentId !== verified.documentId)) {
+        throw Error('The verified document was replaced or is unavailable.')
+      }
+    },
+  }
+}
