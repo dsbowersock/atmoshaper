@@ -1,5 +1,39 @@
 # AtmoShaper Project State
 
+## December 20 music station performance review
+
+The owner approved an individual audit of the full music catalog while preserving
+its live generative composition and musical character. The catalog comprises 57
+Generative.fm stations and the web-only synthesized Drone, giving 58 web and 57
+native Android entries. The review covers web,
+native Android connected and downloaded playback, and sustained audio under
+concurrent Clock, visualizer and Atmosphere mixer use. Startup is measured through
+the first audible music as well as station readiness. Station changes should keep
+the current station playing until its replacement is ready, then crossfade. A
+failed replacement leaves the current music playing with a retry option. The
+owner approved a 2-second cold startup goal (95% within 3 seconds), 1-second warm
+startup, 30-minute tests for every station, 90-minute stress tests for selected
+stations, automated audio analysis and human listening. Review older and newer
+devices, prepare expensive instrument effects ahead of playback, and bound
+intelligent caching to device and connection constraints. Acceptance will cover
+controlled 25, 5 and 1 Mbps connections, prioritizing audio stability
+under constrained conditions. Existing downloads retain integrity and
+compatibility while targeting the same startup times. Reuse identical samples,
+compare compression and formats, and use a smooth sequential fade when a device
+cannot sustain overlap. Latest selection wins; playback controls use responsive
+gain ramps. The owner approved before-and-after startup and resource benchmarks,
+disposition of audio discontinuities, interruption testing, pending station
+progress and cancel, optional compatible download updates, documented
+compatibility guidance, and a full baseline followed by shared fixes and
+prioritized station improvements with regression coverage. All 30 design decisions
+are agreed. The owner confirmed the existing Music browser and native player/download
+test seams. The specification is published in [GitHub issue #275](https://github.com/dsbowersock/atmoshaper/issues/275)
+with `ready-for-agent`. All 24 implementation sub-issues (#276–#299) are published
+with that label and their 39 native dependency edges verified. Work can start with
+[the measurement harness (#276)](https://github.com/dsbowersock/atmoshaper/issues/276).
+Baseline measurement and implementation are pending.
+[Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
+
 ## December 14 Clock release closeout
 
 [PR #262](https://github.com/dsbowersock/atmoshaper/pull/262) is live on [AtmoShaper Clock](https://www.atmoshaper.com/clock). GitHub closed #247 and all 14 sub-issues as completed. The [current acceptance record](releases/current.json) binds the catalog, scoped device exceptions, review, and deployment evidence. [Integrated closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)

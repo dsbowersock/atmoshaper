@@ -1,5 +1,60 @@
 # AtmoShaper Project Log
 
+## 2026-12-20 — Music station performance review
+
+The owner approved full-catalog music station review, preservation of each
+station's generative character, browser and native Android connected/downloaded
+coverage, and sustained playback testing under realistic concurrent feature use.
+The station handoff should retain current music until the next station is ready
+and fade into it smoothly. Playback startup will measure first audible music and
+station readiness separately. Initial source inspection identified browser-time
+prerendering, cache retention, gain transitions and separate native delivery as
+investigation candidates. [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md)
+
+The owner approved the 2-second cold startup goal with 95% within 3 seconds,
+1-second warm startup, a 30-minute review for every station, and 90-minute stress
+tests for selected demanding stations. Quality acceptance combines automated
+signal analysis and human listening. Device coverage includes older and newer
+Android, desktop and iPhone Safari where available. Prepare expensive instrument
+effects ahead of time while preserving live composition, use memory- and
+connection-aware caching, and retain current music when a replacement fails.
+The detailed delivery and acceptance decisions are still open.
+
+The owner approved controlled 25, 5 and 1 Mbps testing, stable playback as the
+priority on constrained devices, equivalent startup goals for downloaded stations
+with preserved integrity and compatibility, identical-sample reuse, and
+individual format/compression listening comparisons. Low-memory handoffs may
+fade sequentially. Superseded station requests are cancelled where practical,
+and responsive volume, mute, pause and stop transitions use smooth gain ramps.
+
+The owner approved before-and-after startup and resource benchmarks, full
+classification of audio discontinuities, platform interruption testing, separate
+pending station progress and cancellation, optional compatible download updates,
+individual compatibility evidence and a catalog-first optimization sequence with
+regression coverage. All 30 design decisions are agreed. The executable catalog
+and native eligibility check confirm 57 Generative.fm entries plus the web-only
+synthesized Drone, so the complete audit covers 58 web and 57 native entries.
+The [implementation plan](superpowers/plans/2026-12-20-music-station-performance.md)
+records the measurement method and work sequence, and the [proposed architecture
+decision](decisions/0007-music-station-preparation-and-handoff.md) records the
+prerendering and continuous handoff approach. Baseline measurements and runtime
+implementation remain pending.
+
+The owner confirmed testing through the existing Music browser journey and
+installed Android player/download journeys, backed by their media fixtures,
+real-audio measurement and physical-device listening. Published the synthesized
+49-story specification in [GitHub issue #275](https://github.com/dsbowersock/atmoshaper/issues/275).
+Readback verified the complete body and `ready-for-agent` label.
+[Specification](superpowers/specs/2026-12-20-music-station-performance.md)
+
+The owner approved the 24-ticket breakdown and its dependencies. Published all
+24 issues (#276–#299), attached them as native sub-issues of #275, and verified
+all 24 `ready-for-agent` labels and all 39 native blocking edges. The approved
+sequence begins with #276, followed by parallel baseline batches, consolidated
+priority ranking, shared fixes, station optimization cohorts and final catalog
+acceptance. [Parent #275](https://github.com/dsbowersock/atmoshaper/issues/275) ·
+[Ticket map](superpowers/plans/2026-12-20-music-station-performance.md#implementation-tickets)
+
 ## 2026-12-14 — Clock release closeout
 
 Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)
