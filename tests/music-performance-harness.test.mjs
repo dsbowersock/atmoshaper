@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createSignalWindow, readSignalFrames } from '../scripts/music-performance/signal.mjs'
+
+test('signal capture distinguishes silence, quiet music and damaged controls across frame boundaries', () => {
+  const window = createSignalWindow(0)
+  readSignalFrames(window, [new Float32Array(480)], 0, 0.0001)
+  assert.equal(window.firstAudibleFrame, null)
+  const clean = Float32Array.from({ length: 480 }, (_, i) => 0.01 * Math.sin(i / 48 * 2 * Math.PI))
+  readSignalFrames(window, [clean], 480, 0.0001)
+  assert.equal(window.firstAudibleFrame, 481)
+  assert.ok(window.peak < 0.011)
+  assert.ok(window.maxDelta < 0.002)
+  assert.equal(window.clippedSamples, 0)
+  readSignalFrames(window, [Float32Array.of(1, -1)], 960, 0.0001)
+  assert.equal(window.peak, 1)
+  assert.equal(window.maxDelta, 2)
+  assert.equal(window.clippedSamples, 2)
+  assert.equal(window.frames, 962)
+})
+
+import { stationInventory } from '../scripts/music-performance/catalog.mjs'
+
+test('performance inventory covers the actual web and native player catalogs', () => {
+  const stations = stationInventory()
+  assert.equal(stations.length, 58)
+  assert.equal(stations.filter(station => station.nativeAndroid).length, 57)
+  assert.equal(new Set(stations.map(station => station.id)).size, 58)
+  assert.ok(stations.every(station => station.category && station.generatorVersion))
+  assert.ok(stations.filter(station => station.nativeAndroid).every(station => station.downloadManifests.opus))
+  assert.deepEqual(stations.filter(station => !station.nativeAndroid).map(station => station.id), ['mlab-proof-drone'])
+})
+
+import { summarizeSignal, summarizeStartup } from '../scripts/music-performance/report.mjs'
+
+test('summary counts missing capture frames, sustained silence and independent threshold candidates', () => {
+  const row = (startFrame, overrides = {}) => ({ startFrame, frames: 100, sampleRate: 1000, contextId: 0, peak: .01, maxDelta: .001, clippedSamples: 0, aboveThresholdFrames: 80, ...overrides })
+  const summary = summarizeSignal([row(0), row(100, { aboveThresholdFrames: 0, peak: 0 }), row(250, { aboveThresholdFrames: 0, peak: 0 }), row(350, { maxDelta: .8, clippedSamples: 2 })])
+  assert.equal(summary.capturedSeconds, .4)
+  assert.equal(summary.missingFrames, 50)
+  assert.equal(summary.clippingCandidates.length, 1)
+  assert.equal(summary.abruptChangeCandidates.length, 1)
+  assert.equal(summary.silentWindows.length, 2)
+})
+
+test('startup percentiles retain missing and failed attempts in the success denominator', () => {
+  const attempts = [{ firstSignalMs: 1000, readinessMs: 900, outcome: 'completed' }, { firstSignalMs: 3001, readinessMs: 2000, leftCensored: true, outcome: 'completed' }, { firstSignalMs: null, outcome: 'failed' }]
+  assert.deepEqual(summarizeStartup(attempts), { attempts: 3, signalCount: 2, completed: 2, p50Ms: 1000, p95Ms: 3001, within3s: 1, within1s: 1, leftCensored: 1, readyCount: 2, p50ReadinessMs: 900, p95ReadinessMs: 2000 })
+})
+
+import { summarizeResources } from '../scripts/music-performance/report.mjs'
+
+test('resource summary preserves actual sampled heap, process RSS and CPU intervals', () => {
+  const row = (heap, task, processes) => ({ JSHeapUsedSize: heap, TaskDuration: task, browserProcesses: processes })
+  const process = (id, cpuTime, rssBytes) => ({ id, cpuTime, rssBytes })
+  const summary = summarizeResources([
+    row(10, 1, [process(1, 2, 50), process(2, 5, 60)]),
+    row(30, 3, [process(1, 3, 75), process(2, 6, 65)]),
+    row(15, 5, [process(1, 4, 55), process(3, 2, 40)]),
+  ])
+  assert.deepEqual(summary, {
+    peakSampledJsHeapBytes: 30, retainedSampledJsHeapBytes: 15,
+    rendererTaskSeconds: 4, peakSampledBrowserRssBytes: 140, retainedSampledBrowserRssBytes: 95,
+    observedBrowserCpuSeconds: 3,
+  })
+})

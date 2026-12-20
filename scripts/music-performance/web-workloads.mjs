@@ -1,0 +1,75 @@
+import { expect } from '@playwright/test'
+import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const toolbar = page => page.getByTestId('music-player-toolbar')
+const state = page => page.evaluate(() => ({
+  at: performance.now(),
+  player: document.querySelector('[data-testid="music-player-toolbar"]')?.textContent,
+  playbackState: document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state'),
+}))
+
+async function closeNotice(page) {
+  const notice = page.getByTestId('music-interruption-notice')
+  if (await notice.isVisible()) await notice.getByRole('button', { name: 'Close' }).click()
+}
+
+/** The mixer owns ordinary playback when enabled. Add the measured station as
+ * its foundation so generated music and noise actually coexist, then open the
+ * visualizer and display its moving background and Clock. */
+export async function startConcurrentWorkload(page, station) {
+  await closeNotice(page)
+  await page.getByRole('group', { name: 'Station category' }).getByRole('button', { name: 'Atmosphere', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Current Mix controls' })
+  await page.getByRole('button', { name: 'Add White noise', exact: true }).click()
+  await dialog.waitFor()
+  await dialog.getByRole('button', { name: 'Close Current Mix' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+  await page.getByRole('tab', { name: 'Atmosphere stations' }).click()
+  await page.getByRole('button', { name: `Add ${station.title} station`, exact: true }).click()
+  if (!await dialog.isVisible()) await page.getByRole('button', { name: 'Open Current Mix' }).click()
+  await dialog.waitFor()
+  await expect(dialog).toContainText(station.title)
+  await expect(dialog).toContainText('White noise')
+  const layers = await dialog.innerText()
+  await dialog.getByRole('button', { name: 'Play Atmosphere', exact: true }).click()
+  await expect(toolbar(page)).toHaveAttribute('data-playback-state', 'playing', { timeout: 120_000 })
+  const playingMix = await state(page)
+  if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Close Current Mix' }).click()
+  await closeNotice(page)
+  await toolbar(page).getByRole('link', { name: 'Background', exact: true }).click()
+  await expect(page.getByLabel('Music visualizer')).toBeVisible()
+  const backgroundDialog = page.getByRole('dialog', { name: 'Background' })
+  await backgroundDialog.waitFor()
+  await centerCarouselItem(page, 'static-gradient', 'Next background')
+  await backgroundDialog.getByRole('button', { name: /^(Select|Selected) In Transition background$/ }).click()
+  await backgroundDialog.waitFor({ state: 'hidden' })
+  const background = page.getByTestId('chimer-premium-background')
+  await expect(background).toHaveAttribute('data-background-id', 'static-gradient')
+  await page.getByRole('button', { name: 'Clock', exact: true }).click()
+  const clock = page.getByRole('switch', { name: /^Show clock:/ })
+  if (!await clock.isChecked()) await clock.click()
+  await expect(page.getByTestId('running-current-time')).toBeVisible()
+  await page.getByRole('button', { name: 'Close Clock panel' }).click()
+  return {
+    type: 'station-in-mixer-plus-visualizer-clock', stationId: station.id, layers,
+    playingMix, visualizer: await state(page), backgroundId: 'static-gradient',
+    backgroundMotion: await background.getAttribute('data-background-motion'), clockVisible: true,
+  }
+}
+
+/** Exercise existing user controls, preserving real switching timing and the
+ * continuous mixed waveform for later inspection of handoff gaps. */
+export async function repeatSwitches(page, count) {
+  const observations = []
+  await closeNotice(page)
+  for (let index = 0; index < count; index += 1) {
+    const control = index % 2 === 0 ? 'Next station' : 'Previous station'
+    const before = await state(page)
+    await toolbar(page).getByRole('button', { name: control, exact: true }).click()
+    await expect(toolbar(page)).toHaveAttribute('data-playback-state', 'playing', { timeout: 120_000 })
+    await delay(3000)
+    observations.push({ control, before, after: await state(page) })
+  }
+  return observations
+}

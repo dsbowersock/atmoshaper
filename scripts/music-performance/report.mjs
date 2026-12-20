@@ -1,0 +1,62 @@
+/** Record candidates with render-frame locations; quiet windows and large
+ * adjacent differences require listening context before classifying defects. */
+export function summarizeSignal(windows) {
+  const previousByContext = new Map()
+  let capturedSeconds = 0
+  let missingFrames = 0
+  const clippingCandidates = []
+  const abruptChangeCandidates = []
+  const silentWindows = []
+  for (const row of windows) {
+    const previous = previousByContext.get(row.contextId)
+    if (previous) missingFrames += Math.max(0, row.startFrame - previous.startFrame - previous.frames)
+    previousByContext.set(row.contextId, row)
+    capturedSeconds += row.frames / row.sampleRate
+    const location = { contextId: row.contextId, startFrame: row.startFrame, contextTimeSeconds: row.startFrame / row.sampleRate }
+    if (row.clippedSamples) clippingCandidates.push({ ...location, clippedSamples: row.clippedSamples })
+    if (row.maxDelta >= 0.25) abruptChangeCandidates.push({ ...location, maxDelta: row.maxDelta })
+    if (!row.aboveThresholdFrames) silentWindows.push(location)
+  }
+  return { capturedSeconds, missingFrames, clippingCandidates, abruptChangeCandidates, silentWindows }
+}
+
+/** Nearest-rank values describe successful signal observations. Failures and
+ * unavailable observations remain in the attempt denominator. */
+export function summarizeStartup(runs) {
+  const times = runs.map(run => run.firstSignalMs).filter(Number.isFinite).sort((a,b) => a-b)
+  const readiness = runs.map(run => run.readinessMs).filter(Number.isFinite).sort((a,b) => a-b)
+  const percentile = (values, p) => values.length ? values[Math.ceil(values.length * p) - 1] : null
+  return {
+    attempts: runs.length, signalCount: times.length, completed: runs.filter(run => run.outcome === 'completed').length,
+    p50Ms: percentile(times, .5), p95Ms: percentile(times, .95),
+    leftCensored: runs.filter(run => run.leftCensored).length, readyCount: readiness.length,
+    p50ReadinessMs: percentile(readiness, .5), p95ReadinessMs: percentile(readiness, .95), within3s: times.filter(time => time <= 3000).length,
+    within1s: times.filter(time => time <= 1000).length,
+  }
+}
+
+/** The sampled process total is a lower bound on CPU used during observable
+ * PID lifetimes; exited processes contribute their recorded interval. RSS is
+ * the sum of available process samples and can double-count shared pages. */
+export function summarizeResources(samples) {
+  const heapValues = samples.map(row => row.JSHeapUsedSize).filter(Number.isFinite)
+  const cpuRanges = new Map()
+  const rssValues = samples.map(row => {
+    const available = row.browserProcesses.map(proc => proc.rssBytes).filter(Number.isFinite)
+    for (const { id, cpuTime } of row.browserProcesses) {
+      const previous = cpuRanges.get(id)
+      cpuRanges.set(id, { first: previous?.first ?? cpuTime, last: cpuTime })
+    }
+    return available.length ? available.reduce((sum, value) => sum + value, 0) : null
+  })
+  const rss = rssValues.filter(Number.isFinite)
+  const taskSeconds = samples.at(-1)?.TaskDuration - samples[0]?.TaskDuration
+  return {
+    peakSampledJsHeapBytes: heapValues.length ? Math.max(...heapValues) : null,
+    retainedSampledJsHeapBytes: samples.at(-1)?.JSHeapUsedSize ?? null,
+    rendererTaskSeconds: Number.isFinite(taskSeconds) ? taskSeconds : null,
+    peakSampledBrowserRssBytes: rss.length ? Math.max(...rss) : null,
+    retainedSampledBrowserRssBytes: rssValues.at(-1) ?? null,
+    observedBrowserCpuSeconds: [...cpuRanges.values()].reduce((sum, range) => sum + Math.max(0, range.last - range.first), 0),
+  }
+}
