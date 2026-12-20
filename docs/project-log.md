@@ -163,9 +163,11 @@ boundary in the Browser QA raw PCM binding. Local correction `a69c71a7` confines
 raw destination creation to the campaign directory and verified main frame,
 authorizes the measurement probe and waits for served build verification before
 writing, and validates context/frame and byte-length metadata. Focused tests
-passed 26/26 and lint passed. The real authorized capture smoke is queued under
-the reference lock and a new correction-range review will be requested after
-verification. Existing completed recordings retain their exact earlier runner
+passed 26/26 and lint passed. The authorized Drone smoke subsequently matched the served build
+`B3hlpYW4BLc82tPPTT1b7`, wrote exactly 2,544,640 expected PCM bytes and had
+zero probe errors. The measured signal began at 187.360 ms; the paired 128-frame
+overlap/gap leaves the hold capture incomplete. The smoke verifies the corrected
+write path, not continuous playback. Request a bounded correction-range review. Existing completed recordings retain their exact earlier runner
 identity; all future campaigns adopt this corrected harness at their next safe
 boundary. No application playback runtime or media mutation occurred.
 

@@ -54,7 +54,9 @@ real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRab
 range after its free OSS quota reset, confirmed all three initial issues addressed,
 and the trusted coverage check passed. Its additional raw recorder host-write
 boundary finding was corrected locally at `a69c71a7`; 26 focused tests and lint
-passed. Actual smoke and review of this final boundary delta remain pending.
+passed. The actual authorized Drone capture wrote exactly 2,544,640 bytes with zero
+probe errors. Capture continuity remains open (paired 128-frame anomaly);
+review of this final boundary delta remains pending.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
