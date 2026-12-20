@@ -57,8 +57,9 @@ function registerCapture() {
 }
 
 function installProbe({ threshold, raw, rawToken }, workletSource) {
+  const documentId = crypto.randomUUID()
   const probe = window.__atmoPerformance = {
-    timing: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
+    documentId, timing: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
   const pendingWrites = new Set()
   Object.defineProperty(probe, 'snapshot', { value: async () => {
@@ -123,7 +124,7 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
           const bytes = new Uint8Array(pcm.buffer)
           let binary = ''
           for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096))
-          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary), token: rawToken }).catch(error => probe.errors.push(String(error))).finally(() => pendingWrites.delete(write))
+          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary), token: rawToken, documentId }).catch(error => probe.errors.push(String(error))).finally(() => pendingWrites.delete(write))
           pendingWrites.add(write)
         }
       }
