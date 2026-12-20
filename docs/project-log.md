@@ -154,6 +154,22 @@ all four browser QA lanes, aggregate `qa`, and both Android jobs passed on
 The cohort reports remain in progress and no optimization has started.
 
 
+After the free OSS quota reset, CodeRabbit completed the eight-path
+`bc6fdcc1..ae26aebe` range. Its three initial findings were all marked addressed;
+trusted [review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/50688689332)
+and [aggregate QA](https://github.com/dsbowersock/atmoshaper/actions/runs/50683676202)
+passed. The correction review also identified a concrete host-file-write
+boundary in the Browser QA raw PCM binding. Local correction `a69c71a7` confines
+raw destination creation to the campaign directory and verified main frame,
+authorizes the measurement probe and waits for served build verification before
+writing, and validates context/frame and byte-length metadata. Focused tests
+passed 26/26 and lint passed. The real authorized capture smoke is queued under
+the reference lock and a new correction-range review will be requested after
+verification. Existing completed recordings retain their exact earlier runner
+identity; all future campaigns adopt this corrected harness at their next safe
+boundary. No application playback runtime or media mutation occurred.
+
+
 ## 2026-12-14 — Clock release closeout
 
 Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)

@@ -50,9 +50,11 @@ Standards and Spec reviews and bounded correction reviews through `f26e8f50`
 resolved the supported harness findings. GitHub Codex review and CodeRabbit
 completed the initial 22-path draft PR #300 range through `bc6fdcc1`. Three
 CodeRabbit harness findings were corrected in `aef03525`; focused tests and
-real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRabbit rejected the correction request
-under its free OSS quota and reported a 42-minute reset. Retry after the reset;
-second-review correction coverage remains open.
+real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRabbit completed the eight-path correction
+range after its free OSS quota reset, confirmed all three initial issues addressed,
+and the trusted coverage check passed. Its additional raw recorder host-write
+boundary finding was corrected locally at `a69c71a7`; 26 focused tests and lint
+passed. Actual smoke and review of this final boundary delta remain pending.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
