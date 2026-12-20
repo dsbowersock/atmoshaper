@@ -167,7 +167,9 @@ passed 26/26 and lint passed. The authorized Drone smoke subsequently matched th
 `B3hlpYW4BLc82tPPTT1b7`, wrote exactly 2,544,640 expected PCM bytes and had
 zero probe errors. The measured signal began at 187.360 ms; the paired 128-frame
 overlap/gap leaves the hold capture incomplete. The smoke verifies the corrected
-write path, not continuous playback. Request a bounded correction-range review. Existing completed recordings retain their exact earlier runner
+write path; the incomplete hold remains explicit. Pushed `30713e3a` and requested
+CodeRabbit and hosted Codex review. CodeRabbit reported a 24-minute free OSS
+quota reset at 22:59 UTC. Retry the exact correction range after reset. Existing completed recordings retain their exact earlier runner
 identity; all future campaigns adopt this corrected harness at their next safe
 boundary. No application playback runtime or media mutation occurred.
 
