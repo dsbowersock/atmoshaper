@@ -129,6 +129,46 @@ requires removing the task-owned NAS directory and generated local evidence copi
 after the full campaign and acceptance are complete, retaining compact measurement
 receipts and the reviewed dispositions.
 
+The first three baseline cohorts (#278, #280 and #279) run in isolated branches.
+They share the verified local Browser QA build from `28077e97`, retain each runner
+revision, and serialize short reference campaigns and synthetic native access.
+The full Drone (web-only), Agua Ravine and Sevenths scheduled holds completed.
+The captures have paired render-frame overlap/gap candidates and no clipping or
+large adjacent-delta flags. Drone's corrected 20/20 reference detected all starts
+within a second (cold/warm p95 174.711/152.831 ms, complete capture 16/12).
+Sevenths' cold p95 was 3.813 s with 16/20 within 3 s; warm p95 1.060 s with
+17/20 within 1 s. Agua Ravine's browser hold reached readiness 27.297 s and first
+signal 28.499 s. Its 58 offline renders allocated 354.58 MiB. The 2 GiB API 36
+synthetic device repeatedly killed the WebView renderer with guest low-memory
+pressure (connected, verified downloaded cold, saved replay prime). The saved
+pack hash/size and airplane-mode flags were preserved. This is evidence for the
+constrained guest profile. A separately measured 4 GiB synthetic run is queued.
+All recorded long-hold originals and indexed listening excerpts are checksum-verified
+on the dedicated audit NAS location, with original receipt paths preserved.
+The owner reviewed the three Drone, four Agua Ravine and four Sevenths
+shortlisted excerpts and reported no audible problems in each set. The cohort
+branches record the exact clip names and the limited listening scope; other
+candidate coverage and device dispositions remain open. Hosted code quality,
+all four browser QA lanes, aggregate `qa`, and both Android jobs passed on
+`ae26aebe`. CodeRabbit correction coverage remains the outstanding review gate.
+The cohort reports remain in progress and no optimization has started.
+
+
+After the free OSS quota reset, CodeRabbit completed the eight-path
+`bc6fdcc1..ae26aebe` range. Its three initial findings were all marked addressed;
+trusted [review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/50688689332)
+and [aggregate QA](https://github.com/dsbowersock/atmoshaper/actions/runs/50683676202)
+passed. The correction review also identified a concrete host-file-write
+boundary in the Browser QA raw PCM binding. Local correction `a69c71a7` confines
+raw destination creation to the campaign directory and verified main frame,
+authorizes the measurement probe and waits for served build verification before
+writing, and validates context/frame and byte-length metadata. Focused tests
+passed 26/26 and lint passed. The real authorized capture smoke is queued under
+the reference lock and a new correction-range review will be requested after
+verification. Existing completed recordings retain their exact earlier runner
+identity; all future campaigns adopt this corrected harness at their next safe
+boundary. No application playback runtime or media mutation occurred.
+
 
 ## 2026-12-14 — Clock release closeout
 

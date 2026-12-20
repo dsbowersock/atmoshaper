@@ -50,12 +50,22 @@ Standards and Spec reviews and bounded correction reviews through `f26e8f50`
 resolved the supported harness findings. GitHub Codex review and CodeRabbit
 completed the initial 22-path draft PR #300 range through `bc6fdcc1`. Three
 CodeRabbit harness findings were corrected in `aef03525`; focused tests and
-real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRabbit rejected the correction request
-under its free OSS quota and reported a 42-minute reset. Retry after the reset;
-second-review correction coverage remains open.
+real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRabbit completed the eight-path correction
+range after its free OSS quota reset, confirmed all three initial issues addressed,
+and the trusted coverage check passed. Its additional raw recorder host-write
+boundary finding was corrected locally at `a69c71a7`; 26 focused tests and lint
+passed. Actual smoke and review of this final boundary delta remain pending.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. Physical listening/device and complete catalog acceptance remain pending.
+results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
+have produced individual 30-minute scheduled browser captures; all three have
+unresolved paired render-frame discontinuities. The owner reported no problems
+in the selected clips for all three stations. Source-bound Drone and Sevenths
+20 cold/20 warm comparisons are recorded on their cohort branches. Agua Ravine
+on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
+in connected and downloaded playback and during replay priming. A larger-memory
+fixture comparison remains pending. No shared or station optimization has begun.
+Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
 

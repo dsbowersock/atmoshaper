@@ -183,3 +183,25 @@ test('concurrent workload requires each named layer to be playing, including the
   assert.deepEqual(requiredMixLayerStates([noise], expected), [null, 'playing'])
   assert.deepEqual(requiredMixLayerStates([noise, { ...station, state: 'playing' }], expected), ['playing', 'playing'])
 })
+
+import { checkedPcmDestination, verifyPcmSource, validatePcmPayload } from '../scripts/music-performance/provenance.mjs'
+
+test('raw recorder accepts only the measured top-level page and its authorized PCM probe', () => {
+  const origin = 'http://127.0.0.1:3014'
+  const frame = { url: () => `${origin}/music` }
+  const page = { mainFrame: () => frame }
+  assert.equal(verifyPcmSource({ page, frame }, page, origin), true)
+  assert.equal(verifyPcmSource({ page, frame: { url: () => `${origin}/music` } }, page, origin), false)
+  frame.url = () => 'https://example.com/'
+  assert.equal(verifyPcmSource({ page, frame }, page, origin), false)
+  const bytes = Buffer.alloc(16, 7)
+  const payload = { contextId: 0, fileFrameOffset: 0, frames: 2, pcm: bytes.toString('base64'), token: 'fixture-probe' }
+  assert.deepEqual(validatePcmPayload(payload, 'fixture-probe'), bytes)
+  assert.throws(() => validatePcmPayload({ ...payload, token: 'other' }, 'fixture-probe'), /probe/i)
+  assert.throws(() => validatePcmPayload({ ...payload, contextId: '../outside' }, 'fixture-probe'), /frame|context/i)
+  assert.throws(() => validatePcmPayload({ ...payload, frames: -1 }, 'fixture-probe'), /frame/i)
+  assert.throws(() => validatePcmPayload({ ...payload, pcm: 'AAAA' }, 'fixture-probe'), /byte/i)
+  assert.equal(checkedPcmDestination('/tmp/campaign', 'drone-01', 3), '/tmp/campaign/drone-01-context-3.f32le')
+  assert.throws(() => checkedPcmDestination('/tmp/campaign', 'drone-01', '../outside'), /context/i)
+  assert.throws(() => checkedPcmDestination('/tmp/campaign', '../outside', 3), /campaign/i)
+})
