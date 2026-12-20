@@ -64,3 +64,43 @@ test('resource summary preserves actual sampled heap, process RSS and CPU interv
     observedBrowserCpuSeconds: 3,
   })
 })
+
+import { evaluateCapture } from '../scripts/music-performance/report.mjs'
+import { makeRunDirectory, readServedBuildId, bindBuildProof } from '../scripts/music-performance/provenance.mjs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+test('a playback run requires observed readiness, a first signal and complete render-frame coverage', () => {
+  const first = { contextId: 0, sampleRate: 1000, startFrame: 0, frames: 100, firstAudibleFrame: 20, clockOffsetMs: 0 }
+  const following = { ...first, startFrame: 100, firstAudibleFrame: 100 }
+  const run = { playAt: 0, readinessAt: 10, firstSignal: first, holdSeconds: .15, observationEndAt: 180, windows: [first, following], probeErrors: [] }
+  assert.equal(evaluateCapture(run).outcome, 'completed')
+  assert.equal(evaluateCapture({ ...run, firstSignal: null }).outcome, 'no-signal')
+  assert.equal(evaluateCapture({ ...run, readinessAt: null }).outcome, 'readiness-unobserved')
+  assert.equal(evaluateCapture({ ...run, windows: [first, { ...following, startFrame: 110 }] }).outcome, 'capture-incomplete')
+  assert.equal(evaluateCapture({ ...run, windows: [first] }).outcome, 'capture-incomplete')
+  assert.equal(evaluateCapture({ ...run, observationEndAt: 100 }).outcome, 'capture-incomplete')
+  assert.equal(evaluateCapture({ ...run, probeErrors: ['worklet failure'] }).outcome, 'capture-incomplete')
+  assert.equal(evaluateCapture({ ...run, prePlaySignal: true }).outcome, 'capture-incomplete')
+})
+
+test('simultaneous campaign allocation allows exactly one writer', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'music-performance-test-'))
+  try {
+    const path = join(root, 'nested', 'campaign')
+    const results = await Promise.allSettled([makeRunDirectory(path), makeRunDirectory(path)])
+    assert.equal(results.filter(result => result.status === 'fulfilled').length, 1)
+    assert.equal(results.filter(result => result.status === 'rejected').length, 1)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test('served Next build identity is verified independently of a claimed source revision', () => {
+  const html = String.raw`<script>self.__next_f.push([1,"0:{\"b\":\"fixture-build\"}"])</script>`
+  assert.equal(readServedBuildId(html), 'fixture-build')
+  assert.throws(() => readServedBuildId('<html>fixture-build</html>'), /build/i)
+  assert.throws(() => bindBuildProof('different-build', 'fixture-build', null), /build/i)
+  assert.deepEqual(bindBuildProof('fixture-build', 'fixture-build', null), { servedBuildId: 'fixture-build', provenSourceRevision: null })
+  assert.deepEqual(bindBuildProof('fixture-build', 'fixture-build', { buildId: 'fixture-build', sourceRevision: 'a'.repeat(40), cleanSource: true }), { servedBuildId: 'fixture-build', provenSourceRevision: 'a'.repeat(40) })
+  assert.equal(bindBuildProof('fixture-build', 'fixture-build', { buildId: 'fixture-build', sourceRevision: 'a'.repeat(40), cleanSource: false }).provenSourceRevision, null)
+})

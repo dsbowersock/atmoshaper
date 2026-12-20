@@ -60,3 +60,27 @@ export function summarizeResources(samples) {
     observedBrowserCpuSeconds: [...cpuRanges.values()].reduce((sum, range) => sum + Math.max(0, range.last - range.first), 0),
   }
 }
+
+/** A successful hold has a real Play input, separate readiness, a digital
+ * threshold crossing and contiguous render frames over the requested interval.
+ * The worklet clock measures the hold independently of UI/Node timers. */
+export function evaluateCapture({ playAt, readinessAt, firstSignal, holdSeconds, observationEndAt, windows, probeErrors, prePlaySignal = false }) {
+  if (!Number.isFinite(playAt)) return { outcome: 'input-unobserved' }
+  if (!Number.isFinite(readinessAt)) return { outcome: 'readiness-unobserved' }
+  if (prePlaySignal || probeErrors.length || !windows.length) return { outcome: 'capture-incomplete' }
+  if (!firstSignal) return { outcome: 'no-signal' }
+  const firstFrame = firstSignal.firstAudibleFrame
+  const requiredFrame = firstFrame + Math.ceil(holdSeconds * firstSignal.sampleRate)
+  const firstAt = firstFrame * 1000 / firstSignal.sampleRate + firstSignal.clockOffsetMs
+  const observedHoldSeconds = Math.max(0, (observationEndAt - firstAt) / 1000)
+  let contiguousUntil = firstFrame
+  for (const row of windows) {
+    if (row.contextId !== firstSignal.contextId || row.startFrame + row.frames <= contiguousUntil) continue
+    if (row.startFrame > contiguousUntil) break
+    contiguousUntil = row.startFrame + row.frames
+    if (contiguousUntil >= requiredFrame) break
+  }
+  const capturedHoldSeconds = (contiguousUntil - firstFrame) / firstSignal.sampleRate
+  const outcome = contiguousUntil >= requiredFrame && observedHoldSeconds >= holdSeconds ? 'completed' : 'capture-incomplete'
+  return { outcome, capturedHoldSeconds, observedHoldSeconds }
+}

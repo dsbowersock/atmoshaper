@@ -58,6 +58,15 @@ function installProbe({ threshold, raw }, workletSource) {
   const probe = window.__atmoPerformance = {
     timing: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
+  const pendingWrites = new Set()
+  Object.defineProperty(probe, 'snapshot', { value: async () => {
+    // Capture the frame counts and the corresponding pending disk writes in
+    // the same browser task, so later render windows cannot overtake the proof.
+    const value = structuredClone(probe)
+    await Promise.allSettled([...pendingWrites])
+    value.errors = [...probe.errors]
+    return value
+  } })
   document.addEventListener('click', event => {
     const button = event.target instanceof Element && event.target.closest('button')
     const label = button && (button.getAttribute('aria-label') || button.textContent || '').trim()
@@ -112,7 +121,8 @@ function installProbe({ threshold, raw }, workletSource) {
           const bytes = new Uint8Array(pcm.buffer)
           let binary = ''
           for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096))
-          window.__atmoWritePCM({ ...result, pcm: btoa(binary) }).catch(error => probe.errors.push(String(error)))
+          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary) }).catch(error => probe.errors.push(String(error))).finally(() => pendingWrites.delete(write))
+          pendingWrites.add(write)
         }
       }
       monitor.onprocessorerror = () => probe.errors.push('AudioWorklet processor error')

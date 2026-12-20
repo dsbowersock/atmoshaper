@@ -1,15 +1,16 @@
 import { chromium } from 'playwright'
 import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
 import { execFileSync } from 'node:child_process'
-import { mkdir, writeFile, appendFile, readFile, access } from 'node:fs/promises'
+import { writeFile, appendFile, readFile, stat } from 'node:fs/promises'
 import { platform, release, arch, cpus, totalmem } from 'node:os'
 import { resolve, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
-import { summarizeSignal, summarizeStartup, summarizeResources } from './report.mjs'
+import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
+import { makeRunDirectory, readServedBuildId, bindBuildProof } from './provenance.mjs'
 
 const profile = {
   '25': { mbps: 25, latencyMs: 30 },
@@ -22,6 +23,8 @@ const { values } = parseArgs({ options: {
   attempts: { type: 'string', default: '20' },
   seconds: { type: 'string', default: '5' },
   'first-signal-wait': { type: 'string', default: '45' },
+  'setup-timeout': { type: 'string', default: '180' },
+  'startup-timeout': { type: 'string', default: '120' },
   bandwidth: { type: 'string', default: '25' },
   'host-workload': { type: 'string', default: 'Host processes uncontrolled; record overlapping workloads separately.' },
   output: { type: 'string', default: 'test-results/music-performance' },
@@ -35,8 +38,7 @@ const { values } = parseArgs({ options: {
 } })
 const stations = stationInventory()
 const output = resolve(values.output)
-if (!values.inventory && await access(join(output, 'profile.json')).then(() => true, () => false)) throw Error('Use a fresh output directory for every campaign.')
-await mkdir(output, { recursive: true })
+await makeRunDirectory(output)
 await writeFile(join(output, 'catalog.json'), JSON.stringify({
   webCount: stations.length, nativeCount: stations.filter(station => station.nativeAndroid).length, stations,
 }, null, 2))
@@ -47,6 +49,9 @@ const selected = values.station ? values.station.map(id => stations.find(station
 const attempts = Number(values.attempts)
 const seconds = Number(values.seconds)
 const firstSignalWait = Number(values['first-signal-wait'])
+const setupTimeoutMs = Number(values['setup-timeout']) * 1000
+const startupTimeoutMs = Number(values['startup-timeout']) * 1000
+if (![setupTimeoutMs, startupTimeoutMs].every(value => Number.isFinite(value) && value > 0)) throw Error('Setup and startup timeout must be positive seconds.')
 const network = profile[values.bandwidth]
 const switches = Number(values.switches)
 if (!Number.isInteger(switches) || switches < 0) throw Error('Switch count must be a nonnegative integer.')
@@ -56,11 +61,14 @@ if (!Number.isInteger(attempts) || attempts < 1 || !Number.isFinite(seconds) || 
 const threshold = 0.0001
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
 const localBuildId = await readFile(new URL('../../.next/BUILD_ID', import.meta.url), 'utf8').then(value => value.trim(), () => null)
+const buildProof = await readFile(new URL('../../.next/music-performance-build-proof.json', import.meta.url), 'utf8').then(JSON.parse, () => null)
+if (!localBuildId) throw Error('Build the isolated browser-QA artifact before measuring it.')
+const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim()
 const browser = await chromium.launch({ headless: !values.headed, args: ['--no-sandbox'] })
 const metadata = {
-  revision, localBuildId, browserVersion: browser.version(), viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
+  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
-  audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
+  audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, setupTimeoutMs, startupTimeoutMs, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
   limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.'],
 }
 await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
@@ -110,9 +118,13 @@ async function openPage(context, name, station) {
     })
   }
   const pcmWrites = new Map()
-  if (values.raw) await page.exposeBinding('__atmoWritePCM', (_, { contextId, pcm }) => {
+  const pcmOffsets = new Map()
+  if (values.raw) await page.exposeBinding('__atmoWritePCM', (_, { contextId, pcm, fileFrameOffset, frames }) => {
     const path = join(output, `${name}-context-${contextId}.f32le`)
-    const pending = (pcmWrites.get(path) ?? Promise.resolve()).then(() => appendFile(path, Buffer.from(pcm, 'base64')))
+    const bytes = Buffer.from(pcm, 'base64')
+    if (fileFrameOffset !== (pcmOffsets.get(contextId) ?? 0) || bytes.length !== frames * 8) throw Error('PCM frame order or byte length mismatch.')
+    pcmOffsets.set(contextId, fileFrameOffset + frames)
+    const pending = (pcmWrites.get(path) ?? Promise.resolve()).then(() => appendFile(path, bytes))
     pcmWrites.set(path, pending)
     return pending
   })
@@ -144,22 +156,58 @@ async function openPage(context, name, station) {
     samples.push({ observedAt: new Date().toISOString(), browserProcesses: await sampleBrowserProcesses(), ...Object.fromEntries(metrics.filter(row => ['Timestamp','TaskDuration','ScriptDuration','JSHeapUsedSize','JSHeapTotalSize','Nodes','Documents'].includes(row.name)).map(row => [row.name, row.value])) })
   }
   await sampleResources()
-  await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded' })
+  const response = await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded', timeout: setupTimeoutMs })
+  if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
+  const provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
   await sampleResources()
-  return { page, requests, samples, sampleResources, unprepared, async close() {
+  return { page, requests, samples, sampleResources, unprepared, provenance, async rawEvidence(contexts) {
+    if (!values.raw) return []
+    await Promise.allSettled([...pcmWrites.values()])
+    return Promise.all(contexts.map(async context => {
+      const path = join(output, `${name}-context-${context.id}.f32le`)
+      const bytes = await stat(path).then(value => value.size, () => 0)
+      return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: bytes, file: path }
+    }))
+  }, async close() {
     releaseIndex?.()
     await page.close()
-    await Promise.all(pcmWrites.values())
+    await Promise.allSettled([...pcmWrites.values()])
   } }
 }
 
 async function selectStation(page, station) {
   const region = page.getByRole('region', { name: 'Atmosphere audio stations' })
-  await region.waitFor()
-  await page.waitForFunction(() => document.querySelector('[data-music-storage-status]')?.getAttribute('data-music-storage-status') === 'available', null, { timeout: 30_000 })
+  await region.waitFor({ timeout: setupTimeoutMs })
+  await page.waitForFunction(() => document.querySelector('[data-music-storage-status]')?.getAttribute('data-music-storage-status') === 'available', null, { timeout: setupTimeoutMs })
   await page.getByRole('group', { name: 'Station category' }).getByRole('button', { name: station.category, exact: true }).click()
   await centerCarouselItem(page, station.id, 'Next station')
   return page.getByRole('button', { name: `Play ${station.title}`, exact: true })
+}
+
+/** Observe a digital onset independently of readiness, then hold a full
+ * post-onset interval. A suspended or broken capture has a bounded deadline. */
+async function observeHold(session, afterAt, holdSeconds) {
+  if (!Number.isFinite(afterAt)) return null
+  const { page } = session
+  const deadline = Date.now() + firstSignalWait * 1000
+  let result
+  do {
+    await session.sampleResources()
+    result = await page.evaluate(({ start, requiredSeconds }) => {
+      const windows = window.__atmoPerformance.windows
+      const signal = windows.find(row => row.firstAudibleFrame !== null && row.firstAudibleFrame * 1000 / row.sampleRate + row.clockOffsetMs >= start)
+      const now = performance.now()
+      if (!signal) return { observedEndAt: now, signal: null, complete: false, timedOut: false }
+      const firstAt = signal.firstAudibleFrame * 1000 / signal.sampleRate + signal.clockOffsetMs
+      const endFrame = signal.firstAudibleFrame + Math.ceil(requiredSeconds * signal.sampleRate)
+      const last = windows.findLast(row => row.contextId === signal.contextId)
+      const complete = now >= firstAt + requiredSeconds * 1000 && last.startFrame + last.frames >= endFrame
+      const timedOut = now > firstAt + requiredSeconds * 1000 + 5000
+      return { observedEndAt: now, signal, complete, timedOut }
+    }, { start: afterAt, requiredSeconds: holdSeconds })
+    if (result.complete || result.timedOut || (!result.signal && Date.now() >= deadline)) return result
+    await delay(1000)
+  } while (true)
 }
 
 async function captureRun(session, station, condition, name, play) {
@@ -168,13 +216,14 @@ async function captureRun(session, station, condition, name, play) {
   const requestStart = condition === 'warm' ? requests.length : 0
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
-  let outcome = 'completed', error = null, readinessObservedAt = null, stationObservationEndedAt = null, workload = null, switchObservations = []
+  let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
+  const stationHoldSeconds = values.concurrent ? 3 : seconds
   const player = page.getByTestId('music-player-toolbar')
   try {
     if (values.unprepared && condition === 'cold') await play.press('Enter')
-    else await play.click({ timeout: 30_000 })
+    else await play.click({ timeout: setupTimeoutMs })
     let readyDone = false, readyError = null
-    const ready = page.waitForFunction(() => document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state') === 'playing', null, { timeout: 120_000 })
+    const ready = page.waitForFunction(() => document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state') === 'playing', null, { timeout: startupTimeoutMs })
       .catch(caught => { readyError = caught }).finally(() => { readyDone = true })
     while (!readyDone) {
       await session.sampleResources()
@@ -183,31 +232,17 @@ async function captureRun(session, station, condition, name, play) {
     await ready
     if (readyError) throw readyError
     readinessObservedAt = await page.evaluate(() => performance.now())
-    const minimumEnd = Date.now() + seconds * 1000
-    const signalDeadline = Date.now() + firstSignalWait * 1000
-    const hasSignal = () => page.evaluate(({ windowCount, controlCount }) => {
-      const probe = window.__atmoPerformance
-      const play = probe.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))
-      return Boolean(play && probe.windows.slice(windowCount).some(row => row.firstAudibleFrame !== null && row.firstAudibleFrame * 1000 / row.sampleRate + row.clockOffsetMs >= play.observedAt))
-    }, before)
-    // Wait independently for a digital threshold crossing, including authored
-    // opening rests, instead of truncating cold starts at the minimum hold.
-    do {
-      await session.sampleResources()
-      await delay(1000)
-    } while (Date.now() < minimumEnd || (Date.now() < signalDeadline && !await hasSignal()))
-    // Workload starts after a distinct station-only interval.
-    stationObservationEndedAt = await page.evaluate(() => performance.now())
-    if (switches) switchObservations = await repeatSwitches(page, switches)
-    if (values.concurrent) {
+    const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
+    stationHold = await observeHold(session, playAt, stationHoldSeconds)
+    if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches)
+    if (stationHold?.complete && values.concurrent) {
       workload = await startConcurrentWorkload(page, station)
-      const workloadEnd = Date.now() + seconds * 1000
-      do { await session.sampleResources(); await delay(1000) } while (Date.now() < workloadEnd)
+      workloadHold = await observeHold(session, workload.visualizer.at, seconds)
     }
   } catch (caught) {
-    outcome = 'failed'; error = String(caught)
+    error = String(caught)
   }
-  stationObservationEndedAt ??= await page.evaluate(() => performance.now())
+  const stationObservationEndedAt = stationHold?.observedEndAt ?? await page.evaluate(() => performance.now())
   let stoppedAt = null
   if (await player.getByRole('button', { name: 'Stop', exact: true }).isVisible()) {
     await player.getByRole('button', { name: 'Stop', exact: true }).click()
@@ -215,7 +250,7 @@ async function captureRun(session, station, condition, name, play) {
     await delay(1500)
   }
   await session.sampleResources()
-  const probe = await page.evaluate(() => window.__atmoPerformance)
+  const probe = await page.evaluate(() => window.__atmoPerformance.snapshot())
   const input = probe.controls.slice(before.controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))
   const playAt = input?.observedAt ?? null
   const windows = probe.windows.slice(before.windowCount)
@@ -225,22 +260,37 @@ async function captureRun(session, station, condition, name, play) {
     return observed >= playAt && observed <= stationObservationEndedAt
   })
   const firstSignalAt = signal ? signal.firstAudibleFrame * 1000 / signal.sampleRate + signal.clockOffsetMs : null
+  const prePlay = playAt !== null && probe.windows.findLast(row => {
+    const endedAt = (row.startFrame + row.frames) * 1000 / row.sampleRate + row.clockOffsetMs
+    return endedAt <= playAt && endedAt >= playAt - 200
+  })
+  const prePlaySignal = Boolean(prePlay && prePlay.aboveThresholdFrames > 0)
+  const signalContext = signal && probe.contexts.find(row => row.id === signal.contextId)
+  const leftCensored = Boolean(signal && (signalContext?.attachedAt > playAt || signal.firstAudibleFrame === windows.find(row => row.contextId === signal.contextId)?.startFrame))
   const readyEvent = probe.controls.slice(before.controlCount).find(control => control.label === 'state:playing')
   readinessObservedAt = readyEvent?.observedAt ?? readinessObservedAt
+  const rawEvidence = await session.rawEvidence(probe.contexts)
+  const probeErrors = [...probe.errors]
+  if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
+  const capture = evaluateCapture({ playAt, readinessAt: readinessObservedAt, firstSignal: signal, holdSeconds: stationHoldSeconds, observationEndAt: stationObservationEndedAt, windows, probeErrors, prePlaySignal })
+  const workloadCapture = workload ? evaluateCapture({ playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt, windows, probeErrors }) : null
+  const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
   const rows = requests.slice(requestStart)
   const media = rows.filter(row => row.media)
   const preparation = probe.timing.findLast(timing => timing.stationId === station.id && timing.observedAt >= playAt) ?? null
   const report = {
     stationId: station.id, condition, outcome, error, playAt, stoppedAt, workload, switchObservations,
-    sourceRevision: revision, localBuildId, userAgent: await page.evaluate(() => navigator.userAgent),
-    signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt,
-    firstSignalMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
+    claimedRunnerRevision: revision, ...session.provenance, userAgent: await page.evaluate(() => navigator.userAgent),
+    signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
+    rawFirstThresholdMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
+    firstSignalMs: playAt !== null && firstSignalAt !== null && !prePlaySignal ? firstSignalAt - playAt : null,
+    prePlaySignal,
     readinessMs: playAt !== null && readinessObservedAt !== null ? readinessObservedAt - playAt : null,
     controls: probe.controls.slice(before.controlCount),
     scheduledReadinessMs: playAt !== null && preparation ? preparation.observedAt - playAt : null,
     readinessObservedAt, preparation, threshold,
     firstSignalClockSource: signal?.clockSource ?? null,
-    leftCensored: Boolean(signal && signal.firstAudibleFrame === windows.find(row => row.contextId === signal.contextId)?.startFrame),
+    leftCensored,
     captureContexts: probe.contexts, captureWindowCount: windows.length,
     signal: summarizeSignal(windows),
     capturedFrames: windows.reduce((sum, reading) => sum + reading.frames, 0),
@@ -250,9 +300,9 @@ async function captureRun(session, station, condition, name, play) {
     network: { requests: rows.length, mediaRequests: media.length, mediaCacheHits: media.filter(row => row.cache).length, transferredBytes: rows.reduce((sum,row) => sum + (row.transferredBytes ?? 0), 0), mediaTransferredBytes: media.reduce((sum,row) => sum + (row.transferredBytes ?? 0), 0), unfinishedRequests: rows.filter(row => row.transferredBytes === undefined && !row.failed).length },
     decode: probe.decoding.filter(row => row.startedAt >= (condition === 'warm' ? before.at : 0)),
     render: probe.rendering.filter(row => row.startedAt >= (condition === 'warm' ? before.at : 0)),
-    resources: samples.slice(startSample), resourceSummary: summarizeResources(samples.slice(startSample)), probeErrors: probe.errors, browserErrors: browserErrors.splice(0),
+    resources: samples.slice(startSample), resourceSummary: summarizeResources(samples.slice(startSample)), probeErrors, browserErrors: browserErrors.splice(0),
     unprepared: session.unprepared,
-    signalStatus: signal ? 'observed-digital-threshold' : 'not-observed-within-capture',
+    signalStatus: prePlaySignal ? 'preexisting-digital-signal' : signal ? 'observed-digital-threshold' : 'not-observed-within-capture',
     listenerDisposition: 'open',
   }
   await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2))
@@ -265,7 +315,7 @@ async function captureRun(session, station, condition, name, play) {
 /** Persist every attempted condition even when setup or capture fails. A cold
  * failure cannot establish that a later run has a fully prepared warm context. */
 async function failedReceipt(station, name, condition, error) {
-  const report = { stationId: station.id, condition, outcome: 'failed', firstSignalMs: null, readinessMs: null, error: String(error), listenerDisposition: 'open' }
+  const report = { stationId: station.id, condition, outcome: 'failed', claimedRunnerRevision: revision, expectedLocalBuildId: localBuildId, servedBuildId: null, provenSourceRevision: null, firstSignalMs: null, readinessMs: null, error: String(error), listenerDisposition: 'open' }
   await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report))
   return report
@@ -293,14 +343,14 @@ try {
         cold.push(coldResult)
         if (values.condition !== 'cold') {
           warm.push(await measureCondition(station, `${prefix}-warm`, 'warm', async () => {
-            if (coldResult.outcome !== 'completed') throw Error('Cold playback did not complete; no established warm session.')
+            if (!Number.isFinite(coldResult.readinessMs) || !Number.isFinite(coldResult.stoppedAt)) throw Error('Cold playback did not reach observed readiness and Stop; no established warm session.')
             return captureRun(session, station, 'warm', `${prefix}-warm`, session.page.getByTestId('music-player-toolbar').getByRole('button', { name: 'Play', exact: true }))
           }))
         }
         if (session) await session.close()
         if (values.condition === 'all') {
           cached.push(await measureCondition(station, `${prefix}-cached`, 'media-cached', async () => {
-            if (coldResult.outcome !== 'completed') throw Error('Cold playback did not complete; no established cached-media session.')
+            if (!Number.isFinite(coldResult.readinessMs)) throw Error('Cold playback did not reach observed readiness; no established cached-media session.')
             const cachedSession = await openPage(context, `${prefix}-cached`, station)
             try { return await captureRun(cachedSession, station, 'media-cached', `${prefix}-cached`, await selectStation(cachedSession.page, station)) }
             finally { await cachedSession.close() }

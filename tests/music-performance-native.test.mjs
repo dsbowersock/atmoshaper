@@ -36,3 +36,121 @@ test('PCM registration is accepted only for the selected AVD, serial and port', 
   assert.throws(() => selectEmulatorRegistration(registration, { avd: 'music-fixture', serial: 'emulator-5556', port: 8558 }), /does not match/)
   assert.throws(() => selectEmulatorRegistration(registration, { avd: 'music-fixture', serial: 'emulator-5558', port: 8559 }), /does not match/)
 })
+
+import { assessPcmCoverage } from '../scripts/music-performance/native-pcm.mjs'
+
+test('complete PCM evidence requires pre-Play attachment, uninterrupted timestamp coverage and full packets', () => {
+  const signal = { sampleRate: 48000, frames: 96000, firstPacketMicros: 999000, firstPacketDurationMicros: 500,
+    firstSignal: { frame: 48000, packetTimestampMicros: 2000000, packetDurationMicros: 10000 }, packetGaps: [], error: null, incompletePacketBytes: 0 }
+  const input = { dispatchedEpochMs: 1000, returnedEpochMs: 1010 }
+  assert.equal(assessPcmCoverage(signal, input, 1).complete, true)
+  assert.equal(assessPcmCoverage({ ...signal, firstPacketMicros: 1100000 }, input, 1).complete, false)
+  for (const gapMicros of [-60000, 60000]) {
+    assert.equal(assessPcmCoverage({ ...signal, packetGaps: [{ atFrame: 500, gapMicros }] }, input, 1).complete, false)
+  }
+  assert.equal(assessPcmCoverage({ ...signal, incompletePacketBytes: 2 }, input, 1).complete, false)
+  assert.equal(assessPcmCoverage({ ...signal, frames: 95999 }, input, 1).complete, false)
+  assert.equal(assessPcmCoverage(signal, { dispatchedEpochMs: 2500, returnedEpochMs: 2510 }, 1).complete, false)
+})
+
+test('audio stream reader exposes incomplete gRPC framing when capture ends', () => {
+  const consume = readAudioPackets(() => assert.fail('Incomplete packet must not be emitted'))
+  consume(Buffer.from([0, 0, 0, 0, 8, 0x10]))
+  assert.equal(consume.pendingBytes(), 6)
+})
+
+import { parseNativeResourceSample, summarizeNativeResources } from '../scripts/music-performance/native.mjs'
+
+test('native resource evidence attributes only bound WebView processes and retains sampled peak and post-Stop measurements', () => {
+  const pkg = 'com.atmoshaper.app.development'
+  const services = `* ServiceRecord{a u0 com.google.android.webview/org.chromium.content.app.SandboxedProcessService0}\n  app=ProcessRecord{b 22:com.google.android.webview:sandboxed_process0/u0i0}\n  * Client AppBindRecord{c ProcessRecord{d 11:${pkg}/u0a12}}\n* ServiceRecord{e u0 com.google.android.webview/org.chromium.content.app.SandboxedProcessService1}\n  app=ProcessRecord{f 33:com.google.android.webview:sandboxed_process1/u0i1}\n  * Client AppBindRecord{g ProcessRecord{h 44:another.app/u0a14}}`
+  const parsed = parseNativeResourceSample({ pid: '11', services, cpu: '  9.5% 11/com.atmoshaper.app.development: 5% user + 4.5% kernel\n  20% 22/webview: 10% user + 10% kernel\n  99% 33/webview: 99% user', memory: { 11: ' TOTAL PSS: 1234 TOTAL RSS: 4567', 22: ' TOTAL PSS: 2345 TOTAL RSS: 6789', 33: ' TOTAL PSS: 9999' } })
+  assert.deepEqual(parsed.app, { pid: '11', cpuPercent: 9.5, pssKiB: 1234 })
+  assert.deepEqual(parsed.webView, { pids: ['22'], cpuPercent: 20, pssKiB: 2345 })
+  const retained = parseNativeResourceSample({ pid: '11', services: '', cpu: '', memory: { 11: ' TOTAL PSS: 1000' } })
+  assert.equal(retained.app.cpuPercent, null)
+  assert.equal(retained.webView.pssKiB, null)
+  const summary = summarizeNativeResources([{ phase: 'pre-play', ...retained }, { phase: 'preparation-or-hold', ...parsed }, { phase: 'post-stop', ...retained }])
+  assert.equal(summary.app.peakSampledPssKiB, 1234)
+  assert.equal(summary.app.retainedSampledPssKiB, 1000)
+  assert.equal(summary.webView.peakSampledCpuPercent, 20)
+  assert.equal(summary.webView.retainedSampledPssKiB, null)
+})
+
+import { bindNativeBuildProof, summarizeNativeAttempts } from '../scripts/music-performance/native.mjs'
+
+test('native build receipt fingerprints the actual proof and separates reported from proven source', () => {
+  const digest = 'a'.repeat(64)
+  const reported = 'b'.repeat(40)
+  const proof = Buffer.from(`{"assembled":true,"lintPassed":true,"sha256":"${digest}"}`)
+  const binding = bindNativeBuildProof(proof, digest, reported)
+  assert.equal(binding.apkSourceRevisionProven, null)
+  assert.equal(binding.apkSourceRevisionReported, reported)
+  assert.match(binding.proofSha256, /^[a-f0-9]{64}$/)
+  assert.notEqual(binding.proofSha256, bindNativeBuildProof(Buffer.concat([proof, Buffer.from('\n')]), digest, reported).proofSha256)
+  assert.throws(() => bindNativeBuildProof(proof, 'c'.repeat(64), reported), /proof mismatch/)
+  const cleanProof = Buffer.from(JSON.stringify({ assembled: true, lintPassed: true, sha256: digest, cleanSource: true, sourceRevision: reported }))
+  assert.equal(bindNativeBuildProof(cleanProof, digest, reported).apkSourceRevisionProven, reported)
+  assert.throws(() => bindNativeBuildProof(cleanProof, digest, 'c'.repeat(40)), /source revision/)
+})
+
+test('native startup distribution retains missing, failed and left-censored attempts in its denominator', () => {
+  const summary = summarizeNativeAttempts([
+    { observed: true, pcmComplete: true, initialAttachmentCovered: true, readinessMs: 700, firstOutputSignal: { latestMillis: 900 } },
+    { observed: true, pcmComplete: false, initialAttachmentCovered: false, readinessMs: 500, firstOutputSignal: { latestMillis: 400 } },
+    { observed: false, pcmComplete: false, failure: 'warm prime failed' },
+  ])
+  assert.equal(summary.attempts, 3)
+  assert.equal(summary.signalCount, 1)
+  assert.equal(summary.p95Ms, 900)
+  assert.equal(summary.within1s, 1)
+  assert.equal(summary.completed, 1)
+  assert.equal(summary.readyCount, 2)
+  assert.equal(summary.leftCensored, 1)
+})
+
+import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createHash } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+
+test('native CLI attempts subsequent trials and writes all receipts when fixture data reset fails', { skip: process.platform === 'win32' }, async () => {
+  const fixture = await mkdtemp(path.join(tmpdir(), 'native-music-failure-'))
+  try {
+    const apk = path.join(fixture, 'preview.apk')
+    const proof = path.join(fixture, 'proof.json')
+    const adb = path.join(fixture, 'fixture-adb')
+    const output = path.join(fixture, 'campaign')
+    const sha256 = createHash('sha256').update('fixture APK').digest('hex')
+    await writeFile(apk, 'fixture APK')
+    await writeFile(proof, JSON.stringify({ sha256, assembled: true, lintPassed: true }))
+    await writeFile(adb, `#!/usr/bin/env node
+const write = text => require('node:fs').writeSync(1, text + '\\n')
+const args = process.argv.slice(2).join(' ')
+if (args.endsWith('devices')) write('emulator-5558\\tdevice')
+else if (args.endsWith('emu avd name')) write('music-fixture')
+else if (args.endsWith('atmoshaper-music-performance-fixture')) write('disposable music performance fixture')
+else if (args.includes('pm path')) write('package:/data/app/fixture/base.apk')
+else if (args.includes('sha256sum')) write('${sha256}  /data/app/fixture/base.apk')
+else if (args.includes('settings get global')) write(args.endsWith('wifi_on') ? '1' : '0')
+else if (args.includes('pm clear')) write('Failure')
+`, { mode: 0o700 })
+    await assert.rejects(promisify(execFile)(process.execPath, ['scripts/music-performance/native.mjs', '--adb', adb,
+      '--serial', 'emulator-5558', '--avd', 'music-fixture', '--station', 'generative-fm-aisatsana', '--condition', 'fresh-cold',
+      '--profile', 'simulated-reset-failure', '--attempts', '2', '--duration', '1', '--output', output, '--apk', apk, '--proof', proof]),
+    error => { return error.code === 1 })
+    const summary = JSON.parse(await readFile(path.join(output, 'run.json'), 'utf8'))
+    assert.equal(summary.startup.attempts, 2)
+    assert.equal(summary.startup.signalCount, 0)
+    assert.equal(summary.attempts.length, 2)
+    for (const row of summary.attempts) {
+      const attempt = JSON.parse(await readFile(path.join(output, row.file), 'utf8'))
+      assert.equal(attempt.stage, 'setup')
+      assert.match(attempt.failure, /clear the disposable fixture data/)
+    }
+  } finally {
+    await rm(fixture, { recursive: true, force: true })
+  }
+})

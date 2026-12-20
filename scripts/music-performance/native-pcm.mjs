@@ -54,7 +54,7 @@ function decodeAudioPacket(bytes) {
  * uncompressed audio packets and reject incomplete or oversized messages. */
 export function readAudioPackets(onPacket) {
   let buffered = Buffer.alloc(0)
-  return chunk => {
+  const consume = chunk => {
     buffered = Buffer.concat([buffered, chunk])
     while (buffered.length >= 5) {
       const size = buffered.readUInt32BE(1)
@@ -64,6 +64,32 @@ export function readAudioPackets(onPacket) {
       buffered = buffered.subarray(size + 5)
     }
   }
+  consume.pendingBytes = () => buffered.length
+  return consume
+}
+
+/** The emulator can timestamp any position in a packet. Require conservative
+ * pre-Play coverage and an uninterrupted, full-length captured signal. */
+export function assessPcmCoverage(signal, input, seconds) {
+  const packet = signal.firstSignal
+  const completeInput = Number.isFinite(input?.dispatchedEpochMs) && Number.isFinite(input?.returnedEpochMs)
+  const initialAttachmentCovered = Boolean(completeInput && Number.isFinite(signal.firstPacketMicros) &&
+    Number.isFinite(signal.firstPacketDurationMicros) &&
+    (signal.firstPacketMicros + signal.firstPacketDurationMicros) / 1000 <= input.dispatchedEpochMs)
+  let firstOutputSignal = null
+  let signalSecondsAfterFirstOutput = null
+  if (packet && completeInput) {
+    const packetMillis = packet.packetTimestampMicros / 1000
+    const uncertainty = packet.packetDurationMicros / 1000
+    firstOutputSignal = { earliestMillis: packetMillis - uncertainty - input.returnedEpochMs,
+      latestMillis: packetMillis + uncertainty - input.dispatchedEpochMs,
+      contaminatedBeforePlay: packetMillis - uncertainty < input.dispatchedEpochMs }
+    signalSecondsAfterFirstOutput = (signal.frames - packet.frame) / signal.sampleRate
+  }
+  const complete = Boolean(initialAttachmentCovered && !signal.error && !signal.incompletePacketBytes &&
+    !signal.packetGaps.length && firstOutputSignal && !firstOutputSignal.contaminatedBeforePlay &&
+    signalSecondsAfterFirstOutput >= seconds)
+  return { complete, initialAttachmentCovered, firstOutputSignal, signalSecondsAfterFirstOutput }
 }
 
 function wavHeader(bytes) {
@@ -92,7 +118,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     authorization: `Bearer ${authToken}`,
   })
   const state = { sampleRate, channels: 2, format: 's16le', frames: 0, packets: 0,
-    firstPacketMicros: null, lastPacketMicros: null, firstSignal: null, packetGaps: [], windows: [],
+    firstPacketMicros: null, firstPacketDurationMicros: null, incompletePacketBytes: 0, lastPacketMicros: null, firstSignal: null, packetGaps: [], windows: [],
     packetTimingFile: timingFile.split(/[\\/]/).at(-1), error: null }
   let window = createSignalWindow(0)
   let previousDuration = 0
@@ -120,8 +146,11 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     const packetDuration = count / sampleRate * 1_000_000
     if (state.lastPacketMicros !== null) {
       const gap = packet.timestampMicros - state.lastPacketMicros - previousDuration
-      if (Math.abs(gap) > 50_000) state.packetGaps.push({ atFrame: state.frames, gapMicros: gap })
+      // Packet timestamps are uncertain by roughly one packet duration.
+      const uncertaintyMicros = Math.max(packetDuration, previousDuration)
+      if (Math.abs(gap) > uncertaintyMicros) state.packetGaps.push({ atFrame: state.frames, gapMicros: gap, uncertaintyMicros })
     }
+    state.firstPacketDurationMicros ??= packetDuration
     state.firstPacketMicros ??= packet.timestampMicros
     state.lastPacketMicros = packet.timestampMicros
     previousDuration = packetDuration
@@ -148,6 +177,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     stop() {
       if (closed) return state
       closed = true
+      state.incompletePacketBytes = consume.pendingBytes()
       stream.close(constants.NGHTTP2_CANCEL)
       client.destroy()
       finishWindow()

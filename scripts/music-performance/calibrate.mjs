@@ -1,14 +1,15 @@
 import { chromium } from 'playwright'
-import { mkdir, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal } from './report.mjs'
+import { makeRunDirectory } from './provenance.mjs'
 
 /** The synthetic control page calibrates detection independently from runtime
  * media and never contributes a station startup or performance result. */
 const output = resolve(process.argv[2] ?? 'test-results/music-performance-calibration')
-await mkdir(output, { recursive: true })
+await makeRunDirectory(output)
 const browser = await chromium.launch({ args: ['--no-sandbox'] })
 try {
   const page = await browser.newPage()

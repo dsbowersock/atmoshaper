@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -9,7 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { stationInventory } from './catalog.mjs'
 import { OFFLINE_MEDIA_DB } from '../../lib/offline-media.js'
-import { startEmulatorPcm } from './native-pcm.mjs'
+import { assessPcmCoverage, startEmulatorPcm } from './native-pcm.mjs'
+import { summarizeStartup } from './report.mjs'
+import { makeRunDirectory } from './provenance.mjs'
 
 
 /** Require the caller to select an online emulator explicitly. Its AVD and
@@ -100,22 +102,32 @@ function makeAdb(adbPath, serial) {
   return { local, run, shell, hierarchy, point, tap, visible }
 }
 
+/** Bind the raw build proof to the tested APK. Older build proofs do not
+ * attest a clean source revision, so the caller's claim remains separate. */
+export function bindNativeBuildProof(proofBytes, sha256, reported = null) {
+  const proof = JSON.parse(proofBytes)
+  if (!proof.assembled || !proof.lintPassed || sha256 !== proof.sha256) throw new Error('APK build proof mismatch')
+  const proven = proof.cleanSource === true && /^[a-f0-9]{40}$/.test(proof.sourceRevision) ? proof.sourceRevision : null
+  if (proven && reported && proven !== reported) throw new Error('APK source revision differs from build proof')
+  return { sha256, proofSha256: hash(proofBytes), proofCheckedAt: proof.checkedAt ?? null,
+    apkSourceRevisionProven: proven, apkSourceRevisionReported: reported }
+}
+
 /** Verify a prepared disposable emulator and the exact installed APK before
  * clearing test data, changing network conditions or driving native UI. */
 async function verifyFixture(adb, options) {
   selectSyntheticEmulator(await adb.local('devices'), options.serial)
   if ((await adb.run('emu', 'avd', 'name')).split(/\r?\n/)[0] !== options.avd) throw new Error('AVD name mismatch')
   if (await adb.shell('cat', fixtureMarker) !== 'disposable music performance fixture') throw new Error('Missing dedicated fixture ownership marker')
-  const proof = JSON.parse(await readFile(options.proof, 'utf8'))
   const sha256 = hash(await readFile(options.apk))
-  if (!proof.assembled || !proof.lintPassed || sha256 !== proof.sha256) throw new Error('APK build proof mismatch')
+  const binding = bindNativeBuildProof(await readFile(options.proof), sha256, options['apk-source-revision'])
   const paths = (await adb.shell('pm', 'path', pkg)).split(/\r?\n/)
   if (paths.length !== 1 || !/^package:\/data\/app\/[A-Za-z0-9_./~+=-]+\/base\.apk$/.test(paths[0])) {
     throw new Error('Expected the ordinary installed debug preview, without APK splits')
   }
   const installed = (await adb.shell('sha256sum', paths[0].slice('package:'.length))).split(/\s+/)[0]
   if (installed !== sha256) throw new Error('Installed APK does not match the verified build artifact')
-  return { sha256, proofCheckedAt: proof.checkedAt, apkSourceRevisionReported: options['apk-source-revision'] ?? null,
+  return { ...binding,
     appVersion: (await adb.shell('dumpsys', 'package', pkg)).match(/versionName=([^\s]+)/)?.[1] ?? null }
 }
 
@@ -194,32 +206,90 @@ async function disconnect(adb, session) {
   await session.browser?.close().catch(() => undefined)
   if (session.port && /^\d+$/.test(session.port)) await adb.run('forward', '--remove', `tcp:${session.port}`)
 }
-async function snapshotResources(adb, pid, observedAt) {
-  const [memory, cpu, audio, service] = await Promise.all([
-    adb.shell('dumpsys', 'meminfo', pkg), adb.shell('dumpsys', 'cpuinfo'), adb.shell('dumpsys', 'audio'),
-    adb.shell('dumpsys', 'activity', 'services', audioService),
+/** Attribute renderer processes by the service binding to this app, rather
+ * than counting unrelated WebViews running on the same Android system. */
+function boundRendererPids(services, pid) {
+  if (!pid) return []
+  const client = new RegExp(`ProcessRecord\\{[^}]*\\b${pid}:${pkg.replaceAll('.', '\\.')}(?:/|:)`)
+  return [...new Set(services.split(/(?:^|\n)\s*\* ServiceRecord\{/).flatMap(service => {
+    if (!/SandboxedProcessService|PrivilegedProcessService/.test(service) || !client.test(service)) return []
+    return service.match(/app=ProcessRecord\{\S+ (\d+):/)?.[1] ?? []
+  }))]
+}
+
+export function parseNativeResourceSample({ pid, services, cpu, memory }) {
+  const pids = boundRendererPids(services, pid)
+  const processMetrics = id => {
+    const cpuMatch = id && cpu.match(new RegExp(`^\\s*([\\d.]+)%\\s+${id}/`, 'm'))
+    const pssMatch = id && memory[id]?.match(/TOTAL PSS:\s*(\d+)/)
+    return { pid: id || null, cpuPercent: cpuMatch ? Number(cpuMatch[1]) : null, pssKiB: pssMatch ? Number(pssMatch[1]) : null }
+  }
+  const renderers = pids.map(processMetrics)
+  const sum = key => renderers.length && renderers.every(item => Number.isFinite(item[key])) ? renderers.reduce((total, item) => total + item[key], 0) : null
+  return { app: processMetrics(pid), webView: { pids, cpuPercent: sum('cpuPercent'), pssKiB: sum('pssKiB') } }
+}
+
+/** Peak is the maximum of available samples; retained means an actual post-Stop
+ * sample. CPU is Android's recent per-process utilization, not cumulative time. */
+export function summarizeNativeResources(samples) {
+  const retained = samples.findLast(sample => sample.phase === 'post-stop')
+  const baseline = samples.find(sample => sample.phase === 'pre-play')
+  const peak = (group, metric) => {
+    const values = samples.filter(sample => sample.phase !== 'post-stop').map(sample => sample[group]?.[metric]).filter(Number.isFinite)
+    return values.length ? Math.max(...values) : null
+  }
+  return Object.fromEntries(['app', 'webView'].map(group => [group, {
+    prePlayPssKiB: baseline?.[group]?.pssKiB ?? null, peakSampledPssKiB: peak(group, 'pssKiB'), retainedSampledPssKiB: retained?.[group]?.pssKiB ?? null,
+    prePlayCpuPercent: baseline?.[group]?.cpuPercent ?? null, peakSampledCpuPercent: peak(group, 'cpuPercent'), postStopCpuPercent: retained?.[group]?.cpuPercent ?? null,
+  }]))
+}
+
+async function snapshotResources(adb, phase) {
+  const observedAt = now()
+  const errors = []
+  const query = (...args) => adb.shell(...args).catch(error => { errors.push(`${args[0]}: ${error.message}`); return '' })
+  const [rawPid, cpu, audio, services, audioServiceDump] = await Promise.all([
+    query('pidof', pkg), query('dumpsys', 'cpuinfo'), query('dumpsys', 'audio'), query('dumpsys', 'activity', 'services'), query('dumpsys', 'activity', 'services', audioService),
   ])
+  const pid = /^\d+$/.test(rawPid) ? rawPid : null
+  const ids = [pid, ...boundRendererPids(services, pid)].filter(Boolean)
+  const memory = Object.fromEntries(await Promise.all(ids.map(async id => [id, await query('dumpsys', 'meminfo', id)])))
   const actor = new RegExp(`(?:pid:|/)${pid}\\b`)
-  return { observedAt, memory: memory.split(/\r?\n/).filter(line => /TOTAL|Graphics|Native Heap|Dalvik Heap|Private Other/i.test(line)),
-    cpu: cpu.split(/\r?\n/).filter(line => line.includes(pkg) || /TOTAL/.test(line)),
-    foregroundAudioService: service.includes('isForeground=true'), audioPlayers: audio.split(/\r?\n/).filter(line => actor.test(line)), androidPlayerStarted: audio.split(/\r?\n/).some(line => actor.test(line) && /state:started/i.test(line)) }
+  const players = pid ? audio.split(/\r?\n/).filter(line => actor.test(line)) : []
+  return { phase, observedAt, sampleCompletedAt: now(), ...parseNativeResourceSample({ pid, services, cpu, memory }), errors,
+    foregroundAudioService: audioServiceDump.includes('isForeground=true'), audioPlayers: players,
+    androidPlayerStarted: players.some(line => /state:started/i.test(line)) }
 }
 async function measure(adb, station, options, name, { duration, downloaded, priming = false } = {}) {
   const session = {}
   const report = { stationId: station.id, condition: options.condition, priming,
     entryPoint: downloaded ? 'Home > Music > Downloads > Play saved audio' : 'Home > Music > Search stations > Play',
-    durationRequestedSeconds: duration, sourceFormat: 'Opus', signal: null, probes: [], resources: [], limitations: [], disposition: 'open' }
-  let capture, page, pid, failure
+    durationRequestedSeconds: duration, sourceFormat: 'Opus', signal: null, probes: [], resources: [], limitations: [], disposition: 'open',
+    counters: { transferredBytes: null, localReadBytes: null, moduleLoadMs: null, decodeMs: null, renderMs: null, requestCount: null } }
+  let capture, page, failure, sampling
+  const samplingAbort = new AbortController()
   try {
     const point = await adb.point(downloaded ? 'Play saved audio' : 'Play')
+    report.resources.push(await snapshotResources(adb, 'pre-play'))
     if (options['grpc-port']) capture = startEmulatorPcm({ port: options['grpc-port'], file: path.join(options.output, `${name}.wav`), threshold: options.threshold, authToken: options.grpcAuthToken })
     else report.limitations.push('No emulator PCM feed configured; sparse waveform probe cannot certify continuous output or exact first sound.')
+    if (capture) {
+      // If the emulator provides idle PCM, allow it to establish pre-Play coverage.
+      await waitFor('initial PCM coverage', () => capture.state.firstPacketMicros !== null &&
+        capture.state.firstPacketMicros + capture.state.firstPacketDurationMicros <= now() * 1000, 1000, 25).catch(() => undefined)
+    }
     report.input = { dispatchedEpochMs: now() }
     await adb.shell('input', 'tap', ...point)
     report.input.returnedEpochMs = now()
-    ;({ page, pid } = await playerPage(adb, session))
-        const deadline = performance.now() + 90_000
-    let playbackStartedAt, nextProbe = 0, nextResources = 0
+    sampling = (async () => {
+      while (!samplingAbort.signal.aborted) {
+        report.resources.push(await snapshotResources(adb, 'preparation-or-hold'))
+        await delay(report.firstProbeSignal ? 5000 : 1000, undefined, { signal: samplingAbort.signal }).catch(() => undefined)
+      }
+    })()
+    ;({ page } = await playerPage(adb, session))
+    const deadline = performance.now() + 90_000
+    let playbackStartedAt, nextProbe = 0
     while (performance.now() < (playbackStartedAt ? playbackStartedAt + duration * 1000 : deadline)) {
       const probe = await page.evaluate(() => ({ ...window.atmoNativeAudio?.outputProbe(), documentStart: performance.timeOrigin }))
       const observedAt = now()
@@ -241,19 +311,17 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
         report.probes.push({ observedAt, ...probe })
         nextProbe = performance.now() + 1000
       }
-      if (performance.now() >= nextResources) {
-        report.resources.push(await snapshotResources(adb, pid, now()))
-        nextResources = performance.now() + 15_000
-      }
       await delay(100)
     }
     if (!report.readiness || !report.firstProbeSignal) throw new Error('Player did not report ready and non-silent output')
-    report.resources.push(await snapshotResources(adb, pid, now()))
+    samplingAbort.abort()
+    await sampling
+    report.resources.push(await snapshotResources(adb, 'end-of-hold'))
     if (!report.resources.some(resource => resource.androidPlayerStarted && resource.foregroundAudioService)) throw new Error('Android did not report a started player for the app')
     report.network = await page.evaluate(() => performance.getEntriesByType('resource').flatMap(entry => {
       const url = new URL(entry.name)
       if (url.origin !== 'https://media.atmoshaper.com') return []
-      return [{ path: url.pathname, duration: entry.duration, transferSize: entry.transferSize, encodedBodySize: entry.encodedBodySize }]
+      return [{ path: url.pathname, duration: entry.duration, browserTransferSize: entry.transferSize || null, browserEncodedBodySize: entry.encodedBodySize || null }]
     }))
     report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Decode, render, local read and transferred-byte counters are unavailable at this seam.')
     report.playbackSecondsObserved = (performance.now() - playbackStartedAt) / 1000
@@ -261,35 +329,53 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
   } catch (error) {
     failure = String(error?.message ?? error)
   } finally {
+    samplingAbort.abort()
+    await sampling?.catch(error => { report.limitations.push(`Resource sampling failed: ${error.message}`) })
     if (capture) {
-      report.signal = capture.stop()
+      try { report.signal = capture.stop() } catch (error) { capture.state.error ??= `PCM capture stop failed: ${error.message}`; failure ??= capture.state.error }
+      report.signal ??= capture.state
       report.signal.file = `${name}.wav`
-      if (report.signal.firstSignal && report.input) {
-        const packet = report.signal.firstSignal
-        const packetMillis = packet.packetTimestampMicros / 1000
-        const uncertainty = packet.packetDurationMicros / 1000
-        // The SDK timestamps whole packets; don't assume the timestamp is the first sample.
-        report.firstOutputSignal = { earliestMillis: packetMillis - uncertainty - report.input.returnedEpochMs,
-          latestMillis: packetMillis + uncertainty - report.input.dispatchedEpochMs,
-          contaminatedBeforePlay: packetMillis + uncertainty < report.input.dispatchedEpochMs }
-        report.signalSecondsAfterFirstOutput = (report.signal.frames - packet.frame) / report.signal.sampleRate
-      }
-      report.signalCaptureCompleted = Boolean(!report.signal.error && report.firstOutputSignal &&
-        !report.firstOutputSignal.contaminatedBeforePlay && report.signalSecondsAfterFirstOutput >= duration)
+      const coverage = assessPcmCoverage(report.signal, report.input, duration)
+      report.firstOutputSignal = coverage.firstOutputSignal
+      report.signalSecondsAfterFirstOutput = coverage.signalSecondsAfterFirstOutput
+      report.signalInitialAttachmentCovered = coverage.initialAttachmentCovered
+      report.signalCaptureCompleted = coverage.complete
       if (!report.signalCaptureCompleted) report.limitations.push('Emulator PCM stream did not provide complete evidence.')
     }
     try {
+      if (!report.input) throw new Error('Play input was not dispatched')
       await adb.tap('Stop')
       await adb.visible(downloaded ? 'Play saved audio' : 'Ready to play')
+      report.stopMethod = 'ui'
     } catch (error) {
-      report.limitations.push(`UI Stop failed: ${error.message}`)
-      await adb.shell('am', 'force-stop', pkg)
+      failure ??= `UI Stop failed: ${error.message}`
+      await adb.shell('am', 'force-stop', pkg).then(() => { report.stopMethod = 'force-stop' }).catch(stopError => { report.limitations.push(`Force-stop failed: ${stopError.message}`) })
     }
-    await disconnect(adb, session)
+    report.resources.push(await snapshotResources(adb, 'post-stop'))
+    report.resourceSummary = summarizeNativeResources(report.resources)
+    await disconnect(adb, session).catch(error => { failure ??= error.message })
     report.failure = failure ?? null
-    report.observationCompleted ??= false
+    report.observationCompleted = Boolean(report.observationCompleted && !failure)
     await writeFile(path.join(options.output, `${name}.json`), JSON.stringify(report, null, 2), { flag: 'wx' })
   }
+  return report
+}
+
+/** Startup quantiles use conservative upper bounds from complete PCM captures.
+ * Failed, unavailable and late-attached attempts still count in the denominator. */
+export function summarizeNativeAttempts(attempts) {
+  return summarizeStartup(attempts.map(attempt => ({
+    readinessMs: attempt.readinessMs,
+    firstSignalMs: attempt.observed && attempt.pcmComplete ? attempt.firstOutputSignal?.latestMillis : null,
+    leftCensored: Boolean(attempt.firstOutputSignal && attempt.initialAttachmentCovered === false),
+    outcome: attempt.observed && attempt.pcmComplete ? 'completed' : 'incomplete',
+  })))
+}
+
+async function recordFailure(options, station, name, failure, stage) {
+  const report = { stationId: station.id, condition: options.condition, durationRequestedSeconds: options.duration,
+    observationCompleted: false, signalCaptureCompleted: false, disposition: 'open', failure, stage }
+  await writeFile(path.join(options.output, `${name}.json`), JSON.stringify(report, null, 2), { flag: 'wx' })
   return report
 }
 
@@ -317,16 +403,16 @@ async function run(options) {
     options.grpcAuthToken = selectEmulatorRegistration(await readFile(options['grpc-registration'], 'utf8'),
       { avd: options.avd, serial: options.serial, port: options['grpc-port'] })
   }
-  await mkdir(options.output, { recursive: false })
-  const sourceRevision = await command('git', ['-C', root, 'rev-parse', 'HEAD'])
+  await makeRunDirectory(options.output)
+  const runnerSourceRevision = await command('git', ['-C', root, 'rev-parse', 'HEAD'])
   const device = { avd: options.avd, model: await adb.shell('getprop', 'ro.product.model'), sdk: await adb.shell('getprop', 'ro.build.version.sdk'),
     android: await adb.shell('getprop', 'ro.build.version.release'), webview: (await adb.shell('dumpsys', 'webviewupdate')).split(/\r?\n/).find(line => /Current WebView package/i.test(line))?.trim() ?? null }
   const initial = await connectivity(adb)
   if (Object.values(initial).some(value => value !== '0' && value !== '1')) throw new Error('Cannot determine synthetic Android connectivity settings for restoration')
   const downloaded = options.condition.startsWith('downloaded-')
   const warm = options.condition.endsWith('warm') || options.condition === 'warm-replay'
-  const summary = { sourceRevision, build, device, profile: options.profile, station, condition: options.condition,
-    initialConnectivity: initial, runConnectivity: null, attempts: [], limitations: [], disposition: 'open' }
+  const summary = { runnerSourceRevision, build, device, profile: options.profile, station, condition: options.condition,
+    initialConnectivity: initial, runConnectivity: null, attemptsRequested: options.attempts, attempts: [], limitations: [], disposition: 'open' }
   try {
     if (options.condition === 'cached-media') {
       summary.limitations.push('Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.')
@@ -360,22 +446,29 @@ async function run(options) {
     summary.runConnectivity = await connectivity(adb)
     if (downloaded && (summary.runConnectivity.airplane !== '1' || summary.runConnectivity.wifi !== '0')) throw new Error('Airplane mode and disabled Wi-Fi did not take effect')
     for (let index = 0; index < options.attempts; index += 1) {
-      if (options.condition === 'fresh-cold') {
+      const name = `attempt-${index + 1}`
+      let prime, recording, stage = 'setup'
+      try {
         await adb.shell('am', 'force-stop', pkg)
-        if (await adb.shell('pm', 'clear', pkg) !== 'Success') throw new Error('Unable to clear the disposable fixture data')
-      } else await adb.shell('am', 'force-stop', pkg)
-      await openSelection(adb, station, downloaded)
-      let prime
-      if (warm) {
-        prime = await measure(adb, station, options, `attempt-${index + 1}-prime`, { duration: 1, downloaded, priming: true })
-        if (!prime.observationCompleted) throw new Error(`Warm replay priming failed: ${prime.failure}`)
+        if (options.condition === 'fresh-cold' && await adb.shell('pm', 'clear', pkg) !== 'Success') throw new Error('Unable to clear the disposable fixture data')
+        await openSelection(adb, station, downloaded)
+        if (warm) {
+          stage = 'prime'
+          prime = await measure(adb, station, options, `${name}-prime`, { duration: 1, downloaded, priming: true })
+          if (!prime.observationCompleted) throw new Error(`Warm replay priming failed: ${prime.failure}`)
+        }
+        stage = 'measurement'
+        recording = await measure(adb, station, options, name, { duration: options.duration, downloaded })
+      } catch (error) {
+        recording = await recordFailure(options, station, name, error.message, stage)
       }
-      const recording = await measure(adb, station, options, `attempt-${index + 1}`, { duration: options.duration, downloaded })
-      summary.attempts.push({ file: `attempt-${index + 1}.json`, observed: recording.observationCompleted,
+      summary.attempts.push({ file: `${name}.json`, observed: recording.observationCompleted,
         pcmComplete: recording.signalCaptureCompleted ?? false, failure: recording.failure,
-        serviceSessionReused: warm ? Boolean(recording.readiness && prime?.readiness && recording.readiness.documentStart === prime.readiness.documentStart) : null })
+        readinessMs: recording.readiness?.upperBoundMillis ?? null, firstOutputSignal: recording.firstOutputSignal ?? null,
+        initialAttachmentCovered: recording.signalInitialAttachmentCovered ?? null, resourceSummary: recording.resourceSummary ?? null,
+        serviceSessionReused: warm && recording.observationCompleted ? Boolean(recording.readiness && prime?.readiness && recording.readiness.documentStart === prime.readiness.documentStart) : null })
     }
-    if (warm && summary.attempts.some(attempt => !attempt.serviceSessionReused)) summary.limitations.push('Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.')
+    if (warm && summary.attempts.some(attempt => attempt.serviceSessionReused === false)) summary.limitations.push('Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.')
   } catch (error) {
     summary.failure = error.message
   } finally {
@@ -385,6 +478,14 @@ async function run(options) {
       await adb.run('emu', 'network', 'speed', 'full').catch(error => { summary.cleanupError = error.message })
       await adb.run('emu', 'network', 'delay', 'none').catch(error => { summary.cleanupError = error.message })
     }
+    // Campaign-wide setup failures leave a receipt for each blocked attempt.
+    for (let index = summary.attempts.length; index < options.attempts; index++) {
+      const name = `attempt-${index + 1}`
+      const failure = summary.failure ?? summary.limitations[0] ?? 'Campaign setup unavailable'
+      await recordFailure(options, station, name, failure, 'campaign-setup')
+      summary.attempts.push({ file: `${name}.json`, observed: false, pcmComplete: false, failure })
+    }
+    summary.startup = summarizeNativeAttempts(summary.attempts)
     await writeFile(path.join(options.output, 'run.json'), JSON.stringify(summary, null, 2), { flag: 'wx' })
   }
   return summary
