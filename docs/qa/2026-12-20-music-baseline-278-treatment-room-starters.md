@@ -1,0 +1,47 @@
+# Music baseline — treatment-room starters (#278)
+
+[Issue #278](https://github.com/dsbowersock/atmoshaper/issues/278) records the unoptimized source and measured behavior of these nine stations. This is the station-by-station cohort receipt for the [catalog review plan](../superpowers/plans/2026-12-20-music-station-performance.md), using the [browser](2026-12-20-music-performance-harness.md) and [installed Android](2026-12-20-music-performance-native.md) harnesses. The full raw evidence resides under the ignored local path `test-results/music-performance-275/278/` in the primary checkout. The application build remains the unoptimized Browser QA build `B3hlpYW4BLc82tPPTT1b7`, with clean source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The harness runner revision is recorded separately per campaign. App playback starts from the ordinary Music carousel and player toolbar.
+
+## Station inventory and authored scheduling
+
+All supported rows use the `/music` web journey. All eight Generative.fm pieces pin their individual generators to 5.2.0 and expose wav, opus, aac and mp3 sample indexes and download manifests; the installed Android player uses connected and verified downloaded Opus. The format entries are declared catalog coverage. Runtime selection and verified pack delivery require the individual receipts below. An alternative sample group lists the piece-specific rendered instrument first and its source fallback second.
+
+| Station | Stable id | Version | Ordered sample groups / rendered preference |
+| --- | --- | --- | --- |
+| Drone | `mlab-proof-drone` | Tone 14.9.17 | Synthesized locally, no sample index or download; web only |
+| aisatsana (generative remix) | `generative-fm-aisatsana` | 5.2.0 | `vsco2-piano-mf` |
+| At Sunrise | `generative-fm-at-sunrise` | 5.2.0 | `at-sunrise__vcsl-vibraphone-soft-mallets-mp` / `vcsl-vibraphone-soft-mallets-mp` |
+| Day/Dream | `generative-fm-day-dream` | 5.2.0 | `vsco2-piano-mf` |
+| Eno Machine | `generative-fm-eno-machine` | 5.2.0 | `vsco2-piano-mf` |
+| Lemniscate | `generative-fm-lemniscate` | 5.2.0 | `vsco2-piano-mf` |
+| Observable Streams | `observable-streams-probe` | 5.2.0 | `observable-streams__vsco2-piano-mf` / `vsco2-piano-mf`; `observable-streams__vsco2-violin-arcvib` / `vsco2-violin-arcvib`; `observable-streams__sso-cor-anglais` / `sso-cor-anglais` |
+| Peace | `generative-fm-peace` | 5.2.0 | `peace__native-american-flute-susvib` / `native-american-flute-susvib` |
+| Trees | `generative-fm-trees` | 5.2.0 | `trees__vsco2-piano-mf` / `vsco2-piano-mf` |
+
+The shipped catalog is the basis of the inventory. The generator-package scheduling provides the following context for onset and quiet intervals. These are inspected scheduling rules, with actual musical rendition and detector-flag dispositions to be established by listening to the measured output.
+
+| Station | Authored scheduling context from the pinned package's `dist/esm.js` |
+| --- | --- |
+| Drone | Tone synthesizer journey, separate from sample preparation and generator-ready events. |
+| aisatsana | Each phrase offsets scheduled notes by one second plus the eighth-note-derived timing and a ±25 ms humanization. A phrase may begin with a rest. |
+| At Sunrise | The initial vibraphone notes are attacked at +1 s, then repeat independently using the 5–20 s oscillator timing and feedback delay. |
+| Day/Dream | The initial random delays are normalized to the earliest delay before scheduling. The note player starts each source at +1 s and changes pitch with the local time of day. |
+| Eno Machine | Independent note repetitions have randomized 20–60 s intervals and 0–40 s initial delays, followed by +1 s note attacks. |
+| Lemniscate | Independent note timing uses 30–80 s intervals with initial delay equal to interval minus 30 s. Individual attacks depend on LFO-derived probability before the +1 s attack. Extended or variable opening rests are plausible. |
+| Observable Streams | The cor anglais repetition intervals are normalized to the earliest interval and triggered at +1 s. The observable note pipeline includes random delays, piano attacks and conditional violin attacks. |
+| Peace | The initial flute attack begins at +1 s and sustains for about 10–12 s. The next randomized note is scheduled 15–25 s later and the feedback-delay tail contributes additional signal. |
+| Trees | Initial chords begin with randomized 0–100 ms attack timing. The progression spaces chords by a randomized 2–5 s and schedules the next progression after another randomized interval. |
+
+## Measurement interpretation
+
+The modern reference is headless desktop Chromium 148 on DAKS with 1440 × 900 viewport, Intel i5-14500 (20 logical CPUs), 32.8 GB host memory and configured CDP 25 Mbps/30 ms. Screen profiles use 5 Mbps/75 ms and 1 Mbps/150 ms. Other baseline cohorts and native fixture work share the host, as documented in the campaign profiles. Startup times refer to the first calibrated digital threshold crossing upstream of the physical transducer; every attempted start remains in the denominator. Separate readiness, resource allocation and actual capture continuity evidence is retained. The raw evidence records any missing/overlapping capture frames, which require separate interpretation from audio discontinuities in the actual player. Startup and hold measurements can support the catalog ranking while physical listening and device acceptance remain open.
+
+The exact local directory name under each stable station id names the condition. The archived Float32 PCM retains its original values losslessly in Zstandard format with a matching decoded SHA-256 receipt. Listening excerpts are original-gain IEEE float stereo WAV clips, indexed by file offset and captured context frame; candidate clusters and quiet time ranges are recorded for listening and waveform inspection. No raw audio or provider response bodies are tracked.
+
+## Measured station receipts
+
+### Drone — `mlab-proof-drone`
+
+The prior harness demonstration under `276/drone-20x20/` measured 20/20 observed signals within one second for each condition, cold first-signal p50/p95 166.8/174.2 ms and warm p50/p95 147.3/154.1 ms. That demonstration used earlier build `XXlLwGlPoU44af_sdI2ug`, before the clean-source proof and final continuity correction. It is historical context for the fresh source-bound baseline. Drone is a web-only synthesized station and has no native pack, sample index prewarm or instrument-media cache condition. The 30-minute source-bound hold is in progress.
+
+The remaining station measurements, Android connected and saved playback receipts, and participant listening dispositions are pending.
