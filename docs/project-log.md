@@ -187,6 +187,28 @@ all cold/warm attempts rendered 73/72 offline instruments with approximately
 rendering. Cohort branches hold the measured evidence, including #280 commit
 `7e6a8751`, #279 `946c11e9`, and #278 `d42bb9a3`. No rank has been frozen.
 
+At 23:34 UTC CodeRabbit completed seven-path review `ae26aebe..30713e3a` after
+its quota reset, and hosted Codex cleared that head. Trusted review coverage
+passed. The correction review identified a related issue: a same-origin
+replacement document could inherit the original proof, affecting both raw and
+timing evidence, and a Windows-only path assertion. Focused correction
+`968eb3b7` binds the capture to the verified document nonce and CDP full-document
+navigation count, rejects replacement documents and uses portable path helpers.
+All 27 measurement tests and lint passed. The real document-guarded Drone
+concurrent smoke completed 3.089 s station and 3.048 s workload captured holds,
+matched 6,128,640 expected/stored PCM bytes and had zero probe errors. Both
+Drone and White noise individually played with the moving visualizer and Clock.
+The overall capture includes a paired 128-frame anomaly outside the accepted
+hold intervals; the recorded hold evaluations are complete. Integrated at
+`9fad6631`; request the bounded final correction review. The reviewer also
+noted Chromium's QA no-sandbox launch; unprivileged user namespace creation on
+DAKS returned EPERM. This host containment improvement is deferred to a
+separately provisioned measurement host; retain the documented trusted local
+preview and exact build conditions, without changing OS security settings or
+the measured reference profile. The existing Tidal Glass Clock resize test
+failed lane 4 on `30713e3a`, while code quality, lanes 1–3 and both Android jobs
+passed. A failed-lane retry is underway. No Clock runtime changes are in scope.
+
 
 ## 2026-12-14 — Clock release closeout
 
