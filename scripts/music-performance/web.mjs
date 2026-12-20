@@ -1,6 +1,7 @@
 import { chromium } from 'playwright'
 import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
 import { execFileSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { writeFile, appendFile, readFile, stat } from 'node:fs/promises'
 import { platform, release, arch, cpus, totalmem } from 'node:os'
 import { resolve, join } from 'node:path'
@@ -10,7 +11,7 @@ import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
-import { makeRunDirectory, readServedBuildId, bindBuildProof } from './provenance.mjs'
+import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload } from './provenance.mjs'
 
 const profile = {
   '25': { mbps: 25, latencyMs: 30 },
@@ -98,7 +99,10 @@ async function sampleBrowserProcesses() {
 async function openPage(context, name, station) {
   const page = await context.newPage()
   page.on('pageerror', error => browserErrors.push(String(error)))
-  await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw }) })
+  const rawToken = values.raw ? randomUUID() : null
+  let authorizePcm
+  const authorization = new Promise(resolve => { authorizePcm = resolve })
+  await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw, rawToken }) })
   let releaseIndex
   const unprepared = { enabled: Boolean(values.unprepared), heldRequests: 0, releasedByPlay: false }
   if (values.unprepared && Object.keys(station.sampleIndexes).length) {
@@ -122,10 +126,15 @@ async function openPage(context, name, station) {
   }
   const pcmWrites = new Map()
   const pcmOffsets = new Map()
-  if (values.raw) await page.exposeBinding('__atmoWritePCM', (_, { contextId, pcm, fileFrameOffset, frames }) => {
-    const path = join(output, `${name}-context-${contextId}.f32le`)
-    const bytes = Buffer.from(pcm, 'base64')
-    if (fileFrameOffset !== (pcmOffsets.get(contextId) ?? 0) || bytes.length !== frames * 8) throw Error('PCM frame order or byte length mismatch.')
+  if (values.raw) await page.exposeBinding('__atmoWritePCM', async (source, payload) => {
+    if (!verifyPcmSource(source, page, origin.origin)) throw Error('Unauthorized PCM recording source.')
+    const bytes = validatePcmPayload(payload, rawToken)
+    // Navigation-time probe output may arrive before build verification. No host
+    // file write is authorized until the served build is independently verified.
+    if (!await authorization || !verifyPcmSource(source, page, origin.origin)) throw Error('Unverified PCM recording source.')
+    const { contextId, fileFrameOffset, frames } = payload
+    const path = checkedPcmDestination(output, name, contextId)
+    if (fileFrameOffset !== (pcmOffsets.get(contextId) ?? 0)) throw Error('PCM frame order mismatch.')
     pcmOffsets.set(contextId, fileFrameOffset + frames)
     const pending = (pcmWrites.get(path) ?? Promise.resolve()).then(() => appendFile(path, bytes))
     pcmWrites.set(path, pending)
@@ -159,15 +168,22 @@ async function openPage(context, name, station) {
     samples.push({ observedAt: new Date().toISOString(), browserProcesses: await sampleBrowserProcesses(), ...Object.fromEntries(metrics.filter(row => ['Timestamp','TaskDuration','ScriptDuration','JSHeapUsedSize','JSHeapTotalSize','Nodes','Documents'].includes(row.name)).map(row => [row.name, row.value])) })
   }
   await sampleResources()
-  const response = await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded', timeout: setupTimeoutMs })
-  if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
-  const provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
+  let provenance
+  try {
+    const response = await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded', timeout: setupTimeoutMs })
+    if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
+    provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
+    authorizePcm(true)
+  } catch (error) {
+    authorizePcm(false)
+    throw error
+  }
   await sampleResources()
   return { page, requests, samples, sampleResources, unprepared, provenance, async rawEvidence(contexts) {
     if (!values.raw) return []
     await Promise.allSettled([...pcmWrites.values()])
     return Promise.all(contexts.map(async context => {
-      const path = join(output, `${name}-context-${context.id}.f32le`)
+      const path = checkedPcmDestination(output, name, context.id)
       const bytes = await stat(path).then(value => value.size, () => 0)
       return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: bytes, file: path }
     }))
