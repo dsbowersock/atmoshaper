@@ -364,12 +364,14 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
 /** Startup quantiles use conservative upper bounds from complete PCM captures.
  * Failed, unavailable and late-attached attempts still count in the denominator. */
 export function summarizeNativeAttempts(attempts) {
-  return summarizeStartup(attempts.map(attempt => ({
-    readinessMs: attempt.readinessMs,
-    firstSignalMs: attempt.observed && attempt.pcmComplete ? attempt.firstOutputSignal?.latestMillis : null,
-    leftCensored: Boolean(attempt.firstOutputSignal && attempt.initialAttachmentCovered === false),
-    outcome: attempt.observed && attempt.pcmComplete ? 'completed' : 'incomplete',
-  })))
+  return summarizeStartup(attempts.map(attempt => {
+    const eligible = attempt.serviceSessionReused !== false
+    const completed = eligible && attempt.observed && attempt.pcmComplete
+    return { readinessMs: eligible ? attempt.readinessMs : null,
+      firstSignalMs: completed ? attempt.firstOutputSignal?.latestMillis : null,
+      leftCensored: Boolean(attempt.firstOutputSignal && attempt.initialAttachmentCovered === false),
+      outcome: completed ? 'completed' : 'incomplete' }
+  }))
 }
 
 async function recordFailure(options, station, name, failure, stage) {
@@ -506,7 +508,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     const receipt = await run(values)
     console.log(JSON.stringify({ receipt: path.join(values.output, 'run.json'), attempts: receipt.attempts, limitations: receipt.limitations, failure: receipt.failure }))
-    if (receipt.failure || receipt.cleanupError || receipt.attempts.some(item => !item.observed || (values['grpc-port'] && !item.pcmComplete)) || !receipt.attempts.length) process.exitCode = 1
+    if (receipt.failure || receipt.cleanupError || receipt.attempts.some(item => !item.observed || item.serviceSessionReused === false || (values['grpc-port'] && !item.pcmComplete)) || !receipt.attempts.length) process.exitCode = 1
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1

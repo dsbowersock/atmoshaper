@@ -154,3 +154,18 @@ else if (args.includes('pm clear')) write('Failure')
     await rm(fixture, { recursive: true, force: true })
   }
 })
+
+test('warm replay with a recreated service contributes only to the attempted count', () => {
+  const summary = summarizeNativeAttempts([
+    { observed: true, pcmComplete: true, initialAttachmentCovered: true, serviceSessionReused: true,
+      readinessMs: 700, firstOutputSignal: { latestMillis: 900 } },
+    { observed: true, pcmComplete: true, initialAttachmentCovered: true, serviceSessionReused: false,
+      readinessMs: 100, firstOutputSignal: { latestMillis: 200 } },
+  ])
+  assert.equal(summary.attempts, 2)
+  assert.equal(summary.completed, 1)
+  assert.equal(summary.signalCount, 1)
+  assert.equal(summary.readyCount, 1)
+  assert.equal(summary.p50Ms, 900)
+  assert.equal(summary.p50ReadinessMs, 700)
+})

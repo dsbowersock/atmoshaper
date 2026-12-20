@@ -27,7 +27,7 @@ Use `--adb` when the SDK is not at the path in `ANDROID_HOME`. `--apk` and `--pr
 
 - `fresh-cold` force-stops and clears app data on the dedicated fixture before each attempt. This removes any retained station samples and downloads from this disposable fixture.
 - `cached-media` records an unavailable condition because the current native Java media interception deliberately returns `Cache-Control: no-store`.
-- `warm-replay` primes the actual station and uses Stop/Play. A report records whether the service audio document's identity was retained; a newly constructed service cannot establish same-context replay cache timing.
+- `warm-replay` primes the actual station and uses Stop/Play. A report records whether the service audio document's identity was retained. A recreated audio service leaves the trial in the attempt denominator and retains its observed diagnostic timing, while excluding its measurements from same-context completion and startup quantiles.
 - `downloaded-cold` enters Downloads, selects the station, requires verified Ready offline, collects the pack's selected metadata, then force-stops the app and disables Wi-Fi and mobile data in airplane mode before Play saved audio.
 - `downloaded-warm` uses the same verified pack and offline setup, then primes and replays in the same app session while tracking whether the audio service survives Stop.
 - Add `--download-if-missing` only when the fixture should obtain the station pack through the real Download UI. Without it, the fixture must already have the selected verified download. Download conditions preserve the fixture's existing verified pack.
