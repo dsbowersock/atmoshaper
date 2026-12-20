@@ -99,6 +99,14 @@ Startup results use nearest-rank p50/p95 in seconds over available digital thres
 | --- | --- | --- | --- | --- | ---: |
 | 25 Mbps cold (`reference`) | 20 / 19 / 20 | 2.133 / 2.345 | 1.953 / 2.161 | 3 / 20 / 0 | 0 |
 | 25 Mbps warm (`reference`) | 20 / 18 / 20 | 0.198 / 0.209 | 0.082 / 0.09 | 20 / 20 / 20 | 0 |
+| 25 Mbps cached (`cache`) | 2 / 2 / 2 | 0.637 / 0.681 | 0.456 / 0.501 | 2 / 2 / 2 | 0 |
+| 25 Mbps cache-prime cold (`cache`) | 2 / 2 / 2 | 2.168 / 2.272 | 1.992 / 2.106 | 0 / 2 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cache`) | 2 / 1 / 2 | 0.202 / 0.206 | 0.075 / 0.084 | 2 / 2 / 2 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 12.058 / 12.058 | 11.874 / 11.874 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 59.331 / 59.331 | 59.199 / 59.199 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 2.964 / 2.964 | 2.798 / 2.798 | 0 / 1 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 1 / 1 | 11.623 / 11.623 | 11.458 / 11.458 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 60.655 / 60.655 | 60.448 / 60.448 | 0 / 0 / 0 | 0 |
 
 Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
 
@@ -106,10 +114,26 @@ Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU sec
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 25 Mbps cold | 209 / 134 / 20 | 16.189 | 24 / 114.857 / 2507.8 | 0 / — / — | 33.42 | 1090.949 / 1053.676 | 20.997 / 18.808 | 0 / 1915.4 / 8.3 |
 | 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.02 | 1065.965 / 1048.316 | 21.593 / 19.091 | 0 / 3.2 / 3.5 |
+| 25 Mbps cached | 183 / 108 / 105 | 0 | 24 / 114.857 / 2424.7 | 0 / — / — | 27.29 | 1401.977 / 1249.027 | 21.668 / 16.821 | 0 / 422.8 / 6.4 |
+| 25 Mbps cache-prime cold | 209 / 134 / 20 | 16.205 | 24 / 114.857 / 2268.8 | 0 / — / — | 31.59 | 1085.613 / 1029.887 | 21.077 / 18.383 | 0 / 1955 / 9.1 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 10.4 | 1063.043 / 1039.328 | 21.863 / 18.318 | 0 / 3.2 / 2.7 |
+| 5 Mbps normal | 196 / 121 / 26 | 13.092 | 24 / 114.857 / 2252.3 | 0 / — / — | 51.65 | 1047.5 / 1036.156 | 18.539 / 16.257 | 0 / 11839.6 / 6.6 |
+| 1 Mbps normal | 164 / 90 / 26 | 7.49 | 24 / 114.857 / 2564.9 | 0 / — / — | 132 | 960.445 / 941.348 | 21.805 / 13.702 | 0 / 59127.6 / 12.4 |
+| 25 Mbps held index | 180 / 105 / 0 | 15.701 | 24 / 114.857 / 2591.8 | 0 / — / — | 29.28 | 1065.668 / 1011.395 | 21.342 / 18.497 | 70 / 2685.5 / 8.1 |
+| 5 Mbps held index | 146 / 71 / 0 | 9.52 | 24 / 114.857 / 2306.2 | 0 / — / — | 40.63 | 993.406 / 992.727 | 20.628 / 16.897 | 86.7 / 11333.2 / 7.9 |
+| 1 Mbps held index | 137 / 62 / 0 | 7.366 | 24 / 114.857 / 2759.8 | 0 / — / — | 126.22 | 958.797 / 956.906 | 20.909 / 12.948 | 224.5 / 60187.1 / 7.4 |
 
 Preparation and capture diagnostics.
 
 - 25 Mbps cold. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 640/768, clipping/large-change windows 0/0.
 - 25 Mbps warm. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 1536/1536, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
 
-Splash achieves its initial 95% within-three-seconds cold threshold margin and one-second warm threshold condition in this shared-host reference. Its cold median and readiness still exceed two seconds. Incomplete short capture observations remain diagnosable alongside the target distribution. No certainty of physical quality follows from the digital measurements. Cached-media, constrained network, long hold and native evidence remain in progress.
+Splash achieves its initial 95% within-three-seconds cold threshold and one-second warm threshold distribution in this shared-host reference. Its cold median first signal exceeds two seconds and readiness p95 exceeds two seconds. Both cache reopens are below 0.7 s. Normal 5/1 Mbps starts take about 12/59 s, while deliberately held-index starts take about 3/12/61 s for 25/5/1 Mbps. These receipts indicate transfer/decoding dominates fresh preparation; no offline rendering occurred in these attempts. Incomplete short capture observations remain separate from startup thresholds. No certainty of physical quality follows from the digital measurements. Long hold and native evidence are in progress.
