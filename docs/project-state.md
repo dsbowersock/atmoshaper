@@ -55,7 +55,14 @@ under its free OSS quota and reported a 42-minute reset. Retry after the reset;
 second-review correction coverage remains open.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. Physical listening/device and complete catalog acceptance remain pending.
+results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
+have produced individual 30-minute scheduled browser captures; all three have
+unresolved paired render-frame discontinuities. Source-bound Drone and Sevenths
+20 cold/20 warm comparisons are recorded on their cohort branches. Agua Ravine
+on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
+in connected and downloaded playback and during replay priming. A larger-memory
+fixture comparison remains pending. No shared or station optimization has begun.
+Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
 
