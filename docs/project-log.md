@@ -124,7 +124,10 @@ from 21:56:40 to 21:59:43 UTC; peak sampled PSS was 243,660 KiB and peak sampled
 CPU was 72%, with 29 foreground audio-service observations. The version and APK
 digest are recorded in the QA document. Current-source physical measurements and
 per-station latency remain open. The owner authorized the dedicated `/data` NAS
-audit-evidence directory for completed, checksum-verified recordings.
+audit-evidence directory for completed, checksum-verified recordings. The owner
+requires removing the task-owned NAS directory and generated local evidence copies
+after the full campaign and acceptance are complete, retaining compact measurement
+receipts and the reviewed dispositions.
 
 
 ## 2026-12-14 — Clock release closeout
