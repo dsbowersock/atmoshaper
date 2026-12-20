@@ -107,6 +107,7 @@ Startup results use nearest-rank p50/p95 in seconds over available digital thres
 | 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 2.964 / 2.964 | 2.798 / 2.798 | 0 / 1 / 0 | 0 |
 | 5 Mbps held index (`unprepared-5`) | 1 / 1 / 1 | 11.623 / 11.623 | 11.458 / 11.458 | 0 / 0 / 0 | 0 |
 | 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 60.655 / 60.655 | 60.448 / 60.448 | 0 / 0 / 0 | 0 |
+| 25 Mbps 30-minute hold (`hold`) | 1 / 0 / 1 | 2.18 / 2.18 | 2.004 / 2.004 | 0 / 1 / 0 | 0 |
 
 Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
 
@@ -122,6 +123,7 @@ Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU sec
 | 25 Mbps held index | 180 / 105 / 0 | 15.701 | 24 / 114.857 / 2591.8 | 0 / — / — | 29.28 | 1065.668 / 1011.395 | 21.342 / 18.497 | 70 / 2685.5 / 8.1 |
 | 5 Mbps held index | 146 / 71 / 0 | 9.52 | 24 / 114.857 / 2306.2 | 0 / — / — | 40.63 | 993.406 / 992.727 | 20.628 / 16.897 | 86.7 / 11333.2 / 7.9 |
 | 1 Mbps held index | 137 / 62 / 0 | 7.366 | 24 / 114.857 / 2759.8 | 0 / — / — | 126.22 | 958.797 / 956.906 | 20.909 / 12.948 | 224.5 / 60187.1 / 7.4 |
+| 25 Mbps 30-minute hold | 212 / 134 / 20 | 16.205 | 24 / 114.857 / 2633.5 | 0 / — / — | 3123.14 | 1157.051 / 1131.594 | 49.599 / 28.404 | 0 / 1967.2 / 8.7 |
 
 Preparation and capture diagnostics.
 
@@ -135,5 +137,13 @@ Preparation and capture diagnostics.
 - 25 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
 - 5 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
 - 1 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps 30-minute hold. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 4224/4224, clipping/large-change windows 0/0.
 
-Splash achieves its initial 95% within-three-seconds cold threshold and one-second warm threshold distribution in this shared-host reference. Its cold median first signal exceeds two seconds and readiness p95 exceeds two seconds. Both cache reopens are below 0.7 s. Normal 5/1 Mbps starts take about 12/59 s, while deliberately held-index starts take about 3/12/61 s for 25/5/1 Mbps. These receipts indicate transfer/decoding dominates fresh preparation; no offline rendering occurred in these attempts. Incomplete short capture observations remain separate from startup thresholds. No certainty of physical quality follows from the digital measurements. Long hold and native evidence are in progress.
+The 30-minute station-only run reported `capture-incomplete`, observed post-signal wall time 1800.208 s and contiguous post-signal frames covering 90.042 s. Total captured signal windows cover 1806.222 s, with 4224 missing and 4224 overlapping frames, 44 below-threshold windows (including opening/Stop intervals), peak 0.063, maximum adjacent sample delta 0.002 and 0 clipped samples.
+
+Original-gain clip index and raw preservation receipt are retained with the hold attempt. The listening disposition is pending. Each indexed candidate is retained with its raw frame location, including capture discontinuity candidates.
+- Context 0: 639,098,880 raw bytes, SHA-256 `4fd77fcbb84f5fe59db4926233b13fb7876ba8fca7ab9a6734372af9c0be561c`; 587,173,655 zstd bytes, SHA-256 `588d6e7cf47f1c883c26fbc4afd98f16e0e193f84488d927bf10bd2c57c7b96f`; decompressed SHA-256 matched `4fd77fcbb84f5fe59db4926233b13fb7876ba8fca7ab9a6734372af9c0be561c`. 31 listening excerpts. Indexed event counts {'below-threshold-window': 21, 'capture-discontinuity': 35}; group counts {'below-threshold-window': 1, 'capture-discontinuity': 29}.
+
+Splash achieves its initial 95% within-three-seconds cold threshold and one-second warm threshold distribution in this shared-host reference. Its cold median first signal exceeds two seconds and readiness p95 exceeds two seconds. Both cache reopens are below 0.7 s. Normal 5/1 Mbps starts take about 12/59 s, while deliberately held-index starts take about 3/12/61 s for 25/5/1 Mbps. These receipts indicate transfer/decoding dominates fresh preparation; no offline rendering occurred in these attempts. Incomplete short capture observations remain separate from startup thresholds.
+
+The hold spans the required 30-minute post-threshold wall-clock interval, includes a single below-threshold post-Play group (93,207 captured frames, 2.11 s), and retains 29 paired capture-discontinuity groups. The below-threshold interval is at startup, consistent with the measured 2.004 s readiness and immediate first authored note after scheduling. The largest within-window pair is 256 missing and 256 overlapping frames at context frame 7,610,624. No clipping or ≥0.25 adjacent-delta candidates were detected. The window snapshot accounted for exactly 638,417,920 available and expected bytes, with no probe errors. The full raw file also includes additional captured frames after the snapshot. Thirty-one unchanged-gain listening excerpts cover the initial below-threshold group, paired timestamps and unflagged passages. These candidates remain open for owner listening and the paired timestamps require a validated repeat hold before continuous-capture acceptance. Further cold transfer/decode profiling is the supported startup action; the authored pitch-shift timing and warm scheduling should be retained. Native measurements remain pending.
