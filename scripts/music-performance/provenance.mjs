@@ -1,5 +1,5 @@
 import { mkdir } from 'node:fs/promises'
-import { dirname } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 
 /** Parent directories may be shared. The final campaign directory is claimed
@@ -39,4 +39,31 @@ export function nativeMeasurementBuildProof(ordinaryProofBytes, apkSha256, befor
     sourceRevision: before.revision,
     cleanSource: before.clean && after.clean && before.revision === after.revision,
   }
+}
+
+/** The page binding must originate from the actual measured top-level page. */
+export function verifyPcmSource(source, page, origin) {
+  return source.page === page && source.frame === page.mainFrame() &&
+    new URL(source.frame.url()).origin === origin
+}
+
+/** A host-owned campaign name plus a numeric context ID cannot escape output. */
+export function checkedPcmDestination(output, name, contextId) {
+  if (!Number.isSafeInteger(contextId) || contextId < 0) throw Error('Invalid PCM context ID.')
+  const path = resolve(output, `${name}-context-${contextId}.f32le`)
+  if (dirname(path) !== resolve(output)) throw Error('PCM destination outside campaign directory.')
+  return path
+}
+
+/** Reject requests outside the authorized probe and bounded frame payload. */
+export function validatePcmPayload(payload, token) {
+  if (!token || payload?.token !== token) throw Error('Unauthorized PCM probe.')
+  const { contextId, fileFrameOffset, frames, pcm } = payload
+  if (![contextId, fileFrameOffset, frames].every(Number.isSafeInteger) ||
+      contextId < 0 || fileFrameOffset < 0 || frames <= 0 || frames > 1_000_000 ||
+      !Number.isSafeInteger(fileFrameOffset + frames)) throw Error('Invalid PCM context or frame metadata.')
+  if (typeof pcm !== 'string' || pcm.length !== Math.ceil(frames * 8 / 3) * 4) throw Error('PCM byte length mismatch.')
+  const bytes = Buffer.from(pcm, 'base64')
+  if (bytes.length !== frames * 8) throw Error('PCM byte length mismatch.')
+  return bytes
 }
