@@ -49,7 +49,9 @@ Standards and Spec reviews and bounded correction reviews through `f26e8f50`
 resolved the supported harness findings. GitHub Codex review and CodeRabbit
 completed the initial 22-path draft PR #300 range through `bc6fdcc1`. Three
 CodeRabbit harness findings were corrected in `aef03525`; focused tests and
-real mixer-layer state readback passed. Correction-range review is pending.
+real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRabbit rejected the correction request
+under its free OSS quota and reported a 42-minute reset. Retry after the reset;
+second-review correction coverage remains open.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. Physical listening/device and complete catalog acceptance remain pending.

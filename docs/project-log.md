@@ -111,8 +111,10 @@ failure) are corrected at `aef03525`. Focused measurement tests passed 25/25 and
 lint/diff checks passed. The real corrected concurrent workload smoke observed
 both Drone and White noise individually playing, visualizer background motion and
 Clock visible. Its 384-frame overlap and 384-frame gap leave capture completeness
-open; it verifies the layer-state correction only. CodeRabbit and hosted Codex
-correction-range review remains pending. Baseline work in isolated #278, #279 and
+open; it verifies the layer-state correction only. Hosted Codex completed at `ae26aebe` with no major issues. CodeRabbit rate-limited
+its `bc6fdcc1..ae26aebe` correction review with a 42-minute reset message at
+21:41 UTC; the trusted status reports five uncovered correction paths. Retry
+after reset and verify completion. Baseline work in isolated #278, #279 and
 #280 branches is underway. Shared app source and published media were not changed.
 
 
