@@ -3,7 +3,7 @@
  * candidates for listening review, not psychoacoustic audibility claims. */
 export function createSignalWindow(startFrame, previous = []) {
   return {
-    startFrame, frames: 0, samples: 0, peak: 0, sumSquares: 0,
+    startFrame, endFrame: startFrame, missingWithinWindowFrames: 0, overlappingWithinWindowFrames: 0, frames: 0, samples: 0, peak: 0, sumSquares: 0,
     maxDelta: 0, clippedSamples: 0, firstAudibleFrame: null,
     aboveThresholdFrames: 0, previous: [...previous],
   }
@@ -11,6 +11,12 @@ export function createSignalWindow(startFrame, previous = []) {
 
 export function readSignalFrames(window, channels, startFrame, threshold) {
   const frames = channels[0]?.length ?? 0
+  if (!frames) return
+  // AudioWorklet timestamps are independently observed for each render quantum.
+  // Preserve discontinuities in both directions, even within a reporting window.
+  window.missingWithinWindowFrames += Math.max(0, startFrame - window.endFrame)
+  window.overlappingWithinWindowFrames += Math.max(0, window.endFrame - startFrame)
+  window.endFrame = startFrame + frames
   for (let i = 0; i < frames; i += 1) {
     let audible = false
     for (let c = 0; c < channels.length; c += 1) {

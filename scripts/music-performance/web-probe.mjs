@@ -18,12 +18,13 @@ function registerCapture() {
       this.threshold = options.processorOptions.threshold
       this.raw = options.processorOptions.raw
       this.window = null
+      this.previous = []
       this.pcm = []
     }
     process(inputs) {
       const channels = inputs[0]
       if (!channels?.length) return true
-      this.window ??= createSignalWindow(globalThis.currentFrame)
+      this.window ??= createSignalWindow(globalThis.currentFrame, this.previous)
       readSignalFrames(this.window, channels, globalThis.currentFrame, this.threshold)
       if (this.raw) {
         const stereo = new Float32Array(channels[0].length * 2)
@@ -44,7 +45,8 @@ function registerCapture() {
           }
         }
         this.port.postMessage({ ...reading, sampleRate: globalThis.sampleRate, pcm }, pcm ? [pcm.buffer] : [])
-        this.window = createSignalWindow(globalThis.currentFrame + channels[0].length, previous)
+        this.previous = previous
+        this.window = null
         this.pcm = []
       }
       return true

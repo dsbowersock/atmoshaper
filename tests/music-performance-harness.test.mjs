@@ -104,3 +104,27 @@ test('served Next build identity is verified independently of a claimed source r
   assert.deepEqual(bindBuildProof('fixture-build', 'fixture-build', { buildId: 'fixture-build', sourceRevision: 'a'.repeat(40), cleanSource: true }), { servedBuildId: 'fixture-build', provenSourceRevision: 'a'.repeat(40) })
   assert.equal(bindBuildProof('fixture-build', 'fixture-build', { buildId: 'fixture-build', sourceRevision: 'a'.repeat(40), cleanSource: false }).provenSourceRevision, null)
 })
+
+test('capture accounting rejects the observed paired 128-frame overlap and gap', () => {
+  const row = startFrame => ({ startFrame, frames: 4480, sampleRate: 44100, contextId: 0, peak: .01, maxDelta: .001, clippedSamples: 0, aboveThresholdFrames: 80, firstAudibleFrame: startFrame + 10, clockOffsetMs: 0 })
+  const windows = [row(24695552), row(24699904), row(24704512)]
+  const summary = summarizeSignal(windows)
+  assert.equal(summary.missingFrames, 128)
+  assert.equal(summary.overlappingFrames, 128)
+  assert.equal(evaluateCapture({ playAt: 1, readinessAt: 2, firstSignal: windows[0], holdSeconds: .25, observationEndAt: 600000, windows, probeErrors: [] }).outcome, 'capture-incomplete')
+})
+
+test('render-frame discontinuities inside one signal window remain visible', () => {
+  const row = createSignalWindow(0)
+  const channel = new Float32Array(128)
+  readSignalFrames(row, [channel], 0, .0001)
+  readSignalFrames(row, [channel], 128, .0001)
+  readSignalFrames(row, [channel], 255, .0001)
+  readSignalFrames(row, [channel], 384, .0001)
+  assert.equal(row.endFrame, 512)
+  assert.equal(row.missingWithinWindowFrames, 1)
+  assert.equal(row.overlappingWithinWindowFrames, 1)
+  const summary = summarizeSignal([{ ...row, sampleRate: 44100, contextId: 0 }])
+  assert.equal(summary.missingFrames, 1)
+  assert.equal(summary.overlappingFrames, 1)
+})

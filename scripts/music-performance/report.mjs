@@ -4,12 +4,19 @@ export function summarizeSignal(windows) {
   const previousByContext = new Map()
   let capturedSeconds = 0
   let missingFrames = 0
+  let overlappingFrames = 0
   const clippingCandidates = []
   const abruptChangeCandidates = []
   const silentWindows = []
   for (const row of windows) {
     const previous = previousByContext.get(row.contextId)
-    if (previous) missingFrames += Math.max(0, row.startFrame - previous.startFrame - previous.frames)
+    if (previous) {
+      const previousEnd = previous.endFrame ?? previous.startFrame + previous.frames
+      missingFrames += Math.max(0, row.startFrame - previousEnd)
+      overlappingFrames += Math.max(0, previousEnd - row.startFrame)
+    }
+    missingFrames += row.missingWithinWindowFrames ?? 0
+    overlappingFrames += row.overlappingWithinWindowFrames ?? 0
     previousByContext.set(row.contextId, row)
     capturedSeconds += row.frames / row.sampleRate
     const location = { contextId: row.contextId, startFrame: row.startFrame, contextTimeSeconds: row.startFrame / row.sampleRate }
@@ -17,7 +24,7 @@ export function summarizeSignal(windows) {
     if (row.maxDelta >= 0.25) abruptChangeCandidates.push({ ...location, maxDelta: row.maxDelta })
     if (!row.aboveThresholdFrames) silentWindows.push(location)
   }
-  return { capturedSeconds, missingFrames, clippingCandidates, abruptChangeCandidates, silentWindows }
+  return { capturedSeconds, missingFrames, overlappingFrames, clippingCandidates, abruptChangeCandidates, silentWindows }
 }
 
 /** Nearest-rank values describe successful signal observations. Failures and
@@ -74,10 +81,15 @@ export function evaluateCapture({ playAt, readinessAt, firstSignal, holdSeconds,
   const firstAt = firstFrame * 1000 / firstSignal.sampleRate + firstSignal.clockOffsetMs
   const observedHoldSeconds = Math.max(0, (observationEndAt - firstAt) / 1000)
   let contiguousUntil = firstFrame
+  let started = false
   for (const row of windows) {
-    if (row.contextId !== firstSignal.contextId || row.startFrame + row.frames <= contiguousUntil) continue
-    if (row.startFrame > contiguousUntil) break
-    contiguousUntil = row.startFrame + row.frames
+    if (row.contextId !== firstSignal.contextId) continue
+    const endFrame = row.endFrame ?? row.startFrame + row.frames
+    if (!started && endFrame <= firstFrame) continue
+    if (row.missingWithinWindowFrames || row.overlappingWithinWindowFrames) break
+    if (started ? row.startFrame !== contiguousUntil : row.startFrame > firstFrame) break
+    started = true
+    contiguousUntil = endFrame
     if (contiguousUntil >= requiredFrame) break
   }
   const capturedHoldSeconds = (contiguousUntil - firstFrame) / firstSignal.sampleRate

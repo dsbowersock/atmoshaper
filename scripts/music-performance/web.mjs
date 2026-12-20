@@ -201,7 +201,7 @@ async function observeHold(session, afterAt, holdSeconds) {
       const firstAt = signal.firstAudibleFrame * 1000 / signal.sampleRate + signal.clockOffsetMs
       const endFrame = signal.firstAudibleFrame + Math.ceil(requiredSeconds * signal.sampleRate)
       const last = windows.findLast(row => row.contextId === signal.contextId)
-      const complete = now >= firstAt + requiredSeconds * 1000 && last.startFrame + last.frames >= endFrame
+      const complete = now >= firstAt + requiredSeconds * 1000 && (last.endFrame ?? last.startFrame + last.frames) >= endFrame
       const timedOut = now > firstAt + requiredSeconds * 1000 + 5000
       return { observedEndAt: now, signal, complete, timedOut }
     }, { start: afterAt, requiredSeconds: holdSeconds })

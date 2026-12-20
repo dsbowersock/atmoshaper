@@ -44,9 +44,10 @@ try {
   assert.equal(evidence.errors.length, 0)
   assert.ok(summary.capturedSeconds > 4)
   assert.equal(summary.missingFrames, 0)
+  assert.equal(summary.overlappingFrames, 0)
   assert.ok(summary.silentWindows.length > 0)
   assert.ok(evidence.windows.some(row => row.peak > .009 && row.peak < .011 && row.maxDelta < .002 && row.aboveThresholdFrames > 100))
   assert.equal(summary.clippingCandidates.reduce((sum, row) => sum + row.clippedSamples, 0), 4)
   assert.ok(summary.abruptChangeCandidates.some(row => row.maxDelta === 2))
-  console.log(JSON.stringify({ capturedSeconds: summary.capturedSeconds, missingFrames: summary.missingFrames, clippingCandidates: summary.clippingCandidates.length, abruptChangeCandidates: summary.abruptChangeCandidates.length }))
+  console.log(JSON.stringify({ capturedSeconds: summary.capturedSeconds, missingFrames: summary.missingFrames, overlappingFrames: summary.overlappingFrames, clippingCandidates: summary.clippingCandidates.length, abruptChangeCandidates: summary.abruptChangeCandidates.length }))
 } finally { await browser.close() }
