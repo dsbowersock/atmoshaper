@@ -96,3 +96,14 @@ export function evaluateCapture({ playAt, readinessAt, firstSignal, holdSeconds,
   const outcome = contiguousUntil >= requiredFrame && observedHoldSeconds >= holdSeconds ? 'completed' : 'capture-incomplete'
   return { outcome, capturedHoldSeconds, observedHoldSeconds }
 }
+
+/** Calibrate a deliberately scheduled, known control interval separately from
+ * the monitor's preceding connection/warm-up. Require complete frame coverage
+ * and preserve all candidate windows touching that control. */
+export function summarizeControlInterval(windows, contextId, startFrame, endFrame) {
+  const selected = windows.filter(row => row.contextId === contextId && row.startFrame < endFrame && (row.endFrame ?? row.startFrame + row.frames) > startFrame)
+  const summary = summarizeSignal(selected)
+  const last = selected.at(-1)
+  const complete = selected.length > 0 && selected[0].startFrame <= startFrame && (last.endFrame ?? last.startFrame + last.frames) >= endFrame && !summary.missingFrames && !summary.overlappingFrames
+  return { ...summary, complete }
+}

@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { buildWebProbe } from './web-probe.mjs'
-import { summarizeSignal } from './report.mjs'
+import { summarizeSignal, summarizeControlInterval } from './report.mjs'
 import { makeRunDirectory } from './provenance.mjs'
 
 /** The synthetic control page calibrates detection independently from runtime
@@ -32,22 +32,28 @@ try {
       source.buffer = buffer
       source.connect(context.destination)
       await context.resume()
-      source.start(context.currentTime + .25)
-      window.controlStart = context.currentTime + .25
+      const start = context.currentTime + .25
+      source.start(start)
+      window.controlStart = start
     })
   })
   await page.getByRole('button').click()
   await page.waitForTimeout(5000)
   const evidence = await page.evaluate(() => ({ ...window.__atmoPerformance, controlStart: window.controlStart }))
   const summary = summarizeSignal(evidence.windows)
-  await writeFile(join(output, 'calibration.json'), JSON.stringify({ browserVersion: browser.version(), summary, ...evidence }, null, 2))
+  const rate = evidence.windows[0]?.sampleRate
+  // The known silence, quiet sine, injected damage and returning silence all
+  // fall within this independently chosen section of the control buffer.
+  const controlStartFrame = Math.ceil((evidence.controlStart + .25) * rate)
+  const controlEndFrame = Math.floor((evidence.controlStart + 3.5) * rate)
+  const controlSummary = summarizeControlInterval(evidence.windows, 0, controlStartFrame, controlEndFrame)
+  await writeFile(join(output, 'calibration.json'), JSON.stringify({ browserVersion: browser.version(), summary, controlStartFrame, controlEndFrame, controlSummary, ...evidence }, null, 2))
   assert.equal(evidence.errors.length, 0)
   assert.ok(summary.capturedSeconds > 4)
-  assert.equal(summary.missingFrames, 0)
-  assert.equal(summary.overlappingFrames, 0)
+  assert.equal(controlSummary.complete, true)
   assert.ok(summary.silentWindows.length > 0)
   assert.ok(evidence.windows.some(row => row.peak > .009 && row.peak < .011 && row.maxDelta < .002 && row.aboveThresholdFrames > 100))
-  assert.equal(summary.clippingCandidates.reduce((sum, row) => sum + row.clippedSamples, 0), 4)
-  assert.ok(summary.abruptChangeCandidates.some(row => row.maxDelta === 2))
-  console.log(JSON.stringify({ capturedSeconds: summary.capturedSeconds, missingFrames: summary.missingFrames, overlappingFrames: summary.overlappingFrames, clippingCandidates: summary.clippingCandidates.length, abruptChangeCandidates: summary.abruptChangeCandidates.length }))
+  assert.equal(controlSummary.clippingCandidates.reduce((sum, row) => sum + row.clippedSamples, 0), 4)
+  assert.ok(controlSummary.abruptChangeCandidates.some(row => row.maxDelta === 2))
+  console.log(JSON.stringify({ capturedSeconds: summary.capturedSeconds, missingFrames: summary.missingFrames, overlappingFrames: summary.overlappingFrames, controlSummary: { complete: controlSummary.complete, missingFrames: controlSummary.missingFrames, overlappingFrames: controlSummary.overlappingFrames, capturedSeconds: controlSummary.capturedSeconds }, clippingCandidates: controlSummary.clippingCandidates.length, abruptChangeCandidates: controlSummary.abruptChangeCandidates.length }))
 } finally { await browser.close() }

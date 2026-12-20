@@ -144,3 +144,14 @@ test('native measurement source proof requires a verified ordinary APK digest an
   assert.throws(() => nativeMeasurementBuildProof(Buffer.from(JSON.stringify({ sha256: 'b'.repeat(64), assembled: true, lintPassed: false })), 'b'.repeat(64), source, source), /APK build proof mismatch/)
   assert.throws(() => nativeMeasurementBuildProof(Buffer.from(JSON.stringify({ sha256: 'b'.repeat(64), assembled: 'true', lintPassed: true })), 'b'.repeat(64), source, source), /APK build proof mismatch/)
 })
+
+import { summarizeControlInterval } from '../scripts/music-performance/report.mjs'
+
+test('calibration requires uninterrupted known control frames independently of preactivation monitor warm-up', () => {
+  const row = (start, end, missing = 0) => ({ contextId: 0, startFrame: start, endFrame: end, frames: end - start - missing, sampleRate: 1000, missingWithinWindowFrames: missing, clippingCandidates: [], aboveThresholdFrames: 10 })
+  const windows = [row(0, 100, 20), row(100, 200), row(200, 300), row(300, 400)]
+  assert.equal(summarizeSignal(windows).missingFrames, 20)
+  assert.equal(summarizeControlInterval(windows, 0, 150, 350).complete, true)
+  assert.equal(summarizeControlInterval([windows[0], windows[1], row(205, 300), windows[3]], 0, 150, 350).complete, false)
+  assert.equal(summarizeControlInterval(windows, 0, 150, 450).complete, false)
+})
