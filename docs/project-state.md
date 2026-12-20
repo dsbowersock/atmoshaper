@@ -60,11 +60,14 @@ review of this final boundary delta remains pending. CodeRabbit rate-limited
 the request against `30713e3a` at 22:59 UTC and reported a 24-minute reset.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
-have produced individual 30-minute scheduled browser captures; all three have
-unresolved paired render-frame discontinuities. The owner reported no problems
-in the selected clips for all three stations. Source-bound Drone and Sevenths
-20 cold/20 warm comparisons are recorded on their cohort branches. Agua Ravine
+results. #278, #279 and #280 are in progress. Eight stations have individual
+30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
+Sevenths, Splash, Agua Ravine, and Buttafingers. Paired render-frame discontinuities
+remain open even where listening excerpts have no reported audible problems.
+The owner reported no audible problems in the selected Drone, Agua Ravine and
+Sevenths clips. Source-bound 20 cold/20 warm distributions recorded so far are
+Drone, Sevenths, Agua Ravine, Splash and Substrate. The first three cohort branches
+contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A larger-memory
 fixture comparison remains pending. No shared or station optimization has begun.

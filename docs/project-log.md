@@ -173,6 +173,20 @@ quota reset at 22:59 UTC. Retry the exact correction range after reset. Existing
 identity; all future campaigns adopt this corrected harness at their next safe
 boundary. No application playback runtime or media mutation occurred.
 
+The first three cohorts remain active. Individual browser holds now cover eight
+stations (Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Agua Ravine,
+Buttafingers), with exact captures and incomplete continuity dispositions. The
+At Sunrise, Day/Dream and Buttafingers guarded recordings had expected PCM bytes
+matching disk and zero probe errors. Day/Dream's live UTC 23:14–23:44 profile
+retains its time-dependent pitch-shift context. Agua Ravine's 20/20 cold and
+warm digital threshold observations all missed the targets (p95 46.488/39.758 s);
+warm replay still rendered 57 instrument effects with 354.58 MiB allocation.
+Substrate's 20/20 cold/warm p95 was 50.216/47.690 s, both with zero target hits;
+all cold/warm attempts rendered 73/72 offline instruments with approximately
+508.5 MB allocated. Warm source-buffer hits eliminated decode but did not eliminate
+rendering. Cohort branches hold the measured evidence, including #280 commit
+`7e6a8751`, #279 `946c11e9`, and #278 `d42bb9a3`. No rank has been frozen.
+
 
 ## 2026-12-14 — Clock release closeout
 
