@@ -14,6 +14,14 @@ async function closeNotice(page) {
   if (await notice.isVisible()) await notice.getByRole('button', { name: 'Close' }).click()
 }
 
+/** Require a unique, individually playing row for each expected mix source. */
+export function requiredMixLayerStates(rows, titles) {
+  return titles.map(title => {
+    const matches = rows.filter(row => row.title === title)
+    return matches.length === 1 ? matches[0].state : null
+  })
+}
+
 /** The mixer owns ordinary playback when enabled. Add the measured station as
  * its foundation so generated music and noise actually coexist, then open the
  * visualizer and display its moving background and Clock. */
@@ -34,7 +42,19 @@ export async function startConcurrentWorkload(page, station) {
   const layers = await dialog.innerText()
   await dialog.getByRole('button', { name: 'Play Atmosphere', exact: true }).click()
   await expect(toolbar(page)).toHaveAttribute('data-playback-state', 'playing', { timeout: 120_000 })
-  const playingMix = await state(page)
+  if (!await dialog.isVisible()) await page.getByRole('button', { name: 'Open Current Mix' }).click()
+  await dialog.waitFor()
+  // The global mix may be playing even when the station layer itself failed.
+  const expectedTitles = [station.title, 'White noise']
+  let playingLayers = []
+  await expect.poll(async () => {
+    playingLayers = await dialog.locator('[data-layer-id]').evaluateAll(rows => rows.map(row => ({
+      title: row.querySelector('.ml-atmoshaper-layer-name')?.textContent,
+      state: row.getAttribute('data-layer-state'),
+    })))
+    return requiredMixLayerStates(playingLayers, expectedTitles)
+  }, { timeout: 120_000 }).toEqual(['playing', 'playing'])
+  const playingMix = { ...await state(page), layers: playingLayers }
   if (await dialog.isVisible()) await dialog.getByRole('button', { name: 'Close Current Mix' }).click()
   await closeNotice(page)
   await toolbar(page).getByRole('link', { name: 'Background', exact: true }).click()
