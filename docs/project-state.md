@@ -61,7 +61,8 @@ quota reset and trusted review coverage passed. Two additional related findings
 about cross-document attribution and a Windows-specific assertion were corrected
 in `968eb3b7` and merged at `9fad6631`. The real corrected Drone mixer/visualizer
 smoke completed both requested holds, with exact PCM bytes and zero probe errors;
-final correction-range review is pending. Hosted mobile Clock Tidal Glass
+CodeRabbit rate-limited the final correction request against `a854cbf9` at
+23:57 UTC, reporting a 28-minute reset. Hosted mobile Clock Tidal Glass
 resize QA failed on `30713e3a`; failed-lane retry is running.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline

@@ -200,7 +200,9 @@ matched 6,128,640 expected/stored PCM bytes and had zero probe errors. Both
 Drone and White noise individually played with the moving visualizer and Clock.
 The overall capture includes a paired 128-frame anomaly outside the accepted
 hold intervals; the recorded hold evaluations are complete. Integrated at
-`9fad6631`; request the bounded final correction review. The reviewer also
+`9fad6631` and pushed `a854cbf9`. CodeRabbit rate-limited the bounded correction
+request at 23:57 UTC, reporting a 28-minute reset. Retry the exact head after
+the reset. The reviewer also
 noted Chromium's QA no-sandbox launch; unprivileged user namespace creation on
 DAKS returned EPERM. This host containment improvement is deferred to a
 separately provisioned measurement host; retain the documented trusted local
