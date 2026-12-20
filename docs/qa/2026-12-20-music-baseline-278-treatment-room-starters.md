@@ -18,6 +18,27 @@ All supported rows use the `/music` web journey. All eight Generative.fm pieces 
 | Peace | `generative-fm-peace` | 5.2.0 | `peace__native-american-flute-susvib` / `native-american-flute-susvib` |
 | Trees | `generative-fm-trees` | 5.2.0 | `trees__vsco2-piano-mf` / `vsco2-piano-mf` |
 
+## Read-only published asset inventory
+
+All 64 public index and manifest requests (four formats each for eight stations) returned successfully during the Drone hold. The raw response receipts and their SHA-256 values are retained locally at `<station-id>/catalog-metadata/`. Across formats every sampled instrument-group count matched. The sizes below are the declared media payload bytes in the actual format manifests. Verified installed pack bytes and transfers are measured separately.
+
+| Station | Source/rendered notes | WAV bytes | Opus bytes | AAC bytes | MP3 bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| aisatsana | 23/0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| At Sunrise | 11/8 | 37,630,932 | 2,403,937 | 2,533,886 | 3,433,107 |
+| Day/Dream | 23/0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| Eno Machine | 23/0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| Lemniscate | 23/0 | 90,344,504 | 3,656,505 | 4,180,851 | 5,488,464 |
+| Observable Streams | 24/30 | 180,457,082 | 11,237,510 | 10,468,242 | 14,669,454 |
+| Peace | 10/0 | 19,339,020 | 1,159,568 | 901,084 | 1,182,015 |
+| Trees | 23/13 | 123,904,064 | 5,745,471 | 6,510,479 | 8,547,655 |
+
+The four 23-note piano stations have matching group, note count and declared payload sizes. Byte-identity proof is still needed for deduplication. At Sunrise's eight rendered vibraphone assets and Trees' 13 rendered piano assets appear under their piece-specific group names. Observable Streams has 16 rendered piano, eight rendered violin and six rendered cor anglais assets, alongside 12 source piano, six source violin and six source cor anglais assets.
+
+Peace's requested rendered flute group is absent in all four live indexes. Its generator's `createPrerenderableSampler` requests the source flute and applies the authored ten-second reverb and nine-semitone downward pitch shift, with a five-second fade in/out. The declared source-only path suggests browser-time preparation work worth quantifying. Actual render timing, startup latency and resulting fidelity are pending the station campaign.
+
+## Authored scheduling context
+
 The shipped catalog is the basis of the inventory. The generator-package scheduling provides the following context for onset and quiet intervals. These are inspected scheduling rules, with actual musical rendition and detector-flag dispositions to be established by listening to the measured output.
 
 | Station | Authored scheduling context from the pinned package's `dist/esm.js` |
