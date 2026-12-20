@@ -42,8 +42,9 @@ large-change candidates; a paired 128-frame overlap/gap remains open. The owner
 reported good sound in the representative Drone, Little Bells and Moment excerpts
 and no audible problems in the seven indexed Little Bells quiet/transition excerpts. Connected and
 verified saved/airplane-mode Android PCM was observed; emulator stream coverage
-and same-context native warm replay remain open. The S22 Ultra is reachable with
-an earlier installed preview; the owner-device playback receipt remains pending.
+and same-context native warm replay remain open. The owner listened to Little Bells and Moment on the earlier installed S22 Ultra
+preview and reported no audible problems. Read-only resource samples were captured;
+current-source physical acceptance remains pending.
 Both source-bound build wrappers and targeted tests/lint passed. Independent Codex
 Standards and Spec reviews and bounded correction reviews through `f26e8f50`
 resolved the supported harness findings. GitHub Codex review and CodeRabbit

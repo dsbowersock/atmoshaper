@@ -117,6 +117,15 @@ its `bc6fdcc1..ae26aebe` correction review with a 42-minute reset message at
 after reset and verify completion. Baseline work in isolated #278, #279 and
 #280 branches is underway. Shared app source and published media were not changed.
 
+The owner opened the existing S22 Ultra Stage 1 development preview and listened
+to Little Bells and Moment, reporting “Done. I didn't hear any problems, all
+sounded good.” The read-only session sampled 34 app PSS and CPU observations
+from 21:56:40 to 21:59:43 UTC; peak sampled PSS was 243,660 KiB and peak sampled
+CPU was 72%, with 29 foreground audio-service observations. The version and APK
+digest are recorded in the QA document. Current-source physical measurements and
+per-station latency remain open. The owner authorized the dedicated `/data` NAS
+audit-evidence directory for completed, checksum-verified recordings.
+
 
 ## 2026-12-14 — Clock release closeout
 
