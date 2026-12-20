@@ -57,7 +57,8 @@ The eight catalog baseline cohorts (#277–#284) are now eligible on the integra
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
 have produced individual 30-minute scheduled browser captures; all three have
-unresolved paired render-frame discontinuities. Source-bound Drone and Sevenths
+unresolved paired render-frame discontinuities. The owner reported no problems
+in the selected clips for all three stations. Source-bound Drone and Sevenths
 20 cold/20 warm comparisons are recorded on their cohort branches. Agua Ravine
 on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A larger-memory

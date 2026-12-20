@@ -145,6 +145,12 @@ pack hash/size and airplane-mode flags were preserved. This is evidence for the
 constrained guest profile. A separately measured 4 GiB synthetic run is queued.
 All recorded long-hold originals and indexed listening excerpts are checksum-verified
 on the dedicated audit NAS location, with original receipt paths preserved.
+The owner reviewed the three Drone, four Agua Ravine and four Sevenths
+shortlisted excerpts and reported no audible problems in each set. The cohort
+branches record the exact clip names and the limited listening scope; other
+candidate coverage and device dispositions remain open. Hosted code quality,
+all four browser QA lanes, aggregate `qa`, and both Android jobs passed on
+`ae26aebe`. CodeRabbit correction coverage remains the outstanding review gate.
 The cohort reports remain in progress and no optimization has started.
 
 
