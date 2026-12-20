@@ -71,6 +71,35 @@ pending. These results support the measurement method; the full catalog baseline
 and optimization priorities are still pending.
 
 
+Integrated #276 measurement tooling and its representative evidence at `f26e8f50`.
+The Drone sample reached p95 first detected digital signal at 174.191 ms cold
+and 154.063 ms warm over 20 attempts each. Moment single-attempt cold/warm/cache
+results remained slow. The Little Bells 30-minute scheduled hold recorded
+1,804.597 seconds of capture; a paired 128-frame overlap/gap prevents a claim
+of complete uninterrupted signal. The later corrected 1 Mbps/150 ms test
+recorded readiness 15.648 s and first digital signal 37.186 s, followed by 5.068 s
+of contiguous capture. The owner reported the three representative excerpts
+sounded good. The seven indexed long-run excerpts await listening. Synthetic
+native tests played Little Bells connected and from a verified pack after an
+airplane-mode restart; late PCM packets and timestamp gaps remain explicit
+limits. Current S22 Ultra ADB read-only preflight identified Android 16 and
+WebView 159, but the installed development preview is older and no app process
+was observed during the attempted owner listening window. No phone changes
+were made.
+
+Initial independent Codex Standards/Spec reviews of `6d52d25c` identified four
+and three issues respectively, including overlapping completeness, provenance,
+resource and percentile concerns. Bounded corrections to `22eaea4e`, `827710c4`,
+`40203070`, `28077e97`, `42cf5190` and `f26e8f50` received follow-up inspections;
+the final calibration and continuity correction passed. Focused measurement
+unit tests, lint and relevant generative and offline media tests passed. Both
+measurement build wrappers demonstrated clean-source evidence at `28077e97`.
+The full harness source/evidence is integrated, with CodeRabbit review and
+baseline work pending. Continue the eight baseline cohorts and freeze the
+priority manifest before any optimization. [Web harness QA](qa/2026-12-20-music-performance-harness.md) ·
+[Native harness QA](qa/2026-12-20-music-performance-native.md)
+
+
 ## 2026-12-14 — Clock release closeout
 
 Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)

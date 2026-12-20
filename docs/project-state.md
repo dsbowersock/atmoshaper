@@ -31,13 +31,26 @@ test seams. The specification is published in [GitHub issue #275](https://github
 with `ready-for-agent`. All 24 implementation sub-issues (#276–#299) are published
 with that label and their 39 native dependency edges verified. Work can start with
 [the measurement harness (#276)](https://github.com/dsbowersock/atmoshaper/issues/276).
-Implementation has started on `codex/spec-275`, based on main `0a9c9915`.
-The native dependency graph was rechecked: all 24 tickets are open and #276 is
-the sole initial unblocked ticket. Representative Chromium output capture is
-underway. Initial single-attempt digital signal measurements for Drone and
-Moment and real Little Bells audio have been captured; these are harness
-demonstrations. The 30-minute run, native current-source measurement, physical
-listening and full baseline remain in progress. No optimization has started.
+The measurement harness (#276) is integrated on `codex/spec-275` at
+`f26e8f50`, from main `0a9c9915`. It derives all 58 web and 57 native stations,
+records actual digital output alongside readiness, measures preparation/resources,
+and keeps raw evidence with calibrated capture flags. Drone's 20 cold and 20
+warm observations all detected signal within one second (p95 174/154 ms). Moment
+and Little Bells measurements expose startup misses for the later baseline.
+Little Bells completed a 30-minute scheduled playback run with no clipping or
+large-change candidates; a paired 128-frame overlap/gap and outstanding quiet
+passage listening remain open. The owner listened to the three representative
+Drone, Little Bells and Moment excerpts and reported good sound. Connected and
+verified saved/airplane-mode Android PCM was observed; emulator stream coverage
+and same-context native warm replay remain open. The S22 Ultra is reachable with
+an earlier installed preview; the owner-device playback receipt remains pending.
+Both source-bound build wrappers and targeted tests/lint passed. Independent Codex
+Standards and Spec reviews and bounded correction reviews through `f26e8f50`
+resolved the supported harness findings. CodeRabbit coverage remains pending.
+The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
+branch; #285 and all optimization tickets remain blocked by their baseline
+results. Physical listening/device and complete catalog acceptance remain pending.
+[Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
 
 ## December 14 Clock release closeout
