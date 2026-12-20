@@ -128,3 +128,19 @@ test('render-frame discontinuities inside one signal window remain visible', () 
   assert.equal(summary.missingFrames, 1)
   assert.equal(summary.overlappingFrames, 1)
 })
+
+import { nativeMeasurementBuildProof } from '../scripts/music-performance/provenance.mjs'
+
+test('native measurement source proof requires a verified ordinary APK digest and stable clean source', () => {
+  const ordinary = Buffer.from(JSON.stringify({ sha256: 'b'.repeat(64), assembled: true, lintPassed: true, checkedAt: '2026-12-20T00:00:00Z' }))
+  const source = { revision: 'a'.repeat(40), clean: true }
+  const result = nativeMeasurementBuildProof(ordinary, 'b'.repeat(64), source, source)
+  assert.equal(result.sha256, 'b'.repeat(64))
+  assert.equal(result.cleanSource, true)
+  assert.equal(result.sourceRevision, source.revision)
+  assert.match(result.ordinaryProofSha256, /^[a-f0-9]{64}$/)
+  assert.equal(nativeMeasurementBuildProof(ordinary, 'b'.repeat(64), source, { ...source, clean: false }).cleanSource, false)
+  assert.throws(() => nativeMeasurementBuildProof(ordinary, 'c'.repeat(64), source, source), /APK build proof mismatch/)
+  assert.throws(() => nativeMeasurementBuildProof(Buffer.from(JSON.stringify({ sha256: 'b'.repeat(64), assembled: true, lintPassed: false })), 'b'.repeat(64), source, source), /APK build proof mismatch/)
+  assert.throws(() => nativeMeasurementBuildProof(Buffer.from(JSON.stringify({ sha256: 'b'.repeat(64), assembled: 'true', lintPassed: true })), 'b'.repeat(64), source, source), /APK build proof mismatch/)
+})

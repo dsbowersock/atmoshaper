@@ -44,7 +44,9 @@ test('complete PCM evidence requires pre-Play attachment, uninterrupted timestam
     firstSignal: { frame: 48000, packetTimestampMicros: 2000000, packetDurationMicros: 10000 }, packetGaps: [], error: null, incompletePacketBytes: 0 }
   const input = { dispatchedEpochMs: 1000, returnedEpochMs: 1010 }
   assert.equal(assessPcmCoverage(signal, input, 1).complete, true)
-  assert.equal(assessPcmCoverage({ ...signal, firstPacketMicros: 1100000 }, input, 1).complete, false)
+  const late = assessPcmCoverage({ ...signal, firstPacketMicros: 1100000 }, input, 1)
+  assert.equal(late.complete, false)
+  assert.ok(late.reasons.includes('initial-coverage-missing'))
   for (const gapMicros of [-60000, 60000]) {
     assert.equal(assessPcmCoverage({ ...signal, packetGaps: [{ atFrame: 500, gapMicros }] }, input, 1).complete, false)
   }
@@ -64,11 +66,13 @@ import { parseNativeResourceSample, summarizeNativeResources } from '../scripts/
 test('native resource evidence attributes only bound WebView processes and retains sampled peak and post-Stop measurements', () => {
   const pkg = 'com.atmoshaper.app.development'
   const services = `* ServiceRecord{a u0 com.google.android.webview/org.chromium.content.app.SandboxedProcessService0}\n  app=ProcessRecord{b 22:com.google.android.webview:sandboxed_process0/u0i0}\n  * Client AppBindRecord{c ProcessRecord{d 11:${pkg}/u0a12}}\n* ServiceRecord{e u0 com.google.android.webview/org.chromium.content.app.SandboxedProcessService1}\n  app=ProcessRecord{f 33:com.google.android.webview:sandboxed_process1/u0i1}\n  * Client AppBindRecord{g ProcessRecord{h 44:another.app/u0a14}}`
-  const parsed = parseNativeResourceSample({ pid: '11', services, cpu: '  9.5% 11/com.atmoshaper.app.development: 5% user + 4.5% kernel\n  20% 22/webview: 10% user + 10% kernel\n  99% 33/webview: 99% user', memory: { 11: ' TOTAL PSS: 1234 TOTAL RSS: 4567', 22: ' TOTAL PSS: 2345 TOTAL RSS: 6789', 33: ' TOTAL PSS: 9999' } })
+  const parsed = parseNativeResourceSample({ pid: '11', services, cpu: '  PID[%CPU\n 11 1.0\n 22 2.0\n  PID[%CPU\n 11 9.5\n 22 20.0\n 33 99.0', memory: { 11: ' TOTAL PSS: 1234 TOTAL RSS: 4567', 22: ' TOTAL PSS: 2345 TOTAL RSS: 6789', 33: ' TOTAL PSS: 9999' } })
   assert.deepEqual(parsed.app, { pid: '11', cpuPercent: 9.5, pssKiB: 1234 })
   assert.deepEqual(parsed.webView, { pids: ['22'], cpuPercent: 20, pssKiB: 2345 })
   const retained = parseNativeResourceSample({ pid: '11', services: '', cpu: '', memory: { 11: ' TOTAL PSS: 1000' } })
   assert.equal(retained.app.cpuPercent, null)
+  const exited = parseNativeResourceSample({ pid: '11', services: '', cpu: ' PID[%CPU\n 11 90.0\n PID[%CPU\n', memory: {} })
+  assert.equal(exited.app.cpuPercent, null)
   assert.equal(retained.webView.pssKiB, null)
   const summary = summarizeNativeResources([{ phase: 'pre-play', ...retained }, { phase: 'preparation-or-hold', ...parsed }, { phase: 'post-stop', ...retained }])
   assert.equal(summary.app.peakSampledPssKiB, 1234)

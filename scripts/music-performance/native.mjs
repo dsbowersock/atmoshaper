@@ -219,8 +219,10 @@ function boundRendererPids(services, pid) {
 
 export function parseNativeResourceSample({ pid, services, cpu, memory }) {
   const pids = boundRendererPids(services, pid)
+  const refreshes = cpu.split(/^\s*PID\[%CPU\s*$/m)
+  const freshCpu = refreshes.length >= 3 ? refreshes.at(-1) : ''
   const processMetrics = id => {
-    const cpuMatch = id && cpu.match(new RegExp(`^\\s*([\\d.]+)%\\s+${id}/`, 'm'))
+    const cpuMatch = id && freshCpu.match(new RegExp(`^\\s*${id}\\s+([\\d.]+)\\s*$`, 'm'))
     const pssMatch = id && memory[id]?.match(/TOTAL PSS:\s*(\d+)/)
     return { pid: id || null, cpuPercent: cpuMatch ? Number(cpuMatch[1]) : null, pssKiB: pssMatch ? Number(pssMatch[1]) : null }
   }
@@ -248,15 +250,19 @@ async function snapshotResources(adb, phase) {
   const observedAt = now()
   const errors = []
   const query = (...args) => adb.shell(...args).catch(error => { errors.push(`${args[0]}: ${error.message}`); return '' })
-  const [rawPid, cpu, audio, services, audioServiceDump] = await Promise.all([
-    query('pidof', pkg), query('dumpsys', 'cpuinfo'), query('dumpsys', 'audio'), query('dumpsys', 'activity', 'services'), query('dumpsys', 'activity', 'services', audioService),
+  const [rawPid, audio, services, audioServiceDump] = await Promise.all([
+    query('pidof', pkg), query('dumpsys', 'audio'), query('dumpsys', 'activity', 'services'), query('dumpsys', 'activity', 'services', audioService),
   ])
   const pid = /^\d+$/.test(rawPid) ? rawPid : null
   const ids = [pid, ...boundRendererPids(services, pid)].filter(Boolean)
-  const memory = Object.fromEntries(await Promise.all(ids.map(async id => [id, await query('dumpsys', 'meminfo', id)])))
+  const cpuSampleStartedAt = now()
+  let cpuSampleCompletedAt = null
+  const [cpu, memoryRows] = await Promise.all([ids.length ? query('top', '-b', '-n', '2', '-d', '0.25', '-p', ids.join(','), '-o', 'PID,%CPU').then(result => { cpuSampleCompletedAt = now(); return result }) : '',
+    Promise.all(ids.map(async id => [id, await query('dumpsys', 'meminfo', id)]))])
   const actor = new RegExp(`(?:pid:|/)${pid}\\b`)
   const players = pid ? audio.split(/\r?\n/).filter(line => actor.test(line)) : []
-  return { phase, observedAt, sampleCompletedAt: now(), ...parseNativeResourceSample({ pid, services, cpu, memory }), errors,
+  return { phase, observedAt, sampleCompletedAt: now(), ...parseNativeResourceSample({ pid, services, cpu, memory: Object.fromEntries(memoryRows) }), errors,
+    cpuRefreshMillis: ids.length ? 250 : null, cpuSampleStartedAt: ids.length ? cpuSampleStartedAt : null, cpuSampleCompletedAt,
     foregroundAudioService: audioServiceDump.includes('isForeground=true'), audioPlayers: players,
     androidPlayerStarted: players.some(line => /state:started/i.test(line)) }
 }
@@ -270,14 +276,9 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
   const samplingAbort = new AbortController()
   try {
     const point = await adb.point(downloaded ? 'Play saved audio' : 'Play')
-    report.resources.push(await snapshotResources(adb, 'pre-play'))
     if (options['grpc-port']) capture = startEmulatorPcm({ port: options['grpc-port'], file: path.join(options.output, `${name}.wav`), threshold: options.threshold, authToken: options.grpcAuthToken })
     else report.limitations.push('No emulator PCM feed configured; sparse waveform probe cannot certify continuous output or exact first sound.')
-    if (capture) {
-      // If the emulator provides idle PCM, allow it to establish pre-Play coverage.
-      await waitFor('initial PCM coverage', () => capture.state.firstPacketMicros !== null &&
-        capture.state.firstPacketMicros + capture.state.firstPacketDurationMicros <= now() * 1000, 1000, 25).catch(() => undefined)
-    }
+    report.resources.push(await snapshotResources(adb, 'pre-play'))
     report.input = { dispatchedEpochMs: now() }
     await adb.shell('input', 'tap', ...point)
     report.input.returnedEpochMs = now()
@@ -340,6 +341,7 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
       report.signalSecondsAfterFirstOutput = coverage.signalSecondsAfterFirstOutput
       report.signalInitialAttachmentCovered = coverage.initialAttachmentCovered
       report.signalCaptureCompleted = coverage.complete
+      report.signalCaptureReasons = coverage.reasons
       if (!report.signalCaptureCompleted) report.limitations.push('Emulator PCM stream did not provide complete evidence.')
     }
     try {

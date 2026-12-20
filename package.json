@@ -99,6 +99,7 @@
     "migration:media:signature-catalog": "node scripts/migration-signature-media-catalog.mjs",
     "test:signature-media-delivery": "node --test tests/signature-media-catalog-delivery.test.mjs tests/atmoshaper-production-catalog.test.mjs",
     "music:performance:build": "node scripts/music-performance/build.mjs",
+    "music:performance:native-build": "node scripts/music-performance/build.mjs --native",
     "music:performance:web": "node scripts/music-performance/web.mjs",
     "music:performance:native": "node scripts/music-performance/native.mjs",
     "music:performance:calibrate": "node scripts/music-performance/calibrate.mjs",

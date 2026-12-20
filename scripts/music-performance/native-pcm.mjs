@@ -86,10 +86,16 @@ export function assessPcmCoverage(signal, input, seconds) {
       contaminatedBeforePlay: packetMillis - uncertainty < input.dispatchedEpochMs }
     signalSecondsAfterFirstOutput = (signal.frames - packet.frame) / signal.sampleRate
   }
-  const complete = Boolean(initialAttachmentCovered && !signal.error && !signal.incompletePacketBytes &&
-    !signal.packetGaps.length && firstOutputSignal && !firstOutputSignal.contaminatedBeforePlay &&
-    signalSecondsAfterFirstOutput >= seconds)
-  return { complete, initialAttachmentCovered, firstOutputSignal, signalSecondsAfterFirstOutput }
+  const reasons = []
+  if (!completeInput) reasons.push('input-unobserved')
+  if (!initialAttachmentCovered) reasons.push('initial-coverage-missing')
+  if (signal.error) reasons.push('stream-error')
+  if (signal.incompletePacketBytes) reasons.push('partial-packet')
+  if (signal.packetGaps.length) reasons.push('timestamp-discontinuity')
+  if (!firstOutputSignal) reasons.push('no-signal')
+  if (firstOutputSignal?.contaminatedBeforePlay) reasons.push('possible-pre-play-signal')
+  if (signalSecondsAfterFirstOutput < seconds) reasons.push('short-hold')
+  return { complete: reasons.length === 0, reasons, initialAttachmentCovered, firstOutputSignal, signalSecondsAfterFirstOutput }
 }
 
 function wavHeader(bytes) {
@@ -118,6 +124,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     authorization: `Bearer ${authToken}`,
   })
   const state = { sampleRate, channels: 2, format: 's16le', frames: 0, packets: 0,
+    requestDispatchedEpochMs: null, transportConnectedEpochMs: null, responseReceivedEpochMs: null, firstPacketArrivalEpochMs: null,
     firstPacketMicros: null, firstPacketDurationMicros: null, incompletePacketBytes: 0, lastPacketMicros: null, firstSignal: null, packetGaps: [], windows: [],
     packetTimingFile: timingFile.split(/[\\/]/).at(-1), error: null }
   let window = createSignalWindow(0)
@@ -131,8 +138,10 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
   }
   const fail = error => { if (!closed) state.error ??= String(error?.message ?? error) }
   client.on('error', fail)
+  client.on('connect', () => { state.transportConnectedEpochMs = performance.timeOrigin + performance.now() })
   stream.on('error', fail)
   stream.on('response', headers => {
+    state.responseReceivedEpochMs = performance.timeOrigin + performance.now()
     if (headers[':status'] !== 200) fail(`Emulator gRPC HTTP status ${headers[':status']}`)
     if (headers['grpc-status'] && headers['grpc-status'] !== '0') fail(`Emulator gRPC status ${headers['grpc-status']}`)
   })
@@ -150,6 +159,8 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
       const uncertaintyMicros = Math.max(packetDuration, previousDuration)
       if (Math.abs(gap) > uncertaintyMicros) state.packetGaps.push({ atFrame: state.frames, gapMicros: gap, uncertaintyMicros })
     }
+    const arrivedEpochMs = performance.timeOrigin + performance.now()
+    state.firstPacketArrivalEpochMs ??= arrivedEpochMs
     state.firstPacketDurationMicros ??= packetDuration
     state.firstPacketMicros ??= packet.timestampMicros
     state.lastPacketMicros = packet.timestampMicros
@@ -162,7 +173,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     }
     // A WAV file retains rendered signal samples for review without storing all audio in RAM.
     writeSync(fd, packet.pcm)
-    writeSync(packetFd, JSON.stringify({ startFrame, frames: count, timestampMicros: packet.timestampMicros, arrivedEpochMs: performance.timeOrigin + performance.now() }) + '\n')
+    writeSync(packetFd, JSON.stringify({ startFrame, frames: count, timestampMicros: packet.timestampMicros, arrivedEpochMs }) + '\n')
     state.frames += count
     state.packets += 1
     if (window.frames >= sampleRate) finishWindow()
@@ -171,6 +182,7 @@ export function startEmulatorPcm({ port, file, threshold, authToken }) {
     try { consume(chunk) } catch (error) { fail(error); stream.close(constants.NGHTTP2_CANCEL) }
   })
   // AudioFormat: uint64 samplingRate=48000, channels=Stereo, format=AUD_FMT_S16.
+  state.requestDispatchedEpochMs = performance.timeOrigin + performance.now()
   stream.end(Buffer.from([0, 0, 0, 0, 8, 0x08, 0x80, 0xf7, 0x02, 0x10, 0x01, 0x18, 0x01]))
   return {
     state,

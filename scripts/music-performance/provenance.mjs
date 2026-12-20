@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
+import { createHash } from 'node:crypto'
 
 /** Parent directories may be shared. The final campaign directory is claimed
  * atomically so a previous or simultaneous run can never mix receipts. */
@@ -24,4 +25,18 @@ export function bindBuildProof(servedBuildId, localBuildId, proof) {
   const provenSourceRevision = proof?.cleanSource && /^[a-f0-9]{40}$/.test(proof.sourceRevision)
     ? proof.sourceRevision : null
   return { servedBuildId, provenSourceRevision }
+}
+
+/** Add source provenance to the ordinary Android build proof only after the
+ * actual APK bytes match its existing assembly and lint attestation. */
+export function nativeMeasurementBuildProof(ordinaryProofBytes, apkSha256, before, after) {
+  const ordinary = JSON.parse(ordinaryProofBytes)
+  if (ordinary.assembled !== true || ordinary.lintPassed !== true || !/^[a-f0-9]{64}$/.test(apkSha256) || ordinary.sha256 !== apkSha256) {
+    throw new Error('APK build proof mismatch')
+  }
+  return {
+    ...ordinary, schemaVersion: 1, ordinaryProofSha256: createHash('sha256').update(ordinaryProofBytes).digest('hex'),
+    sourceRevision: before.revision,
+    cleanSource: before.clean && after.clean && before.revision === after.revision,
+  }
 }
