@@ -178,4 +178,23 @@ The hold spans the required 30-minute post-threshold wall-clock interval, includ
 
 ### Substrate (`generative-fm-substrate`)
 
-Initial successful reference pair at configured 25 Mbps / 30 ms, source-bound Browser QA build as above, corrected runner revision `4a99a079d97e4d03dd0a0adc69f63835758f883b`. Cold digital threshold 50.216 s and readiness 49.055 s; warm digital threshold 46.376 s and readiness 45.224 s. Cold piece activation took 49.020 s, with 34 decode observations totaling 136,134,944 decoded allocation bytes, 73 offline render observations totaling 508,502,020 rendered allocation bytes and 40.394 summed render seconds. Its sampled peak browser RSS was 3,747,282,944 bytes, retained sampled RSS 2,563,100,672 bytes and observed browser process CPU time 153.57 s. The warm attempt reused 33/33 selected sample URLs in decoded memory and recorded zero decode calls, while piece activation took 45.207 s with 72 offline renders totaling 508,502,016 allocation bytes and 39.099 summed render seconds. Its sampled peak/retained RSS was 3,652,591,616 / 2,602,119,168 bytes and observed browser CPU time 122.35 s. These early measured delays point to repeat runtime instrument rendering even with the source buffers already cached. Both short captures completed with independent readiness and detected digital signal; the twenty-attempt cold/warm distributions and remaining conditions are in progress. Final prioritization remains part of the later full-catalog ranking.
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations; the attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset and do not certify continuous playback. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`substrate-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 18 / 20 | 48.585 / 50.216 | 47.442 / 49.055 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 17 / 20 | 46.32 / 47.69 | 45.172 / 46.492 | 0 / 0 / 0 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 220 / 145 / 27 | 16.092 | 34 / 129.828 / 3444.2 | 73 / 484.945 / 39089.4 | 147.46 | 3479.891 / 2169.348 | 26.551 / 15.857 | 0 / 47401.4 / 2.3 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 72 / 484.945 / 39294.5 | 122.95 | 3603.789 / 2632.438 | 26.544 / 19.882 | 0 / 45155.3 / 1.2 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 33 / 0; missing/overlapping frames 1408/1536, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 33 / 33; missing/overlapping frames 768/768, clipping/large-change windows 0/0.
+
+All 20 cold and 20 warm starts reached digital threshold, with 18 and 17 complete short post-threshold captures. None met the relevant three-second cold or one-second warm target. Both distributions are dominated by piece activation (median cold 47.401 s, warm 45.155 s), with 73 and 72 offline render observations on every cold and warm attempt respectively. Cold rendered allocation is exactly 508,502,020 bytes per attempt and warm 508,502,016; summed median render interval times are 39.089 and 39.294 s. All cold attempts decoded 136,134,944 bytes across 34 observed calls. All warm attempts reused 33 selected sample URLs and recorded zero native decodes, yet repeat offline rendering persisted. Median sampled peak browser RSS was 3,648,929,792 cold, with observed maximum 3,995,348,992 bytes. No host OOM was observed. These measured repeat activation costs support investigating the two unpublished rendered-group fallbacks while preserving the authored pitch shifts, reverbs, note timing and envelopes. Final priority assignment is part of the full-catalog ranking. Cache/network, extended hold and installed evidence remain in progress.
