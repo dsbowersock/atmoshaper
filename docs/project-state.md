@@ -38,9 +38,9 @@ and keeps raw evidence with calibrated capture flags. Drone's 20 cold and 20
 warm observations all detected signal within one second (p95 174/154 ms). Moment
 and Little Bells measurements expose startup misses for the later baseline.
 Little Bells completed a 30-minute scheduled playback run with no clipping or
-large-change candidates; a paired 128-frame overlap/gap and outstanding quiet
-passage listening remain open. The owner listened to the three representative
-Drone, Little Bells and Moment excerpts and reported good sound. Connected and
+large-change candidates; a paired 128-frame overlap/gap remains open. The owner
+reported good sound in the representative Drone, Little Bells and Moment excerpts
+and no audible problems in the seven indexed Little Bells quiet/transition excerpts. Connected and
 verified saved/airplane-mode Android PCM was observed; emulator stream coverage
 and same-context native warm replay remain open. The S22 Ultra is reachable with
 an earlier installed preview; the owner-device playback receipt remains pending.

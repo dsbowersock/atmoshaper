@@ -79,7 +79,8 @@ results remained slow. The Little Bells 30-minute scheduled hold recorded
 of complete uninterrupted signal. The later corrected 1 Mbps/150 ms test
 recorded readiness 15.648 s and first digital signal 37.186 s, followed by 5.068 s
 of contiguous capture. The owner reported the three representative excerpts
-sounded good. The seven indexed long-run excerpts await listening. Synthetic
+sounded good, then reported “I don't hear any problems” across the seven indexed
+Little Bells sustained excerpts. The paired render-frame coverage gap remains open. Synthetic
 native tests played Little Bells connected and from a verified pack after an
 airplane-mode restart; late PCM packets and timestamp gaps remain explicit
 limits. Current S22 Ultra ADB read-only preflight identified Android 16 and
