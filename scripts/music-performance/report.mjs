@@ -101,9 +101,15 @@ export function evaluateCapture({ playAt, readinessAt, firstSignal, holdSeconds,
  * the monitor's preceding connection/warm-up. Require complete frame coverage
  * and preserve all candidate windows touching that control. */
 export function summarizeControlInterval(windows, contextId, startFrame, endFrame) {
-  const selected = windows.filter(row => row.contextId === contextId && row.startFrame < endFrame && (row.endFrame ?? row.startFrame + row.frames) > startFrame)
+  const contextWindows = windows.filter(row => row.contextId === contextId)
+  const overlaps = row => row.startFrame < endFrame && (row.endFrame ?? row.startFrame + row.frames) > startFrame
+  const first = contextWindows.findIndex(overlaps)
+  const lastIndex = contextWindows.findLastIndex(overlaps)
+  // Retain any timestamp excursions between the boundary rows in arrival
+  // order; filtering each row by time could hide both sides of a discontinuity.
+  const selected = first < 0 ? [] : contextWindows.slice(first, lastIndex + 1)
   const summary = summarizeSignal(selected)
   const last = selected.at(-1)
   const complete = selected.length > 0 && selected[0].startFrame <= startFrame && (last.endFrame ?? last.startFrame + last.frames) >= endFrame && !summary.missingFrames && !summary.overlappingFrames
-  return { ...summary, complete }
+  return { ...summary, complete, windows: selected }
 }

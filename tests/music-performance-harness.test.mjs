@@ -154,4 +154,7 @@ test('calibration requires uninterrupted known control frames independently of p
   assert.equal(summarizeControlInterval(windows, 0, 150, 350).complete, true)
   assert.equal(summarizeControlInterval([windows[0], windows[1], row(205, 300), windows[3]], 0, 150, 350).complete, false)
   assert.equal(summarizeControlInterval(windows, 0, 150, 450).complete, false)
+  const excursion = summarizeControlInterval([windows[0], windows[1], row(1000, 1100), windows[2], windows[3]], 0, 150, 350)
+  assert.equal(excursion.complete, false)
+  assert.equal(excursion.windows.length, 4)
 })
