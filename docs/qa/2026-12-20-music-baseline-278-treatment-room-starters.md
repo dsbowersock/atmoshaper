@@ -494,7 +494,44 @@ Of 392 fully below-threshold windows, 70 preceded onset, 320 occurred in the act
 
 The hold includes 182 page requests (106 media), eleven media cache hits, 15,104,086 total transferred bytes (13,919,286 media bytes), sampled peak/retained JS heap of 43,770,600/37,361,240 bytes, sampled peak/retained browser RSS of 1,546,407,936/1,116,635,136 bytes, observed browser CPU of 2,903.93 s and renderer task time of 657.05 s. The cold startup misses the two- and three-second targets with measured browser render work.
 
-The guarded recorder reports exactly 639,994,880 available/expected bytes with zero probe errors. The finalized stream contains 640,604,160 bytes and was verified losslessly compressed at decoded SHA-256 `a137228e4d473346de859f65aa162d4191da5c262fc001f097c38731276cdc05`. The original-gain `hold/generative-fm-peace-01-cold-listening/index.json` indexes 60 quiet groups including the opening, 60 coordinate-discontinuity groups and three representative passages. Suggested original-gain listening covers `context-0-001-below-threshold-window.wav` (12.97 seconds, opening), `context-0-021-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference), `context-0-027-below-threshold-window+capture-discontinuity.wav` (14.33 seconds, full longest active quiet group) and `context-0-068-representative-unflagged.wav` (12 seconds). On December 21 the owner listened through Dell laptop speakers to these exact four original-gain clips (`001`, `021`, `027` and `068`), together with three Observable Streams excerpts, and reported, “No audible problems heard.” The favorable disposition includes the named full longest active below-threshold group. The other indexed low-level groups and complete capture coverage remain open. Repeat startup reference and network/cache/native screens remain pending.
+The guarded recorder reports exactly 639,994,880 available/expected bytes with zero probe errors. The finalized stream contains 640,604,160 bytes and was verified losslessly compressed at decoded SHA-256 `a137228e4d473346de859f65aa162d4191da5c262fc001f097c38731276cdc05`. The original-gain `hold/generative-fm-peace-01-cold-listening/index.json` indexes 60 quiet groups including the opening, 60 coordinate-discontinuity groups and three representative passages. Suggested original-gain listening covers `context-0-001-below-threshold-window.wav` (12.97 seconds, opening), `context-0-021-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference), `context-0-027-below-threshold-window+capture-discontinuity.wav` (14.33 seconds, full longest active quiet group) and `context-0-068-representative-unflagged.wav` (12 seconds). On December 21 the owner listened through Dell laptop speakers to these exact four original-gain clips (`001`, `021`, `027` and `068`), together with three Observable Streams excerpts, and reported, “No audible problems heard.” The favorable disposition includes the named full longest active below-threshold group. The other indexed low-level groups and complete capture coverage remain open. Installed Android screens remain pending.
+
+#### Web startup reference and network screens
+
+The modern 25 Mbps/30 ms startup matrix ran December 21 from 04:45–05:00 UTC, using clean guarded runner `361a8676`, the same source-bound application and shared-host profile. The 20 independent cold starts and 20 warm Stop/Play starts each requested five seconds of post-onset capture.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 6778.878 / 7196.482 | 5567.0 / 5989.9 | 20/20 | 15/20 | 0/20 / 0/20 / 0/20 |
+| Warm | 6095.514 / 6604.053 | 4900.3 / 5384.0 | 20/20 | 16/20 | 0/20 / 0/20 / 0/20 |
+
+All 40 attempts detected digital threshold without left censoring; every cold and every warm onset misses corresponding timing targets. The incomplete cold attempted captures preserve 1,536 missing and 1,664 overlapping frames, leaving an unmatched 128-frame net overlap open. Warm records 2,432/2,432 missing/overlapping captured frames. No clipping or abrupt-change threshold candidates were observed.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 5536.6 / 5533.4 | 4887.6 / 4886.0 |
+| Selected unique URLs / runtime memory hits | 10 / 0 | 10 / 10 |
+| Page requests / media requests / cache hits | 179 / 106 / 7 | 1 / 1 / 1 |
+| Page transferred bytes / media bytes | 15,453,544 / 14,272,187 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 11 / 25,776,648 / 754.1 | 0 / 0 / 0 |
+| Offline render calls / rendered allocation bytes / summed elapsed ms | 19 / 73,191,892 / 3967.7 | 18 / 73,191,888 / 4047.3 |
+| Peak / retained sampled JS heap bytes | 22,687,292 / 17,951,644 | 27,919,788 / 19,050,312 |
+| Peak / retained sampled browser RSS bytes | 1,504,739,328 / 1,453,563,904 | 1,548,054,528 / 1,420,668,928 |
+| Observed browser CPU seconds | 42.33 | 24.65 |
+
+Every cold run had exactly 19 actual OfflineAudioContext renders (73,191,892 allocation bytes, summed render duration range 3,495.9–4,573.3 ms); every warm run repeated exactly 18 renders (73,191,888 allocation bytes, duration range 3,580.1–4,672.2 ms). The four-byte discrepancy reflects the cold-only render event beyond the repeated 18 renders. Even with ten warm source-buffer hits, zero selected audio transfers and zero decode calls, the observed piece activation takes nearly five seconds. This supports the earlier source-only fallback hypothesis and establishes repeated instrument rendering as substantial measured warm startup work across the full distribution. The compatible prepared flute asset and rendered-in-runtime buffer retention are strong evidence-driven optimization candidates. Reproducing the authored sample processing, fades and tone requires fidelity comparison before any eventual prepared asset delivery.
+
+Each reference cold run shows 26 selected source-audio rows across ten unique URLs, median seven HTTP cache hits and 1,517,242 selected encoded CDP bytes. No cold selected audio row requests the preferred rendered group. Every warm run has zero selected public requests. The distinct media-cached fresh-page attempt observed threshold at 6,270.092 ms and readiness 5,072.5 ms, complete five-second post-onset capture, 13 selected source audio rows/ten unique and 12 cache hits, zero selected encoded media transfer. It still made 11 actual decode calls and 19 renders (73,191,892 bytes, 4,139.8 summed render ms). The cache condition confirms delivery savings without eliminating the measured browser instrument-render cost.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 7513.368 | 6256.7 | 10 / 10 / 0 | 1,164,397 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 10229.388 | 9016.9 | 10 / 10 / 0 | 1,164,255 | Complete |
+| Intentionally held, 1 Mbps / 150 ms | 28113.894 | 26908.9 | 10 / 10 / 0 | 1,164,192 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 10547.792 | 9353.7 | 26 / 10 / 13 | 1,164,093 | Incomplete (7.425 contiguous s) |
+| Normal prewarm, 1 Mbps / 150 ms | 26804.727 | 25567.0 | 26 / 10 / 12 | 1,164,117 | Complete |
+
+All screens held or fetched actual source Opus, with no rendered sample URL, no capture probe errors, 11 decode calls and exactly 19 OfflineAudioContext renders (same 73,191,892 allocation bytes, 3,843.1–4,263.0 summed ms). Each held-index case released the chosen index request on actual Play, recording `usedPrewarm=false`. Both normal 5/1 screens used prewarm and repeated selected requests despite roughly one source payload transfer, so the measured network and preparation costs remain distinct. All five cold screens miss startup targets. The 30-minute sparse-flute passage artifact-focused owner listening is favorable for the exact reviewed excerpts; intended musical quiet versus audible silence and full frame/physical-device acceptance remain open.
 
 ### Trees — `generative-fm-trees`
 
