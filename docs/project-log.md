@@ -319,6 +319,26 @@ Western Medicine and Yesterday matrices/native and listener/physical gates
 explicitly tracked. #277 began in its own worktree to continue independent
 long holds while #278 advances the serialized comparison queue.
 
+Return to Form completed its scheduled half-hour hold ~04:58 UTC, the twenty-sixth
+distinct catalog station. First threshold/readiness 23.283/23.127 s, activation
+23.063 s, 24 decode and 18 offline-render calls, 1,800.95 s wall hold,
+646,123,520 exact snapshot PCM bytes. Zero clipping, large delta, browser or
+probe errors. Paired 8,832 missing/overlap coordinate frames retain incomplete
+strict coverage. The #280 cohort paused cleanly at `17f58e8c` after all nine
+initial holds and the independent Pinwheels repeat were verified and archived.
+Its per-station pending checklist records three measured full web matrices,
+six remaining web matrices, seven remaining native station baselines and
+listener/physical/capture gaps. #281 began in a fresh isolated worktree to
+advance its separate station holds.
+Peace completed its full reference matrix: 20 cold and 20 warm digital onsets,
+cold p50/p95 6.779/7.196 s, warm 6.096/6.604 s. Every cold attempt rendered
+19 buffers allocating 73,191,892 bytes, and every warm attempt rendered 18
+buffers allocating 73,191,888 bytes despite ten source sample memory hits
+and zero new decodes or selected network requests. Warm median summed offline
+render time 4.047 s. The same fallback rendering recurred in all connection
+screens and fresh media-cache replay. This is measured baseline evidence for
+preparation cost, with no generator or application optimization started.
+
 
 ## 2026-12-20 — Music station performance review
 
