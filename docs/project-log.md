@@ -55,6 +55,38 @@ artifact identity remain in use. The draft deliberately links all 24 work items
 for integration; the pre-merge linked-issues check stays open until the full
 catalog work is implemented.
 
+At 00:39 UTC the Little Bells full current-build baseline hold completed. It
+recorded a 7.594-second first signal and 0.749-second readiness, 1,801.11 seconds
+observed after onset, zero clipping/large-delta flags and paired 11,008-frame
+coordinate discrepancies. The strict coverage outcome remains incomplete.
+Expected raw PCM bytes matched available bytes (640,424,960); zero recorder
+errors. The cohort retains the new recording and the separate earlier owner
+listening receipt. The scheduled station-hold count is now eleven. Eno Machine,
+No Refrain and Timbral Oscillations measurements are active.
+
+The Eno Machine guarded browser hold closed around 00:54 UTC and recorded
+first signal 4.008 s/readiness 2.364 s, 1,800.412 seconds observed after onset,
+zero clipping/large-change flags and no probe errors. Exact PCM bytes matched
+638,955,520 expected; paired render-coordinate anomalies kept strict capture
+coverage incomplete. All 44 quiet windows occurred before detected onset or
+after Stop. This is the twelfth scheduled station hold. The owner reviewed the
+three At Sunrise and three Day/Dream excerpts and reported “I don't hear any
+audible issues.” The exact clips and limited listening scope are preserved at
+cohort checkpoint `e26c5ec7`. Additional native/reference/hold work continues.
+
+At 01:11 UTC No Refrain completed its scheduled browser hold: first detected
+signal 2.562 s, readiness 1.473 s, 1,800.48 seconds observed after onset, 8,448
+paired frame-coordinate flags, zero clipping and large-delta candidates, and exact
+638,561,280-byte PCM snapshot with zero probe errors. This is the thirteenth
+completed scheduled hold. At Sunrise and Day/Dream produced actual connected
+and verified saved airplane-mode audio on the configured 2 GiB / actual 2560 MiB
+emulator; late packet attachment and service recreation keep complete warm/PCM
+coverage open. Their checkpoint `4b870e3f` retains the original read-only guest
+MemTotal and UTC clock conditions, same APK proof and identical config hashes
+before/after. Timbral Oscillations 20 cold and 20 warm starts all completed
+short holds, p95 17.104/14.605 s (zero first-signal target hits), with repeated
+rendering despite every warm sample group cache hit. The baseline continues.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
