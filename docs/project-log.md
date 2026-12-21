@@ -1304,6 +1304,18 @@ and exact airplane flags. Two bounded 20 s connected/saved diagnostics
 authorized after Apoapsis; original four outcomes preserved (`68c1ff78`).
 Apoapsis full exclusive station matrix started ~16:44 UTC.
 
+The owner reported no issues in four selected Soundtrack and four selected
+Spring Again excerpts via Dell laptop speakers with the same audible
+artifact scope. #281 receipt queued for resumption, 38 current station
+shortlists reviewed. Apoapsis completed the ordinary exclusive 20 cold/20
+warm startup matrix ~17:05 UTC, all forty observed (19/17 strict short).
+Cold p50/p95 threshold23.704/24.111 s, warm20.644/20.860 s; readiness
+p95 22.759/19.513 s. All target misses. Every cold measured35 decode
+operations allocating166,546,680 bytes and26 offline renders allocating
+131,846,300 bytes. Every warm replay decoded zero yet repeated24 renders
+allocating131,845,784 bytes. Cache/connection screens and guarded native
+remain in progress.
+
 
 ## 2026-12-20 — Music station performance review
 
