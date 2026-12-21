@@ -803,6 +803,41 @@ completed: fresh media-cached 20.315 s; held25/5/1 thresholds
 23.298/33.169/80.129 s; normal5/1 32.012/79.508 s, all five strict short
 intervals complete (`b7ca6c37`).
 
+Awash completed the forty-ninth scheduled hold ~11:22 UTC (`fe192dd1`).
+First threshold/readiness 12.813/10.435 s, activation 10.393 s. Observed
+12 decodes allocating 66,937,808 bytes and 23 offline renders allocating
+100,845,404 bytes (7.026 s summed). Wall hold 1,800.226 s and exact PCM
+snapshot 641,571,840 bytes. Zero clipping, large delta, browser or probe
+errors and zero wholly quiet active post-onset windows. Paired 3,456-frame
+flags retain strict incomplete capture. Verified archive and five selected
+clips retained; final #283 hold Moment launched after fixture stop.
+Return to Form default native all four paths failed before readiness or
+first signal; verified saved pack 3,656,505 bytes, process closure/crash
+receipts, no explicit LMKD evidence (`731f9eeb`). Agua Ravine default
+connected warm primer reproduced direct sandboxed renderer LMKD due to
+low swap and thrashing 311% around 11:19:35 UTC; candidate PCM
+32.289–32.319 s, only 1.529 s after signal, no readiness and replay blocked
+(`826e97db`). Guarded 4 GiB comparison started after Moment stabilized.
+
+Meditation completed the fiftieth scheduled station hold ~11:36 UTC
+(`8a22f995`). Threshold/readiness 4.164/3.033 s, 62 decodes allocating
+99,644,616 bytes and zero offline renders, sampled peak RSS 1.166 GB.
+Wall 1,800.217 s, exact snapshot PCM 639,027,200 bytes. No clipping, abrupt,
+browser or probe errors; paired 6,656-frame flags retain strict incomplete
+capture. 1,662 wholly below-threshold active windows across 209 groups,
+168.838 s total. Each group contains nonzero samples, with four internal
+consecutive exact-zero runs: 2.337 s near 17.627, 37.639 and 57.652 s
+post-onset and 0.305 s near 79.697 s. Approximately 20 s spacing is
+consistent with authored sparse bowl/delay timing; disposition remains open.
+SHA-verified raw and six selected excerpts archived. Zed final #282 hold
+queued after guarded native fixture release.
+Agua Ravine bounded 4 GiB connected replay now observed threshold
+36.511–36.554 s, readiness 29.602 s, 8.700 s after threshold; recreated
+WebView and incomplete initial coverage retained (`2f01a1db`). Remembering
+4 GiB comparator repeated all four renderer closures before readiness or
+output despite verified saved package and larger guest; no explicit LMKD
+recorded (`fd7a6a69`). Both profile baselines remain documented.
+
 
 ## 2026-12-20 — Music station performance review
 
