@@ -24,6 +24,11 @@ Package source inspected at `@generative-music/piece-*/dist/esm.js` gives the fo
 - **Moment** serially prepares three samplers with generated 10-second reverb at wet 0.5. Its requested groups include `alex-hum-2`, but the pinned fallback source for both hum samplers is `alex-hum-1` with different rendered keys. Preserve the measured current sound and that source distinction for later investigation. Hum attack and release are three seconds; randomized guitar delays are normalized by the earliest event, with sparse hums and repeated guitar attacks. The historical latency evidence and the earlier #276 owner-favorable short excerpt remain separate from the required extended current-build hold.
 - **Neuroplasticity** loads four named guitar notes and a pitched piano sampler, then uses a modulated filter and 1.5-second feedback delay. Random guitar delays are normalized by the earliest event; guitar sources start at +1 second, play at rate 0.6 for a source duration of 14 seconds, fade in/out over five seconds and recur every 30–45 seconds. Piano enters after an authored 10–20-second randomized delay and repeats at that cadence. These slow attacks, sparse notes and decay tails should survive any later preparation changes.
 
+## Maintenance workload correction (December 21)
+
+Root confirmed at approximately 10:27 UTC that the background storage maintenance originally notified at 08:58 UTC finished heavy archive/export/removal I/O at 09:31:24 UTC and final lightweight Docker checks at 09:33:15 UTC. Impact overlapped the notified activity after 08:58 until its hold closed near 09:17. Neuroplasticity overlapped from launch near 09:18 through the confirmed end times. Didgeridoobeats and Eyes Closed launched after maintenance ended; their original profiles noted the end as unverified at capture time. The original profiles/archived notes remain unchanged with this correction kept as a separate supplement in `workload-correction/maintenance-end.txt`. No effect on latency or quality is inferred from the timing.
+
+
 ## Extended baseline holds
 
 Measurements use the immutable local QA served build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The corrected #276 browser measurement harness binds provenance and retains interleaved stereo Float32 PCM before the physical output transducer. A separate calibrated known-signal run established that matched PCM can coexist with paired frame-coordinate flags; this does not establish uninterrupted capture of any given station. Actual flags remain incomplete strict capture coverage until disposition. Physical speaker listening, device/OS/lifecycle routes, and station-specific candidate classification remain open. The shared DAKS host compares separately serialized reference/native campaigns and independent prolonged holds with contemporaneous workload recorded in each profile. No runtime optimization, media publication or production deployment has begun.
@@ -148,7 +153,43 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Didgeridoobeats had two separate active below-threshold windows, each with nonzero PCM in the captured signal. The score's staggered didgeridoo and percussion entrances, randomized note patterns and 75-second drum gain envelopes give a possible musical context. Exact audible disposition remains open. The measured small encoded package still incurred 70 unique sample URL requests and five real offline renders. The post-onset recording shows no observed clipping, large-change, uncaught browser or probe flags. The source ended-buffer bookkeeping concern needs targeted repeated lifecycle and retained-resource evidence; the sampled RSS and JS peak/retained values do not establish a leak. Additional Last Transit and Pinwheels native/Remembering reference overlaps are preserved in `host-overlap-note.txt`.
 
-## Maintenance workload correction (December 21)
+### Eyes Closed (`generative-fm-eyes-closed`)
 
-Root confirmed at approximately 10:27 UTC that the background storage maintenance originally notified at 08:58 UTC finished heavy archive/export/removal I/O at 09:31:24 UTC and final lightweight Docker checks at 09:33:15 UTC. Impact overlapped the notified activity after 08:58 until its hold closed near 09:17. Neuroplasticity overlapped from launch near 09:18 through the confirmed end times. Didgeridoobeats and Eyes Closed launched after maintenance ended; their original profiles noted the end as unverified at capture time. The original profiles/archived notes remain unchanged with this correction kept as a separate supplement in `workload-correction/maintenance-end.txt`. No effect on latency or quality is inferred from the timing.
+Campaign `eyes-closed-hold`, profile start `2026-12-21T10:19:27.543Z`, runner `4ce83eb2`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Last Transit extended hold and #280 Remembering serialized browser reference/cache/network campaign; admission MemAvailable approximately 15.3m KiB, background Docker archive exports and completed Clock evidence off-host copies notified at 08:58 UTC (end unverified), ordinary resident processes, no native emulator at launch
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 52.465 / 5.399 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.875 / 1856.914 / 169.795 s |
+| Missing / overlapping frame coordinates | 2,816 / 2,816 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 48 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 4 / 0.000 / 0.000 / 5.341 / 0.026 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 78 / 48 / 25 / 9,828,701 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 238 / 160 / 25 / 23,826,912 / 22,642,666 / 1 |
+| Decode count / decoded allocation bytes / summed time | 49 / 285,269,392 / 6.695 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 3066.650 / 684.667 s |
+| Peak / retained sampled browser-process RSS bytes | 1,400,369,152 / 1,393,397,760 |
+| Peak / retained sampled JS heap bytes | 44,400,784 / 20,441,512 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 656,373,760 / 656,373,760 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 657,090,560 bytes. Original SHA-256 `fc9e979d9f6a0fba0f4d3e265732af76cf505162b5547bac9790ab4a6c6166e5`; decompressed SHA-256 `fc9e979d9f6a0fba0f4d3e265732af76cf505162b5547bac9790ab4a6c6166e5`. Index covers 29 unnormalized excerpts and candidate events {'below-threshold-window': 519, 'capture-discontinuity': 22}.
+
+Below-threshold window starts by phase: pre-Play 18, opening 516, active post-onset 2, post-Stop 9.
+2 active quiet groups; longest 0.102 s at 1695.026 s after threshold, peak 9.7591248e-05, RMS 3.6040445e-05. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-eyes-closed-01-cold-listening/`):
+- `context-0-005-below-threshold-window-end.wav` (opening music, 6.00 s)
+- `context-0-024-below-threshold-window.wav` (longest active quiet passage, 6.10 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-027-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-028-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-029-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The first threshold was 47.066 seconds later than readiness despite a successful 5.341-second activation. The published first `dan-tranh-gliss-ps` sample, `dan-tranh-gliss-ps-spanish-guitars-signaturesounds-org-01.opus.ogg` (423,892 manifest bytes), uniquely matches an observed decode row with 11,591,592 decoded bytes across two channels, equivalent to 1,448,949 frames (about 32.856 seconds if decoded at the measured 44.1 kHz output rate; the decode-row sample rate is not separately recorded). The pinned piece chooses offset `rng()^3 * 120` seconds and requests 60–120 seconds of that first recording, while both pitched piano streams independently schedule initial entries after 30–90 seconds. This is a source-supported explanation candidate for long opening silence, including selecting an offset beyond the actual buffer. The runtime random offset and per-voice signal were not captured, so the cause of this attempt's opening remains open. Preserve the measured miss, genuine 30-minute hold after signal and two nonzero active below-threshold windows. The report retains all 48 delivered sample URLs despite the generator using glissando array entry zero. `host-overlap-note.txt` records actual Remembering native, Lullaby and Return to Form overlaps and the separate maintenance timing correction.
 
