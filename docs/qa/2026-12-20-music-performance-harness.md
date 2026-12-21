@@ -147,3 +147,55 @@ The independent Codex review of `40203070..28077e97` passed the native resource/
 ### Physical and listening availability
 
 The owner accepted the three initial onset excerpts and reported no audible problems across the seven indexed sustained Little Bells review excerpts. The original capture discontinuity remains a coverage limitation. The Galaxy S22 was connected for read-only availability on Android 16/WebView 159 with its earlier installed 0.5.4 Stage 1 development preview. An initial resource window contained no app process. The owner subsequently opened Music, played Little Bells and Moment on the existing preview, and reported “Done. I didn't hear any problems, all sounded good.” Read-only sampling from 21:56:40–21:59:43 UTC collected 34 app process observations (PSS first/peak/last 161,214/243,660/188,332 KiB, peak sampled CPU 72%, native foreground audio service observed in 29 samples). The installed APK SHA-256 was `50f59221d356841d4079244b7f5b0c73cc9fc487c12420273115a01801b4e590`, an earlier Stage 1 development preview. The session provides physical listening and app-resource evidence for that artifact, without per-station latency measurements or current-source physical acceptance. Older Android devices and iPhone Safari were not available for measurement during the representative campaign. Full-catalog isolated reference starts, 30-minute station-specific recordings, demanding concurrent 90-minute tests, physical audio-route/interruption testing and human artifact disposition follow the approved station baseline and acceptance tickets.
+
+
+### December 21 sustained known-sample calibration
+
+Real 30-minute station captures repeatedly showed paired render-frame coordinate
+flags without corresponding high adjacent-sample differences. A separate synthetic
+AudioBuffer control investigated the detector while other baseline holds were active
+and the reference lock excluded another short reference run. Chromium 148.0.7778.96
+used the guarded browser probe, a 44.1 kHz stereo Float32 recording, and one mono
+120-second buffer started 0.25 seconds after AudioContext resume. Its 5,292,000
+known sample values came from the deterministic integer sequence below. The mono
+value is repeated into both recorded channels.
+
+```js
+let seed = 0x12345678
+for (let frame = 0; frame < samples.length; frame += 1) {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+  samples[frame] = ((seed >>> 16) + 1) / 4194304
+}
+```
+
+This deliberately identifiable low-amplitude signal was only a calibration source.
+Locate the first nonzero stereo frame in the captured stream, then compare every
+subsequent observed active stereo frame in order against the deterministic input
+sequence, checking both channels with a `1e-7` tolerance. The 120.177778-second
+capture recorded 5,299,840 frames in all. Starting at raw frame 10,513, all
+5,289,327 consecutive observed source frames matched exactly (zero mismatches,
+maximum error zero). The final 2,673 source frames were outside the observed
+capture and remain incomplete. The active-frame windows nevertheless contained
+256 detector-reported missing frames and 256 overlapping frames, with zero
+between-window mismatches. Across all capture windows, including the initial
+monitor period, the detector reported 768 missing and 256 overlapping frames.
+There were no probe errors.
+
+The exact known-sample sequence establishes that a paired render-coordinate
+discontinuity can be a timestamp measurement discrepancy even when consecutive
+observed PCM samples remain intact. It does not establish that every real
+station recording is continuous or recover the unobserved tail. Maintain the
+strict completed-capture predicate, preserve each station's raw boundary
+measurements and listener disposition, and keep unresolved or unpaired candidates
+open. Use this known control when interpreting paired timestamp events alongside
+actual station waveforms, source schedule and physical/listener evidence.
+
+Receipt `276/sustained-control/known-pcm-control.json` SHA-256
+`2854922629be453a379bc0f576460ece9b6e76a60925c5c690c876f103c04d71`; recorded
+Float32 source SHA-256
+`39e796595aec1fa2fc9345bbadef3d0519e546f8c593f4a919653ad37c7111e9` and
+measurement source `control-source.mjs` SHA-256
+`9c555848a9d91c2cef691b2d01981404ad61c6750f954968a8f6487b6dfe4b81` are retained
+with the generated audit evidence until catalog acceptance and owner-requested
+cleanup. The browser probe source for this control is the document-continuity
+correction `968eb3b7`.

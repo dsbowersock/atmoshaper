@@ -1,5 +1,69 @@
 # AtmoShaper Project Log
 
+## 2026-12-21 — Continued music station baseline
+
+Expand/Collapse completed its scheduled browser hold (first detected signal
+15.576 s, readiness 14.467 s, 70 offline render operations). Its guarded recorder
+wrote exact PCM bytes with zero errors and kept paired frame discontinuities
+open. Sevenths and aisatsana have real connected and verified downloaded Android
+PCM observations on the dedicated 2 GiB synthetic fixture, with late stream
+coverage and packet discontinuity limitations and recreated service on replay.
+Aisatsana's owner reviewed four named browser excerpts and reported no audible
+issues. The owner provided this scoped evidence on its cohort branch
+`400f67df`. The remaining cohort measurements and listening continue.
+
+Agua Ravine on an ephemeral 4 GiB guest (`MemTotal` 4,013,808 KiB) completed
+connected, saved cold and saved replay playback without the 2 GiB renderer kills.
+Candidate first PCM brackets were 29.875–29.918, 33.030–33.071 and
+27.798–27.843 seconds; observed readiness 28.839, 26.161 and 26.151 seconds.
+Peak WebView PSS sampled up to 3,015,570 KiB. These starts remain target misses
+and incomplete signal coverage; replay recreated its service. The installed APK
+and verified pack were retained, and the synthetic AVD's persistent 2 GiB config
+matched its original hash after shutdown. The cohort preserves both measured
+profiles and open quality dispositions. No optimization occurred.
+
+The sustained known-sample capture control recorded 120.178 seconds during
+shared-host baseline holds. All 5,289,327 consecutive observed active frames
+matched the deterministic source exactly, despite 256 paired missing/overlapping
+render-coordinate flags in the active windows; 2,673 source tail frames remained
+unobserved. Agents use this scoped instrumentation evidence when interpreting
+paired actual station timing candidates and continue to retain incomplete
+coverage and actual listener observations separately. The exact algorithm and
+hashes are recorded in [harness QA](qa/2026-12-20-music-performance-harness.md#december-21-sustained-known-sample-calibration).
+The synthetic known-sample result does not stand in for station listening.
+The Substrate 30-minute station capture also completed its scheduled hold,
+with paired render-coordinate flags and zero clipping or large-change flags.
+Subsequent guarded launch inspection reconciled the constrained emulator's
+`hw.ramSize=2G` configuration with its actual automatic launch adjustment to
+2560 MiB, confirmed by the historical Agua/Sevenths launcher logs. Original
+constrained Agua guest `MemTotal` was not measured. The explicit 4 GiB comparison
+measured 4,013,808 KiB. The cohort corrected its profile description without
+editing original receipts.
+
+At 00:33 UTC CodeRabbit completed the six-path `30713e3a..a854cbf9`
+document-continuity correction range after quota reset. Hosted Codex and trusted
+[review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/50701569221)
+passed on the same head, and [aggregate QA](https://github.com/dsbowersock/atmoshaper/actions/runs/50697640117)
+and both Android jobs passed. The prior Tidal Glass lane retry was cancelled by
+the new head; its lane 4 passed. The reviewer retained the host sandbox concern.
+A sandbox-enabled Chromium launch on DAKS without navigation failed with “No
+usable sandbox,” confirming the earlier unprivileged user-namespace failure.
+Do not change OS security configuration in the catalog implementation. Record
+separately provisioned host containment as an environmental hardening item. The
+trusted local build, restricted page/recording boundary and exact measured
+artifact identity remain in use. The draft deliberately links all 24 work items
+for integration; the pre-merge linked-issues check stays open until the full
+catalog work is implemented.
+
+At 00:39 UTC the Little Bells full current-build baseline hold completed. It
+recorded a 7.594-second first signal and 0.749-second readiness, 1,801.11 seconds
+observed after onset, zero clipping/large-delta flags and paired 11,008-frame
+coordinate discrepancies. The strict coverage outcome remains incomplete.
+Expected raw PCM bytes matched available bytes (640,424,960); zero recorder
+errors. The cohort retains the new recording and the separate earlier owner
+listening receipt. The scheduled station-hold count is now eleven. Eno Machine,
+No Refrain and Timbral Oscillations measurements are active.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
