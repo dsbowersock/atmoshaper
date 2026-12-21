@@ -717,6 +717,24 @@ warm 4.591/5.746 s. Readiness p50/p95 cold 1.995/2.188 s and warm
 reference; the two separate prolonged silent holds retain their reproduced
 sustained defect status. Cached-media and network screens continue.
 
+Didgeridoobeats closed the forty-fifth scheduled hold ~10:19 UTC (`45a2be21`).
+Signal/readiness 8.277/5.919 s, 71 decodes allocating 24,208,160 bytes and
+five offline renders allocating 14,032,732 bytes (1.873 s summed). Wall
+1,800.408 s, exact PCM snapshot 640,174,080 bytes. No clipping, large delta,
+browser or probe errors, two nonzero 0.102 s active low-level groups. Paired
+11,776-frame coordinate discrepancies retain strict incompleteness. The
+source ended-buffer ownership concern remains for lifecycle testing.
+SHA-verified PCM and six selected clips archived. Eyes Closed next.
+Remembering 20 cold/20 warm reference starts all observed threshold, 18/16
+strictly complete. Cold first signal p50/p95 15.166/15.853 s, warm
+13.122/13.631 s, readiness p50/p95 15.007/15.710 s cold and
+12.963/13.476 s warm. All 23 source URLs retained warm, yet 13 offline
+render median at 63.89 MiB and 9.559 s aggregated render. Cache/network
+screens continue. Pinwheels native all four baseline paths observed candidate
+PCM, verified saved pack 3,656,505 bytes, strict startup incomplete and
+recreated replay contexts (`04da46b6`). This short evidence cannot address
+the two observed prolonged zero-output failures.
+
 
 ## 2026-12-20 — Music station performance review
 
