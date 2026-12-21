@@ -1285,6 +1285,25 @@ blocks complete, 23 remain. Impact exclusive repeat/native next, followed
 by Apoapsis heavy exclusive. A guarded light Zed/Neuroplasticity pair
 is planned after Apoapsis fixture closure with the same dual guards.
 
+The owner reported no issues in four exact selected excerpts from each
+of Drones and Drones II via Dell laptop speakers (`bdeb9245`), completing
+scoped selected excerpt review for all seven #277 stations. The same
+response was received for four selected clips each from Homage and Nakaii
+and queued for #281 resumption. All confirmations are scoped to clicks,
+pops, distortion and abrupt changes; quiet/silence and all-event
+acceptance remain open. Thirty-six current station shortlists reviewed.
+Impact exclusive five-pair comparison observed all ten onsets: cold
+p50/p95 3.418/3.596 s, warm1.325/1.341 s, 3/5 and5/5 strict, same misses
+as paired. An initial clip-indexing sequence removed one shared raw
+context before the warm index; recovered the exact archived zstd
+original by SHA readback and corrected indexing order without receipt
+loss. Default native all four UI journeys reached readiness but actual
+captured PCM peak6.103515625e-5 was below1e-4, initial attachment
+incomplete, no observed threshold. Verified saved pack3,656,505 bytes
+and exact airplane flags. Two bounded 20 s connected/saved diagnostics
+authorized after Apoapsis; original four outcomes preserved (`68c1ff78`).
+Apoapsis full exclusive station matrix started ~16:44 UTC.
+
 
 ## 2026-12-20 — Music station performance review
 
