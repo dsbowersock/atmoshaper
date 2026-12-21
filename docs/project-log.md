@@ -1675,6 +1675,30 @@ repeat required. Substantial repeated preparation and audible timbre
 concern remain separate measured baselines. Cache/connection screens and
 native comparison in progress.
 
+Stream of Consciousness all seven browser profiles concluded22:58:43,
+48/48 actual threshold observations (28 strict short), fresh cached
+52.040 s, held25/5/1 55.082/68.384/139.981 s, normal5/1 69.362/140.493 s.
+Default all four native journeys failed before verified readiness; both
+replay primes failed so actual warm replay absent. Direct isolated renderer
+LMKD during BUFFERING22:59:29.735 then23:00:06.707 PID3623 freed1,219,288 KiB
+RSS and1,515,436 KiB swap in low-swap/thrashing335% condition;
+connected primer separate renderer LMKD23:02:10.129 freed1,182,976 KiB RSS
+and1,488,244 KiB swap, thrashing427%. Both cold recordings maximum
+2 int16 counts; two warm primers tiny candidate peaks only4 counts,
+no station readiness or music attribution. Saved pack4,825,354 bytes
+verified offline. Default fixture config exact restored23:05:58.109.
+Bounded guarded4 GiB connected/saved cold both failed with unchanged
+60 s watchdog-consistent ERROR; connected candidate26.156–26.211 s
+with4 int16 counts maximum,8.548 s afterward but no readiness or
+successful playback observation. Saved cold peak2 counts, no threshold,
+BUFFERING23:10:07.978→ERROR23:11:08.021, renderer death afterward.
+Larger peak sampled WebView PSS4,412,071/4,413,432 KiB; no scoped active
+sandbox LMKD in larger connected logs. Exact config restored/stopped
+23:11:31.526. Both baseline profiles fail musical playback, source
+timbre concern remains separately measured on browser. Forty-six full
+initial comparison blocks now recorded,12 remain. Next scoped no-render
+Nakaii/Eyes Closed pair after heavy archive quiet and fresh dual guard.
+
 
 ## 2026-12-20 — Music station performance review
 
