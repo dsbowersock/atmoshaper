@@ -1332,6 +1332,23 @@ connected cold failed before threshold, BUFFERING-to-ERROR60.011 s,
 renderer crash28 ms after error, no attributed LMKD. Remaining native
 paths in progress.
 
+Owner reported no issues in four selected original-gain excerpts each from
+Zed, Impact, Neuroplasticity and Didgeridoobeats on Dell laptop speakers.
+Scoped receipts `4d15ffac`, `474ac0af`, `4e4e2c41` retain exact files and
+artifact-review focus; quiet/continuity/native/physical acceptance still
+open. All six audible #282 stations have scoped selected listener responses;
+Animalia full zero-output is independently measured. Forty-eight station
+shortlists now reviewed.
+Apoapsis default native completed all four observed UI paths with failed
+readiness and no threshold: BUFFERING-to-ERROR60.011/60.006/60.008/60.013 s;
+connected renderer crashes28/7ms after error, saved page closures. Both
+replay primes failed, verified saved pack5,626,766 bytes and radio flags.
+Raw peaks≤2 ADC steps (6.1035e-5) below1e-4; no attributed LMKD or specific
+pressure rationale for larger guest. Exact fixture stopped/restored
+17:26:38.494. Thirty-six full initial station matrix blocks completed,
+22 remaining. Impact two bounded default 20s cold diagnostics now,
+then planned Zed/Neuroplasticity paired light reference.
+
 
 ## 2026-12-20 — Music station performance review
 
