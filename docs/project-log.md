@@ -1715,6 +1715,28 @@ entry. Eyes Closed remaining screens continue, some after peer
 exit. Both ordinary exclusive five-pair raw repeats authorized due
 near-target Nakaii and highly variable Eyes Closed, then native.
 
+Nakaii/Eyes Closed paired wrappers exited successfully23:28:36.157 and
+23:46:20.556. Exact two-way overlap SHA
+`8429c571eca82cdcf76125cfd2979e463d573d29cd892112020d2647bb48a38f`;
+Nakaii reference overlap531.696/531.765 s, all other paired phases
+nearly full peer reference. Host95 samples min11,298,096 KiB,
+median12,987,212 KiB, aggregate CPU median/max21.37/28.95%. Eyes
+reference overlap940.763/1,330.893 s, all subsequent six web profiles
+after peer exit. Eye held1/normal1 threshold215.813/247.348 s, readiness
+166.158/164.285 s; 48 candidates,40 strict,7/20 cold and8/20 warm
+onsets>30 s. All timing remains attributable to exact conditions.
+Nakaii ordinary exclusive five-pair comparison all ten threshold
+observations: cold p50/p95 3.992/4.419 s, warm1.190/1.206 s, 5/4 strict;
+narrower cold tail than paired, same target disposition. No causal
+workload estimate. Zero clip/abrupt flags, 20 exact indexed excerpts and
+five lossless shared contexts verified (`30700946`). Default native all
+four actual candidate brackets15.080–15.147,4.757–4.832,2.929–3.005
+and2.952–3.037 s, exact verified offline pack5,626,766 bytes, incomplete
+initial capture and recreated replays, no attributed LMK. Fixture and
+archive quiet23:54:52. Forty-seven full initial matrix blocks,11 remain.
+Eyes Closed approved exclusive five-pair repeat/native then Awash/Moment
+heavy exclusive to finalize #283.
+
 
 ## 2026-12-20 — Music station performance review
 
