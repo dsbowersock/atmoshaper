@@ -169,7 +169,40 @@ The actual 1,800.031-second wall hold retained 1,805.410 seconds of captured PCM
 
 The browser recorded 178 page requests (102 media), nine media cache hits, 15,277,471 transferred bytes (14,090,654 media bytes), nine decode calls totaling 40,219,368 decoded allocation bytes and 1,017.9 summed decode milliseconds; no OfflineAudioContext rendering. Peak/retained sampled JS heap was 48,468,352/41,675,412 bytes and peak/retained browser RSS 1,155,706,880/1,152,532,480 bytes. Observed browser CPU was 2,950.27 s and renderer task time 678.85 s.
 
-The guarded recorder reported exactly 638,095,360 available/expected raw bytes at snapshot and zero probe errors. The finalized 638,740,480-byte append stream was compressed and verified at decoded SHA-256 `227c4426b9e3a027b0b3ab99dbdc5f31f459adf5a455d9e9bb207eba08f1cf41`. The `hold/generative-fm-at-sunrise-01-cold-listening/index.json` index retains 69 capture-discontinuity groups represented by 55 original-gain clips, one opening below-threshold group and three representative clips. Suggested listening excerpts include `context-0-001-below-threshold-window.wav` (8.40 seconds), `context-0-045-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference) and `context-0-058-representative-unflagged.wav` (12 seconds). The authored initial +1 s vibraphone attack gives context for the opening. On December 21 the owner listened to these exact three original-gain excerpts (`001`, `045` and `058`), together with three Day/Dream excerpts, and replied, “I don't hear any audible issues.” This is a favorable listening disposition for the named At Sunrise samples. Other candidate windows, complete frame coverage and physical output route/device evidence remain open. This single sample exceeds the two-second cold goal but is inside three seconds. Repeated web startup distributions and network/cache screens remain pending.
+The guarded recorder reported exactly 638,095,360 available/expected raw bytes at snapshot and zero probe errors. The finalized 638,740,480-byte append stream was compressed and verified at decoded SHA-256 `227c4426b9e3a027b0b3ab99dbdc5f31f459adf5a455d9e9bb207eba08f1cf41`. The `hold/generative-fm-at-sunrise-01-cold-listening/index.json` index retains 69 capture-discontinuity groups represented by 55 original-gain clips, one opening below-threshold group and three representative clips. Suggested listening excerpts include `context-0-001-below-threshold-window.wav` (8.40 seconds), `context-0-045-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference) and `context-0-058-representative-unflagged.wav` (12 seconds). The authored initial +1 s vibraphone attack gives context for the opening. On December 21 the owner listened to these exact three original-gain excerpts (`001`, `045` and `058`), together with three Day/Dream excerpts, and replied, “I don't hear any audible issues.” This is a favorable listening disposition for the named At Sunrise samples. Other candidate windows, complete frame coverage and physical output route/device evidence remain open. This single sample exceeds the two-second cold goal but is inside three seconds. #### Web startup reference and network screens
+
+The modern 25 Mbps/30 ms reference ran December 21 from 01:38–01:50 UTC, using clean guarded runner `c5a3869a`, the same proved application build and shared host. There were 20 independent cold and 20 warm Stop/Play starts, with five seconds of requested active capture after first threshold.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 2305.231 / 2614.715 | 976.1 / 1289.4 | 20/20 | 18/20 | 0/20 / 20/20 / 0/20 |
+| Warm | 1357.676 / 1366.376 | 90.2 / 102.6 | 20/20 | 15/20 | 20/20 / 20/20 / 0/20 |
+
+All measurements observed first signal without left censoring. Cold p95 is inside the three-second goal, but all 20 cold observations missed two seconds and all warm missed one second. The warm median and narrow dispersion are consistent with the authored +1 s vibraphone attack followed by envelope and runtime/output timing. The incomplete attempts retain 1,920/1,920 cold and 2,816/2,816 warm missing/overlapping frames. No clipping or abrupt-change candidates were detected. The five-screen network observations below are additional independent attempts. The isolated shell driver ended with a syntax status after all named npm commands had reported success, because its scratch script was updated for the next campaign while the current shell was reading it. Each individual source receipt and completed distribution was present and verified. 
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 945.7 / 936.4 | 9.6 / 5.1 |
+| Selected unique URLs / runtime memory hits | 8 / 0 | 8 / 8 |
+| Page requests / media requests / cache hits | 175 / 102 / 5 | 1 / 1 / 1 |
+| Page transferred bytes / media bytes | 15,883,538 / 14,699,292 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 9 / 40,219,368 / 995.4 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 22,105,644 / 20,545,936 | 22,745,572 / 18,674,872 |
+| Peak / retained sampled browser RSS bytes | 1,033,490,432 / 994,746,368 | 1,010,163,712 / 994,979,840 |
+| Observed browser CPU seconds | 32.11 | 12.99 |
+
+Every cold receipt reported 22 selected sample request rows across eight unique Opus URLs; all audio rows addressed the published rendered vibraphone group. The median five cache hits and median 1,884,303 selected transferred bytes indicate repeated selected requests, while the runtime preparation records only eight unique URLs and no payload prewarm. Warm had zero selected public audio requests and eight memory hits. The separate media-cached fresh-page attempt captured a threshold at 1,631.037 ms, readiness 302.8 ms and complete five seconds of signal. It recorded nine HTTP cache hits in 11 selected rendered audio request rows, eight unique URLs, zero selected transfer, nine decode calls and zero runtime memory hits. This demonstrates new-context media reuse and the authored onset remains visible after faster readiness.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 2719.827 | 1422.9 | 8 / 8 / 0 | 1,275,955 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 5923.055 | 4596 | 8 / 8 / 0 | 1,275,902 | Complete |
+| Intentionally held, 1 Mbps / 150 ms | 27364.237 | 26027.3 | 8 / 8 / 0 | 1,275,831 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 6848.281 | 5512.7 | 22 / 8 / 11 | 1,275,720 | Complete |
+| Normal prewarm, 1 Mbps / 150 ms | 28245.931 | 26918.2 | 22 / 8 / 11 | 1,275,750 | Complete |
+
+All five screens completed their requested capture with zero probe errors, eight selected rendered sample URLs, nine decode calls and zero OfflineAudioContext renders. Each held run released one selected index request on Play and had `usedPrewarm=false`. Normal index-prewarm screens `usedPrewarm=true` had repeated selected requests, unlike the held-index screens. The individual constrained-screen timings suggest opportunistic prewarm overhead worth investigating; these single-attempt observations are measured screens rather than distributions. The eight distinct rendered-note preparation already prevents browser-time OfflineAudioContext rendering in the measured path. Preserve that rendered asset and authored vibraphone character, and consider shared repeated-request/preload coordination and native service recreation for optimization. The baseline explicitly leaves cold and warm onset target misses, complete 30-minute capture, further listening and physical-device acceptance open.
 
 #### Installed Android screens
 
