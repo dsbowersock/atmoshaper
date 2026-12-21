@@ -61,9 +61,14 @@ quota reset and trusted review coverage passed. Two additional related findings
 about cross-document attribution and a Windows-specific assertion were corrected
 in `968eb3b7` and merged at `9fad6631`. The real corrected Drone mixer/visualizer
 smoke completed both requested holds, with exact PCM bytes and zero probe errors;
-CodeRabbit rate-limited the final correction request against `a854cbf9` at
-23:57 UTC, reporting a 28-minute reset. Hosted mobile Clock Tidal Glass
-resize QA failed on `30713e3a`; failed-lane retry is running.
+Hosted Codex, CodeRabbit's completed six-path range and trusted review coverage
+all passed at `a854cbf9`, and the full aggregate QA and Android jobs passed. The
+prior mobile Clock Tidal Glass retry was cancelled by the head update; the new
+head's lane 4 passed. The reviewer retained the QA Chromium sandbox environment
+concern, and an actual sandbox-enabled DAKS launch failed with “No usable sandbox.”
+The harness retains its verified trusted local preview profile; the host isolation
+work is a separately provisioned environment item. The integration remains draft
+for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
 results. #278, #279 and #280 are in progress. Ten stations have individual
