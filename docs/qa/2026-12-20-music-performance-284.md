@@ -278,3 +278,52 @@ The following per-station matrix remains pending at this checkpoint. A normal 20
 | Townsend | Captured, strict incomplete | Pending | Pending | Pending |
 
 Current-source physical hardware/browser, listening, device interruption and lifecycle acceptance, exhaustive audio candidate classification and selected demanding 90-minute concurrent use tests remain open. Parent coordinates the serialized reference/native lock queue and acceptance. The owner asked to continue measuring until available for listening later. All preparation and source risks recorded here are current-output observations or specific source hypotheses for #285 ranking and eventual verified corrections; application/runtime optimizations and media mutations have not started.
+
+### Otherness — paired reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 17 / 20 | 4.931 / 5.992 | 3.293 / 4.36 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm | 20 / 18 / 20 | 1.659 / 1.663 | 0.081 / 0.09 | 20 / 20 / 0 | 0 |
+| 25 Mbps cached | 1 / 1 / 1 | 2.235 / 2.235 | 0.599 / 0.599 | 0 / 1 / 0 | 0 |
+| 25 Mbps cache-prime cold | 1 / 1 / 1 | 4.211 / 4.211 | 2.604 / 2.604 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 1.659 / 1.659 | 0.094 / 0.094 | 1 / 1 / 0 | 0 |
+| 25 Mbps held index | 1 / 1 / 1 | 5.063 / 5.063 | 3.424 / 3.424 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index | 1 / 1 / 1 | 23.881 / 23.881 | 22.25 / 22.25 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 1 / 1 | 111.043 / 111.043 | 109.413 / 109.413 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 0 / 1 | 23.569 / 23.569 | 21.935 / 21.935 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 0 / 1 | 109.723 / 109.723 | 108.093 / 108.093 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 179 / 104 / 5 | 19.008 | 9 / 143.188 / 2469.4 | 0 / — / — | 36.59 | 1102.625 / 1050.109 | 21.135 / 18.311 | 0 / 3234.5 / 10.8 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 13.55 | 1065.68 / 1057.332 | 21.745 / 18.43 | 0 / 3.3 / 4.9 |
+| 25 Mbps cached | 168 / 93 / 90 | 0 | 9 / 143.188 / 2597 | 0 / — / — | 34.06 | 1346.57 / 1240.254 | 20.504 / 18.347 | 0 / 559.8 / 11.5 |
+| 25 Mbps cache-prime cold | 179 / 104 / 5 | 18.944 | 9 / 143.188 / 2488.2 | 0 / — / — | 39.65 | 1096.453 / 1065.254 | 20.793 / 18.398 | 0 / 2528.1 / 11 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 13.08 | 1072.883 / 1064.262 | 21.943 / 17.901 | 0 / 3.2 / 5.1 |
+| 25 Mbps held index | 165 / 90 / 0 | 17.556 | 9 / 143.188 / 2719.2 | 0 / — / — | 33.41 | 1011.234 / 974.012 | 21.358 / 18.803 | 183.4 / 3196.4 / 11.7 |
+| 5 Mbps held index | 165 / 90 / 0 | 17.555 | 9 / 143.188 / 2461.3 | 0 / — / — | 69.57 | 1035.773 / 1027.574 | 19.92 / 14.524 | 111.3 / 22096.6 / 11.9 |
+| 1 Mbps held index | 146 / 71 / 0 | 13.959 | 9 / 143.188 / 1958.5 | 0 / — / — | 205.01 | 981.77 / 958.848 | 20.208 / 13.663 | 137 / 109233.7 / 10.5 |
+| 5 Mbps normal | 179 / 104 / 11 | 17.555 | 9 / 143.188 / 2016.3 | 0 / — / — | 74.98 | 1125.773 / 1090.703 | 20.169 / 17.12 | 0 / 21900.3 / 9.4 |
+| 1 Mbps normal | 160 / 85 / 9 | 13.959 | 9 / 143.188 / 1990.8 | 0 / — / — | 220.2 | 1021.664 / 997.871 | 20.084 / 14.179 | 0 / 108055.9 / 10.6 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`otherness-reference`). Formats {'opus': 20}; outcomes {'capture-incomplete': 3, 'completed': 17}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 22 / 8 / 5 / 7175188 across 20 network receipts. Capture missing / overlapping 1024/1024, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`otherness-reference`). Formats {'opus': 20}; outcomes {'completed': 18, 'capture-incomplete': 2}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 8 / 8; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 2816/2816, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`otherness-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 11 / 8 / 9 / 0 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`otherness-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 22 / 8 / 5 / 7107476 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`otherness-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 8 / 8; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 1 network receipts. Capture missing / overlapping 256/256, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`otherness-unprepared-25`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 8 / 8 / 0 / 5651647 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`otherness-unprepared-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 8 / 8 / 0 / 5651693 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`otherness-unprepared-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 8 / 8 / 0 / 5651647 across 1 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`otherness-normal-5`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 22 / 8 / 11 / 5651428 across 1 network receipts. Capture missing / overlapping 256/256, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`otherness-normal-1`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 8 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 22 / 8 / 9 / 5651485 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+
+The parent-approved second light paired web measurement used the exact scoped launcher `/tmp/music-277-284-light-pilot.sh` (SHA-256 `909a82f48166c7d62fb21c56b77f8d80f45640f1edc3c92f4dfa51d8a938ee25`) with Drones II under shared reference lock. Both participants passed ≥14 GiB live admission checks (Otherness 16,109,424 KiB, Drones II 16,112,428 KiB). `otherness-shared-pilot-20261221T154430Z/` retains raw events, participant status and 98 contemporaneous 10-second host samples. Sampled available memory range 13,983,968–16,601,676 KiB, swap-free minimum 18,660 KiB, sampled aggregate CPU busy p50/max 20.865%/26.843%. Union-of-wall-clock intersections with peer phases is recorded in `overlap-analysis.json`, preserving raw timestamps. The Otherness reference overlapped 563.358/563.432 seconds, cached 45.334/45.459, unprepared 25 Mbps 17.595/17.595, unprepared 5 Mbps 39.639/39.696, unprepared 1 Mbps 71.906/133.192. Both normal screens followed Drones II wrapper exit at15:57:05.396 UTC and had zero peer overlap. Otherness wrapper completed successfully at16:01:05.747 UTC. These are measured paired/condition-specific workloads, with no isolated-equivalence claim.
+
+All 40 reference starts produced a signal candidate (17 cold and 18 warm strictly complete). Cold first signal ranged 4.235–6.001 seconds and warm 1.651–1.665 seconds. The post-readiness interval was tightly grouped at 1.603–1.639 seconds cold and 1.563–1.584 seconds warm, consistent with the score's +1.5-second initial note delay. Both target distributions missed the prescribed threshold, even where readiness was fast. Parent determined an additional exclusive repeat is unnecessary given the clear target misses and stable post-ready intervals. All 8 sample URLs were reused in warm contexts with no subsequent decode or offline render observations. The cold median decoded bytes was 143.188 MiB, and no actual offline rendering was recorded. Readiness and first music must continue to be compared separately during later shared preparation work.
