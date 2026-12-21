@@ -307,7 +307,31 @@ The observed wall hold was 1,800.412 s, captured window PCM 1,806.425 s, first c
 
 The page recorded 208 requests (132 media), 23 media cache hits, 17,647,013 transferred bytes (16,459,590 media bytes), 24 decode calls, 120,436,776 decoded allocation bytes, 2,961.8 summed decode milliseconds and zero OfflineAudioContext renders. Sampled peak/retained JS heap was 46,193,500/28,797,820 bytes and sampled peak/retained browser RSS 1,225,060,352/1,206,198,272 bytes. Observed browser CPU was 2,935.09 s; renderer task time was 683.44 s.
 
-The guarded raw receipt reports exactly 638,955,520 available and expected bytes, with zero probe errors. The finalized stream contained 639,600,640 bytes, archived losslessly at verified decoded SHA-256 `44af3d8299ef24ba065ce79a3375bbfec3f9f63bdf3a493902636778d08e1d53`. Original-gain `hold/generative-fm-eno-machine-01-cold-listening/index.json` lists 94 discontinuity groups in 68 clips, one opening quiet group and three representative clips. Suggested listening covers `context-0-001-below-threshold-window.wav` (9.99 seconds), `context-0-025-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference) and `context-0-071-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to the three named Eno Machine excerpts (`001`, `025` and `071`) together with Expand/Collapse selections and replied, “No audible defects heard.” This is a favorable listening disposition for the three Eno Machine clips. Other indexed candidates, complete coordinate coverage and physical route/device evidence remain open. The timing distribution, marked unprepared and normal network/cache screens and native verified playback remain pending.
+The guarded raw receipt reports exactly 638,955,520 available and expected bytes, with zero probe errors. The finalized stream contained 639,600,640 bytes, archived losslessly at verified decoded SHA-256 `44af3d8299ef24ba065ce79a3375bbfec3f9f63bdf3a493902636778d08e1d53`. Original-gain `hold/generative-fm-eno-machine-01-cold-listening/index.json` lists 94 discontinuity groups in 68 clips, one opening quiet group and three representative clips. Suggested listening covers `context-0-001-below-threshold-window.wav` (9.99 seconds), `context-0-025-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference) and `context-0-071-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to the three named Eno Machine excerpts (`001`, `025` and `071`) together with Expand/Collapse selections and replied, “No audible defects heard.” This is a favorable listening disposition for the three Eno Machine clips. Other indexed candidates, complete coordinate coverage and physical route/device evidence remain open. The repeated web timing distribution and marked unprepared/normal network/cache screens remain pending.
+
+#### Installed Android screens
+
+Eno Machine and Lemniscate ran in one guarded default AVD session 02:37–02:44 UTC December 21, with clean runner `c20072ed` and the same source-bound API 36 / Android 16 / WebView 133 artifact as above. Configured AVD RAM 2G, actual launch 2,560 MB and guest MemTotal 2,531,832 KiB were captured before app mutation. The unchanged persistent configuration SHA matches the recorded At Sunrise/Day Dream fixture session. Both connected paths use configured 25 Mbps/40 ms emulator shaping. The verified 3,656,505-byte Opus Eno pack was obtained through Downloads for both saved conditions, airplane mode on with Wi-Fi and data off.
+
+| Native condition | Observed readiness upper bound, ms | First output candidate bracket, ms | PCM after first signal, s | First packet after Play, ms | Timestamp gaps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Connected fresh cold | 9473.791 | 11735.833–11790.321 | 5.892 | 922.173 | 0 |
+| Connected Stop/Play | unavailable (prime failed) | unavailable | unavailable | unavailable | unavailable |
+| Verified downloaded cold restart | 1604.245 | 5182.262–5228.967 | 5.670 | 358.894 | 7 |
+| Verified downloaded Stop/Play | 1564.578 | 3073.350–3122.099 | 5.673 | 389.687 | 3 |
+
+Connected warm was unavailable because the separate warm-priming attempt reported “Player did not report ready and non-silent output.” The prime has readiness 3,279.933 ms and an early threshold-level PCM candidate 677.290–705.971 ms (amplitude peak 0.000122), preceding observed station readiness, with no non-silent station WebView probe and incomplete capture. The actual connected replay did not proceed. The tiny early candidate is insufficient as station-signal evidence. Retain the failure as one requested warm attempt, with bounded retry and priming-path diagnosis pending.
+
+The other three attempted conditions observed actual PCM with no stream errors, incomplete packet bytes or clipped samples, peak ≤0.000763 and maximum adjacent difference ≤0.000092. All three had incomplete initial coverage and both saved captures also recorded timestamp discontinuities. Native complete onset distributions are null, with diagnostic brackets preserved. The downloaded warm replay recreated the service WebView. Connected cold reports 25 public browser resource entries; both saved paths report zero. Actual Java request transfer/read/decode/render counters remain unavailable. Native cached-media is unavailable under the present no-store policy.
+
+| Native condition | App PSS pre / peak / retained, KiB | WebView PSS pre / peak / retained, KiB | App / WebView peak CPU, % |
+| --- | ---: | ---: | ---: |
+| Connected fresh cold | 75336 / 149161 / 151224 | unavailable / 249021 / unavailable | 116 / 28 |
+| Connected warm prime (failed) | 81377 / 155248 / 167275 | unavailable / 249705 / unavailable | 80 / 80 |
+| Verified downloaded cold restart | 145938 / 151579 / 150569 | 91102 / 265766 / 255190 | 36 / 108 |
+| Verified downloaded Stop/Play | 150414 / 150616 / 150622 | 253522 / 402472 / 261749 | 44 / 104 |
+
+The four requested-condition receipts and original-gain raw/packet logs include the separate diagnostic failed connected prime and saved warm prime. Startup and replay observations miss the approved target times. Authored random note timing, native service recreation and connected startup all need follow-up while preserving the generated music. No user device state was changed; the synthetic fixture was stopped after both stations.
 
 ### Lemniscate — `generative-fm-lemniscate`
 
@@ -319,7 +343,29 @@ The observed hold reached 1,800.606 seconds; the capture windows contain 1,806.2
 
 Resource evidence includes 208 page requests (132 media), 23 media cache hits, 17,646,047 total transferred bytes (16,461,208 media), 24 decode calls with 120,436,776 decoded allocation bytes and 2,559.8 summed decode ms, and no OfflineAudioContext render calls. Sampled peak/retained JS heap was 51,656,224/36,657,960 bytes, sampled peak/retained browser RSS 1,225,093,120/1,197,666,304 bytes, observed browser CPU 2,963.62 s and renderer task time 661.86 s.
 
-The guarded receipt reports 638,955,520 exact expected/available bytes and zero probe errors. The final raw stream contained 639,779,840 bytes, compressed losslessly at verified decoded SHA-256 `33f577a75d1e9dad7e5c3fbf475209fbe5c8f900511f6b82c139e5507cdf6e34`. The original-gain `hold/generative-fm-lemniscate-01-cold-listening/index.json` lists 56 coordinate-discontinuity groups in 47 clips including one combined opening/coordinate clip, a single opening quiet group and three representative unflagged passages. Shortlisted owner listening covers `context-0-001-below-threshold-window+capture-discontinuity.wav` (9.66 seconds), `context-0-018-capture-discontinuity.wav` (6.10 seconds maximum gap-window adjacent difference), and `context-0-049-representative-unflagged.wav` (12 seconds). Listening, repeated startup distribution and intentionally held/normal network/cache observations, native verified playback and physical device acceptance remain pending.
+The guarded receipt reports 638,955,520 exact expected/available bytes and zero probe errors. The final raw stream contained 639,779,840 bytes, compressed losslessly at verified decoded SHA-256 `33f577a75d1e9dad7e5c3fbf475209fbe5c8f900511f6b82c139e5507cdf6e34`. The original-gain `hold/generative-fm-lemniscate-01-cold-listening/index.json` lists 56 coordinate-discontinuity groups in 47 clips including one combined opening/coordinate clip, a single opening quiet group and three representative unflagged passages. Shortlisted owner listening covers `context-0-001-below-threshold-window+capture-discontinuity.wav` (9.66 seconds), `context-0-018-capture-discontinuity.wav` (6.10 seconds maximum gap-window adjacent difference), and `context-0-049-representative-unflagged.wav` (12 seconds). Listening, repeated web startup distribution, held/normal network/cache observations and physical device acceptance remain pending.
+
+#### Installed Android screens
+
+Lemniscate used the same guarded fixture, runner/build and 2,560 MB launch / 2,531,832 KiB guest preflight as Eno Machine above, with independent condition receipts and a fresh app-data clear on the synthetic fixture for its connected cold. Connected shaping was configured 25 Mbps/40 ms. Downloads verified the distinct Lemniscate pack of 3,656,505 bytes, and both saved conditions confirmed airplane mode on, Wi-Fi and mobile data off.
+
+| Native condition | Observed readiness upper bound, ms | First output candidate bracket, ms | PCM after first signal, s | First packet after Play, ms | Timestamp gaps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Connected fresh cold | 8699.331 | 12028.407–12073.516 | 5.610 | 686.470 | 4 |
+| Connected Stop/Play | 2434.533 | 4309.574–4352.402 | 5.602 | 354.790 | 2 |
+| Verified downloaded cold restart | 1642.660 | 7831.445–7876.197 | 5.627 | 395.488 | 5 |
+| Verified downloaded Stop/Play | 1483.442 | 8782.477–8826.788 | 5.764 | 270.198 | 2 |
+
+Actual output was observed in all four attempts, each incomplete due to late first packet and packet timestamp discontinuities. No incomplete packet bytes, stream errors or clipped samples were observed. Source raw emulator peak was ≤0.000855 and largest adjacent sample difference ≤0.000153. Both warm replays report service WebView recreation, and startup quantiles remain null for these incomplete trials. Each connected condition yielded 25 observed browser resource entries and both saved conditions zero. Native Java transfer/read/decode/render counters remain unavailable, as does native cached-media under the current no-store interception.
+
+| Native condition | App PSS pre / peak / retained, KiB | WebView PSS pre / peak / retained, KiB | App / WebView peak CPU, % |
+| --- | ---: | ---: | ---: |
+| Connected fresh cold | 81041 / 155669 / 175013 | unavailable / 250253 / unavailable | 104 / 24 |
+| Connected Stop/Play | 174228 / 174228 / 171662 | unavailable / 260748 / unavailable | 44 / 52 |
+| Verified downloaded cold restart | 145430 / 149760 / 150440 | 90981 / 259944 / 260716 | 44 / 104 |
+| Verified downloaded Stop/Play | 149462 / 150022 / 149894 | 255141 / 399452 / 398647 | 36 / 96 |
+
+All four onset brackets exceed the respective startup target. The saved observations with readiness ~1.5–1.6 s but later signal ~7.8–8.8 s are compatible with the authored probability-driven note timing, without an exact generator trace and listener disposition. The connected preparation delay and service WebView recreation remain measurable player-delivery issues. The raw native PCM and sidecar timestamps retain all four conditions and both priming observations. The exact synthetic fixture was stopped and its persistent configuration hash was unchanged. The native startup distribution, further device screens and human physical playback acceptance remain open.
 
 ### Observable Streams — `observable-streams-probe`
 
