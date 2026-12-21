@@ -468,6 +468,15 @@ warm trial hit all 60 source URLs in memory, decoded zero and still rendered
 summed offline rendering 81.978/82.085 s. All startup observations missed the
 target. Cached-media and network screens continue under the recorded profile.
 
+Bhairav closed the thirty-third scheduled station hold ~07:00 UTC
+(`4fe563eb`), signal/readiness 16.142/13.365 s, activation 13.323 s.
+37 decodes allocated 159,799,112 bytes and 31 offline renders allocated
+146,771,372 bytes (8.219 s cumulative duration), peak sampled RSS 2.345 GB.
+Wall hold 1,800.793 s; exact snapshot 643,507,200 bytes. Zero wholly quiet
+active windows, clipping, abrupt, browser or probe errors; paired 8,576-frame
+coordinate flags retain incomplete strict capture. SHA-verified raw/shortlist
+retained. Documentary Films is next with guarded host admission.
+
 
 ## 2026-12-20 — Music station performance review
 
