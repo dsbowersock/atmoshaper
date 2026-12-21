@@ -1398,3 +1398,138 @@ All seven new repeat/native evidence directories are SHA-verified on the
 authorized archive with their local evidence links preserved. Strict
 sustained continuity, physical current-build output and listener quality
 classification remain open.
+
+### Apoapsis — serialized reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 19 / 20 | 23.704 / 24.111 | 22.399 / 22.759 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm | 20 / 17 / 20 | 20.644 / 20.86 | 19.364 / 19.513 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached | 2 / 1 / 2 | 21.067 / 21.144 | 19.731 / 19.817 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold | 2 / 1 / 2 | 23.838 / 24.19 | 22.507 / 22.829 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 2 / 2 / 2 | 20.53 / 20.574 | 19.231 / 19.284 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index | 1 / 1 / 1 | 23.783 / 23.783 | 22.565 / 22.565 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index | 1 / 1 / 1 | 38.162 / 38.162 | 36.853 / 36.853 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 1 / 1 | 108.18 / 108.18 | 106.845 / 106.845 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 1 / 1 | 38.894 / 38.894 | 37.572 / 37.572 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 1 / 1 | 107.984 / 107.984 | 106.728 / 106.728 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 245 / 146 / 21 | 18.072 | 35 / 158.831 / 2792.6 | 26 / 125.738 / 14245.4 | 82.67 | 1353.066 / 1333.312 | 29.795 / 21.513 | 0 / 22367.5 / 5.2 |
+| 25 Mbps warm | 25 / 1 / 1 | 0 | 0 / — / — | 24 / 125.738 / 14179.6 | 61.39 | 1542.512 / 1492.23 | 30.602 / 24.225 | 0 / 19351 / 3.4 |
+| 25 Mbps cached | 208 / 109 / 107 | 0 | 35 / 158.831 / 3262 | 26 / 125.738 / 13979.1 | 74.69 | 2177.609 / 1411.062 | 29.608 / 17.196 | 0 / 19702.9 / 5.2 |
+| 25 Mbps cache-prime cold | 245 / 146 / 21 | 18.082 | 35 / 158.831 / 2846.2 | 26 / 125.738 / 14136.8 | 81.77 | 1360.949 / 1331.066 | 29.584 / 17.281 | 0 / 22473 / 5.7 |
+| 25 Mbps cache-prime warm | 25 / 1 / 1 | 0 | 0 / — / — | 24 / 125.738 / 14017 | 61.27 | 1526.133 / 1473.879 | 29.438 / 21.392 | 0 / 19218 / 2.8 |
+| 25 Mbps held index | 215 / 116 / 0 | 17.585 | 35 / 158.831 / 2904.4 | 26 / 125.738 / 14031.1 | 79.39 | 1299.871 / 1234.871 | 29.706 / 17.636 | 61.6 / 22473.7 / 5.5 |
+| 5 Mbps held index | 215 / 116 / 0 | 17.585 | 35 / 158.831 / 2848.9 | 26 / 125.738 / 14401.4 | 105.32 | 1303.555 / 1238.695 | 30.102 / 19.074 | 90.9 / 36732.4 / 5.3 |
+| 1 Mbps held index | 188 / 90 / 0 | 13.61 | 35 / 158.831 / 2980.4 | 26 / 125.738 / 14377.3 | 224.79 | 1278.824 / 1226.105 | 29.106 / 18.416 | 173.3 / 106639.6 / 5.2 |
+| 5 Mbps normal | 245 / 146 / 27 | 17.586 | 35 / 158.831 / 2806.7 | 26 / 125.738 / 14194.1 | 110.8 | 1338.102 / 1242.766 | 27.999 / 19.126 | 0 / 37540.4 / 5.4 |
+| 1 Mbps normal | 224 / 126 / 25 | 13.873 | 35 / 158.831 / 2479.6 | 26 / 125.738 / 14268.9 | 230.95 | 1260.492 / 1221.758 | 23.258 / 19.025 | 0 / 106697.8 / 5 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`apoapsis-reference`). Formats {'opus': 20}; outcomes {'completed': 19, 'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 21 / 6154654 across 20 network receipts. Capture missing / overlapping 896/896, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`apoapsis-reference`). Formats {'opus': 20}; outcomes {'completed': 17, 'capture-incomplete': 3}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 34 / 34; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 3456/3456, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`apoapsis-cache`). Formats {'opus': 2}; outcomes {'capture-incomplete': 1, 'completed': 1}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 27 / 24 / 26 / 0 across 2 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`apoapsis-cache`). Formats {'opus': 2}; outcomes {'capture-incomplete': 1, 'completed': 1}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 21 / 6164937 across 2 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`apoapsis-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 34 / 34; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 2 network receipts. Capture missing / overlapping 768/768, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`apoapsis-unprepared-25`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 34 / 34 / 0 / 5644770 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`apoapsis-unprepared-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 34 / 34 / 0 / 5644641 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`apoapsis-unprepared-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 34 / 34 / 0 / 5644469 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`apoapsis-normal-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 27 / 5644737 across 1 network receipts. Capture missing / overlapping 256/256, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`apoapsis-normal-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 25 / 5644774 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+
+The exclusive short matrix ran after all sustained holds and the current
+paired light batches closed, from December 21 16:44 through 17:16 UTC.
+The profile records that closed #283 Impact receipt indexing may overlap
+its admission, with no other active browser or emulator and 15,193,204
+KiB available at actual prelaunch. Every requested modern attempt observed
+digital threshold. Of 20 cold and 20 warm starts, 19 and 17 strictly
+completed respectively. Cold p95 24.111 seconds and warm p95 20.860
+seconds miss both targets. The warm memory-cache path avoided all new
+decodes and selected transfers, yet repeated 24 fallback offline renders
+allocating 131,845,784 bytes for each of 20 attempts. Every cold reference
+attempt decoded 166,546,680 bytes across 35 operations and performed 26
+fallback renders allocating 131,846,300 bytes. The repeated activation
+cost accounts for most of both timings. Representative opening threshold
+peaks reflect the quiet reversed piano onset. The long recording and its
+scoped listener receipts retain the later musical texture.
+
+Both independently observed fresh cached onsets were still above 21
+seconds with zero selected media transfer, renewed decoding and rendering.
+Controlled held and normal connection screens all strictly captured signal.
+At 1 Mbps held/normal first thresholds were 108.180/107.984 seconds.
+Repeated render work and delivery delay justify an expensive-preparation
+ranking. These consistently distant target misses need no extra proximity
+comparison following the full exclusive reference matrix.
+
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531832 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 0 / 0 | — | —–— | — | 67899 / 137460 / — | — / 370353 / — | — |
+| warm-replay | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+| downloaded-cold | 1 / 0 / 0 | — | —–— | — | 146310 / 151618 / — | 94523 / 372657 / — | 5626766 |
+| downloaded-warm | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | 5626766 |
+| cached-media | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 76 / —, — / 32 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 28 / —, 0 / 96 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 4, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+- `cached-media`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+  - Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+
+All four default native route attempts failed without readiness or a
+digital threshold. Connected and downloaded warm replay primers each
+failed, so no actual warm replay could be established. The exact
+MediaSession state transition and retained raw sources are below.
+All measured peak sample magnitudes were at most two signed 16-bit PCM
+steps (0.00006103515625), below the 0.0001 threshold. No 8-second post-onset
+hold can be claimed.
+
+| Attempt / actual raw source | First BUFFERING UTC | ERROR UTC | Elapsed (s) | Captured raw seconds | Packet gaps | Peak app / WebView PSS KiB |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| Connected cold | 17:17:25.008 | 17:18:25.019 | 60.011 | 32.968 | 0 | 137460 / 370353 |
+| Connected replay primer | 17:20:12.480 | 17:21:12.486 | 60.006 | 33.038 | 4 | 155011 / 359528 |
+| Verified saved cold | 17:23:22.218 | 17:24:22.226 | 60.008 | 33.031 | 4 | 151618 / 372657 |
+| Verified saved replay primer | 17:25:14.568 | 17:26:14.581 | 60.013 | 33.028 | 3 | 153136 / 372901 |
+
+Both connected attempts explicitly logged renderer crashes (code −1), 28
+and 7 ms after the corresponding ERROR state. The saved attempts both
+reported page/context closure following the ERROR state. No new explicit
+renderer crash was logged for these saved sessions. Connected renderer
+process kills were logged as isolated process no longer needed, and the
+subsequent application stops were recorded separately by the fixture.
+The observed ~60-second transitions align with the existing native
+preparation watchdog timing. The scoped records do not identify an LMKD
+kill or a demonstrated low-memory cause for these sessions. The exact
+verified saved package was 5,626,766 bytes for both attempted offline
+journeys, with airplane mode 1, Wi-Fi 0, mobile data 0. This establishes
+that successful installation of the authored source media alone did
+not resolve the preparation failure.
+
+The scoped raw failure captures preserve all four actual WAV sources and
+12 original-gain quiet/failure excerpts. All 13 web/native matrix and
+launch directories were archived with verified SHA-256 readback and
+local evidence references. The exact guest was 2,531,832 KiB MemTotal
+from the default 2560 MiB launch. Its persistent 2 GiB configuration
+digest matched after fixture shutdown at 17:26:38.494 UTC. No additional
+larger-RAM comparator is indicated by the observed station-specific
+evidence. Existing catalog comparator results provide separate watchdog
+context. The failure remains for subsequent approved causal analysis
+and correction, and strict capture, same-context replay and current
+physical output acceptance remain open.
