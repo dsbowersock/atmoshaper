@@ -144,3 +144,43 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Actual measured preparation included 49 offline renders and 15.990 summed render seconds with sampled peak browser RSS 3.479 GB. First detected signal follows readiness by about 1.252 seconds. No active window was wholly below threshold. The unoptimized score's percussion ownership concern remains for repeat switching and Stop/disposal testing. #282 Gamma native ran during the hold from approximately 13:20 until its verified 13:25:09 UTC fixture release. #277 A Viable System transient 4 GiB fixture launched immediately afterward and continued through the end of the Ritual hold. Host memory was reduced under that overlapping workload; launch of the next heavy station will wait until fixture release and a renewed guard. The original profile and measurements remain unchanged.
 
+### Stratospheric (`generative-fm-stratospheric`)
+
+Campaign `stratospheric-hold`, profile start `2026-12-21T13:33:00.509Z`, runner `0f4bb4e2`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 transient A Viable System 4GiB fixture stopped exactly by13:32:37 UTC, both locks released and persistent config restored. #277 processing comparator receipts pending next startup stability; #282 Gamma completed. Admission MemAvailable16,246,296 KiB; ordinary resident processes, maintenance ended09:33:15 UTC
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 39.655 / 38.482 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.630 / 1842.083 / 200.922 s |
+| Missing / overlapping frame coordinates | 8,448 / 8,448 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 22 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 38.453 / 0.001 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 50 / 22 / 23 / 4,392,459 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 210 / 132 / 23 / 18,347,942 / 17,160,527 / 1 |
+| Decode count / decoded allocation bytes / summed time | 23 / 115,116,424 / 1.826 s |
+| Offline render count / render allocation bytes / summed time | 67 / 580,967,652 / 30.231 s |
+| Observed browser CPU / renderer task seconds | 2968.360 / 628.431 s |
+| Peak / retained sampled browser-process RSS bytes | 6,076,547,072 / 1,292,537,856 |
+| Peak / retained sampled JS heap bytes | 45,685,196 / 44,220,708 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 651,857,920 / 651,857,920 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 652,395,520 bytes. Original SHA-256 `48734df0dee1bb2fc2fbb7e784ef584c2b0e56d81868f2b9269e53e121374eca`; decompressed SHA-256 `48734df0dee1bb2fc2fbb7e784ef584c2b0e56d81868f2b9269e53e121374eca`. Index covers 62 unnormalized excerpts and candidate events {'below-threshold-window': 514, 'capture-discontinuity': 66}.
+
+Below-threshold window starts by phase: pre-Play 2, opening 390, active post-onset 123, post-Stop 2.
+6 active quiet groups; longest 6.095 s at 1513.735 s after threshold, peak 0, RMS 0. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-stratospheric-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end.wav` (opening music, 6.00 s)
+- `context-0-051-below-threshold-window.wav` (longest active quiet passage, 12.10 s)
+- `context-0-004-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-060-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-061-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-062-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Preparation measured 67 offline renders totaling 580,967,652 allocated bytes, 30.231 cumulative render seconds and sampled peak browser-process RSS 6.077 GB. This warrants a demanding-station candidate for the later ranking, with memory caution on constrained devices. The six below-threshold active groups all had zero peak and RMS; their file-order durations were 6.095, 2.946, 1.016, 1.016, 1.016 and 0.406 seconds. The longest is at 1,513.735 seconds after first detected signal. The score's randomized 30–90-second recurrence and varying playback probabilities are compatible with sparse intentional spacing, but exact interval disposition requires source timing and listening. The retained capture is strictly incomplete. #277 Above the Rain serialized reference began after Stratospheric's startup stabilized at approximately 13:34:38 UTC (host memory recovered to 14,226,960 KiB); the overlap is recorded separately from launch profile.
+
