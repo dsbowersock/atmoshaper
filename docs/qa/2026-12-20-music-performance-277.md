@@ -1104,3 +1104,75 @@ target thresholds and the main distribution used paired workload, a separate
 ordinary exclusive five-pair raw comparator is approved after #282's
 exclusive Last Transit repeat and native block. Preserve both profiles and
 avoid treating their separate denominators as a single homogeneous sample.
+
+#### Drones — exclusive raw comparison
+
+After both paired wrappers and #282's exclusive station/native block ended,
+`drones-exclusive-repeat/` ran five cold and five warm starts with the ordinary
+exclusive reference lock, the same 25 Mbps / 30 ms, 5-second post-onset hold,
+300-second readiness and 90-second onset bounds, with raw capture enabled.
+No other station browser or emulator was active. The 15:33–15:36 UTC run
+retains its own denominator and the additional raw recorder work. All ten
+actual onsets and strict short captures completed.
+
+| Condition | Paired 20-attempt first signal p50 / p95 (s) | Exclusive five-attempt p50 / p95 (s) | Exclusive readiness p50 / p95 (s) | Exclusive target counts |
+| --- | --- | --- | --- | --- |
+| Cold | 3.100 / 3.345 | 3.056 / 3.783 | 1.931 / 2.647 | 0/5 within 2s, 0/5 within 3s |
+| Warm | 1.162 / 1.169 | 1.162 / 1.170 | 0.075 / 0.080 | 0/5 within 1s |
+
+For a five-value sample the reported nearest-rank p95 is its maximum.
+Exclusive cold minimum 3.035 seconds and one 3.783-second start preserve
+individual variability without the paired peer. Exclusive warm onset spans
+1.159–1.170 seconds, with extremely similar distribution to paired warm.
+All cold repeats perform 21 decodes and zero render, and all warm repeats
+use zero decode/render. Both profiles retain the cold target miss and warm
+miss consistent with the authored +1-second drone note entry. The comparison
+does not establish an adverse performance class shift from the paired run.
+Five final stereo Float32 contexts and both cold/warm snapshot indices were
+verified losslessly, retaining 22 original-gain clips across all ten attempt
+sources. The raw recordings remain available for later scoped listening.
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531836 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 0 | 9.894 | 11.343–11.4 | 8.753 | 64870 / 135113 / 153290 | — / 208834 / — | — |
+| warm-replay | 1 / 1 / 0 | 2.281 | 3.722–3.767 | 8.639 | 166871 / 166871 / 164773 | — / 220881 / — | — |
+| downloaded-cold | 1 / 1 / 0 | 1.162 | 2.545–2.607 | 8.662 | 144877 / 148123 / 148974 | 89731 / 214694 / 215690 | 3511266 |
+| downloaded-warm | 1 / 1 / 0 | 1.02 | 2.469–2.517 | 8.643 | 147884 / 148170 / 148292 | 221673 / 317269 / 316247 | 3511266 |
+| cached-media | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 72 / 0, — / 40 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing'], failure —.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 4 / 52 / 0, — / 56 / —. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 28 / 0, 0 / 100 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 3, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 28 / 0, 0 / 96 / 0. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `cached-media`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+  - Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+
+The exact default API36 synthetic fixture used MemTotal 2,531,836 KiB and
+2560 MiB launch from its configured 2 GiB profile. All four actual conditions
+observed candidate digital threshold with more than eight seconds of captured
+post-onset audio. The connected cold upper candidate onset 11.400 seconds
+and replay 3.767 seconds miss the respective modern goals. Verified saved
+cold/replay reached candidate upper bounds 2.607/2.517 seconds. Both saved
+paths retained the exact verified 3,511,266-byte pack with airplane indicator
+1, Wi-Fi 0, mobile data 0. Since both replays recreated the service WebView,
+no same-document cache evidence was established. All native attempts remain
+incomplete from late initial attachment, with recorded packet discontinuities
+where present. Native cached-media is unavailable by no-store interception.
+Six actual native raw WAVs (including replay primers) and 13 indexed
+original-gain clips are preserved. The dedicated fixture was stopped by
+15:41:03 UTC, and persistent AVD config digest matched before and after.
+The complete attempted web and native engineering matrix supports a lighter
+preparation path and near-target startup behavior, with network delivery and
+authored onset contributing to misses. Current-source physical listening,
+complete continuity, and same-context native replay remain open.
