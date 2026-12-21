@@ -180,3 +180,40 @@ Original-gain listening shortlist (in `generative-fm-soundtrack-01-cold-listenin
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
+### Spring Again (`generative-fm-spring-again`)
+
+Campaign `spring-again-hold`, profile start `2026-12-21T07:09:14.242Z`, runner `2064b729`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 Documentary Films extended hold and #279 Western Medicine serialized startup/network screens. Extended hold startup not isolated or serialized. Available memory checked before admission.
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 14.879 / 14.295 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.614 / 1818.921 / 18.948 s |
+| Missing / overlapping frame coordinates | 11,520 / 11,520 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 47 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 4 / 0.000 / 0.000 / 14.261 / 0.003 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 77 / 47 / 25 / 7,757,620 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 248 / 159 / 25 / 21,756,850 / 20,572,601 / 1 |
+| Decode count / decoded allocation bytes / summed time | 48 / 220,709,440 / 5.055 s |
+| Offline render count / render allocation bytes / summed time | 13 / 63,132,380 / 8.762 s |
+| Observed browser CPU / renderer task seconds | 3391.020 / 683.230 s |
+| Peak / retained sampled browser-process RSS bytes | 1,600,638,976 / 1,590,013,952 |
+| Peak / retained sampled JS heap bytes | 107,528,012 / 97,608,468 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 642,897,920 / 642,897,920 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 643,507,200 bytes. Original SHA-256 `832794ad6deb4fa26d1de82f2999a78127328cc6a63a7afbc33cdda375b6e523`; decompressed SHA-256 `832794ad6deb4fa26d1de82f2999a78127328cc6a63a7afbc33cdda375b6e523`. Index covers 77 unnormalized excerpts and candidate events {'below-threshold-window': 146, 'capture-discontinuity': 89}.
+
+Below-threshold window starts by phase: pre-Play 18, opening 145, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-spring-again-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end.wav` (opening music, 6.00 s)
+- `context-0-045-capture-discontinuity.wav` (largest coordinate candidate, 9.86 s)
+- `context-0-075-representative-unflagged.wav` (representative music, 11.17 s)
+- `context-0-076-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-077-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
