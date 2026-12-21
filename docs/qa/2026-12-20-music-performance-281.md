@@ -20,7 +20,7 @@ The installed piece source at `@generative-music/piece-*/dist/esm.js` establishe
 - **Enough** uses a pitch-shifted cor anglais sampler (−24 semitones), linear five-second attack and release, compressor and quiet 10-second feedback delay. The first nonempty chord guarantees one immediately scheduled note, with other attacks delayed up to two seconds. Random chord attempts recur 12–17 seconds apart. Slow attacks, rests and delay tails are expected.
 - **Homage** uses source piano (−24 semitones) and a rendered-violin fallback that applies −24-semitone pitch shift and generated 50-second reverb. Both voices schedule their first attacks after one second. Subsequent piano and violin attacks recur independently with random delays up to ten seconds. Long quiet reverb tails and a slow modulated violin filter are authored.
 - **Nakaii** uses source piano and violins pitched down 24 and 36 semitones respectively. Piano phrase spacing and pitches vary. The first piano attack is placed near one second, alongside violin attacks with 30–60 second repeat intervals. A very slow LFO modulates the violin gain. Low-level rests and shifts in relative voice level are plausible musical behavior.
-- **Pulse-code Modulation** requests three rendered alternatives, applying generated 15-second reverb (wet 0.9) to source fallbacks. Violin samplers launch at +1 second and repeat every 25–30 seconds. Their filter and individual chord gains ramp over tens of seconds from zero. Piano and guitar are probabilistically scheduled in the middle of these slow chord transitions, and guitar has a three-second attack. Long fades and slow dynamic evolution are intentional. The many concurrent sampler preparations are a source-level investigation candidate until measured.
+- **Pulse-code Modulation** requests three rendered alternatives, applying generated 15-second reverb (wet 0.9) to source fallbacks. Violin samplers launch at +1 second and repeat every 25–30 seconds. Their filter and individual chord gains ramp over tens of seconds from zero. Piano and guitar are probabilistically scheduled in the middle of these slow chord transitions, and guitar has a three-second attack. Long fades and slow dynamic evolution are intentional. Its source schedules 24 violin sampler preparations concurrently, each requesting the same eight rendered notes. The installed utilities 5.2.0 `createPrerenderableSampledBuffers` coalesces in-progress operations by rendered instrument name, so duplicate rendering cannot be inferred from the sampler count. Three source fallbacks and 24 live sampler instances still warrant measured memory and render cost.
 - **Soundtrack** requests cello and glockenspiel rendered groups with generated 50-second reverb and pitch shifts of −24 and −36 semitones. Cello starts at +1 second, and the optional glock attacks at randomized later times with exponential 0.05-second attack and ping-pong delay. Progressions recur after 30–50 seconds with a second chord tone after 11–21 seconds. Sustained tone and bell transients must be judged in this context.
 - **Spring Again** requests piano with a Freeverb prerender fallback, plus source violin and cello samples. The live piano is routed through a 0.44-second feedback delay, with a repeating 5–7 notes-per-second phrase that mutates over time. Sparse, probabilistic violin and cello notes vary over the phrase repetitions. Delayed attacks and sparse string entrances are authored.
 
@@ -103,6 +103,43 @@ Original-gain listening shortlist (in `generative-fm-homage-01-cold-listening/`)
 - `context-0-041-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-042-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-043-representative-unflagged.wav` (representative music, 5.69 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+### Nakaii (`generative-fm-nakaii`)
+
+Campaign `nakaii-hold`, profile start `2026-12-21T06:04:41.131Z`, runner `38c6e49c`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 Apoapsis extended hold and #279 Western Medicine heavy serialized reference campaign may overlap. Extended hold startup not isolated or serialized.
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 4.455 / 3.324 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.143 / 1806.527 / 134.529 s |
+| Missing / overlapping frame coordinates | 3,200 / 3,200 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 34 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 3.265 / 0.030 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 64 / 34 / 25 / 5,644,773 / 5 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 224 / 146 / 25 / 19,645,616 / 18,458,792 / 1 |
+| Decode count / decoded allocation bytes / summed time | 35 / 166,546,680 / 3.740 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 3049.950 / 692.416 s |
+| Peak / retained sampled browser-process RSS bytes | 1,247,100,928 / 1,236,611,072 |
+| Peak / retained sampled JS heap bytes | 47,477,560 / 44,797,716 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,278,080 / 639,278,080 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 639,959,040 bytes. Original SHA-256 `345be86ee1eb0e35ebc04958547678421a34a8aba2988e864ca89eb57ce84700`; decompressed SHA-256 `345be86ee1eb0e35ebc04958547678421a34a8aba2988e864ca89eb57ce84700`. Index covers 28 unnormalized excerpts and candidate events {'below-threshold-window': 44, 'capture-discontinuity': 26}.
+
+Below-threshold window starts by phase: pre-Play 2, opening 43, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-nakaii-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 10.38 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-026-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-027-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-028-representative-unflagged.wav` (representative music, 12.00 s)
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
