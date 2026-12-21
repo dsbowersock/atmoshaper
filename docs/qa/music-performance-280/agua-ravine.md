@@ -107,7 +107,31 @@ Each campaign requested eight seconds of output. A warm primer is a separate pre
 
 Raw PCM, packet, attempt and driver receipts are preserved. Original-gain clips and lossless raw capture verification are indexed alongside each attempt. Native intercept transfer, decode, rendering and local-read counters remain unavailable under this measurement seam. Native media-cache condition remains unavailable because intercepted media uses no-store. Physical-device output, listener acceptance and native interruption behavior remain open.
 
-The connected Stop/Play journey failed during its primer. A positive PCM candidate at 32.289–32.319 s had only 1.529 s observed post-onset before service closure and no readiness receipt. Guest LMKD killed the WebView renderer PID 3527 at 11:19:35.888 UTC, RSS 1,145,024 KiB and swap 1,541,052 KiB, under thrashing (311%) and low swap (8 KiB versus 189,884 KiB). The renderer process-death and Chromium crash entries match PID 3527 at 11:19:36 UTC. This establishes constrained-profile memory-pressure failure. A separate 4 GiB connected warm journey remains pending.
+The connected Stop/Play journey failed during its primer. A positive PCM candidate at 32.289–32.319 s had only 1.529 s observed post-onset before service closure and no readiness receipt. Guest LMKD killed the WebView renderer PID 3527 at 11:19:35.888 UTC, RSS 1,145,024 KiB and swap 1,541,052 KiB, under thrashing (311%) and low swap (8 KiB versus 189,884 KiB). The renderer process-death and Chromium crash entries match PID 3527 at 11:19:36 UTC. This establishes constrained-profile memory-pressure failure. A separate 4 GiB connected warm journey is recorded below.
+
+## Connected warm replay, larger comparator on December 21
+
+Guarded disposable API 36 / Android 16 emulator, `sdk_gphone64_x86_64`, Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137). Runtime `hw.ramSize=4096` MiB, guest MemTotal 4013820 kB; persistent config pre/post SHA-256 `822876c2c4c4619756f8b4f0b8d5a4864f62d504da05fb8b0ebecb41aecbb295`. Matching APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Profile DAKS shared baseline host: Meditation and Moment extended browser holds active; Moment actual signal stabilized before guarded launch; maintenance ended 09:33:15 UTC; >=10GiB live available at admission guard; serialized station locks exclude other short/native campaigns; API 36 synthetic dedicated fixture, ephemeral -memory 4096 override; actual guest memory and persistent AVD config receipt retained; 25 Mbps/40 ms connected and verified airplane mode saved. Connected shaping 25 Mbps / 40 ms; same verified saved journey with offline connectivity. Reported startup candidate brackets are PCM estimates.
+
+| Condition / receipt | Observed / complete PCM | Ready upper bound (ms) | PCM first-signal bracket (ms) | PCM post-signal seconds / timestamp candidates | Same service reuse | Verified pack bytes |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `agua-ravine-connected-replay-4g-native-warm-replay` | True / False | 29,602 | 36,511–36,554 | 8.700 / 5 | False | — |
+
+Each campaign requested eight seconds of output. A warm primer is a separate preparation receipt. Completed startup quantiles require complete PCM and same-service context where relevant.
+
+- `agua-ravine-connected-replay-4g-native-warm-replay`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 32,560 ms, first PCM candidate 34,121–34,179 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 1,678,957, initial coverage False, post-onset seconds 1.761, packet candidates 1, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 76,113/142,421/125,220; CPU pre/peak/post (%) 0/112/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/2,774,978/—; CPU pre/peak/post (%) —/108/—.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 2,005,599, initial coverage False, post-onset seconds 8.700, packet candidates 5, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 125,200/132,191/126,414; CPU pre/peak/post (%) 0/52/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/2,831,411/—; CPU pre/peak/post (%) —/104/—.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+Raw PCM, packet, attempt and driver receipts are preserved. Original-gain clips and lossless raw capture verification are indexed alongside each attempt. Native intercept transfer, decode, rendering and local-read counters remain unavailable under this measurement seam. Native media-cache condition remains unavailable because intercepted media uses no-store. Physical-device output, listener acceptance and native interruption behavior remain open.
+
+The larger profile observed the connected primer and a positive PCM candidate on Stop/Play replay at 36.511–36.554 s with 8.700 s observed after candidate and successful UI Stop. The warm service document was recreated. Every PCM path remains incomplete initially and has packet timestamp candidates. Chromium crash detections at 11:24:33 and 11:25:26 UTC fall between the respective prime/replay end-of-hold and post-Stop resource samples; no isolated renderer LMKD was observed in this larger connected replay. The previous constrained warm failure and both prior profile receipts remain valid. Across all four larger-profile journeys output was observed, although the measured preparation remains expensive and fully covered startup and physical acceptance are open.
 
 ## Baseline disposition
 
