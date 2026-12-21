@@ -1519,6 +1519,24 @@ The next light Enough/Didgeridoobeats pair is prepared after #282 both
 heavy exclusive station blocks, subject to fresh dual guard and
 actual quiet release.
 
+Animalia all web conditions closed ~20:17 UTC (`c9f2ea42`): 48/48
+actual `no-signal` observations with readiness and zero captured peak,
+40 reference at bounded30 s and eight cache/network at90.707–91.145 s
+post-ready. No browser/probe errors or first-signal quantiles. Host281
+samples available min/median/max7,104,228/10,503,824/16,649,404 KiB,
+swap occasionally zero available, no other measured playback. Default
+native all four UI journeys failed before readiness; both warm primes
+blocked. Four directly attributed guest sandboxed renderer LMKs
+(PIDs3594/6021/8515/10476), low swap/thrashing/watermark and matching
+crashes. First LMK20:19:33.645, freed1,369,720 KiB RSS and1,514,636 KiB
+swap under low swap36KiB/339% thrashing. Four native cold/prime system
+PCM recordings only four int16 counts max with station probe zero/null;
+raw candidate attribution unresolved. Saved package100,550 bytes verified
+with airplane/Wi-Fi/mobile state. Default fixture exact restore/stop
+20:25:11.803 (`721972a2`), guarded two-cold 4 GiB comparison authorized
+unchanged watchdog. #277 pushed checkpoint90ab71d0 passed all hosted
+browser/Android QA and trusted review coverage checks.
+
 
 ## 2026-12-20 — Music station performance review
 
