@@ -1699,6 +1699,22 @@ timbre concern remains separately measured on browser. Forty-six full
 initial comparison blocks now recorded,12 remain. Next scoped no-render
 Nakaii/Eyes Closed pair after heavy archive quiet and fresh dual guard.
 
+Scoped Nakaii/Eyes Closed paired source-only reference
+`20261221T231300Z` admitted both ~23:12:54 UTC (Nakaii15,898,048 KiB,
+Eyes Closed15,897,560 KiB final live guard) after Stream archive quiet.
+Nakaii all40 digital thresholds, 19/15 strict short, cold p50/p95
+3.940/6.958 s, readiness2.808/5.856 s; warm1.151/1.211 s, ready.081/.088 s.
+All target misses and cold late outliers retained. Cached p951.731 s,
+held25/5/1 5.289/19.254/93.765 s, normal5/1 19.595/92.426 s. Wrapper
+exit0 23:28:36.157. Eyes Closed 40/40 actual thresholds, strict19/15;
+cold min/p50/p95/max5.780/6.189/70.780/73.110 s, warm
+1.168/1.184/64.826/79.857 s. Readiness p50/p95 cold4.859/6.309 s, warm
+.080/.092 s. Strong variability after readiness remains measured, all
+target misses. Explicit120 s post-ready wait preserves long source
+entry. Eyes Closed remaining screens continue, some after peer
+exit. Both ordinary exclusive five-pair raw repeats authorized due
+near-target Nakaii and highly variable Eyes Closed, then native.
+
 
 ## 2026-12-20 — Music station performance review
 
