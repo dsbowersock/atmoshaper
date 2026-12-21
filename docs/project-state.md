@@ -130,11 +130,15 @@ have no reported audible problems. A December 21 known-sample calibration matche
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
-The owner reported no audible clicks, pops or other artifact concerns in
-selected excerpts from all 57 threshold-positive station holds, listening through Dell laptop speakers. Animalia Chordata has verified
-absence of output in its sustained recording and no audible music
-to assess. The owner clarified the subjective
-feedback was focused on audible artifacts, with silence disposition still open.
+The owner reviewed selected excerpts from all 57 threshold-positive station
+holds through Dell laptop speakers. Fifty-six have no reported audible
+artifact concerns. The owner subsequently noted numerous cymbal-like crashes
+in the Stream of Consciousness boundary and representative excerpts and
+asked to review their intended sound later. That musical/quality
+classification remains open. Animalia Chordata has verified absence of
+output in its sustained recording and no audible music to assess. The
+subjective feedback focuses on audible artifacts, with silence disposition
+still open.
 Pinwheels produced ~21m30s of exact zero output at the end of its
 first scheduled hold and a browser `No available buffers for note: NaN` error.
 The exact-build repeat reproduced ~21m18s of exact zero output and the same
