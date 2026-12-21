@@ -1550,6 +1550,16 @@ access. Persistent config exact restored and both locks free20:30:07.
 Forty-two full initial comparison blocks complete with actual failures
 retained; 16 station blocks remain. Lullaby final #282 exclusive next.
 
+Lullaby standard exclusive 20 cold/20 warm reference closed ~21:02 UTC,
+all40 thresholds and 20/19 strict short holds. Cold p50/p95 first signal
+37.472/38.628 s, readiness36.385/37.510 s; warm31.821/32.020 s, readiness
+30.710/30.926 s. All target misses. Every cold33 decodes allocating
+321,184,544 bytes and28 offline renders296,067,260 bytes, median summed
+render26.537 s. Every warm decoded zero yet repeated27 renders
+296,067,256 bytes, median summed render26.617 s. Tight measured ranges
+retain actual high preparation cost. Remaining cache/connection and
+default native profiles in progress as final #282 station.
+
 
 ## 2026-12-20 — Music station performance review
 
