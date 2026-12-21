@@ -1205,6 +1205,26 @@ failures. All actual 20+20 requests and explicit cutoff retained; longer
 observation if any late signal appears and ordinary network/native policies
 remain. No extrapolation from shorter failed attempts.
 
+Second scoped light-only pilot `20261221T154430Z` admitted Drones II and
+Otherness at ~15:44 UTC with live available memory16,112,428/16,109,424 KiB,
+no other browser/emulator. Both 20×20 reference matrices observed all 40
+thresholds: Drones II cold p50/p95 2.270/2.489 s and warm1.175/1.185 s,
+18/20 and20/20 strict short. Otherness cold4.931/5.992 s, warm1.659/1.663 s,
+17/18 strict short; clear cold/warm misses with tightly grouped readiness-
+to-signal1.603–1.639/1.563–1.584 s. The Drones II near-target matrix gets
+exclusive raw five-pair comparison after Otherness native. Otherness's
+clear missed targets and stable post-readiness component require no extra
+exclusive repeat. Exact paired profiles and overlaps retained. Wrappers
+exited0 at15:57:05.396/16:01:05.747. Reference overlap487.633/488.726 s
+and563.358/563.432 s. Host samples min13,977,312/13,983,968 KiB, aggregate
+CPU busy p50/max21.995/26.902% and20.865/26.843%. A minor UTC backward step
+at transition is retained; interval union used for overlap. Drones II
+cache1.384/1.389 s; held25/5/1 2.138/6.958/32.383 s, normal5/1
+7.600/32.343 s. Otherness native then Drones II exclusive repeat/native.
+The installed native cache-media analogue is explicitly unavailable in
+the current service path (`Cache-Control: no-store`); web media-cached
+and all four supported native connected/downloaded conditions are measured.
+
 
 ## 2026-12-20 — Music station performance review
 
