@@ -1537,6 +1537,19 @@ with airplane/Wi-Fi/mobile state. Default fixture exact restore/stop
 unchanged watchdog. #277 pushed checkpoint90ab71d0 passed all hosted
 browser/Android QA and trusted review coverage checks.
 
+Animalia bounded 4 GiB native comparison both connected and verified
+saved cold failed before readiness. Actual guest MemTotal4,013,808 KiB;
+connected cold scoped guest readback captured exact isolated renderer PID3560
+LMK20:27:01.941, freed2,170,952 KiB RSS and2,703,360 KiB swap after
+zero available swap and300% thrashing. Fresh PCM no candidate (max two
+int16 counts); saved system PCM candidate11.225–11.271 s with no station
+ready, sampled WebView PSS peak4,224,784 KiB. Saved cause remains
+unattributed because bounded log stream stopped early and guarded
+post-run readback encountered fixture shutdown; no additional physical
+access. Persistent config exact restored and both locks free20:30:07.
+Forty-two full initial comparison blocks complete with actual failures
+retained; 16 station blocks remain. Lullaby final #282 exclusive next.
+
 
 ## 2026-12-20 — Music station performance review
 
