@@ -408,6 +408,86 @@ and Observable Streams for demanding longer sessions and catalog ranking.
 The merge contains cohort documentation only. #277, #279, #280 and #281
 remain in progress, and #285 remains blocked by the other baseline cohorts.
 
+Above the Rain completed the twenty-ninth distinct half-hour station hold at
+~05:55 UTC (cohort commit `ea1b27b7`). Signal/readiness 9.053/8.850 s, 25
+offline renders allocating 108,226,868 bytes and 4.890 s cumulative render
+duration. Wall hold 1,800.169 s with no clipping, abrupt or probe errors and
+no wholly below-threshold active windows. Paired 5,504-frame coordinate flags
+retain strict capture incompleteness. The genuine run recorded
+`Error: ToneAudioBuffers has no buffer named: F5`. All four fetched chorus
+note indexes for this station contained C5, C6, D5, E5 and G5. The pinned
+generator selects random A5/G5/F5/D5/E5 and invokes direct `chorus.get(note)`;
+the existing preparation helper copies available named keys. The hypothesis
+is that the missing F5 exception interrupts that scheduled layer, with other
+layers continuing. The error timestamp was unavailable from the page-error
+receipt. A bounded separate repeat follows the remaining station holds; no
+optimization or source media change has begun.
+Western Medicine reference began 05:43 UTC after #278 integration. First cold
+and warm thresholds measured 95.722/93.054 s, with 97/96 offline renders
+allocating 812,701,916/812,701,912 bytes despite warm source cache hits and no
+new decodes. Full distributions and network screens remain underway.
+
+Homage closed ~06:03 UTC (`38c6e49c`), the thirtieth distinct scheduled hold.
+Signal/readiness 22.088/20.934 s, activation 20.885 s; 35 decode calls
+allocating 166,546,680 bytes and seven offline renders allocating 104,555,708
+bytes (16.596 s summed render duration). Wall hold 1,800.008 s, exact
+645,442,560-byte snapshot. Zero clipping, abrupt, browser or probe errors and
+zero wholly quiet active post-onset windows. Paired 5,120-frame coordinate
+flags retain strict capture incompleteness. SHA-verified audio and five
+indexed excerpts remain retained for scoped listening. Nakaii is next.
+
+The independently integrated #278 checkpoint `6598853c` was pushed to draft
+PR #300, with the entire hosted CI, Android and review coverage passing.
+Western Medicine reference midpoint had all ten cold and ten warm signal
+observations, with p95 100.137/97.009 s. Every cold run decoded 61 buffers
+(228,432,232 bytes) and rendered 97 buffers; warm zero decodes/60 source
+memory hits still rendered 96 buffers. Approximate median summed offline
+render durations 81.838/82.127 s, peak sampled RSS up to 3.90 GB.
+Apoapsis closed ~06:28 UTC (`e9d7ce8d`), the thirty-first scheduled station
+hold. Signal/readiness 30.919/29.612 s, 35 decode calls (166,546,680 bytes)
+and 26 offline renders (131,846,300 bytes; 19.356 s summed render duration).
+Wall hold 1,800.321 s, exact PCM snapshot 648,524,800 bytes. Zero clipping,
+abrupt, browser or probe errors and zero active post-onset quiet windows;
+paired 9,088-frame coordinate flags retain strict incomplete capture. The
+SHA-verified archived audio and five-excerpt shortlist await owner listening.
+
+Nakaii closed the thirty-second scheduled station hold ~06:34 UTC (`9eb22902`).
+Signal/readiness 4.455/3.324 s, activation 3.265 s, 35 decodes allocating
+166,546,680 bytes and zero offline renders. Wall 1,800.143 s, 639,278,080
+exact snapshot bytes. No clipping, abrupt, browser or probe candidates and
+zero wholly quiet active post-onset windows. Paired 3,200-frame coordinate
+flags retain strict incompleteness. SHA-verified PCM/clip index and shortlist
+are archived. Soundtrack is next, subject to available host headroom.
+
+Western Medicine completed its 20 cold and 20 warm modern reference starts
+~06:54 UTC with all thresholds observed and 17/18 strictly complete short
+captures. Cold first-signal p50/p95 96.918/100.419 s; warm 93.281/96.478 s.
+Every cold trial decoded 61 source buffers and ran 97 offline renders; every
+warm trial hit all 60 source URLs in memory, decoded zero and still rendered
+96 buffers. Exact allocation totals 812,701,916/812,701,912 bytes; median
+summed offline rendering 81.978/82.085 s. All startup observations missed the
+target. Cached-media and network screens continue under the recorded profile.
+
+Bhairav closed the thirty-third scheduled station hold ~07:00 UTC
+(`4fe563eb`), signal/readiness 16.142/13.365 s, activation 13.323 s.
+37 decodes allocated 159,799,112 bytes and 31 offline renders allocated
+146,771,372 bytes (8.219 s cumulative duration), peak sampled RSS 2.345 GB.
+Wall hold 1,800.793 s; exact snapshot 643,507,200 bytes. Zero wholly quiet
+active windows, clipping, abrupt, browser or probe errors; paired 8,576-frame
+coordinate flags retain incomplete strict capture. SHA-verified raw/shortlist
+retained. Documentary Films is next with guarded host admission.
+
+Soundtrack closed the thirty-fourth scheduled hold ~07:08 UTC (`2064b729`).
+Measured first threshold/readiness 130.000/128.827 s, activation 128.777 s.
+46 offline renders allocated 744,451,020 bytes with 117.344 s summed render
+duration; 20 decode calls allocated 52,114,160 bytes, peak sampled browser
+RSS 4,445,245,440 bytes. Wall 1,800.560 s; exact guarded PCM snapshot
+683,468,800 bytes. Zero clipping, large-change, browser or probe errors and
+zero wholly below-threshold active post-onset windows. Paired 3,968-frame
+coordinate flags retain strict capture incompleteness. SHA-verified raw and
+five-excerpt shortlist archived. The exceptionally high preparation cost is
+a measured ranking candidate. Spring Again is next with guarded headroom.
+
 
 ## 2026-12-20 — Music station performance review
 
