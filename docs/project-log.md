@@ -1078,6 +1078,20 @@ admission or stability fails, continue ordinary serialized measurements.
 The separately authorized bounded Above the Rain saved cold retry precedes
 the pilot.
 
+Beneath Waves full reference completed ~14:40 UTC, all 40 thresholds
+observed (15/19 strict short holds); cold first-signal p50/p95 4.968/5.374 s,
+warm 3.444/3.546 s. Ready p95 3.997/2.177 s. Every cold measured 15
+decodes and 13 offline renders; warm 14/14 source-memory hits, no decodes,
+12 repeated offline renders totaling 50,894,720 bytes (1.559 s median summed
+duration). Media-cached onset3.871 s; held25/5/1 4.707/13.110/54.753 s,
+normal5/1 13.773/54.962 s. Original preserved attempts, scratch-wrapper
+interruption after held1 recovered by running only the missing normal
+screens in fresh directories under exclusive lock (`d31fe652`). All four
+default native conditions observed partial PCM candidates
+(12.414–12.463, 7.369–7.418, 7.524–7.569, 7.006–7.051 s), recreated
+replay contexts, incomplete initial attachment. Exact fixture restored and
+stopped ~14:50 UTC; next Above the Rain one saved cold retry.
+
 
 ## 2026-12-20 — Music station performance review
 
