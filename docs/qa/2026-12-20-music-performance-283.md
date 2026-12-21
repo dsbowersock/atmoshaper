@@ -216,7 +216,16 @@ Original-gain listening shortlist (in `generative-fm-eyes-closed-01-cold-listeni
 - `context-0-028-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-029-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening relayed by root December 21 at approximately 17:29 UTC. The owner listened through Dell laptop speakers and reported “No issues heard,” scoped to clicks, pops, distortion and abrupt changes in the four exact original-gain excerpts below:
+
+| Clip | Raw context-0 frame range | SHA-256 |
+| --- | --- | --- |
+| `context-0-005-below-threshold-window-end.wav` | 2416820–2681420 | `cd98582497ba81f88d8af85bbc78bb9749835bf2d80d6286983de692023b20b0` |
+| `context-0-024-below-threshold-window.wav` | 77170100–77439180 | `9cbf838c00d99bc8191df3a2ae8cd2c00bf9e0e523249a673122b6a4a0395ab8` |
+| `context-0-002-capture-discontinuity.wav` | 597940–867020 | `80e152b841cc68ca4bb8073836efebb84213bcffe9cb68c8d17b9c79a49cf54b` |
+| `context-0-027-representative-unflagged.wav` | 3506945–4036145 | `883deff59573bfc75a14c72d9686b1030aaeb20f137b1024a861e80c9ca452f1` |
+
+Opening timing, quiet intent, full capture continuity, other unreviewed excerpts and current physical/native output acceptance remain open.
 
 The first threshold was 47.066 seconds later than readiness despite a successful 5.341-second activation. The published first `dan-tranh-gliss-ps` sample, `dan-tranh-gliss-ps-spanish-guitars-signaturesounds-org-01.opus.ogg` (423,892 manifest bytes), uniquely matches an observed decode row with 11,591,592 decoded bytes across two channels, equivalent to 1,448,949 frames (about 32.856 seconds if decoded at the measured 44.1 kHz output rate; the decode-row sample rate is not separately recorded). The pinned piece chooses offset `rng()^3 * 120` seconds and requests 60–120 seconds of that first recording, while both pitched piano streams independently schedule initial entries after 30–90 seconds. This is a source-supported explanation candidate for long opening silence, including selecting an offset beyond the actual buffer. The runtime random offset and per-voice signal were not captured, so the cause of this attempt's opening remains open. Preserve the measured miss, genuine 30-minute hold after signal and two nonzero active below-threshold windows. The report retains all 48 delivered sample URLs despite the generator using glissando array entry zero. `host-overlap-note.txt` records actual Remembering native, Lullaby and Return to Form overlaps and the separate maintenance timing correction.
 
@@ -255,7 +264,16 @@ Original-gain listening shortlist (in `generative-fm-awash-01-cold-listening/`):
 - `context-0-030-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-031-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening relayed by root December 21 at approximately 17:29 UTC. The owner listened through Dell laptop speakers and reported “No issues heard,” scoped to clicks, pops, distortion and abrupt changes in the four exact original-gain excerpts below:
+
+| Clip | Raw context-0 frame range | SHA-256 |
+| --- | --- | --- |
+| `context-0-003-below-threshold-window-end.wav` | 593460–858060 | `35c4dc9295f0ba24bd83d906dd8911d3813c6c61d81c1d7707c082bcc56b69bb` |
+| `context-0-004-capture-discontinuity.wav` | 3044020–3313100 | `bfca2da7fef04197c0934845d25792d3df1e11b7716ef6cbef8167a584c98fb8` |
+| `context-0-029-representative-unflagged.wav` | 2647120–3176320 | `231cce55a863484dcc95947fc93edd2e43866d851f6f08bf3810089ce46a8895` |
+| `context-0-030-representative-unflagged.wav` | 40144971–40674171 | `a7ea65c6bcc1e882ef96ab1745970a4f2d4422cfbb7d7a5abbb5ad8017ed22aa` |
+
+Opening timing, quiet intent, full capture continuity, other unreviewed excerpts and current physical/native output acceptance remain open.
 
 The 10.393-second activation included 23 real offline render allocations totaling 100,845,404 bytes despite only 11 selected sample URLs. The guitar and ocean-buffer reverb, slow attack and fade timing are established score behavior. This is a measured preparation cost candidate for the catalog ranking; warm reuse still needs the serialized reference trial. Every below-threshold window start was outside the active post-onset interval, while continuity remains unresolved due to paired coordinate flags. The actual Lullaby to Meditation and Return to Form/Agua Ravine fixture overlap is preserved in the measurement note, with no inferred effect.
 
@@ -391,16 +409,36 @@ Native measurement details.
 
 Impact default native fixture closed at 16:43:53 UTC with identical persistent config hashes and selected fixture restoration. All four supported UI journeys observed with actual captured PCM peak 6.103515625e-5 (two signed-16-bit amplitude levels, below 1e-4 threshold), including verified 3,656,505-byte saved pack with airplane mode and Wi-Fi/data disabled. No candidate threshold or complete PCM startup. Late attachment and packet gaps remain capture limitations, and the repeated warm runs recreated the service context. Keep the original output at measured gain; its absence of a threshold cannot establish audible failure, or playback quality. Earlier browser short readings establish a quiet reverse-piano opening; the native measurement still needs a separate bounded 20-second connected-cold and saved-cold repeat approved by root after Apoapsis. Raw capture and indexed original-gain excerpts, distinct unavailable cached-media attempt, launch/config and scoped renderer receipts all checksum archived.
 
+#### Impact bounded 20-second native diagnostics
+
+Root approved two separate longer cold observations after all four primary default journeys captured PCM below threshold. Apoapsis exact fixture released at 17:26:38.494 UTC, the archive finished, and Impact was admitted with MemAvailable 16,897,424 KiB at 17:28 UTC under both exclusive locks; no other browser/emulator work. The same configured 2 GiB / actual 2560 MiB fixture and exact immutable source APK were used. Connected cold and verified saved cold only, both configured 20-second duration. Original four default below-threshold journeys and cache-unavailable receipt retained. Both longer attempts produced candidate threshold PCM; the connected candidate appeared near the end of observation with only 0.535 seconds after onset, while the saved candidate had 20.685 seconds of measured output afterward. Peak .0001831/.0006714 respectively is substantially attenuated. Initial attachment and one saved timing-gap limitation keep onset incomplete and distribution p95 unavailable. Exact verified 3,656,505-byte saved pack and airplane/Wi-Fi/data checks remain recorded. Config before/after SHA identical, fixture shut down, archive quiet by17:30:53 UTC. These are observed digital candidates; actual physical listening and continuity remain open.
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531836 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / journey observed / signal candidate / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 1 / 0 | 3.792 | 25.209–25.258 | 0.535 | 75134 / 133647 / 150400 | — / 377527 / — | — |
+| downloaded-cold | 1 / 1 / 1 / 0 | 1.324 | 14.131–14.2 | 20.685 | 149000 / 152138 / 144827 | 91622 / 377295 / 377493 | 3656505 |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 88 / 0, — / 72 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing', 'short-hold'], failure —.
+  - Run connectivity {'airplane': '0', 'wifi': '1', 'mobileData': '0'}; verified pack None; failure None.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 20 / 0, 0 / 100 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 4, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Run connectivity {'airplane': '1', 'wifi': '0', 'mobileData': '0'}; verified pack {'bytes': 3656505, 'revision': 'dbf7f9c6897ecad18ec79f469eeb452b7a16d52b438d38f2b59cc896cee195dc'}; failure None.
+
 ## Remaining engineering baseline and acceptance evidence
 
-All six stations have individual source/delivery inventory and 30-minute wall holds after first detected output. Final archive readback independently checked all 48 public metadata SHA receipts, six station/source/build proofs, six exact guarded snapshot counts, all six original/decompressed PCM SHA-256 chains (3,862,727,680 raw bytes; 3,524,022,149 compressed bytes), all 355 original-gain clip hashes and six closed-directory symlink destinations. The actual wall-hold sum is 10,803.949 seconds. `final-hold-audit/readback.json` preserves the exact per-station validation. The paired frame-coordinate flags prevent strict continuous capture acceptance. The original PCM and per-candidate/listening files remain available for comparison. Human listening is scoped to exact clips and route. The owner reported no listed artifacts in four specific excerpts each for Impact, Neuroplasticity and Didgeridoobeats through Dell laptop speakers; other sustained recordings and unreviewed excerpts remain pending. Earlier #276 Moment listening and S22 preview observations do not attest to these recordings or the current APK. Physical device, route, screen-lock/background, interruption and cross-station acceptance remain open. Do not optimize until the full-catalog #285 gate.
+All six stations have individual source/delivery inventory and 30-minute wall holds after first detected output. Final archive readback independently checked all 48 public metadata SHA receipts, six station/source/build proofs, six exact guarded snapshot counts, all six original/decompressed PCM SHA-256 chains (3,862,727,680 raw bytes; 3,524,022,149 compressed bytes), all 355 original-gain clip hashes and six closed-directory symlink destinations. The actual wall-hold sum is 10,803.949 seconds. `final-hold-audit/readback.json` preserves the exact per-station validation. The paired frame-coordinate flags prevent strict continuous capture acceptance. The original PCM and per-candidate/listening files remain available for comparison. Human listening is scoped to exact clips and route. The owner reported no listed artifacts in four specific excerpts each for Impact, Neuroplasticity, Didgeridoobeats, Eyes Closed and Awash through Dell laptop speakers; other sustained recordings and unreviewed excerpts remain pending. Earlier #276 Moment listening and S22 preview observations do not attest to these recordings or the current APK. Physical device, route, screen-lock/background, interruption and cross-station acceptance remain open. Do not optimize until the full-catalog #285 gate.
 
 | Station | Actual-output hold | 20 cold / 20 warm reference | Media-cached and 25/5/1 Mbps network screens | Installed native connected cold/replay + verified saved cold/replay | Remaining candidate disposition |
 | --- | --- | --- | --- | --- | --- | --- |
-| Awash | Captured; strict incomplete | Pending | Pending | Pending | 23 actual fallback renders, preparation and full listening comparison; no wholly quiet active windows |
+| Awash | Captured; strict incomplete | Pending | Pending | Pending | 23 actual fallback renders, four exact artifact-only favorable clips; preparation and remaining full listening comparison; no wholly quiet active windows |
 | Didgeridoobeats | Captured; strict incomplete | Pending | Pending | Pending | 70 selected URLs, five actual renders, two nonzero quiet windows; four exact artifact-only favorable clips, source ended-buffer bookkeeping/lifecycle investigation remains open |
-| Eyes Closed | Captured; strict incomplete | Pending | Pending | Pending | 52.465s first threshold after 5.399s readiness; stochastic source offset beyond decoded buffer risk and delayed piano entries, full variation/repeat and quiet disposition |
-| Impact | Captured; strict incomplete | Paired 20/20 measured; exclusive five-pair measured | Paired complete | Four default UI journeys observed; all below threshold, bounded 20s diagnostic pending | 52 active below-threshold groups, longest exactly zero 1.016s; reverse-piano authored timing plausible, four exact clips received favorable artifact-only listening; quiet intent, continuity and other clips remain open |
+| Eyes Closed | Captured; strict incomplete | Pending | Pending | Pending | 52.465s first threshold after 5.399s readiness; stochastic source offset beyond decoded buffer risk and delayed piano entries, four exact artifact-only favorable clips; full variation/repeat and quiet disposition |
+| Impact | Captured; strict incomplete | Paired 20/20 measured; exclusive five-pair measured | Paired complete | Four default UI journeys observed below threshold; both bounded cold repeats produced PCM candidates, strict incomplete | 52 active below-threshold groups, longest exactly zero 1.016s; reverse-piano authored timing plausible, four exact clips received favorable artifact-only listening; quiet intent, continuity and other clips remain open |
 | Moment | Captured; strict incomplete | Pending | Pending | Pending | Prepared group absence, 82 actual renders, 12.988s first threshold and duplicate hum fallback source; exact listening, warm preparation comparison; earlier calibration separate |
 | Neuroplasticity | Captured; strict incomplete | Pending | Pending | Pending | 0.203s active nonzero quiet group, staggered fades/decay as source context; four exact artifact-only favorable clips, classify actual quiet interval |
 
