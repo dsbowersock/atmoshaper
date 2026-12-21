@@ -691,6 +691,18 @@ media threshold 16.605 s; held 25/5/1 Mbps 17.502/28.453/83.204 s and
 normal 5/1 28.965/84.464 s (`249a214e`). Guarded default native journeys
 commenced under the exact recorded ongoing host-workload overlap.
 
+Neuroplasticity closed the forty-third scheduled hold ~09:48 UTC (`4ce83eb2`).
+First signal/readiness 4.103/2.765 s, 28 decodes allocating 142,121,296 bytes,
+zero offline renders, sampled peak RSS 1.159 GB. Wall 1,800.993 s and exact
+639,313,920-byte PCM snapshot. No clipping, abrupt, browser or probe
+errors. One 0.203 s active low-level group remained nonzero; disposition
+open. Paired 2,816-frame flags retain strict incompleteness. SHA-verified PCM
+and selected excerpts archived. Didgeridoobeats began next. Oxalis 1 native
+observed actual candidate PCM in all four supported paths
+(26.471–26.523, 17.217–17.266, 17.001–17.045 and 17.047–17.096 s) with
+4,100,439-byte verified saved pack, incomplete initial PCM and recreated
+replay context (`e6a5d287`).
+
 
 ## 2026-12-20 — Music station performance review
 

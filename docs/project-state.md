@@ -90,7 +90,7 @@ open. Substrate, Timbral Oscillations and Western Medicine are candidates for
 observed native failures. #277 and #281 have recorded all their scheduled holds
 and paused with exact remaining serialized matrix and listening checklists.
 #280 continues its remaining comparisons, while #282 and #283 advance their
-independent sustained measurements. Forty-two stations have individual 30-minute scheduled browser observations
+independent sustained measurements. Forty-three stations have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
 Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
@@ -98,7 +98,7 @@ Agua Ravine, Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1,
 Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis,
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
 Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
-Animalia Chordata and Impact.
+Animalia Chordata, Impact and Neuroplasticity.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
