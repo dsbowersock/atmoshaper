@@ -503,6 +503,16 @@ WebView PSS 2,609,193 KiB for that attempt. The exact timing separates the
 error and observed memory kill; causal attribution remains open. A bounded
 4 GiB comparison follows guarded admission, with the watchdog unchanged.
 
+Documentary Films completed the thirty-fifth scheduled station hold ~07:33 UTC
+(`982e4dca`), signal/readiness 42.788/42.401 s, activation 42.336 s. Observed
+31 decodes allocating 148,076,232 bytes, 40 offline renders allocating
+478,157,484 bytes (33.732 s summed); peak sampled browser RSS 5.555 GB,
+retained 1.316 GB. Wall hold 1,800.156 s, exact PCM snapshot 652,753,920
+bytes, zero active quiet, clip, abrupt, browser or probe errors. Paired
+3,456-frame flags retain strict capture incompleteness. SHA-verified audio
+and indexed clips archived. Drones is next, coordinated with the remaining
+Western/Yesterday matrix and guarded Pulse-code Modulation preparation.
+
 
 ## 2026-12-20 — Music station performance review
 
