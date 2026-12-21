@@ -93,7 +93,10 @@ in connected and downloaded playback and during replay priming. A separately gua
 4 GiB emulator comparison produced connected, verified saved cold and saved
 replay output without renderer kills; candidate first-output timing still took
 roughly 28–33 seconds and the PCM completeness limits remain. The original constrained guest
-profile and immutable build are preserved. No shared or station optimization has begun.
+profile and immutable build are preserved. Substrate's constrained guest also
+reproduced renderer kills; its separately launched 4 GiB guest observed all four
+native paths, candidate onset still roughly 50 seconds with partial PCM and
+post-output renderer diagnostics. No shared or station optimization has begun.
 Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)

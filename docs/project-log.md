@@ -139,6 +139,20 @@ and target-closed error without explicit attributed guest LMK proof in the first
 connected attempt; additional condition evidence is in progress. Keep cause
 open until documented. Observable Streams begins its sustained hold.
 
+By 02:24 UTC the synthetic Substrate 4 GiB comparison (actual MemTotal
+4,013,804 kB) observed connected, replay, verified saved cold and saved replay
+PCM candidate onset near 49.7–50.6 seconds. All four observed output through UI
+Stop; initial/packet continuity was incomplete and connected post-output Chromium
+renderer crash diagnostics remain open. Both saved conditions retained the
+4,147,689-byte verified pack. There were no observed isolated-renderer low-memory
+killer records in the larger-profile scoped logs, with one background service
+kill; this is not sustained stability certification. The exact fixture pre/post
+config hash matched and restored persistent 2G. Buttafingers default native
+four-path block failed with target/page closure or warm-prime blockage, renderer
+process death observed but explicit guest LMK cause not established. The cohort
+archived original receipts and keeps the cause open. Pinwheels and Observable
+Streams scheduled holds and Transmission reference remain active or queued.
+
 
 ## 2026-12-20 — Music station performance review
 
