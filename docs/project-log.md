@@ -263,6 +263,28 @@ mode, the guest reported 4,013,808 KiB MemTotal, and the persistent fixture conf
 hash was unchanged. Recorded Chromium crashes and WebView process deaths
 provide concrete failure evidence; no explicit guest LMK cause was captured.
 
+Draft receipt checkpoint `679851e2` was pushed with only project state, log and
+measurement QA prose changes from the reviewed `a854cbf9`. The hosted Android
+Home journey emulator disappeared during one test; the failed job was retried.
+The review workflow startup failure could not be rerun and the trusted workflow
+was separately dispatched. It initially required a current-head Codex receipt;
+that receipt was requested and the review coverage status subsequently passed.
+No new application source was shipped.
+
+Eno Machine completed 20 cold/20 warm starts (`677a95d8`) with first-signal p50/p95
+5.043/7.333 s cold, 3.037/7.712 s warm, with 14 complete captures in each
+condition. Warm readiness p95 99.5 ms; the random authored timing may account for
+part of the variability. All cold and warm attempts detected digital signal.
+Western Medicine closed the twenty-third sustained station capture at ~04:18 UTC.
+Under the recorded overlapping 4 GiB comparison workload its threshold/readiness
+were 89.894/89.697 s. Observed 97 offline renders, 812,701,916 cumulative
+allocation bytes, 75.524 s summed render duration, 61 decodes and 228,432,232
+decoded bytes. Peak sampled browser RSS 3,446,333,440 bytes. Wall hold 1,800.460 s;
+669,598,720 exact snapshot PCM bytes, zero clipping/abrupt/probe candidates.
+Paired 6,016-frame coordinate discrepancies retain incomplete strict coverage.
+The first-signal delay aligns with activation 89.650 s after Play. Larger sample
+preparation cost remains a baseline finding for comparative ranking.
+
 
 ## 2026-12-20 — Music station performance review
 
