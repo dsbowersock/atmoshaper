@@ -1441,6 +1441,21 @@ archive quiet18:03:43. Thirty-nine full initial station blocks complete,
 19 remain. #277 Bhairav then Documentary Films exclusive station blocks
 follow, then final #277 independent verification.
 
+Bhairav complete exclusive 20 cold/20 warm reference all40 observed,
+16/18 strictly complete. Cold p50/p95 first signal12.411/13.882 s, warm
+9.279/10.469 s, readiness p95 10.709/7.587 s. Every cold37 decodes
+allocating159,799,112 bytes and31 offline renders146,771,372; every warm
+zero decode but30 renders146,771,368 bytes. All startup targets missed.
+Cache9.784/11.321 s; held25/5/1 14.738/24.894/90.187 s; normal5/1
+26.375/91.811 s (normal5 strict incomplete). Default native all four
+actual candidate PCM (connected cold/replay upper25.772/14.071 s, saved
+13.847/14.217 s), strict initial gaps and verified downloaded pack
+5,199,481 bytes, exact radio flags. Peak sampled WebView PSS
+1,390,156–1,643,055 KiB. Exact fixture stop/recovery/config match
+18:31:27.808 (`d1ab10e8`), six raw streams/24 excerpts SHA verified.
+Forty full initial station blocks complete, 18 remain. Documentary Films
+next as the final #277 station block.
+
 
 ## 2026-12-20 — Music station performance review
 
