@@ -1502,6 +1502,23 @@ workload and musical fidelity acceptance remain open. Forty-one station
 matrix blocks are complete, with 17 remaining in #281–#284. #285 remains
 blocked. No optimization was implemented.
 
+Animalia Chordata exclusive 20 cold/20 warm reference closed ~20:03 UTC.
+All 40 actual attempts reached readiness and produced exact measured
+zero peak through the explicit 30-second post-ready observation, with
+no browser/probe errors. Cold readiness p50/p95 12.577/12.832 s; actual
+post-ready observation30.235–30.759 s, each cold17 decodes and103 offline
+renders, sampled aggregate RSS max8.510 GB. Warm readiness12.264/12.830 s,
+actual30.285–30.793 s post-ready, zero new decodes yet102 repeated renders,
+RSS max8.166 GB. First-signal quantiles unavailable for all attempts. The
+separate original 120 s and full1,800 s all-zero PCM receipts remain the
+sustained failure evidence; the 30 s bounded reference profile retains
+exact denominators. Standard 90 s signal observation for cache/network
+screens continues. #281 resumed and recorded all 25 selected scoped
+owner artifact clips (`d97985b5`) with no quiet/continuity inference.
+The next light Enough/Didgeridoobeats pair is prepared after #282 both
+heavy exclusive station blocks, subject to fresh dual guard and
+actual quiet release.
+
 
 ## 2026-12-20 — Music station performance review
 

@@ -166,7 +166,9 @@ through the initial 120-second onset observation. All captured PCM was exact
 zero and peak sampled browser RSS was 8.152 GB. The separate 1,800-second
 post-readiness observation also yielded exact-zero PCM, independently verified
 across all 643,829,760 raw bytes. The source-supported whale
-offset/scheduling hypothesis remains open.
+offset/scheduling hypothesis remains open. Its separate exclusive reference matrix
+observed playing readiness and exact zero signal on all 20 cold and 20
+warm attempts through explicit 30-second post-readiness observations.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
