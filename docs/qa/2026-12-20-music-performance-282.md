@@ -432,3 +432,52 @@ Native measurement details.
   - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
 
 The default fixture actually measured MemTotal 2,531,840 KiB with launch RAM 2560 MiB. Guarded admission 13:20:55 UTC with 16,253,484 KiB available on the host. The verified saved Opus pack for both airplane-mode attempts was 9,975,400 bytes (revision `3b57233955670b1dd5d943e2aa6fd5cef8f7e5067a28ad99f93f0be17be566a7`), with airplane 1/Wi-Fi 0/mobile data 0. All four attempted conditions produced observed candidate output and UI Stop. The aggregate startup distribution intentionally omits complete onset values because initial attachment was late, even where candidates exist. Connected condition preparation remained at configured 25 Mbps/40 ms. Three recorded Chromium renderer crash lines and process deaths followed the corresponding `STOPPED` transitions by 6, 24 and 8 ms (fresh cold, warm prime, warm replay), with no explicit isolated renderer LMK in the scoped log. They do not establish an active playback dropout. Both warm conditions recreated the WebView and cannot establish same-context warm reuse. Stored evidence includes all six prime/actual compressed WAV originals with SHA readback, 12 original-gain clips, and the exact profile/guest/resource/candidate metadata. Their listener scope remains open; for example the downloaded cold representative clip `420hz-gamma-waves-for-big-brain-native-downloaded-cold/attempt-1-listening/context-0-002-representative-unflagged.wav` has original PCM peak 0.00036621 (very low level), so a gain-adjusted diagnostic or physical playback would be needed for reliable artifact listening. The fixture stopped and persistent config hash matched before and after at 13:25:09 UTC. This station's web and synthetic native engineering observations are available; quality, physical-device and complete onset/continuity certification remain open.
+
+### Beneath Waves — short web comparisons (`generative-fm-beneath-waves`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations. The attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset with continuous playback certification remaining dependent on complete capture. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`beneath-waves-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 15 / 20 | 4.968 / 5.374 | 3.645 / 3.997 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 19 / 20 | 3.444 / 3.546 | 2.055 / 2.177 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached (`cached`) | 1 / 1 / 1 | 3.871 / 3.871 | 2.501 / 2.501 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold (`cached`) | 1 / 1 / 1 | 5 / 5 | 3.565 / 3.565 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cached`) | 1 / 1 / 1 | 3.558 / 3.558 | 2.2 / 2.2 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 13.773 / 13.773 | 12.404 / 12.404 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 54.962 / 54.962 | 53.604 / 53.604 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 4.707 / 4.707 | 3.39 / 3.39 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 0 / 1 | 13.11 / 13.11 | 11.794 / 11.794 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 54.753 / 54.753 | 53.425 / 53.425 | 0 / 0 / 0 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576, times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm. Phase times can overlap. A dash indicates an unavailable measurement.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 191 / 116 / 15 | 14.103 | 15 / 42.222 / 874.8 | 13 / 48.537 / 1605.2 | 37.45 | 1407.668 / 1361.691 | 21.94 / 18.938 | 0 / 3567.3 / 18.4 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 12 / 48.537 / 1556.6 | 17.1 | 1817.09 / 1390.656 | 28.689 / 22.268 | 0 / 2033.8 / 10.2 |
+| 25 Mbps cached | 174 / 99 / 97 | 0 | 15 / 42.222 / 902.1 | 13 / 48.537 / 1729.3 | 36.27 | 1839.855 / 1551.184 | 22.489 / 22.384 | 0 / 2458 / 17.8 |
+| 25 Mbps cache-prime cold | 194 / 119 / 21 | 13.996 | 15 / 42.222 / 885 | 13 / 48.537 / 1628.9 | 38.28 | 1396.09 / 1355.348 | 22.086 / 20.845 | 0 / 3519.1 / 19.2 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 12 / 48.537 / 1727.7 | 18.53 | 1811.914 / 1804.426 | 27.745 / 27.745 | 0 / 2176 / 11 |
+| 5 Mbps normal | 191 / 116 / 17 | 14.071 | 15 / 42.222 / 840.7 | 13 / 48.537 / 1822 | 59.06 | 1361.75 / 1361.75 | 20.927 / 16.56 | 0 / 12349.4 / 26.3 |
+| 1 Mbps normal | 155 / 81 / 15 | 7.749 | 15 / 42.222 / 742.9 | 13 / 48.537 / 1519.4 | 126.58 | 1285.227 / 1263.855 | 19.387 / 15.784 | 0 / 53557.7 / 19.3 |
+| 25 Mbps held index | 171 / 96 / 0 | 14.071 | 15 / 42.222 / 853.6 | 13 / 48.537 / 1689.7 | 35.74 | 1365.242 / 1325.371 | 23.786 / 17.99 | 70.4 / 3277.1 / 17.9 |
+| 5 Mbps held index | 171 / 96 / 0 | 13.433 | 15 / 42.222 / 860.2 | 13 / 48.537 / 1799.1 | 50.81 | 1319.395 / 1294.77 | 22.028 / 20.128 | 89.6 / 11658.3 / 19.2 |
+| 1 Mbps held index | 131 / 56 / 0 | 6.711 | 15 / 42.222 / 831.5 | 13 / 48.537 / 1602.4 | 119.89 | 1283.391 / 1281.051 | 21.796 / 16.183 | 199.6 / 53176.4 / 18.5 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 2176/2176, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 14 / 14. Missing/overlapping frames 5376/5376, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.3 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0 ms. Selected sample URL requests/decoded-memory hits 14 / 14. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.3 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 14 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+
+Every cold reference decoded 15 buffers (44,272,488 bytes) and rendered 13 offline contexts allocating 50,894,724 bytes; every warm had 14/14 memory hits and no new decodes, but rendered 12 contexts allocating 50,894,720 bytes. Summed render duration medians 1.616/1.559 s (cold/warm) substantiate preparation work recurring on warm playback despite source reuse. The reference cold selected median 34 rows, 14 unique URLs, 15 cache-hit rows, 1,994,453 completed transfer bytes and four unfinished rows. Warm selected network rows zero. Fresh media cache selected 17 rows/14 URLs/16 cache-hit rows and zero selected transfer, yet the station still performed decoding and rendering. Held 25/5/1 startup thresholds 4.707/13.110/54.753 s and normal 5/1 thresholds 13.773/54.962 s; held 5 Mbps retained an incomplete capture with actual signal. All reference outcomes detected signal; no browser or probe errors. The startup misses were consistently beyond the targets, without problematic onset variation requiring additional bounded timing repeat. The recurring warm fallback and fixed render allocation are supported comparative findings.
+
+The scratch wrapper was edited while its original process was still running, which caused a shell EOF after all original reference, cache and held-index receipts had completed and before normal 5/1 launch. Its updated syntax was independently checked and only the unstarted normal 5/1 conditions were executed in new directories under the same exclusive lock, with explicit restored profile and original receipts preserved. No harness/application changes or repeated original attempt. #284 Stream of Consciousness heavy preparation started 14:37:11 UTC, actual nonzero output established by 14:38:57; the overlap and host admission observations are recorded in the reference's workload note. The cause/effect of overlap was not isolated.
