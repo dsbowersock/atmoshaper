@@ -22,6 +22,18 @@ and verified pack were retained, and the synthetic AVD's persistent 2 GiB config
 matched its original hash after shutdown. The cohort preserves both measured
 profiles and open quality dispositions. No optimization occurred.
 
+The sustained known-sample capture control recorded 120.178 seconds during
+shared-host baseline holds. All 5,289,327 consecutive observed active frames
+matched the deterministic source exactly, despite 256 paired missing/overlapping
+render-coordinate flags in the active windows; 2,673 source tail frames remained
+unobserved. Agents use this scoped instrumentation evidence when interpreting
+paired actual station timing candidates and continue to retain incomplete
+coverage and actual listener observations separately. The exact algorithm and
+hashes are recorded in [harness QA](qa/2026-12-20-music-performance-harness.md#december-21-sustained-known-sample-calibration).
+The synthetic known-sample result does not stand in for station listening.
+The Substrate 30-minute station capture also completed its scheduled hold,
+with paired render-coordinate flags and zero clipping or large-change flags.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
