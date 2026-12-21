@@ -114,6 +114,18 @@ and the exact failed/partial attempt receipts. A separately authorized 4 GiB
 comparison remains pending. At Sunrise reference, Transmission and Oxalis 1
 holds continue.
 
+At Sunrise's full station distribution recorded cold/warm p95 2.615/1.366 s,
+20/20 cold within three seconds and no warm start within one second. Day/Dream
+reference recorded cold p95 2.073 s and warm p95 1.246 s in the measured local
+UTC phase; a separate cached-sequence warm replay took 9.527 s and remains open
+for an authored timing disposition. Oxalis 1 completed its scheduled hold at
+02:01 UTC with first signal 16.913 s, readiness 10.779 s, 28 offline renders
+and exact 643,543,040-byte guarded PCM snapshot. Pair coordinate anomalies
+remain incomplete coverage (11,520 missing/overlap, zero clipping/large-delta
+flags). All 184 below-threshold windows started before active post-onset playback
+or after Stop. The `17d16616` cohort checkpoint archives the sixteenth station
+hold and indexed clips.
+
 
 ## 2026-12-20 — Music station performance review
 
