@@ -40,6 +40,10 @@ On December 20, 2026, all 36 sample indexes and 36 corresponding manifests retur
 
 These metadata receipts confirm source-only delivery for Agua Ravine, Buttafingers, Expand/Collapse, Oxalis 1, Pinwheels, Remembering and Return to Form. Little Bells and No Refrain also have their exact rendered groups and original source groups. The matching piano-group payload sizes for four stations establish equivalent manifest size, with sample byte identity and reuse remaining separate investigation items.
 
+## Known-sample capture calibration
+
+The December 21 sustained known-PCM control in [the harness QA receipt](../2026-12-20-music-performance-harness.md) (`test-results/music-performance-275/276/sustained-control/known-pcm-control.json`) matched 5,289,327 consecutive observed source frames exactly with zero mismatches or sample error despite 256 paired missing/overlap detector frames inside the active range. A tail of 2,673 source frames was unobserved. This reproduces a potential render-coordinate reporting error even during exact observed signal capture. The cohort preserves the strict harness incomplete-continuity outcomes and separately tracks listening and suspicious raw boundaries, because the known control cannot certify each station recording.
+
 ## Acceptance coverage
 
 Owner listening, physical-device compatibility (Moto X Pure Edition, Galaxy Note 8, modern Samsung and iPhone Safari), physical audio-route changes/interruption, 90-minute demanding-station concurrent stress and optimized comparisons remain open. Digital browser or synthetic-emulator captures are engineering evidence for the named tested paths. Each station receipt will list its actual achieved coverage and unresolved flags independently.
