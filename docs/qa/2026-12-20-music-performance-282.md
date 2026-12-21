@@ -505,3 +505,56 @@ Native measurement details.
   - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
 
 Beneath Waves actual MemTotal 2,531,836 KiB and launch RAM 2560 MiB. Admission at 14:46:19 UTC after Stream output stabilized, host prelaunch MemAvailable 15,067,472 KiB. Both saved attempts verified 1,952,760-byte package revision `da9869140008d7b6056919de41971a4a6a32be0fd57b1bd6efce0d2fe0d62359`, airplane 1/Wi-Fi 0/mobile data 0. All four trials observed candidate PCM with incomplete initial and packet coverage. Both connected and downloaded warm sessions recreated the WebView. Recorded renderer crashes occurred 10/38/3 ms after STOP (fresh/prime/replay), not before observed Stop. No captured explicit isolated-renderer LMK event. Six actual/primer native PCM originals were losslessly compressed after checksum readback, with 11 indexed original-gain clips. The representative downloaded cold clip `beneath-waves-native-downloaded-cold/attempt-1-listening/context-0-002-representative-unflagged.wav` has original PCM peak 0.00039673; gain-adjusted diagnostic or physical route may be needed for useful audible artifact testing. The fixture stopped with config SHA unchanged and verified against the restored file at 14:50:31 UTC, host14.94 GiB available. All web and native engineering paths are measured, with strict onset/continuity and listener/physical acceptance still open.
+
+### Last Transit — short web comparisons (`generative-fm-last-transit`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations. The attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset with continuous playback certification remaining dependent on complete capture. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`last-transit-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 18 / 20 | 2.159 / 2.475 | 2.005 / 2.315 | 1 / 20 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 15 / 20 | 1.392 / 1.456 | 1.23 / 1.298 | 20 / 20 / 0 | 0 |
+| 25 Mbps cached (`cached`) | 1 / 1 / 1 | 1.659 / 1.659 | 1.497 / 1.497 | 1 / 1 / 0 | 0 |
+| 25 Mbps cache-prime cold (`cached`) | 1 / 1 / 1 | 1.994 / 1.994 | 1.835 / 1.835 | 1 / 1 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cached`) | 1 / 0 / 1 | 1.341 / 1.341 | 1.182 / 1.182 | 1 / 1 / 0 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 7.018 / 7.018 | 6.855 / 6.855 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 31.761 / 31.761 | 31.635 / 31.635 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 2.218 / 2.218 | 2.058 / 2.058 | 0 / 1 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 1 / 1 | 2.753 / 2.753 | 2.587 / 2.587 | 0 / 1 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 27.53 / 27.53 | 27.368 / 27.368 | 0 / 0 / 0 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576, times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm. Phase times can overlap. A dash indicates an unavailable measurement.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 161 / 86 / 0 | 12.966 | 2 / 12.974 / 162.9 | 4 / 16.345 / 916.8 | 31.02 | 977.816 / 934.867 | 21.774 / 19.854 | 0 / 1954.1 / 12.8 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 3 / 16.345 / 918.3 | 13.32 | 999.246 / 952.219 | 21.848 / 19.417 | 0 / 1210.4 / 8.2 |
+| 25 Mbps cached | 159 / 84 / 83 | 0 | 2 / 12.974 / 171.5 | 4 / 16.345 / 954 | 30.41 | 1235.516 / 1120.184 | 21.345 / 19.551 | 0 / 1450.2 / 13 |
+| 25 Mbps cache-prime cold | 161 / 86 / 0 | 12.954 | 2 / 12.974 / 155.8 | 4 / 16.345 / 919.3 | 29.49 | 967.551 / 890.555 | 22.173 / 15.486 | 0 / 1799 / 12 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 3 / 16.345 / 887.1 | 14.16 | 957.766 / 942.52 | 21.792 / 20.543 | 0 / 1161.9 / 8.2 |
+| 5 Mbps normal | 158 / 83 / 2 | 11.269 | 2 / 12.974 / 167.4 | 4 / 16.345 / 924.8 | 46.76 | 943.012 / 907.547 | 21.31 / 20.008 | 0 / 6817.9 / 11.9 |
+| 1 Mbps normal | 118 / 43 / 2 | 4.376 | 2 / 12.974 / 158 | 4 / 16.345 / 888.1 | 88.78 | 883.316 / 861.395 | 19.473 / 14.405 | 0 / 31566.1 / 12.9 |
+| 25 Mbps held index | 158 / 83 / 0 | 12.586 | 2 / 12.974 / 200.7 | 4 / 16.345 / 1163.1 | 29.06 | 938.535 / 904.246 | 23.018 / 20.663 | 91.6 / 1927 / 13.8 |
+| 5 Mbps held index | 124 / 49 / 0 | 6.265 | 2 / 12.974 / 190.4 | 4 / 16.345 / 997.8 | 31.98 | 904.25 / 829.449 | 22.559 / 18.463 | 122.1 / 2427.4 / 11.9 |
+| 1 Mbps held index | 109 / 34 / 0 | 3.929 | 2 / 12.974 / 151 | 4 / 16.345 / 888.7 | 72.54 | 870.891 / 802.031 | 21.398 / 16.929 | 140.7 / 27187.1 / 13.1 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 1536/1536, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0 ms. Selected sample URL requests/decoded-memory hits 1 / 1. Missing/overlapping frames 2432/2432, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.4 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0 ms. Selected sample URL requests/decoded-memory hits 1 / 1. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 1 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+
+#### Controlled paired reference and separate exclusive comparator
+
+The Last Transit primary 20+20 matrix was explicitly approved as a controlled paired light web pilot with #277 Drones. The shared reference lock admitted only these two named stations and excluded all emulator/exclusive campaigns. All sustained holds had closed and #284 confirmed final indexing/compression/NAS readback complete at ~15:10:45 UTC. Pilot ID `20261221T151105Z`, prelaunch dual live guard >=14 GiB; actual paired admission #282 15,649,896 KiB and #277 15,612,124 KiB. Last Transit reference wall 484.701 s entirely overlapped Drones reference. The cache overlapped Drones reference/cache for 40.704/40.767 s; held 25/5/1 overlapped peers for 14.826/16.174/48.451 out of 14.826/16.174/48.561 s; normal 5/1 for 24.655/57.955 out of 24.712/57.955 s. Exact per-campaign intersections, events and host telemetry retained at `last-transit-shared-pilot-20261221T151105Z/paired-overlap-analysis.json` and accompanying source records. Our 69 host samples gave min/max available 13,805,616/16,219,172 KiB (paired admission guard passed; under-load dip retained), median 15,337,332 KiB, swapFree minimum zero; aggregate host CPU busy p50/max 22.612/26.882%. Last Transit wrapper exit 0 at 15:22:46.557 UTC, Drones wrapper exit 0 at 15:25:00.193. No native or other short station campaign overlapped. Per-campaign profile preserves actual workload rather than claiming isolated reference.
+
+All paired 20+20 actual onset observations were retained. Each cold had two decodes allocating 13,603,816 bytes, four offline renders 17,138,860 bytes; every warm used 1/1 memory sample URLs and no new decode but three offline renders 17,138,856 bytes. Summed render median cold/warm 0.921/0.920 s. Selected media cold median 4 rows/1 URL, zero HTTP cache-hit rows, 823,941 completed transfer bytes and two unfinished rows; warm zero selected network rows. Media-cached observed two selected HTTP cache rows/one unique URL with zero selected transfer but renewed decode/render work. Held 25/5/1 screens 2.218/2.753/27.530 s, normal 5/1 screens 7.018/31.761 s; all produced onset. Only one paired cold met 2s, all 20 met 3s, all warm missed 1s. The cache-prime warm retained incomplete short coverage.
+
+The paired cold timing approached the point target and all warm starts slightly missed their target, so a separate exclusive five-pair raw comparison `last-transit-exclusive-repeat` immediately followed both shared wrapper exits and free-lock readback at 15:25:07 UTC. No other measured browser or emulator campaign ran. All ten attempts produced signal with complete requested short capture; cold p50/p95 2.135/2.182 s (2/5 within 2s, 5/5 within 3s), warm 1.237/1.280 s (0/5 within 1s, 5/5 within 3s). Readiness p95 2.019/1.120 s. Decode/render counts and bytes matched paired attempts exactly; median summed render times 0.821/0.779 s. The exclusive five-pair sample was modestly lower than the paired 20+20 timing, but comparison sample sizes and independently generated musical states differ. Preserve both independent distributions and observed host workloads. This is a bounded coexistence check, not an isolated 20+20 replacement or a causal attribution of timing differences.
