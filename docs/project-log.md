@@ -1178,6 +1178,20 @@ crash lines after Stop only, no captured active isolated LMK. Exact fixture
 restored and released15:33:26 (`6d73a98f`). Drones exclusive raw five-pair
 repeat started after lock release.
 
+Drones exclusive raw five-pair repeat closed15:36:06, all ten short
+captures strictly complete. Cold first-signal p50/p95 3.056/3.783 s vs
+paired3.100/3.345; warm1.162/1.170 vs paired1.162/1.169. Cold≤3 s hit
+0/5 exclusive and1/20 paired; warm≤1 s zero in both. One slower exclusive
+cold shows timing variability without peer. The broad target disposition
+remains consistent. Warm readiness p95 79.6 ms exclusive vs100.5 ms
+paired. No causal concurrency effect inferred; both exact profiles and
+source-only decode/render evidence retained. Based on benign actual host
+telemetry and same target classification, a second explicitly scoped
+light browser-only pair of Drones II/Otherness was authorized after
+current Drones native closure, under identical dual admission/peer
+telemetry guards and exclusive followups as warranted. Other station
+and native measurements remain exclusive.
+
 
 ## 2026-12-20 — Music station performance review
 
