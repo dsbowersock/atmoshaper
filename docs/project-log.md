@@ -524,6 +524,718 @@ Pulse-code Modulation is next with other agents coordinating guarded
 preparation resource headroom.
 
 
+The #279 eight-station engineering baseline merged at `006ed623` after independent
+receipt review. All 320 actual reference attempts matched the source/build proof
+and recalculated p95 values, 289 strict short captures, plus 88 cache/network
+onset observations (79 strict). The eight 30-minute wall holds total 14,403.591
+seconds with incomplete strict continuity. All 64 retained format metadata
+hashes and cross-format note names matched. The 30 owner-selected original-gain
+web excerpts matched their index hashes across the eight scoped listening
+receipts. Independent SHA-256 decompression readback matched the Sevenths and
+Western Medicine sustained PCM and the Yesterday and Western Medicine saved
+native PCM samples. All 125 archive links, 204 derivative files and 51 native
+original PCM receipts with 144 indexed excerpts were accounted for.
+The 33 default native attempts retained 20 candidate outputs and no complete
+PCM startup capture. Substrate's transient 4 GiB comparison observed all four
+paths, while Western Medicine failed all three bounded 4 GiB connected or saved
+paths at 60.043/60.022/60.052 seconds, consistent with the unchanged watchdog.
+Both larger-guest config hashes matched before and after. Yesterday's default
+connected cold/replay and saved cold/replay candidate brackets were
+12.516–12.567, 7.341–7.384, 6.766–6.810 and 6.949–6.996 seconds with incomplete
+PCM attachment/coverage; the saved package verified 1,809,196 bytes with
+radios disabled. The cohort identifies Western Medicine, Substrate and Timbral
+Oscillations as demanding concurrent-workload candidates; final ranking remains
+blocked by the other cohorts. #277 and #281 continued their sustained holds
+while #279 completed the serialized measurements; #280 remains ready to resume.
+The [integrated #279 report](qa/2026-12-20-music-performance-279.md) retains
+remaining strict capture, noise/silence, native listening and physical-device
+acceptance requirements. No playback implementation or media change was made.
+
+Drones completed the thirty-seventh scheduled hold at ~08:05 UTC (`18d172ba`).
+Signal/readiness 3.105/2.032 s; 21 source decodes allocating 81,085,000 bytes
+and zero offline renders, sampled peak RSS 1.167 GB. Wall 1,800.919 s and
+638,812,160 exact guarded PCM snapshot bytes. Zero active quiet, clipping,
+abrupt, browser or probe errors and paired 640-frame coordinate flags with
+strict incompleteness. SHA-verified audio and four selected excerpts archived.
+Drones II is the final #277 initial hold, followed by the bounded Above the
+Rain recurrence diagnostic. #280 resumed its six outstanding serialized web
+matrices and seven outstanding native baselines after the independently
+integrated #279 engineering disposition.
+
+Pulse-code Modulation completed the thirty-eighth scheduled hold ~08:11 UTC
+(`6c93ce71`). First threshold/readiness 50.878/49.583 s, activation 49.544 s;
+85 offline renders allocating 514,544,196 bytes (39.634 s summed) and 44
+decode calls allocating 207,623,472 bytes. Peak sampled browser RSS
+3,696,717,824 bytes. Wall 1,800.947 s, exact snapshot 655,907,840 bytes.
+Zero clipping, abrupt, browser or probe errors and zero wholly below-threshold
+active post-onset windows. Paired 4,224-frame coordinate flags retain strict
+incompleteness. The source utility coalesces concurrent same-key preparation,
+so the measured 85 renders are retained independently of source-only estimates.
+All six #281 scheduled holds and 252 indexed clip hashes are archived and
+verified. Its clean branch paused with explicit remaining web/native
+matrices and listener/physical/capture gates. #282 began its independent
+sustained measurements; no optimization has begun.
+
+Little Bells completed 20 cold/20 warm modern reference starts ~08:24 UTC.
+Cold threshold p50/p95 7.884/8.265 s, warm 21.664/22.933 s. Readiness
+p50/p95 0.702/0.779 s cold, 0.088/0.096 s warm. All 40 digital onsets
+observed, 16/15 strictly complete short holds, no cold or warm target hits.
+Warm sample cache reuse is established; the pinned score schedules 20- and
+22-second transport repeats and the delayed first signal requires further
+clock/schedule investigation. Preserve musical timing and do not conflate
+readiness with first music. Full cached-media and network screens continue.
+
+Drones II completed the thirty-ninth scheduled station hold ~08:36 UTC
+(`42ccca19`), signal/readiness 2.435/1.283 s, 12 decodes allocating 46,109,912
+bytes and no offline renders. Wall 1,800.128 s, exact snapshot 638,417,920
+bytes; zero active quiet, clip, abrupt, browser or probe errors. Paired 896
+coordinate frames retain strict incompleteness despite 350.884 contiguous
+seconds. Four indexed excerpts and SHA-verified raw archived. All seven
+#277 initial holds are now recorded; bounded Above the Rain recurrence
+diagnostic follows, then rotation to #283. Little Bells completed all four
+native conditions with actual candidate PCM (connected cold 5.504–5.556 s,
+replay 4.005–4.052 s, saved cold 3.170–3.221 s, saved replay 2.925–2.977 s);
+pack 1,201,099 bytes verified, late attachment and recreated replay contexts
+retain incomplete startup equivalence and coverage. Exact default guest
+MemTotal 2,531,832 KiB; persistent config hash matched (`acc860ea`).
+
+Above the Rain bounded repeat closed ~08:43 UTC. The normal UI entered
+loading 36.7 ms after Play and failed at 8.0692 s. Readiness and first signal
+were null; the 300,000 ms readiness timeout was recorded. All 2,975 sampled
+windows (302.222 s) had exactly zero peak and max delta; 108,236,800 exact
+raw bytes. No uncaught page or probe error; the caught error detail is absent
+from this receipt. The earlier F5 exception and F5/A5 metadata gaps remain
+separate confirmed evidence; the startup failure is independently observed
+while causal attribution remains open. 16 decodes (60,046,688 bytes), 25
+renders (108,226,868 bytes/5.243 s summed).
+420hz Gamma Waves for Big Brain closed the fortieth scheduled station hold
+~08:44 UTC (`e57f62dc`), first threshold/readiness 7.488/6.241 s, 35 decodes
+allocating 338,920,456 bytes and zero offline renders. Wall 1,800.704 s;
+exact snapshot 639,708,160 bytes. No clipping, abrupt, browser or probe flags
+or wholly quiet active post-onset windows. Paired 1,536-frame flags retain
+strict incompleteness. SHA-verified capture and five excerpts archived.
+Expand/Collapse four default native conditions all produced actual candidate
+PCM (21.725–21.774, 12.342–12.389, 13.452–13.503 and 13.523–13.569 s), with
+verified 3,656,505-byte pack, late attachment and recreated replay services.
+Post-hold/Stop teardown crash diagnostics retained, with no observed active
+playback failure in those four attempts (`f3325689`).
+
+#277 paused at clean `b599b6ad` with all seven scheduled holds, the five-minute
+failed Above the Rain repeat, 292 indexed clip hashes and 56 public metadata
+receipt hashes verified. All archive/readback hashes retained; remaining web
+and native matrices and listening/physical/strict capture gates are explicitly
+documented. The newly eligible worker slot advanced #283 in a fresh isolated
+worktree, while #282 continued its holds and #280 advanced the serial queue.
+
+Animalia Chordata initial sustained campaign returned no-signal after readiness
+15.254 s and the configured 120 s first-signal observation. All 139.276 s
+captured had exact zero peak and sumSquares. No browser/probe errors;
+103 offline renders allocated 727,837,604 bytes, sampled peak aggregate
+browser RSS 8.152 GB. Pinned score starts a whale buffer at source offset
+3 s while actual source decoded whale durations are approximately 0.484–0.833 s.
+Its chosen rendered-buffer preparation and recurrence subtraction require
+causal verification. The separate full 1,800-second observation will retain
+any late output or documented silence; no app changes. #283 verified 48
+existing public sample index/manifest responses and cross-format identities
+and started Impact.
+
+No Refrain completed 20 cold/20 warm starts: cold threshold p50/p95
+2.436/2.653 s with all 20 within 3 s; warm 1.107/1.209 s with none within
+1 s. Five separately repeated pairs retained cold 2.339–2.938 s and warm
+1.088–1.171 s. Readiness p95 1.508/0.101 s, cached fresh threshold 1.389 s.
+Held-index 25/5/1 Mbps 2.565/8.876/41.429 s and normal 5/1 8.837/42.555 s
+(`2534d990`, `b12e677a`). Four native paths underway.
+At ~08:58 UTC the separate owner-authorized storage-maintenance task
+notified this measurement campaign of concurrent background Docker archive
+exports and verified off-host copies of completed Clock evidence, with
+disk/network I/O. The task explicitly excluded music evidence, shared SDK
+and browser tools, Git metadata, active preview and all `/tmp` paths.
+Current cohort receipts retain the overlap from notification time pending
+completion notification; measurement impact has not been inferred. The
+previous pushed #279 checkpoint passed all CI, Android and review checks.
+
+Impact completed the forty-first scheduled hold ~09:17 UTC (`c8ec1173`).
+First threshold/readiness 3.287/2.063 s, 24 decodes allocating 120,436,776
+bytes, zero offline renders. Wall 1,801.019 s; exact snapshot 639,098,880
+bytes. No clipping, abrupt, browser or probe errors; paired 9,984-frame
+coordinate discrepancies retain strict incompleteness. 177 active wholly
+below-threshold windows across 52 groups, longest exact-zero interval 1.016 s
+near 1,193.584 s post-first-signal. The pinned score schedules a one-second
+wait before the next reverse note; actual quiet classification remains open.
+SHA-verified raw and six selected excerpts archived. Neuroplasticity began
+next under the documented concurrent archive-copy workload. No Refrain
+native observed actual candidate PCM in all four supported conditions
+(6.676–6.730, 3.535–3.581, 2.827–2.885 and 2.690–2.743 s) with verified
+6,018,061-byte pack, late attachment and recreated replay context (`1ed533df`).
+
+Animalia Chordata completed its separate extended failure observation ~09:20
+UTC (`8b8eede2`), the forty-second station with a full scheduled half-hour
+observation. Readiness 16.058 s; Play-to-observation-end 1,816.2425 s,
+1,800.1843 s after readiness. No first signal and therefore no post-onset
+hold. Every one of 17,897 measured windows had exact zero peak and sums.
+Independent decompressed SHA equality to an all-zero byte sequence verified
+the entire 643,829,760-byte final PCM. Zero browser/probe errors; paired
+8,448-frame flags remain strict capture incompleteness. Again 103 actual
+offline renders (727,837,604 bytes, 8.545 s summed), peak sampled browser RSS
+8.115 GB. The earlier 120-second no-signal receipt and source-supported
+whale offset/duration/scheduling hypothesis remain distinct. This is a
+reproduced station-level absence of music and a failed sustained playback
+acceptance observation. Three exact zero-output indexed excerpts and raw archive retained.
+
+Oxalis 1 reference completed 20 cold/20 warm starts, all thresholds observed
+with 16/14 strictly complete short captures. Cold signal p50/p95
+17.372/18.084 s, warm 15.002/15.485 s; readiness p50/p95 11.238/11.943 s
+cold and 8.869/9.347 s warm. Warm reused all 29 source URLs in memory with
+zero decodes yet repeated 27 offline renders allocating 125.93 MiB. Cached
+media threshold 16.605 s; held 25/5/1 Mbps 17.502/28.453/83.204 s and
+normal 5/1 28.965/84.464 s (`249a214e`). Guarded default native journeys
+commenced under the exact recorded ongoing host-workload overlap.
+
+Neuroplasticity closed the forty-third scheduled hold ~09:48 UTC (`4ce83eb2`).
+First signal/readiness 4.103/2.765 s, 28 decodes allocating 142,121,296 bytes,
+zero offline renders, sampled peak RSS 1.159 GB. Wall 1,800.993 s and exact
+639,313,920-byte PCM snapshot. No clipping, abrupt, browser or probe
+errors. One 0.203 s active low-level group remained nonzero; disposition
+open. Paired 2,816-frame flags retain strict incompleteness. SHA-verified PCM
+and selected excerpts archived. Didgeridoobeats began next. Oxalis 1 native
+observed actual candidate PCM in all four supported paths
+(26.471–26.523, 17.217–17.266, 17.001–17.045 and 17.047–17.096 s) with
+4,100,439-byte verified saved pack, incomplete initial PCM and recreated
+replay context (`e6a5d287`).
+
+Beneath Waves completed the forty-fourth scheduled hold ~09:51 UTC
+(`43f63a8b`). First threshold/readiness 5.703/4.374 s, 15 decodes allocating
+44,272,488 bytes and 13 offline renders allocating 50,894,724 bytes
+(2.032 s summed). Wall hold 1,800.740 s, exact PCM snapshot 639,779,840
+bytes. Zero clipping, abrupt, browser or probe errors and zero wholly
+quiet active post-onset windows. Paired 4,480-frame coordinate flags retain
+strict incompleteness. Archive and selected clips verified; Last Transit next.
+Pinwheels 20 cold/20 warm starts all produced a threshold, with 16/16
+strictly complete short captures. Cold first signal p50/p95 7.399/8.018 s,
+warm 4.591/5.746 s. Readiness p50/p95 cold 1.995/2.188 s and warm
+0.090/0.114 s. No offline rendering or invalid-note error in the short
+reference; the two separate prolonged silent holds retain their reproduced
+sustained defect status. Cached-media and network screens continue.
+
+Didgeridoobeats closed the forty-fifth scheduled hold ~10:19 UTC (`45a2be21`).
+Signal/readiness 8.277/5.919 s, 71 decodes allocating 24,208,160 bytes and
+five offline renders allocating 14,032,732 bytes (1.873 s summed). Wall
+1,800.408 s, exact PCM snapshot 640,174,080 bytes. No clipping, large delta,
+browser or probe errors, two nonzero 0.102 s active low-level groups. Paired
+11,776-frame coordinate discrepancies retain strict incompleteness. The
+source ended-buffer ownership concern remains for lifecycle testing.
+SHA-verified PCM and six selected clips archived. Eyes Closed next.
+Remembering 20 cold/20 warm reference starts all observed threshold, 18/16
+strictly complete. Cold first signal p50/p95 15.166/15.853 s, warm
+13.122/13.631 s, readiness p50/p95 15.007/15.710 s cold and
+12.963/13.476 s warm. All 23 source URLs retained warm, yet 13 offline
+render median at 63.89 MiB and 9.559 s aggregated render. Cache/network
+screens continue. Pinwheels native all four baseline paths observed candidate
+PCM, verified saved pack 3,656,505 bytes, strict startup incomplete and
+recreated replay contexts (`04da46b6`). This short evidence cannot address
+the two observed prolonged zero-output failures.
+
+Last Transit closed the forty-sixth scheduled station hold ~10:23 UTC
+(`63efffac`). First threshold/readiness 2.500/2.335 s, two decodes
+allocating 13,603,816 bytes, four offline renders allocating 17,138,860
+bytes (1.135 s summed). Wall 1,800.978 s, exact guarded PCM snapshot
+638,561,280 bytes. Zero clip, abrupt, browser or probe errors and zero
+fully quiet active windows; paired 1,536-frame coordinate flags retain
+strict incompleteness. SHA-verified audio and five selected excerpts archived.
+Lullaby heavy preparation next, staggered with guarded native fixture.
+Remembering browser screens completed: media-cached 13.905 s, held
+25/5/1 Mbps 15.177/25.468/73.692 s, normal 5/1 24.929/72.016 s, all five
+screen audio intervals strictly complete (`d4d6f334`).
+
+The owner authorized sending the protected music-audit paths to the separate
+DAKS storage-maintenance chat, and the message was delivered. Maintenance
+reported heavy archive/export/removal I/O ended 09:31:24 UTC and lightweight
+Docker state/health checks ended 09:33:15 UTC. No additional storage
+workload is scheduled; protected paths were excluded and active evidence
+directory verified present. The exact end receipt was communicated to
+#280, #282 and #283 for supplemental workload annotations, preserving
+original profiles and leaving performance attribution open. The owner
+confirmed listening checks should resume later while measurements continue.
+
+Remembering failed four guarded default Android paths before readiness or
+threshold, including both replay priming attempts. Verified saved pack
+3,656,505 bytes; connected cold/primer matched Chromium renderer crash and
+process death, saved routes showed page closure and process deaths. No
+explicit LMKD evidence identified for these attempts. All four raw PCM
+captures and diagnostics verified and archived (`0f0d9057`). A separate
+4 GiB bounded comparison is planned with exact fixture restoration and
+guarded host headroom. The final #280 Return to Form reference matrix
+commenced ~10:35 UTC under recorded current host overlap. Lullaby was
+admitted after the Remembering fixture stopped.
+
+Eyes Closed completed the forty-seventh scheduled station hold ~10:51 UTC
+(`0df6eda3`). First signal/readiness 52.465/5.399 s, activation 5.341 s.
+49 decodes allocating 285,269,392 bytes and zero offline renders. Wall
+1,800.875 s, exact PCM snapshot 656,373,760 bytes. Zero clipping, abrupt,
+browser or probe errors, two nonzero active 0.102 s quiet windows. Paired
+2,816-frame flags retain strict incomplete capture. Source supports a
+startup timing risk: uniquely matched first glissando decoded 1,448,949
+stereo frames (about 32.856 s at 44.1 kHz, actual decode rate unrecorded),
+while pinned score randomly selects offset `rng()^3*120` and duration
+60–120 s, with piano independently after 30–90 s. Actual random offsets
+and causal voice trace are unavailable; first-signal miss remains measured
+regardless. SHA-verified capture and selected clips archived. Awash next.
+
+Return to Form completed its 20 cold/20 warm reference starts ~10:56 UTC,
+all thresholds observed and 17/20 cold, 20/20 warm strictly complete short
+captures. Cold p50/p95 threshold 22.067/23.274 s, warm 20.055/20.739 s;
+readiness cold 21.877/23.105 s, warm 19.871/20.559 s. Every warm run retains
+all 23 source URLs yet median offline render count 16 (102.74 MiB) and
+15.104 s aggregate render. #280 has now observed all nine station startup
+distributions; final cache/network/native paths and bounded comparators
+remain in progress.
+
+Lullaby completed the forty-eighth scheduled hold ~11:05 UTC (`1682074b`).
+First signal/readiness 41.616/40.514 s, activation 40.443 s. 33 decodes
+allocating 321,184,544 bytes and 28 offline renders allocating 296,067,260
+bytes (30.848 s summed). Peak sampled browser RSS 2.316 GB. Wall
+1,800.010 s and exact PCM snapshot 652,216,320 bytes. Zero clipping,
+abrupt, browser or probe errors and zero wholly quiet active windows.
+Paired 2,560-frame flags retain strict incomplete capture. Verified archive
+and four selected clips retained. Meditation prepared next with coordination
+for Return to Form native admission. Return to Form all connection screens
+completed: fresh media-cached 20.315 s; held25/5/1 thresholds
+23.298/33.169/80.129 s; normal5/1 32.012/79.508 s, all five strict short
+intervals complete (`b7ca6c37`).
+
+Awash completed the forty-ninth scheduled hold ~11:22 UTC (`fe192dd1`).
+First threshold/readiness 12.813/10.435 s, activation 10.393 s. Observed
+12 decodes allocating 66,937,808 bytes and 23 offline renders allocating
+100,845,404 bytes (7.026 s summed). Wall hold 1,800.226 s and exact PCM
+snapshot 641,571,840 bytes. Zero clipping, large delta, browser or probe
+errors and zero wholly quiet active post-onset windows. Paired 3,456-frame
+flags retain strict incomplete capture. Verified archive and five selected
+clips retained; final #283 hold Moment launched after fixture stop.
+Return to Form default native all four paths failed before readiness or
+first signal; verified saved pack 3,656,505 bytes, process closure/crash
+receipts, no explicit LMKD evidence (`731f9eeb`). Agua Ravine default
+connected warm primer reproduced direct sandboxed renderer LMKD due to
+low swap and thrashing 311% around 11:19:35 UTC; candidate PCM
+32.289–32.319 s, only 1.529 s after signal, no readiness and replay blocked
+(`826e97db`). Guarded 4 GiB comparison started after Moment stabilized.
+
+Meditation completed the fiftieth scheduled station hold ~11:36 UTC
+(`8a22f995`). Threshold/readiness 4.164/3.033 s, 62 decodes allocating
+99,644,616 bytes and zero offline renders, sampled peak RSS 1.166 GB.
+Wall 1,800.217 s, exact snapshot PCM 639,027,200 bytes. No clipping, abrupt,
+browser or probe errors; paired 6,656-frame flags retain strict incomplete
+capture. 1,662 wholly below-threshold active windows across 209 groups,
+168.838 s total. Each group contains nonzero samples, with four internal
+consecutive exact-zero runs: 2.337 s near 17.627, 37.639 and 57.652 s
+post-onset and 0.305 s near 79.697 s. Approximately 20 s spacing is
+consistent with authored sparse bowl/delay timing; disposition remains open.
+SHA-verified raw and six selected excerpts archived. Zed final #282 hold
+queued after guarded native fixture release.
+Agua Ravine bounded 4 GiB connected replay now observed threshold
+36.511–36.554 s, readiness 29.602 s, 8.700 s after threshold; recreated
+WebView and incomplete initial coverage retained (`2f01a1db`). Remembering
+4 GiB comparator repeated all four renderer closures before readiness or
+output despite verified saved package and larger guest; no explicit LMKD
+recorded (`fd7a6a69`). Both profile baselines remain documented.
+
+The complete #280 engineering baseline was independently verified and integrated
+at `80661bf2` for nine piano, bells and mallets stations. The
+[cohort report](qa/music-performance-280/index.md) contains per-station identity,
+package/group/format coverage, measured reference distributions, CPU/memory,
+network and sample preparation receipts, native connected and downloaded
+journeys, actual-output analysis and open dispositions. Independent verification
+recomputed nearest-rank percentiles and completion counts from all 360
+source-bound reference attempts (154/180 cold and 153/180 warm strictly
+complete). All nine half-hour observations exceeded 1,800 s after threshold
+and the separate Pinwheels repeat also exceeded 1,800 s. Every station had
+recorded media-cached, held-index 25/5/1 Mbps and normal-prewarm 5/1 screens;
+No Refrain's five-pair repeat retained its near-threshold observations.
+The nine scheduled and one repeated long hold remain strict capture-incomplete.
+
+Independent verification checked 72 public format metadata hashes, 128 archived
+directory symlinks, 33 owner-selected web listening clip hashes across all
+nine stations, 14 paired guest configuration SHA receipts and two exact
+configuration-file pairs. All 26 downloaded native condition receipts have
+verified package byte counts matching their Opus manifests, with airplane
+mode enabled and Wi-Fi/mobile data disabled. The 36 default native path
+receipts yielded 20 requested output observations. All four Agua Ravine
+4 GiB paths also observed output; the three other larger-profile station
+matrices (Buttafingers, Remembering and Return to Form) each reproduced all
+four target/renderer failures. All native initial PCM observations remained
+incomplete and replay service reuse remains unverified. The explicit Agua
+renderer low-memory-kill logs were independently checked, along with
+Remembering and Return to Form renderer/process-death logs, without assigning
+the latter failures a low-memory cause. Three representative native raw
+archives passed independent decompressed byte-count and SHA readback
+(Agua larger-guest replay, Remembering larger-guest cold and Return to Form
+larger-guest saved replay primer).
+
+Both Pinwheels raw archives were independently read in full, 640,353,280
+and 640,568,320 bytes respectively, with matching raw SHA-256. Each consecutive
+active silent tail was verified byte-for-byte zero: 56,873,600 stereo frames
+in the original and 56,371,840 in the repeat. Both receipts include the exact
+invalid-note browser error with the initial Play, Playing and final Stop
+controls only. The page-error time and precise causal ordering remain open.
+Owner listening for the supplied clips is scoped to reported audible artifacts;
+the sustained zero-output defect requires causal reproduction and correction.
+The candidate ranking handoff also retains Agua's memory failures and repeated
+offline rendering, the three stations with repeat native renderer failures,
+the costly Expand/Collapse, Oxalis 1, Remembering and Return to Form
+preparation, and Little Bells' readiness-to-signal gap. Strict continuity,
+remaining candidate listening, native onset/route, physical devices and
+90-minute concurrent workload acceptance remain open. No optimization,
+media change or issue closure has been made. #285 remains blocked.
+
+Moment closed the fifty-first scheduled station hold ~11:52 UTC. First
+threshold/readiness 12.988/12.764 s, activation 12.726 s, 24 decode calls
+allocating 149,231,096 bytes, 82 offline renders allocating 249,842,684 bytes
+(7.780 s summed), peak sampled browser RSS 3.237 GB. Wall hold 1,800.428 s,
+exact PCM snapshot 642,252,800 bytes. Zero clipping, abrupt, browser or
+probe errors and zero wholly below-threshold active windows. Paired
+19,584-frame flags retain strict incompleteness. SHA-verified raw and indexed
+shortlist retained. Prior #276 small Moment listener receipt remains
+separate. #277 resumed its remaining seven reference/native matrices after
+independent #280 integration. #283 is preparing its pause checklist and
+#284 is the final independent baseline hold cohort to begin.
+
+#283 paused at clean `0939f47e` after all six scheduled wall holds
+(10,803.949 s) and 355 indexed clip SHA checks, six raw/decompressed SHA
+chains totaling 3,862,727,680 bytes, and 48 public metadata receipts. The
+exact remaining six station web/native matrices and listener/continuity/
+physical acceptance checklist is recorded. #284, the final independent
+station-hold cohort, began in its fresh isolated worktree. Draft checkpoint
+`758a2b07` containing the independently verified #280 report and latest
+catalog documentation was pushed to PR #300. Current-head review was
+requested, with no new application code.
+
+Zed closed the fifty-second scheduled station observation ~12:08 UTC
+(`dab7b838`). First signal/readiness 5.079/4.536 s, activation 4.477 s,
+20 decodes allocating 225,692,312 bytes, zero offline renders on actual
+published rendered groups, peak sampled RSS 1.331 GB. Wall 1,800.505 s,
+exact 639,313,920-byte PCM snapshot; zero clipping, abrupt, browser or
+probe errors. 65 active low-level windows across eight groups (6.603 s
+total, each nonzero), longest 2.235 s; listening/classification open.
+Paired 3,328-frame coordinate flags retain strict incompleteness. SHA-verified
+audio and excerpts retained. #282 completed seven scheduled observations
+including verified Animalia 30-minute no-signal failure and enters the
+serialized station-matrix queue. #284 holds are now the final six scheduled
+station observations. A Viable System started its first reference pairs
+with measured cold/warm threshold 41.918/40.732 s and repeated 42/40 offline
+renders despite warm all 51 source-memory hits and no new decodes.
+
+Otherness closed the fifty-third scheduled station hold ~12:27 UTC
+(`9e733a93`). Threshold/readiness 4.227/2.617 s, nine decodes allocating
+150,142,984 bytes, no offline renders. Wall 1,800.985 s, exact PCM snapshot
+639,457,280 bytes. No clipping, abrupt, browser or probe errors and zero
+wholly quiet active windows. Paired 4,480-frame flags retain strict incomplete
+capture. The 1.610 s readiness-to-threshold interval is consistent with the
+authored delayed note entry, causal timing remains scoped. SHA-verified audio
+and five selected excerpts archived. Skyline next; #284 verified all 48
+public index/manifest receipts with matching cross-format identities.
+#282 clean full-hold checkpoint `ee8ee305` has eight archived campaigns
+(six threshold-positive half-hours and Animalia initial plus full no-signal
+repeat), 331 original gain clip hashes and source/build/raw snapshot receipt
+verification. Gamma Waves enters serialized matrix queue after #277.
+
+A Viable System 20 cold/20 warm reference completed ~12:29 UTC; all 40
+thresholds observed, 18 strictly complete short captures per condition.
+Cold first-signal p50/p95 43.096/47.601 s, warm 37.362/43.042 s, all target
+misses. Each cold attempt rendered 42 buffers allocating 220,525,500 bytes;
+each warm rendered 40 allocating 220,524,984 bytes with all 51 source-memory
+hits and zero new decodes. Cache and network profile screens followed. The
+local orchestration wrapper restarted after the completed reference due to
+a subsequent timeout-option edit while executing; all original attempt
+receipts were preserved and no reference attempt was rerun or omitted.
+
+A Viable System web matrix completed ~12:45 UTC (`630f7780`). Media-cached
+first thresholds 38.155/38.326 s with no selected transfer and 42 repeated
+renders; held25/5/1 Mbps 42.704/64.952/178.917 s, normal5/1
+66.040/178.250 s. All cache/connection trials observed threshold; held25
+and normal5 strict short coverage incomplete. Guarded default native all four
+paths failed before readiness and signal, replay primers blocked; verified
+saved pack 8,644,694 bytes and airplane/Wi-Fi/mobile state. Service BUFFERING
+to ERROR 60.003/60.006/60.004/60.003 s and connected renderer crashes
+5/13 ms after error. No attributed LMKD; sampled default native PCM peaks
+were below digital threshold. Exact fixture restored and stopped ~12:56 UTC.
+Gamma Waves full reference next under fair shared queue, with bounded 4 GiB
+A Viable System comparator afterward.
+
+Skyline completed the fifty-fourth scheduled station hold ~12:59 UTC
+(`92865330`). Threshold/readiness 20.434/19.578 s, activation 19.536 s.
+79 decodes allocating 57,344,248 bytes and 19 offline renders allocating
+133,503,596 bytes (14.196 s summed), peak sampled RSS 1.832 GB. Wall
+1,800.673 s with exact 644,295,680-byte snapshot PCM. No clipping, abrupt,
+browser or probe errors and zero wholly quiet active windows. Paired
+48,128-frame coordinate flags retain strict incompleteness. SHA-verified
+raw and five selected excerpts archived. Ritual next, after Gamma first
+reference pair stabilized and default native fixture was released.
+
+420hz Gamma Waves for Big Brain completed 20 cold/20 warm reference
+starts ~13:07 UTC. Every threshold and strictly complete short capture
+observed. Cold p50/p95 7.585/14.971 s, warm 1.288/8.786 s; readiness p95
+6.482 s/92.6 ms. No cold≤3 s or warm≤1 s observations, 16 warm ≤3 s.
+Four warm and three cold cases had roughly 8.6 s readiness-to-actual-output
+delay alongside typical ~1.2 s, despite actual memory reuse. Authored
+wave/chorus timing and local-time score context require causal verification.
+Five-pair bounded repeat to follow connection screens before native.
+
+Gamma complete web matrix and five-pair comparative repeat (`2cbafa6a`)
+reproduced first thresholds 14.806 s cold and 8.975 s warm in pair three,
+readiness 6.183 s and 85 ms, with low nonzero PCM before threshold and
+ten exact-zero windows each. All ten repeat captures strictly complete.
+Held 25/5/1 Mbps thresholds 8.457/36.198/175.079 s; normal5/1
+35.932/182.178 s, fresh cached 2.371 s. Every cold 35 decodes allocating
+338,920,456 bytes, every warm 34/34 memory hits and no new decodes or
+renders. Default native all four threshold candidates observed
+(17.492–17.541, 8.799–8.841, 5.865–5.911 and 5.868–5.911 s), initial
+attachment incomplete and recreated warm services. Exact fixture restored
+and stopped ~13:25 UTC. The next shared lock advances the guarded A Viable
+System larger-memory comparator and then #277 station comparison.
+
+Ritual closed the fifty-fifth scheduled station hold ~13:31 UTC (`0f4bb4e2`).
+Threshold/readiness 22.547/21.295 s, activation 21.255 s; 26 decodes
+allocating 66,040,824 bytes and 49 offline renders allocating 279,363,652
+bytes (15.990 s summed), peak sampled browser RSS 3.479 GB. Wall
+1,800.598 s, exact guarded PCM snapshot 645,550,080 bytes, with no
+clipping, abrupt, browser or probe errors and zero wholly quiet active
+windows. Paired 18,816-frame coordinate flags retain strict incomplete
+capture. Verified audio and five selected excerpts archived. Stratospheric
+next after guarded larger-memory fixture release.
+
+Above the Rain reference midpoint at ~13:50 UTC: ten cold/ten requested warm
+conditions, six successful cold holds and four actual cold failed UI/no
+threshold cases. Four successful warm holds, two attempted warm UI failures
+and four unestablished warm requests after failed cold primes. Ninth cold
+receipt independently reproduced `ToneAudioBuffers has no buffer named: F5`
+while first threshold/readiness were 8.314/7.029 s and the short capture
+completed. This confirms repeated uncaught missing-key exceptions even
+with observed music. The separately caught UI-failure cause remains open;
+all attempts retain their denominators. Guarded A Viable System larger
+comparison repeated three watchdog-consistent errors 60.003/60.002/60.005 s;
+no readiness/first threshold, same verified downloaded pack and restored
+config (`3193663a`).
+
+Stratospheric completed the fifty-sixth scheduled station hold ~14:03 UTC
+(`a423c6df`). First signal/readiness 39.655/38.482 s, activation 38.453 s.
+23 decodes allocating115,116,424 bytes and 67 offline renders allocating
+580,967,652 bytes (30.231 s summed), peak sampled browser RSS 6.077 GB.
+Wall 1,800.630 s and exact PCM snapshot 651,857,920 bytes. Zero clipping,
+abrupt, browser or probe errors; 123 active wholly quiet windows in six
+groups all exact zero, longest 6.095 s at 1,513.735 s after first threshold.
+The sparse authored timing is plausible context; listener/causal
+classification remains open. Paired 8,448-frame flags retain strict capture
+incompleteness. Verified lossless archive and selected excerpts retained.
+Townsend is next.
+Above the Rain 20 cold and 20 requested warm conditions closed ~14:04 UTC.
+Cold 11/20 observed, all eleven strictly complete; nine actual failed UI
+starts at Play+6.617–7.481 s, zero measured peak, 120 s bounded waits. Warm
+9/20 observed, eight strictly complete; nine unestablished warm requests
+from failed cold starts and two actual warm failures at 5.029/5.224 s.
+Available onset p50/p95 cold 8.135/8.480 s, warm 6.329/6.536 s; zero target
+hits. Exact uncaught F5 missing-buffer repeated in successful cold attempts
+9 and 16. Every cold performed 25 renders allocating 108,226,868 bytes and
+each of eleven actually dispatched warm requests performed 24 renders
+allocating 108,226,864 bytes with no new decodes, including the failures.
+All denominator outcomes and source/error receipts retained; cache/network
+screens continue.
+
+Above the Rain completed its cache/network profile and default native
+comparison (`1c903aa0`). Cache fresh reopens had one onset (7.029 s) and
+one actual failure. Held 25/1 Mbps returned no readiness/threshold at
+300 s cutoff; held5 onset15.959 s, normal5 16.932 s, normal1 58.099 s
+with incomplete short capture. Native connected cold actual candidate PCM
+15.411–15.458 s, readiness upper bound12.422 s, 8.717 s post-threshold
+output and incomplete onset. Connected replay prime, verified saved cold
+and saved replay prime failed with no threshold, early BUFFERING-to-ERROR
+7.512/6.547/6.613 s. No attributed LMKD; failures precede the 60 s
+watchdog and caught generator detail remains unavailable. Saved pack
+2,435,019 bytes verified airplane/Wi-Fi/mobile state. Exact default fixture
+restored, all original attempts retained. One bounded default saved cold
+retry is authorized after Beneath Waves to investigate intermittent offline
+output; no larger-memory comparison indicated by these receipts.
+
+Townsend completed the fifty-seventh scheduled hold ~14:35 UTC (`02e4c312`).
+Threshold/readiness 36.696/35.323 s, 36 decodes allocating 190,609,264
+bytes and 39 offline renders allocating 324,749,404 bytes (27.031 s summed),
+peak sampled browser RSS 3.001 GB. Wall 1,800.898 s; exact PCM snapshot
+650,890,240 bytes, no clipping, abrupt, browser or probe errors and zero
+wholly quiet active windows. Paired 13,952-frame coordinate flags retain
+strict incompleteness. SHA-verified lossless raw and five indexed excerpts
+archived. Stream of Consciousness, the last initial catalog observation,
+was admitted ~14:37 UTC after Beneath Waves first-pair stabilization and
+guarded live host memory preflight.
+
+To improve reference measurement throughput after all sustained holds,
+the next controlled paired browser-only pilot is Drones and Last Transit.
+Both already have measured light preparation/resource profiles. Per the
+approved plan, both will record exact overlapping reference workload and
+live host conditions, with initial MemAvailable at least 14 GiB. A shared
+reference lock allows those two named light campaigns only; native and
+other heavy preparation retain exclusive locks. No tracked harness,
+application or media change. Any near-target or unusual readings require
+separate exclusive comparison, and both sets of raw receipts remain. If
+admission or stability fails, continue ordinary serialized measurements.
+The separately authorized bounded Above the Rain saved cold retry precedes
+the pilot.
+
+Beneath Waves full reference completed ~14:40 UTC, all 40 thresholds
+observed (15/19 strict short holds); cold first-signal p50/p95 4.968/5.374 s,
+warm 3.444/3.546 s. Ready p95 3.997/2.177 s. Every cold measured 15
+decodes and 13 offline renders; warm 14/14 source-memory hits, no decodes,
+12 repeated offline renders totaling 50,894,720 bytes (1.559 s median summed
+duration). Media-cached onset3.871 s; held25/5/1 4.707/13.110/54.753 s,
+normal5/1 13.773/54.962 s. Original preserved attempts, scratch-wrapper
+interruption after held1 recovered by running only the missing normal
+screens in fresh directories under exclusive lock (`d31fe652`). All four
+default native conditions observed partial PCM candidates
+(12.414–12.463, 7.369–7.418, 7.524–7.569, 7.006–7.051 s), recreated
+replay contexts, incomplete initial attachment. Exact fixture restored and
+stopped ~14:50 UTC; next Above the Rain one saved cold retry.
+
+Above the Rain bounded default saved-cold retry (`b4348186`) independently
+reproduced error before readiness or first signal with the same verified
+2,435,019-byte pack and airplane/Wi-Fi/mobile state. Actual BUFFERING-to-ERROR
+6.567 s, 309,192 PCM frames with peak 6.1035e-5 below threshold and zero
+WebView probe peak. No explicit LMKD and no caught buffer-key detail.
+Fixture stopped/restored ~14:52 UTC. The two saved cold attempts and saved
+replay primer reproduce offline failure; original intermittent connected
+output and F5 browser exceptions remain distinct evidence. No further
+retry required for the unoptimized engineering baseline.
+
+The final initial station, Stream of Consciousness, closed its real scheduled
+hold ~15:08 UTC (`da6dfb73`). Threshold/readiness 62.439/61.313 s, activation
+61.255 s; 105 decodes allocating 155,961,768 bytes and 130 offline renders
+allocating 771,978,508 bytes (48.320 s summed), peak sampled RSS 5.465 GB.
+Wall 1,800.958 s; exact snapshot PCM 659,706,880 bytes. No clipping, abrupt,
+browser or probe errors and zero wholly quiet active windows. Paired
+7,040-frame flags retain strict incomplete capture. First stir sample
+source-duration/schedule hypothesis retained without attributing a
+whole-station defect. Verified archive and five selected excerpts retained.
+All six #284 scheduled holds (10,804.742 s wall), 48 metadata hashes, six
+source/snapshot receipts, 468 exact indexed clip hashes and all six raw SHA
+readbacks verified.
+
+All 58 catalog entries now have actual scheduled half-hour signal
+observations. Fifty-seven reached first signal and completed ≥1,800 s of wall
+playback; Animalia Chordata independently reproduced 1,800.1843 s of entirely
+zero measured output after readiness. Continuous frame coverage and some
+artist-intended quiet classifications remain open. There are 30 complete
+initial station startup/connection/native comparison blocks and 28 remaining
+station blocks across #277, #281, #282, #283 and #284. Owner scoped web
+listening is recorded for 27 current station holds and pending for the others
+with exact indexed excerpts retained. Animalia has no audible music to
+assess on the captured path. #285 remains blocked; no app/station optimization
+has started.
+
+Controlled Drones/Last Transit paired light-reference pilot
+`20261221T151105Z` began ~15:11 after all station hold browsers and heavy
+archive verification closed. Paired admission live MemAvailable
+15,612,124/15,649,896 KiB; both exceeded the 14 GiB threshold and no
+other browser or emulator was active. Per-campaign actual overlap and
+10-second telemetry retained; native tests still exclusive.
+
+Independent catalog crosscheck at 15:13 UTC matched all 58 unique exact
+station IDs against the emitted 58-web/57-native catalog. Every selected
+original station receipt identifies immutable build `B3hlpYW4BLc82tPPTT1b7`
+and proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. All 58 guarded raw
+snapshots had exact expected and available byte counts, totaling
+37,351,767,040 bytes. The minimum measured qualifying wall duration was
+1,800.0079305 s; 57 threshold-positive and the independently verified full
+Animalia no-signal observation, zero strict complete continuous captures.
+Excluded the shorter Animalia precursor from the qualifying 58 and retained
+its actual receipt separately. Compact per-station path/hash/readiness/signal
+receipt `test-results/music-performance-275/catalog-initial-hold-receipt.json`
+SHA-256 `6b37188d074f802185a6f9e4bd0574003c0c32959c1db0358eb7cdbfcdc05474`,
+catalog SHA-256 `47116c3801762eb3da2267c0f43f0f6e5c84ece17b3f15f90b2cac76a6fcbb0d`.
+The user requested generated raw evidence cleanup only after complete
+project verification; original PCM and compact proof remain available.
+
+Paired light pilot `20261221T151105Z` completed both 20×20 reference
+matrices ~15:19 UTC and wrappers exited successfully 15:22:46.557 (Last
+Transit) and 15:25:00.193 (Drones). Drones cold p50/p95 3.100/3.345 s,
+warm 1.162/1.169 s, all 40 thresholds and strict short captures, one
+cold within 3 s, none warm within 1 s. Last Transit cold 2.159/2.475 s,
+warm 1.392/1.456 s, all 40 thresholds and 18/15 strict short captures.
+Drones reference wall 503.898 s, peer overlap503.414 s (peer reference
+484.701 s and cache18.713 s); Last Transit reference484.701 s fully
+overlapped Drones reference. The 83/69 host samples showed min available
+13,736,372/13,805,616 KiB under load, CPU busy p50/max21.71/26.49% and
+22.61/26.88%; swap occasionally had zero free. Initial admission guard
+passed; no attributable capture failure inferred. Drones normal5/1
+network screens followed peer exit and retain zero actual overlap. Last
+Transit had observed cache/screen onsets including cached1.659 s, held
+25/5/1 2.218/2.753/27.530 s, normal5/1 7.018/31.761 s. Both near-target
+matrices receive separate exclusive five-pair repeat, then native.
+
+Last Transit exclusive five-pair repeat yielded cold p50/p95 2.135/2.182 s
+and warm1.237/1.280 s versus paired2.159/2.475 and1.392/1.456 s. The
+separate five-pair observations retain the same broad 3 s cold/1 s warm
+target disposition. No causal estimate of concurrency effect is inferred
+from these small samples. Verified default Android four partial candidates
+3.803–3.848, 2.258–2.317, 2.063–2.110 and 2.049–2.118 s; saved pack423,399
+bytes. Strict startup incomplete, replay context recreated and scoped
+crash lines after Stop only, no captured active isolated LMK. Exact fixture
+restored and released15:33:26 (`6d73a98f`). Drones exclusive raw five-pair
+repeat started after lock release.
+
+Drones exclusive raw five-pair repeat closed15:36:06, all ten short
+captures strictly complete. Cold first-signal p50/p95 3.056/3.783 s vs
+paired3.100/3.345; warm1.162/1.170 vs paired1.162/1.169. Cold≤3 s hit
+0/5 exclusive and1/20 paired; warm≤1 s zero in both. One slower exclusive
+cold shows timing variability without peer. The broad target disposition
+remains consistent. Warm readiness p95 79.6 ms exclusive vs100.5 ms
+paired. No causal concurrency effect inferred; both exact profiles and
+source-only decode/render evidence retained. Based on benign actual host
+telemetry and same target classification, a second explicitly scoped
+light browser-only pair of Drones II/Otherness was authorized after
+current Drones native closure, under identical dual admission/peer
+telemetry guards and exclusive followups as warranted. Other station
+and native measurements remain exclusive.
+
+Drones completed all four guarded native paths with observed partial
+thresholds: connected cold 11.343–11.400 s, replay3.722–3.767 s, verified
+saved cold2.545–2.607 s, replay2.469–2.517 s. Readiness respective
+9.894/2.281/1.162/1.020 s. Both replay documents recreated and all initial
+PCM coverage incomplete. Exact fixture stopped/restored15:41:03.
+Thirty-two complete initial reference/native station matrix blocks remain
+verified, with 26 remaining blocks across the five unfinished cohorts.
+Animalia Chordata reference-only 30 s post-readiness signal observation is
+authorized given the separately verified 120 s and full1,800 s exact-silence
+failures. All actual 20+20 requests and explicit cutoff retained; longer
+observation if any late signal appears and ordinary network/native policies
+remain. No extrapolation from shorter failed attempts.
+
+Second scoped light-only pilot `20261221T154430Z` admitted Drones II and
+Otherness at ~15:44 UTC with live available memory16,112,428/16,109,424 KiB,
+no other browser/emulator. Both 20×20 reference matrices observed all 40
+thresholds: Drones II cold p50/p95 2.270/2.489 s and warm1.175/1.185 s,
+18/20 and20/20 strict short. Otherness cold4.931/5.992 s, warm1.659/1.663 s,
+17/18 strict short; clear cold/warm misses with tightly grouped readiness-
+to-signal1.603–1.639/1.563–1.584 s. The Drones II near-target matrix gets
+exclusive raw five-pair comparison after Otherness native. Otherness's
+clear missed targets and stable post-readiness component require no extra
+exclusive repeat. Exact paired profiles and overlaps retained. Wrappers
+exited0 at15:57:05.396/16:01:05.747. Reference overlap487.633/488.726 s
+and563.358/563.432 s. Host samples min13,977,312/13,983,968 KiB, aggregate
+CPU busy p50/max21.995/26.902% and20.865/26.843%. A minor UTC backward step
+at transition is retained; interval union used for overlap. Drones II
+cache1.384/1.389 s; held25/5/1 2.138/6.958/32.383 s, normal5/1
+7.600/32.343 s. Otherness native then Drones II exclusive repeat/native.
+The installed native cache-media analogue is explicitly unavailable in
+the current service path (`Cache-Control: no-store`); web media-cached
+and all four supported native connected/downloaded conditions are measured.
+
+Otherness paired cache/network screens completed (`3a385823`), fresh
+cache signal2.235 s, held25/5/1 thresholds5.063/23.881/111.043 s and
+normal5/1 23.569/109.723 s, the latter after peer exit. Warm retained all
+eight source URLs with zero decode/render. Guarded default native all four
+conditions observed partial threshold candidates (7.410–7.484,
+4.292–4.351, 3.478–3.541 and 3.375–3.430 s); incomplete initial
+attachment and recreated replay services. Persistent config hashes matched,
+fixture stopped16:06:35.761. Drones II exclusive repeat/native follows.
+Thirty-three full initial station blocks completed, remaining25.
+
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each

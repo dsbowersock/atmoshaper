@@ -78,14 +78,54 @@ observed across all 32 supported native conditions including targeted repeats.
 The report retains incomplete continuous capture, native onset distributions,
 physical/device and remaining listening dispositions as open acceptance items.
 Peace preparation and Observable Streams decode demand are candidates for the
-later catalog ranking. Four other cohort branches (#277, #279, #280 and #281) are
-in progress. Thirty-six stations have individual 30-minute scheduled browser
-captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
-Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
-Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Documentary Films, Enough, Homage, Nakaii, Soundtrack and Spring Again.
-Paired render-frame discontinuities remain open even where listening excerpts
+later catalog ranking. The #279 piano, bells and mallets B engineering baseline
+is integrated at `006ed623` for all eight stations. The [cohort report](qa/2026-12-20-music-performance-279.md)
+records 320 reference startup attempts (289 strict short captures), eight
+scheduled half-hour holds, 88 cache/network observations and 33 default native
+attempts (20 candidate outputs, zero complete PCM startup captures). The owner
+reviewed 30 selected browser excerpts across all eight stations. Native
+listening, strict capture, complete onset and physical-device acceptance remain
+open. Substrate, Timbral Oscillations and Western Medicine are candidates for
+90-minute concurrent-workload tests because of repeat preparation costs and
+observed native failures. The #280 piano, bells and mallets A engineering
+baseline is integrated at `80661bf2` for all nine stations. The
+[cohort report](qa/music-performance-280/index.md) records 360 reference
+startup attempts (307 strictly complete short captures), nine scheduled
+half-hour holds and a separate Pinwheels recurrence, with all cache and five
+connection screens per station. All 36 default native conditions were attempted
+(20 observed output) and four larger-guest comparisons added 16 conditions
+(four observed output). All native startup captures remain incomplete.
+Independent readback verified both Pinwheels active zero-output tails
+(56,873,600 and 56,371,840 consecutive stereo frames), and both browser
+error receipts retain the invalid-note message. The owner reviewed 33
+selected current browser excerpts across all nine stations, with further
+listening, strict capture, native onset and physical-device acceptance open.
+Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
+candidates for later ranking and demanding-station testing. #277 resumed
+remaining serial matrices, #281 is paused after all station holds, #282 is
+completed all seven scheduled observations and will join the serialized matrix
+queue, #283 paused with all six holds
+and exact remaining matrices; #284 completed all six independent holds and
+will join the serialized station-matrix queue. #285 remains blocked until the
+remaining cohorts complete their baseline evidence dispositions. All 58 stations
+have individual 30-minute scheduled browser observations
+(including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
+Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
+Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
+Agua Ravine, Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1,
+Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis,
+Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
+Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
+Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Zed, Impact, Neuroplasticity and
+Didgeridoobeats, Eyes Closed, Awash, Moment, Otherness, Skyline, Ritual,
+Stratospheric, Townsend and Stream of Consciousness.
+The independent catalog receipt matched all 58 exact catalog IDs and the
+immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
+Fifty-seven stations reached a digital threshold and recorded at least 1,800
+seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
+full post-readiness observation. Thirty-three complete initial reference/native station
+matrix blocks are recorded so far; 25 station matrix blocks remain in the five
+unfinished cohorts. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
@@ -101,12 +141,24 @@ The exact-build repeat reproduced ~21m18s of exact zero output and the same
 error. The source-level hypothesis remains open until the cause is controlled.
 Above the Rain reported `ToneAudioBuffers has no buffer named: F5`; the fetched
 chorus assets omit both F5 and A5 while the generator selects those keys.
-The observed partial-layer failure hypothesis awaits a bounded repeat.
+A separate bounded repeat entered failed UI state at 8.069 seconds and
+produced exact zero PCM throughout its 302.222-second capture. The caught
+error detail was unavailable. The separate full reference also reproduced the
+uncaught F5 missing-buffer error in a successful cold start, alongside actual
+failed starts. The relationship between caught initial failures and missing
+keys remains open. Animalia Chordata
+entered playing readiness at 15.254 seconds but produced no measured signal
+through the initial 120-second onset observation. All captured PCM was exact
+zero and peak sampled browser RSS was 8.152 GB. The separate 1,800-second
+post-readiness observation also yielded exact-zero PCM, independently verified
+across all 643,829,760 raw bytes. The source-supported whale
+offset/scheduling hypothesis remains open.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
-Timbral Oscillations, Transmission, Uun, Western Medicine, Agua Ravine, Buttafingers and
-Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
+Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II and Otherness. Western Medicine first signal
+took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
 812,701,916/812,701,912 bytes, including warm despite all sample memory hits.
@@ -116,18 +168,25 @@ seconds summed render duration. Western Medicine default native connected and
 verified downloaded cold/replay attempts all failed before first signal with
 60-second watchdog-consistent errors. The downloaded replay primer also had
 a directly recorded sandboxed renderer low-memory kill after the error.
-A guarded larger-memory comparison remains pending. The measured cohort branches contain their individual raw
-receipts and source/delivery inventories. Agua Ravine
+A guarded transient 4 GiB comparison also failed in connected cold, verified
+saved cold and saved replay priming, with the same watchdog-consistent timing.
+The persistent fixture config matched before and after. Yesterday observed
+output on all four native default paths, with late signal capture and service
+recreation preventing full startup certification. The measured cohort branches
+contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A separately guarded
-4 GiB emulator comparison produced connected, verified saved cold and saved
-replay output without renderer kills; candidate first-output timing still took
-roughly 28–33 seconds and the PCM completeness limits remain. The original constrained guest
-profile and immutable build are preserved. Buttafingers reproduced renderer
-closure before readiness or first signal in four default and four 4 GiB native
-paths, including a verified saved package. Chromium renderer crash and process
-death receipts are retained; the underlying cause remains open. Substrate's constrained guest also
+4 GiB emulator comparison produced output on all four connected and verified
+saved conditions without an explicit renderer kill; candidate first-output
+timing still took roughly 28–37 seconds and PCM completeness limits remain.
+Connected warm priming reproduced an explicit guest renderer low-memory kill
+on the constrained profile. The original constrained guest profile and
+immutable build are preserved. Buttafingers, Remembering and Return to Form
+each reproduced renderer/target closure in all four default and four larger
+guest native paths, including verified saved packages. Chromium renderer crash
+and process-death receipts are retained and the underlying cause remains open.
+Substrate's constrained guest also
 reproduced renderer kills; its separately launched 4 GiB guest observed all four
 native paths, candidate onset still roughly 50 seconds with partial PCM and
 post-output renderer diagnostics. No shared or station optimization has begun.
