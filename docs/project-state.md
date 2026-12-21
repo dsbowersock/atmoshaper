@@ -78,11 +78,12 @@ The owner reported no audible problems in the selected Drone, Agua Ravine and
 Sevenths clips. Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, Sevenths, Agua Ravine, Splash and Substrate. The first three cohort branches
 contain their individual raw receipts and source/delivery inventories. Agua Ravine
-on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
+on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
+2560 MiB) reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A separately guarded
 4 GiB emulator comparison produced connected, verified saved cold and saved
 replay output without renderer kills; candidate first-output timing still took
-roughly 28–33 seconds and the PCM completeness limits remain. The 2 GiB device
+roughly 28–33 seconds and the PCM completeness limits remain. The original constrained guest
 profile and immutable build are preserved. No shared or station optimization has begun.
 Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)

@@ -33,6 +33,12 @@ hashes are recorded in [harness QA](qa/2026-12-20-music-performance-harness.md#d
 The synthetic known-sample result does not stand in for station listening.
 The Substrate 30-minute station capture also completed its scheduled hold,
 with paired render-coordinate flags and zero clipping or large-change flags.
+Subsequent guarded launch inspection reconciled the constrained emulator's
+`hw.ramSize=2G` configuration with its actual automatic launch adjustment to
+2560 MiB, confirmed by the historical Agua/Sevenths launcher logs. Original
+constrained Agua guest `MemTotal` was not measured. The explicit 4 GiB comparison
+measured 4,013,808 KiB. The cohort corrected its profile description without
+editing original receipts.
 
 ## 2026-12-20 — Music station performance review
 
