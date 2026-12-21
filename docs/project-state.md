@@ -90,13 +90,13 @@ open. Substrate, Timbral Oscillations and Western Medicine are candidates for
 observed native failures. #277 continues sustained baselines and #280 resumed
 its remaining serialized comparisons. #281 has recorded all six station holds
 and paused with exact remaining matrices and listening checklist; #282 began
-its independent sustained measurements. Thirty-nine stations have
+its independent sustained measurements. Forty stations have
 individual 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
 Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii, Soundtrack, Spring
-Again and Pulse-code Modulation.
+Again, Pulse-code Modulation and 420hz Gamma Waves for Big Brain.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -113,7 +113,10 @@ The exact-build repeat reproduced ~21m18s of exact zero output and the same
 error. The source-level hypothesis remains open until the cause is controlled.
 Above the Rain reported `ToneAudioBuffers has no buffer named: F5`; the fetched
 chorus assets omit both F5 and A5 while the generator selects those keys.
-The observed partial-layer failure hypothesis awaits a bounded repeat.
+A separate bounded repeat entered failed UI state at 8.069 seconds and
+produced exact zero PCM throughout its 302.222-second capture. The caught
+error detail was unavailable, so missing-key recurrence and causation remain
+open.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,

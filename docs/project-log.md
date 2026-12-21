@@ -599,6 +599,27 @@ pack 1,201,099 bytes verified, late attachment and recreated replay contexts
 retain incomplete startup equivalence and coverage. Exact default guest
 MemTotal 2,531,832 KiB; persistent config hash matched (`acc860ea`).
 
+Above the Rain bounded repeat closed ~08:43 UTC. The normal UI entered
+loading 36.7 ms after Play and failed at 8.0692 s. Readiness and first signal
+were null; the 300,000 ms readiness timeout was recorded. All 2,975 sampled
+windows (302.222 s) had exactly zero peak and max delta; 108,236,800 exact
+raw bytes. No uncaught page or probe error; the caught error detail is absent
+from this receipt. The earlier F5 exception and F5/A5 metadata gaps remain
+separate confirmed evidence; the startup failure is independently observed
+while causal attribution remains open. 16 decodes (60,046,688 bytes), 25
+renders (108,226,868 bytes/5.243 s summed).
+420hz Gamma Waves for Big Brain closed the fortieth scheduled station hold
+~08:44 UTC (`e57f62dc`), first threshold/readiness 7.488/6.241 s, 35 decodes
+allocating 338,920,456 bytes and zero offline renders. Wall 1,800.704 s;
+exact snapshot 639,708,160 bytes. No clipping, abrupt, browser or probe flags
+or wholly quiet active post-onset windows. Paired 1,536-frame flags retain
+strict incompleteness. SHA-verified capture and five excerpts archived.
+Expand/Collapse four default native conditions all produced actual candidate
+PCM (21.725–21.774, 12.342–12.389, 13.452–13.503 and 13.523–13.569 s), with
+verified 3,656,505-byte pack, late attachment and recreated replay services.
+Post-hold/Stop teardown crash diagnostics retained, with no observed active
+playback failure in those four attempts (`f3325689`).
+
 
 ## 2026-12-20 — Music station performance review
 
