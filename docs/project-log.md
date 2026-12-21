@@ -1647,6 +1647,19 @@ matrix blocks,13 remaining. Stream of Consciousness full heavy exclusive
 next with owner concern retained, then prospective scoped no-render
 Nakaii/Eyes Closed pair if fresh dual admission guards pass.
 
+Stream of Consciousness exclusive matrix admitted ~22:03 UTC. First
+actual cold/warm thresholds53.494/50.847 s; readiness52.368/49.712 s.
+Cold105 decodes and130 renders; warm104 memory hits, zero decodes or
+transfer, still129 offline renders and49.684 s activation. High measured
+preparation persists while owner-reported timbre concern remains separate.
+The #282 integrated receipt-only checkpoint `42064bbb` retained passing
+trusted review coverage. Hosted Android run50904649051 failed installed
+tools with emulator connection refused and HomeJourney test
+`legacyLinkAllowsLauncherEntryAndBackFromPreviousTools` with “Expected a
+scrollable app panel.” These are explicit observed failures on unchanged
+application source; both jobs were retried at the same head. No app
+fix or cause assumed from those initial results.
+
 
 ## 2026-12-20 — Music station performance review
 
