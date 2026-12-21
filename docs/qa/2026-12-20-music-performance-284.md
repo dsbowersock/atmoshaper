@@ -223,3 +223,58 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Preparation measured 39 offline render allocations totaling 324,749,404 bytes and 27.031 seconds summed render duration. The 36.696-second first threshold follows readiness by 1.372 seconds. All measured active windows included some above-threshold signal, with zero browser/probe errors; strict frame-coordinate coverage remains incomplete. The measured preparation cost supports inclusion among later ranking candidates while preserving the characteristic flute and guitar timing. #277 Above the Rain guarded native fixture launched around14:23 UTC and fully stopped14:29:59. #282 Beneath Waves web reference then began, with first pair stabilized by14:31:07. These workload transitions overlap the final part of the sustained hold and supplement the original profile.
 
+### Stream of Consciousness (`generative-fm-stream-of-consciousness`)
+
+Campaign `stream-of-consciousness-hold`, profile start `2026-12-21T14:37:11.254Z`, runner `02e4c312`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Beneath Waves serialized reference active after first pair stabilized14:31:07 UTC; #277 Above Rain native fixture stopped14:29:59 UTC. Both agents coordinated no native before this hold prep stabilizes, admission MemAvailable15,880,092 KiB; ordinary resident processes, maintenance ended09:33:15 UTC
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 62.439 / 61.313 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.958 / 1865.854 / 174.230 s |
+| Missing / overlapping frame coordinates | 7,040 / 7,040 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 104 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 9 / 0.000 / 0.000 / 61.255 / 0.025 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 134 / 104 / 26 / 4,866,149 / 3 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 294 / 216 / 26 / 18,818,619 / 17,634,375 / 1 |
+| Decode count / decoded allocation bytes / summed time | 105 / 155,961,768 / 2.634 s |
+| Offline render count / render allocation bytes / summed time | 130 / 771,978,508 / 48.320 s |
+| Observed browser CPU / renderer task seconds | 3398.510 / 649.337 s |
+| Peak / retained sampled browser-process RSS bytes | 5,465,096,192 / 1,498,173,440 |
+| Peak / retained sampled JS heap bytes | 92,466,980 / 67,765,588 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 659,706,880 / 659,706,880 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 660,208,640 bytes. Original SHA-256 `13f1170938c13970ebe0fd79fef01bbb415ab547a7dbcd89e8acb942d4f17d16`; decompressed SHA-256 `13f1170938c13970ebe0fd79fef01bbb415ab547a7dbcd89e8acb942d4f17d16`. Index covers 47 unnormalized excerpts and candidate events {'below-threshold-window': 614, 'capture-discontinuity': 58}.
+
+Below-threshold window starts by phase: pre-Play 9, opening 613, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-stream-of-consciousness-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (opening music, 9.66 s)
+- `context-0-041-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-045-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-046-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-047-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The actual first-signal latency of 62.439 seconds is a measured cold target miss, mostly during preparation (61.255 seconds activation). Observed 130 offline renders total 771,978,508 allocated bytes and 48.320 summed seconds; sampled peak browser-process RSS 5.465 GB. This supports later demanding-station prioritization. All measured active windows included some above-threshold signal. The pinned score's first brush-stir entry has a source-level duration concern: its index array entry zero is `snare-brush-stir-beach-rocks-percussion-one-shots-textures-1.opus.ogg`, with encoded length 10,601 bytes, matching two actual decode events of 283,184 bytes each, two Float32 channels (35,398 frames, about 0.803 seconds at 44.1 kHz, actual decode rate unavailable). These source lengths are consistent with observed equal-sized render allocations; the generic fallback defaults extra render length to zero and renders `buffer.duration + additionalRenderLength`. The score passes `stirBuffer.duration - 5` at start and subtracts 10–15 seconds for recurrence. The actual scheduled stir voice, Tone duration handling, and resulting behavior remain untraced. The full hold produced above-threshold activity without browser/probe errors, but that outcome cannot establish the stir voice's individual behavior or continuity. #282 Beneath Waves native fixture overlapped 14:46:19.979–14:50:25.443 UTC (admission and post-config receipt), after this station established actual music. Final browser closure was verified by15:08:58 UTC.
+
+## Sustained evidence verification and remaining baseline checklist
+
+Independent final readback `final-hold-audit/readback.json` verifies source provenance and station identity, normal 25 Mbps/30 ms configuration, at least 1,800 seconds after actual threshold and exact guarded snapshot counts for each of the six stations. Verified all six NAS directory references, 48 public metadata response SHA-256 receipts, original/compressed/decompressed SHA-256 chains (3,895,127,040 raw bytes, 3,528,889,951 compressed bytes), and 468 indexed unchanged-gain clip SHA hashes. Total observed scheduled wall playback after threshold is 10,804.742 seconds. Strict contiguous capture remains incomplete for all six, with paired coordinate flags preserved. Verification of the archive and source receipts establishes the sustained observation baseline, while human classification and strict quality acceptance are open. Closed receipt directories remain accessible from original links.
+
+The following per-station matrix remains pending at this checkpoint. A normal 20-cold/20-warm modern reference distribution, media cache, unprepared held-index connection screens at 25/5/1 Mbps, normal screens at 5/1 Mbps and the four guarded connected/downloaded native routes are required for each station. Preserve actual failed attempts, and use bounded additional measurements for variable or borderline results. Record actual sample requests/transfers, decode/render work, startup readiness and first signal separately, peak/retained resources and verified installed package size. Native warm contexts may be recreated and initial PCM may be incomplete; preserve these limitations.
+
+| Station | 30-minute observations | Reference/cached/connection | Android connected cold/replay and verified saved cold/replay | Owner shortlist and artifact disposition |
+| --- | --- | --- | --- | --- |
+| Otherness | Captured, strict incomplete | Pending | Pending | Pending |
+| Ritual | Captured, strict incomplete | Pending | Pending | Pending |
+| Skyline | Captured, strict incomplete | Pending | Pending | Pending |
+| Stratospheric | Captured, strict incomplete | Pending | Pending | Pending, six zero-output quiet passages require classification |
+| Stream of Consciousness | Captured, strict incomplete | Pending | Pending | Pending |
+| Townsend | Captured, strict incomplete | Pending | Pending | Pending |
+
+Current-source physical hardware/browser, listening, device interruption and lifecycle acceptance, exhaustive audio candidate classification and selected demanding 90-minute concurrent use tests remain open. Parent coordinates the serialized reference/native lock queue and acceptance. The owner asked to continue measuring until available for listening later. All preparation and source risks recorded here are current-output observations or specific source hypotheses for #285 ranking and eventual verified corrections; application/runtime optimizations and media mutations have not started.
