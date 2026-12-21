@@ -81,12 +81,13 @@ December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
-The owner reported no audible problems in selected excerpts for seventeen
-station holds, including Lemniscate, Observable Streams and Peace, listening
-through Dell laptop speakers. Oxalis 1, Transmission, Pinwheels and Uun listening
-are pending. Pinwheels produced ~21m30s of sustained below-threshold
-output at the end of its scheduled hold and a browser `No available buffers for
-note: NaN` error. Repeat and root cause evidence remain pending. Source-bound 20 cold/20 warm distributions recorded so far are
+The owner reported no audible problems in selected excerpts for nineteen
+station holds, including Lemniscate, Observable Streams, Peace, Oxalis 1 and
+Transmission, listening through Dell laptop speakers. Pinwheels and Uun listening
+are pending. Pinwheels produced ~21m30s of exact zero output at the end of its
+first scheduled hold and a browser `No available buffers for note: NaN` error.
+The exact-build repeat reproduced ~21m18s of exact zero output and the same
+error. The source-level hypothesis remains open until the cause is controlled. Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Agua Ravine, Buttafingers and
 Expand/Collapse. The first three cohort branches

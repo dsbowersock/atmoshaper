@@ -223,6 +223,24 @@ contributor to warm onset and must be retained. Pinwheels exact-build repeat
 spot checks show continued zero output through 974.22 seconds of capture, with
 the complete scheduled run still in progress.
 
+The owner reported no audible problems in the selected three Oxalis 1 and four
+Transmission excerpts on the Dell laptop speakers. These receipts are preserved
+at cohort commits `aa42ee66` and `a139a3cb`. Uun native default observed digital
+output in connected cold/replay and verified airplane-mode downloaded cold/replay,
+with approximate first-observed ranges 11.762–11.813, 3.734–3.785, 2.981–3.031
+and 3.047–3.096 seconds, respectively. The verified downloaded pack was 3,656,505
+bytes. Both replay documents were recreated and PCM remained incomplete.
+
+The independently scheduled 30-minute Pinwheels repeat closed ~03:43 UTC.
+Cold first signal 7.099 seconds, readiness 1.872 seconds. After 521.953060 s
+post-onset, 12,583 consecutive active quiet windows (56,371,840 frames,
+1,278.273 seconds) had peak and RMS exactly zero through Stop. The browser again
+reported `Error: No available buffers for note: NaN`, with no intervening user
+control and no probe errors; expected and available raw PCM were both 639,994,880
+bytes. The first run became silent at 510.609855 s post-onset. This establishes
+a repeatable sustained output failure; the hypothesized module-scope octave array
+mutation still requires causal verification after baseline completion.
+
 
 ## 2026-12-20 — Music station performance review
 
