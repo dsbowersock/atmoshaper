@@ -90,12 +90,12 @@ open. Substrate, Timbral Oscillations and Western Medicine are candidates for
 observed native failures. #277 continues sustained baselines and #280 resumed
 its remaining serialized comparisons. #281 has recorded all six station holds
 and paused with exact remaining matrices and listening checklist; #282 began
-its independent sustained measurements. Thirty-eight stations have
+its independent sustained measurements. Thirty-nine stations have
 individual 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
-Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Documentary Films, Drones, Enough, Homage, Nakaii, Soundtrack, Spring
+Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii, Soundtrack, Spring
 Again and Pulse-code Modulation.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
@@ -118,7 +118,8 @@ Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers and Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
+Buttafingers, Expand/Collapse and Little Bells. Western Medicine first signal
+took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
 812,701,916/812,701,912 bytes, including warm despite all sample memory hits.

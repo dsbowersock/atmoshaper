@@ -585,6 +585,20 @@ Warm sample cache reuse is established; the pinned score schedules 20- and
 clock/schedule investigation. Preserve musical timing and do not conflate
 readiness with first music. Full cached-media and network screens continue.
 
+Drones II completed the thirty-ninth scheduled station hold ~08:36 UTC
+(`42ccca19`), signal/readiness 2.435/1.283 s, 12 decodes allocating 46,109,912
+bytes and no offline renders. Wall 1,800.128 s, exact snapshot 638,417,920
+bytes; zero active quiet, clip, abrupt, browser or probe errors. Paired 896
+coordinate frames retain strict incompleteness despite 350.884 contiguous
+seconds. Four indexed excerpts and SHA-verified raw archived. All seven
+#277 initial holds are now recorded; bounded Above the Rain recurrence
+diagnostic follows, then rotation to #283. Little Bells completed all four
+native conditions with actual candidate PCM (connected cold 5.504–5.556 s,
+replay 4.005–4.052 s, saved cold 3.170–3.221 s, saved replay 2.925–2.977 s);
+pack 1,201,099 bytes verified, late attachment and recreated replay contexts
+retain incomplete startup equivalence and coverage. Exact default guest
+MemTotal 2,531,832 KiB; persistent config hash matched (`acc860ea`).
+
 
 ## 2026-12-20 — Music station performance review
 
