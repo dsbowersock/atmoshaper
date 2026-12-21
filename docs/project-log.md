@@ -781,6 +781,15 @@ while pinned score randomly selects offset `rng()^3*120` and duration
 and causal voice trace are unavailable; first-signal miss remains measured
 regardless. SHA-verified capture and selected clips archived. Awash next.
 
+Return to Form completed its 20 cold/20 warm reference starts ~10:56 UTC,
+all thresholds observed and 17/20 cold, 20/20 warm strictly complete short
+captures. Cold p50/p95 threshold 22.067/23.274 s, warm 20.055/20.739 s;
+readiness cold 21.877/23.105 s, warm 19.871/20.559 s. Every warm run retains
+all 23 source URLs yet median offline render count 16 (102.74 MiB) and
+15.104 s aggregate render. #280 has now observed all nine station startup
+distributions; final cache/network/native paths and bounded comparators
+remain in progress.
+
 
 ## 2026-12-20 — Music station performance review
 
