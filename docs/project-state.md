@@ -71,18 +71,20 @@ work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Thirteen stations have individual
+results. #278, #279 and #280 are in progress. Fifteen stations have individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Eno Machine, Sevenths, Splash, Substrate, Agua Ravine, Buttafingers,
-Expand/Collapse, Little Bells and No Refrain. Paired render-frame discontinuities
+Eno Machine, Lemniscate, Sevenths, Splash, Substrate, Timbral Oscillations, Agua Ravine,
+Buttafingers, Expand/Collapse, Little Bells and No Refrain. Paired render-frame discontinuities
 remain open even where listening excerpts have no reported audible problems. A
 December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
-The owner reported no audible problems in the selected Drone, Agua Ravine,
-Sevenths, aisatsana, At Sunrise and Day/Dream clips. Source-bound 20 cold/20 warm distributions recorded so far are
-Drone, Sevenths, Agua Ravine, Splash and Substrate. The first three cohort branches
+The owner reported no audible problems in the selected excerpts for the first
+fourteen station holds, listening through Dell laptop speakers. Lemniscate
+listening is pending. Source-bound 20 cold/20 warm distributions recorded so far are
+Drone, aisatsana, Sevenths, Splash, Substrate, Timbral Oscillations, Agua Ravine
+and Buttafingers. The first three cohort branches
 contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
