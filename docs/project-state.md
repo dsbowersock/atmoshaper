@@ -79,12 +79,12 @@ The report retains incomplete continuous capture, native onset distributions,
 physical/device and remaining listening dispositions as open acceptance items.
 Peace preparation and Observable Streams decode demand are candidates for the
 later catalog ranking. Four other cohort branches (#277, #279, #280 and #281) are
-in progress. Thirty-three stations have individual 30-minute scheduled browser
+in progress. Thirty-four stations have individual 30-minute scheduled browser
 captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
-Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Enough, Homage and Nakaii.
+Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Enough, Homage, Nakaii and Soundtrack.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -109,7 +109,10 @@ Timbral Oscillations, Transmission, Uun, Western Medicine, Agua Ravine, Buttafin
 Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
-812,701,916/812,701,912 bytes, including warm despite all sample memory hits. The measured cohort branches contain their individual raw
+812,701,916/812,701,912 bytes, including warm despite all sample memory hits.
+Soundtrack took 130.000 seconds to produce first signal in its sustained run,
+with 46 offline renders, 744,451,020 cumulative allocated bytes and 117.344
+seconds summed render duration. The measured cohort branches contain their individual raw
 receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills

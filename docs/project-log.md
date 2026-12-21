@@ -477,6 +477,17 @@ active windows, clipping, abrupt, browser or probe errors; paired 8,576-frame
 coordinate flags retain incomplete strict capture. SHA-verified raw/shortlist
 retained. Documentary Films is next with guarded host admission.
 
+Soundtrack closed the thirty-fourth scheduled hold ~07:08 UTC (`2064b729`).
+Measured first threshold/readiness 130.000/128.827 s, activation 128.777 s.
+46 offline renders allocated 744,451,020 bytes with 117.344 s summed render
+duration; 20 decode calls allocated 52,114,160 bytes, peak sampled browser
+RSS 4,445,245,440 bytes. Wall 1,800.560 s; exact guarded PCM snapshot
+683,468,800 bytes. Zero clipping, large-change, browser or probe errors and
+zero wholly below-threshold active post-onset windows. Paired 3,968-frame
+coordinate flags retain strict capture incompleteness. SHA-verified raw and
+five-excerpt shortlist archived. The exceptionally high preparation cost is
+a measured ranking candidate. Spring Again is next with guarded headroom.
+
 
 ## 2026-12-20 — Music station performance review
 
