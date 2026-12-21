@@ -167,6 +167,16 @@ activation. Cache and controlled network screens are recorded in `2967882a`.
 Existing published rendered delivery is preserved. Native Eno Machine and
 Lemniscate measurement, Uun and Pinwheels sustained holds now continue.
 
+Pinwheels completed the nineteenth scheduled station hold at ~02:47 UTC.
+Initial digital threshold 6.496 s/readiness 2.300 s was followed by a sustained
+signal loss at 510.61 s after onset: 1,289.65 s (about 21m30s) below threshold
+through the final Stop, 12,695 active quiet windows, and browser error `No
+available buffers for note: NaN`. There was no intervening Stop. This is a
+measured defect candidate distinct from ordinary opening rests, with exact raw
+bytes and guard receipt. Repeat reproduction, root cause and listener review
+remain open. Preserve the original data; do not change the station until the
+full baseline and frozen priority assignment. Other cohorts continue.
+
 
 ## 2026-12-20 — Music station performance review
 
