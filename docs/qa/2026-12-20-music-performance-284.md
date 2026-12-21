@@ -105,3 +105,42 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Startup measured 19 offline renders despite the package selecting only three ordinary percussion recordings and three violin-note keys for preparation. All 78 published Opus URLs were requested, so source selection alone does not bound transferred or decoded work. The first threshold follows readiness by 0.856 seconds. There were no wholly below-threshold active windows or browser/probe errors. High paired coordinate counts remain incomplete capture evidence. The largest coordinate event lies in the opening clip, `context-0-003-below-threshold-window-end+capture-discontinuity.wav`, before the first signal. The separate active candidate `context-0-004-capture-discontinuity.wav` (6.10 s) is also selected for listening. The pinned percussion source tracking concern requires explicit repeated lifecycle/resource testing. #277 A Viable System's native fixture ran during the latter part of this hold and stopped at 12:56:46 UTC; #282 Gamma serialized reference began around 12:57 UTC. These overlap timings are separate from the immutable admission profile.
 
+### Ritual (`generative-fm-ritual`)
+
+Campaign `ritual-hold`, profile start `2026-12-21T13:00:51.507Z`, runner `92865330`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Gamma serialized web reference underway and first pair stabilized; #277 A Viable System synthetic fixture stopped at 12:56:46 UTC; admission MemAvailable 16,545,680 KiB, ordinary resident processes, storage maintenance ended 09:33:15 UTC; no native fixture at admission
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 22.547 / 21.295 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.598 / 1826.438 / 2.106 s |
+| Missing / overlapping frame coordinates | 18,816 / 18,816 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 25 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 21.255 / 0.013 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 55 / 25 / 24 / 2,688,279 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 215 / 137 / 24 / 16,629,017 / 15,444,771 / 1 |
+| Decode count / decoded allocation bytes / summed time | 26 / 66,040,824 / 1.216 s |
+| Offline render count / render allocation bytes / summed time | 49 / 279,363,652 / 15.990 s |
+| Observed browser CPU / renderer task seconds | 2969.560 / 634.630 s |
+| Peak / retained sampled browser-process RSS bytes | 3,478,810,624 / 1,260,064,768 |
+| Peak / retained sampled JS heap bytes | 54,691,740 / 49,765,020 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 645,550,080 / 645,550,080 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 646,051,840 bytes. Original SHA-256 `589ee2aad93304f91cce48a619dfe6cba2484c4cc17a38dd256a8b4f168b71d7`; decompressed SHA-256 `589ee2aad93304f91cce48a619dfe6cba2484c4cc17a38dd256a8b4f168b71d7`. Index covers 103 unnormalized excerpts and candidate events {'below-threshold-window': 222, 'capture-discontinuity': 152}.
+
+Below-threshold window starts by phase: pre-Play 17, opening 221, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-ritual-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (opening music, 8.23 s)
+- `context-0-068-capture-discontinuity.wav` (largest coordinate candidate, 13.92 s)
+- `context-0-101-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-102-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-103-representative-unflagged.wav` (representative music, 9.14 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Actual measured preparation included 49 offline renders and 15.990 summed render seconds with sampled peak browser RSS 3.479 GB. First detected signal follows readiness by about 1.252 seconds. No active window was wholly below threshold. The unoptimized score's percussion ownership concern remains for repeat switching and Stop/disposal testing. #282 Gamma native ran during the hold from approximately 13:20 until its verified 13:25:09 UTC fixture release. #277 A Viable System transient 4 GiB fixture launched immediately afterward and continued through the end of the Ritual hold. Host memory was reduced under that overlapping workload; launch of the next heavy station will wait until fixture release and a renewed guard. The original profile and measurements remain unchanged.
+
