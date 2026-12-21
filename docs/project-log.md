@@ -339,6 +339,23 @@ render time 4.047 s. The same fallback rendering recurred in all connection
 screens and fresh media-cache replay. This is measured baseline evidence for
 preparation cost, with no generator or application optimization started.
 
+Trees finished the ninth #278 full browser reference matrix with cold p50/p95
+1.549/1.941 s and warm 0.232/0.251 s, 20/20 cold within 3 s and 20/20 warm
+within 1 s. A five-pair bounded repeat retained comparable onset. The cohort
+then began its remaining guarded synthetic native paths. #277 and #281
+verified all existing public index/manifest retrievals and the four format
+note-name coverage sets; their seven and six stations respectively have no
+published rendered note keys in the fetched metadata.
+A Viable System closed the twenty-seventh distinct scheduled station capture
+~05:23 UTC (`abf1c4c3`). First threshold/readiness 50.928/49.725 s, activation
+49.692 s, 52 decode calls allocating 242,076,704 bytes and 42 offline renders
+allocating 220,525,500 bytes, 31.915 s summed render time. Peak sampled browser
+RSS 1.722 GB. Wall hold 1,800.176 s, exact guarded snapshot 654,868,480 bytes.
+Zero clipping, abrupt, browser or probe errors and zero active post-onset quiet
+windows. Paired 12,544-frame coordinate anomalies retain strict incompleteness.
+The five-excerpt shortlist and SHA-verified raw capture are preserved for
+listener review. Above the Rain is next.
+
 
 ## 2026-12-20 — Music station performance review
 
