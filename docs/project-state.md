@@ -71,13 +71,15 @@ work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. Five cohort branches are underway (#277–#281). Twenty-six stations have individual
+results. Five cohort branches are underway (#277–#281). Twenty-seven stations have
+individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels and
-Remembering and Return to Form.
-Paired render-frame discontinuities remain open even where listening excerpts have no reported audible problems. A
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
+Remembering, Return to Form and A Viable System.
+Paired render-frame discontinuities remain open even where listening excerpts
+have no reported audible problems. A
 December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
@@ -91,12 +93,13 @@ first scheduled hold and a browser `No available buffers for note: NaN` error.
 The exact-build repeat reproduced ~21m18s of exact zero output and the same
 error. The source-level hypothesis remains open until the cause is controlled.
 Source-bound 20 cold/20 warm distributions recorded so far are
-Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable Streams, Peace, Sevenths,
-Splash, Substrate,
+Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
+Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Agua Ravine, Buttafingers and
 Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
 sustained campaign, with 97 offline renders and 812,701,916 cumulative allocated
-render bytes. The first three measured cohort branches contain their individual raw receipts and source/delivery inventories. Agua Ravine
+render bytes. The measured cohort branches contain their individual raw
+receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A separately guarded
