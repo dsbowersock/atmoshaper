@@ -66,9 +66,9 @@ CodeRabbit rate-limited the final correction request against `a854cbf9` at
 resize QA failed on `30713e3a`; failed-lane retry is running.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Nine stations have individual
+results. #278, #279 and #280 are in progress. Ten stations have individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Sevenths, Splash, Agua Ravine, Buttafingers and Expand/Collapse. Paired render-frame discontinuities
+Sevenths, Splash, Substrate, Agua Ravine, Buttafingers and Expand/Collapse. Paired render-frame discontinuities
 remain open even where listening excerpts have no reported audible problems. A
 December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
