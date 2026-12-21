@@ -212,6 +212,17 @@ Timbral Oscillations native connected cold produced no signal, with a measured
 60-second watchdog; the underlying stall remains unresolved and no associated
 WebView low-memory-killer evidence was observed.
 
+The owner reported no audible issues in the three selected Lemniscate excerpts
+and no audible problems in the three Observable Streams and four Peace excerpts
+through the Dell laptop speakers. #278 recorded the scoped receipts at `219b2850`
+and `0668396d`, leaving strict coordinate coverage open. Uun finished its 20 cold
+and 20 warm start matrix (`896c4ca2`): cold p50/p95 3.034/3.280 seconds, warm
+1.157/1.164 seconds, warm playing readiness p95 103 ms, no offline renders in
+either condition. The authored one-second delayed note entry is a plausible
+contributor to warm onset and must be retained. Pinwheels exact-build repeat
+spot checks show continued zero output through 974.22 seconds of capture, with
+the complete scheduled run still in progress.
+
 
 ## 2026-12-20 — Music station performance review
 

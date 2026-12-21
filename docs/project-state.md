@@ -81,13 +81,15 @@ December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
-The owner reported no audible problems in the selected excerpts for the first
-fourteen station holds, listening through Dell laptop speakers. Lemniscate, Oxalis 1, Transmission, Observable Streams, Pinwheels, Uun and Peace
-listening are pending. Pinwheels produced ~21m30s of sustained below-threshold
+The owner reported no audible problems in selected excerpts for seventeen
+station holds, including Lemniscate, Observable Streams and Peace, listening
+through Dell laptop speakers. Oxalis 1, Transmission, Pinwheels and Uun listening
+are pending. Pinwheels produced ~21m30s of sustained below-threshold
 output at the end of its scheduled hold and a browser `No available buffers for
 note: NaN` error. Repeat and root cause evidence remain pending. Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Substrate,
-Timbral Oscillations, Transmission, Agua Ravine and Buttafingers. The first three cohort branches
+Timbral Oscillations, Transmission, Uun, Agua Ravine, Buttafingers and
+Expand/Collapse. The first three cohort branches
 contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
