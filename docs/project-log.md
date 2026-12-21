@@ -139,6 +139,44 @@ and target-closed error without explicit attributed guest LMK proof in the first
 connected attempt; additional condition evidence is in progress. Keep cause
 open until documented. Observable Streams begins its sustained hold.
 
+By 02:24 UTC the synthetic Substrate 4 GiB comparison (actual MemTotal
+4,013,804 kB) observed connected, replay, verified saved cold and saved replay
+PCM candidate onset near 49.7–50.6 seconds. All four observed output through UI
+Stop; initial/packet continuity was incomplete and connected post-output Chromium
+renderer crash diagnostics remain open. Both saved conditions retained the
+4,147,689-byte verified pack. There were no observed isolated-renderer low-memory
+killer records in the larger-profile scoped logs, with one background service
+kill; this is not sustained stability certification. The exact fixture pre/post
+config hash matched and restored persistent 2G. Buttafingers default native
+four-path block failed with target/page closure or warm-prime blockage, renderer
+process death observed but explicit guest LMK cause not established. The cohort
+archived original receipts and keeps the cause open. Pinwheels and Observable
+Streams scheduled holds and Transmission reference remain active or queued.
+
+Observable Streams completed the eighteenth station hold at 02:36 UTC. Actual
+first threshold 3.837 s/readiness 2.138 s; 30 unique rendered sample URLs
+(24 payload-prewarmed), 192,029,752 decoded bytes and zero offline rendering.
+Observed 1,800.152 seconds after onset, exact 638,668,800-byte snapshot and zero
+probe errors/clipping/large-delta flags. Paired 11,264-frame coordinate flags keep
+strict capture continuity incomplete. Quiet windows during active output were
+limited to the initial 3.133 seconds after threshold; candidate clips await
+listener review. Transmission's complete 20/20 reference observed cold/warm
+p95 2.586/1.187 s with 18/20 complete short holds in each condition. The warm
+trace showed 12 memory hits, zero decode/render observations, and near 17 ms
+activation. Cache and controlled network screens are recorded in `2967882a`.
+Existing published rendered delivery is preserved. Native Eno Machine and
+Lemniscate measurement, Uun and Pinwheels sustained holds now continue.
+
+Pinwheels completed the nineteenth scheduled station hold at ~02:47 UTC.
+Initial digital threshold 6.496 s/readiness 2.300 s was followed by a sustained
+signal loss at 510.61 s after onset: 1,289.65 s (about 21m30s) below threshold
+through the final Stop, 12,695 active quiet windows, and browser error `No
+available buffers for note: NaN`. There was no intervening Stop. This is a
+measured defect candidate distinct from ordinary opening rests, with exact raw
+bytes and guard receipt. Repeat reproduction, root cause and listener review
+remain open. Preserve the original data; do not change the station until the
+full baseline and frozen priority assignment. Other cohorts continue.
+
 
 ## 2026-12-20 — Music station performance review
 
