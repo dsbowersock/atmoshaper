@@ -503,6 +503,14 @@ Listening candidates under `generative-fm-drones-01-cold-listening/`:
 - `context-0-006-representative-unflagged.wav`, `context-0-007-representative-unflagged.wav`,
   and `context-0-008-representative-unflagged.wav` (12 s each)
 
+On December 21 UTC the owner listened through Dell laptop speakers to
+`context-0-001-below-threshold-window+capture-discontinuity.wav`,
+`context-0-004-capture-discontinuity.wav`, `context-0-007-representative-unflagged.wav`
+and `context-0-008-representative-unflagged.wav`. With listening directed
+to clicks, pops, distortion and unusual abrupt changes, the response was
+“No issues heard.” Remaining candidate, quiet/continuity and physical
+output classification remains open.
+
 Disposition is the measured single cold threshold miss near three seconds,
 zero actual offline rendering, sustained wall duration observed, strict
 continuous capture and human listening still open. Complete the reference,
@@ -557,6 +565,15 @@ Listening candidates under `generative-fm-drones-2-01-cold-listening/`:
 - `context-0-002-capture-discontinuity.wav` (6.102 s, largest paired coordinate candidate)
 - `context-0-009-representative-unflagged.wav`, `context-0-010-representative-unflagged.wav`,
   and `context-0-011-representative-unflagged.wav` (12 seconds each)
+
+On December 21 UTC the owner listened through Dell laptop speakers to
+`context-0-001-below-threshold-window.wav`, `context-0-002-capture-discontinuity.wav`,
+`context-0-009-representative-unflagged.wav` and `context-0-010-representative-unflagged.wav`.
+With listening directed to clicks, pops, distortion and unusual abrupt
+changes, the response was “No issues heard.” Remaining candidate,
+quiet/continuity and physical output classification remains open.
+All seven stations now have favorable receipts for their specifically
+selected opening/coordinate and representative clips.
 
 Disposition is a measured light source-buffer preparation path, scheduled
 wall duration observed with incomplete strict frame evidence, human
