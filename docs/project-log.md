@@ -908,6 +908,21 @@ station-hold cohort, began in its fresh isolated worktree. Draft checkpoint
 catalog documentation was pushed to PR #300. Current-head review was
 requested, with no new application code.
 
+Zed closed the fifty-second scheduled station observation ~12:08 UTC
+(`dab7b838`). First signal/readiness 5.079/4.536 s, activation 4.477 s,
+20 decodes allocating 225,692,312 bytes, zero offline renders on actual
+published rendered groups, peak sampled RSS 1.331 GB. Wall 1,800.505 s,
+exact 639,313,920-byte PCM snapshot; zero clipping, abrupt, browser or
+probe errors. 65 active low-level windows across eight groups (6.603 s
+total, each nonzero), longest 2.235 s; listening/classification open.
+Paired 3,328-frame coordinate flags retain strict incompleteness. SHA-verified
+audio and excerpts retained. #282 completed seven scheduled observations
+including verified Animalia 30-minute no-signal failure and enters the
+serialized station-matrix queue. #284 holds are now the final six scheduled
+station observations. A Viable System started its first reference pairs
+with measured cold/warm threshold 41.918/40.732 s and repeated 42/40 offline
+renders despite warm all 51 source-memory hits and no new decodes.
+
 
 ## 2026-12-20 — Music station performance review
 

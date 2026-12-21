@@ -103,10 +103,11 @@ listening, strict capture, native onset and physical-device acceptance open.
 Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
 candidates for later ranking and demanding-station testing. #277 resumed
 remaining serial matrices, #281 is paused after all station holds, #282 is
-finishing its final sustained observation, #283 paused with all six holds
+completed all seven scheduled observations and will join the serialized matrix
+queue, #283 paused with all six holds
 and exact remaining matrices, and #284 began its six independent holds.
 #285 remains blocked until the remaining cohorts have completed their
-baseline disposition. Fifty-one stations have individual 30-minute scheduled
+baseline disposition. Fifty-two stations have individual 30-minute scheduled
 browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
@@ -115,7 +116,7 @@ Agua Ravine, Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1,
 Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis,
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
 Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
-Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Impact, Neuroplasticity and
+Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Zed, Impact, Neuroplasticity and
 Didgeridoobeats, Eyes Closed, Awash and Moment.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
