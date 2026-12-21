@@ -17,7 +17,7 @@ Each pinned individual generator is version `5.2.0` (collection `5.2.2`). The su
 | [`generative-fm-no-refrain`](no-refrain.md) | `no-refrain__vsco2-piano-mf` / `vsco2-piano-mf` | Rendered piano | Prerender 5-second reverb and scheduled multi-part piano phrases. |
 | [`generative-fm-oxalis-1`](oxalis-1.md) | `oxalis-1__vsco2-piano-mf` / `vsco2-piano-mf`, `oxalis-1__vsco2-glock` / `vsco2-glock` | Both source groups | Shared Oxalis generator, fixed five notes, one initial piano attack and per-note random schedules with occasional glock attacks. |
 | [`generative-fm-pinwheels`](pinwheels.md) | `vsco2-piano-mf` | Source piano | Direct sampler; accelerating and decelerating note trains with random initial 2–5-second delay and one-second note offset. |
-| `generative-fm-remembering` | `remembering__vsco2-piano-mf` / `vsco2-piano-mf` | Source piano | Prerenderable piano with randomized repeating phrases and variable note spacing. |
+| [`generative-fm-remembering`](remembering.md) | `remembering__vsco2-piano-mf` / `vsco2-piano-mf` | Source piano | Prerenderable piano with randomized repeating phrases and variable note spacing. |
 | `generative-fm-return-to-form` | `return-to-form__vsco2-piano-mf` / `vsco2-piano-mf` | Source piano | Prerenderable piano, repeated timed patterns and feedback delay. |
 
 These scheduling observations identify possible sources of intentional musical pauses and transients. Specific captured events remain open until assessed against listening and the corresponding source/control context.
