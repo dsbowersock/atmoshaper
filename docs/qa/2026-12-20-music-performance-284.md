@@ -184,3 +184,42 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Preparation measured 67 offline renders totaling 580,967,652 allocated bytes, 30.231 cumulative render seconds and sampled peak browser-process RSS 6.077 GB. This warrants a demanding-station candidate for the later ranking, with memory caution on constrained devices. The six below-threshold active groups all had zero peak and RMS; their file-order durations were 6.095, 2.946, 1.016, 1.016, 1.016 and 0.406 seconds. The longest is at 1,513.735 seconds after first detected signal. The score's randomized 30–90-second recurrence and varying playback probabilities are compatible with sparse intentional spacing, but exact interval disposition requires source timing and listening. The retained capture is strictly incomplete. #277 Above the Rain serialized reference began after Stratospheric's startup stabilized at approximately 13:34:38 UTC (host memory recovered to 14,226,960 KiB); the overlap is recorded separately from launch profile.
 
+### Townsend (`generative-fm-townsend`)
+
+Campaign `townsend-hold`, profile start `2026-12-21T14:05:09.724Z`, runner `a423c6df`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 Above the Rain serialized web cache/network matrix active, #282 Gamma completed and waiting station allocation. No native fixture at admission; admission MemAvailable15,290,376 KiB; ordinary resident processes, maintenance ended09:33:15 UTC
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 36.696 / 35.323 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.898 / 1841.676 / 3.964 s |
+| Missing / overlapping frame coordinates | 13,952 / 13,952 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 35 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 35.276 / 0.016 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 65 / 35 / 26 / 7,324,251 / 4 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 250 / 147 / 26 / 21,279,189 / 20,092,330 / 1 |
+| Decode count / decoded allocation bytes / summed time | 36 / 190,609,264 / 2.951 s |
+| Offline render count / render allocation bytes / summed time | 39 / 324,749,404 / 27.031 s |
+| Observed browser CPU / renderer task seconds | 2974.850 / 626.510 s |
+| Peak / retained sampled browser-process RSS bytes | 3,001,004,032 / 1,549,180,928 |
+| Peak / retained sampled JS heap bytes | 54,321,272 / 30,872,952 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 650,890,240 / 650,890,240 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 651,535,360 bytes. Original SHA-256 `85b8727c48c89e8b5144b150823d778fb350230853aae4a0313362a4395a72d4`; decompressed SHA-256 `85b8727c48c89e8b5144b150823d778fb350230853aae4a0313362a4395a72d4`. Index covers 78 unnormalized excerpts and candidate events {'below-threshold-window': 361, 'capture-discontinuity': 108}.
+
+Below-threshold window starts by phase: pre-Play 24, opening 360, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-townsend-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (opening music, 10.17 s)
+- `context-0-007-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-076-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-077-representative-unflagged.wav` (representative music, 10.77 s)
+- `context-0-078-representative-unflagged.wav` (representative music, 9.04 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Preparation measured 39 offline render allocations totaling 324,749,404 bytes and 27.031 seconds summed render duration. The 36.696-second first threshold follows readiness by 1.372 seconds. All measured active windows included some above-threshold signal, with zero browser/probe errors; strict frame-coordinate coverage remains incomplete. The measured preparation cost supports inclusion among later ranking candidates while preserving the characteristic flute and guitar timing. #277 Above the Rain guarded native fixture launched around14:23 UTC and fully stopped14:29:59. #282 Beneath Waves web reference then began, with first pair stabilized by14:31:07. These workload transitions overlap the final part of the sustained hold and supplement the original profile.
+
