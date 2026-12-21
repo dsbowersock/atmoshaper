@@ -117,7 +117,12 @@ chorus assets omit both F5 and A5 while the generator selects those keys.
 A separate bounded repeat entered failed UI state at 8.069 seconds and
 produced exact zero PCM throughout its 302.222-second capture. The caught
 error detail was unavailable, so missing-key recurrence and causation remain
-open.
+open. Animalia Chordata
+entered playing readiness at 15.254 seconds but produced no measured signal
+through the initial 120-second onset observation. All captured PCM was exact
+zero and peak sampled browser RSS was 8.152 GB. A separate 30-minute
+observation and the source-supported whale offset/scheduling hypothesis are
+in progress.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,

@@ -627,6 +627,18 @@ and native matrices and listening/physical/strict capture gates are explicitly
 documented. The newly eligible worker slot advanced #283 in a fresh isolated
 worktree, while #282 continued its holds and #280 advanced the serial queue.
 
+Animalia Chordata initial sustained campaign returned no-signal after readiness
+15.254 s and the configured 120 s first-signal observation. All 139.276 s
+captured had exact zero peak and sumSquares. No browser/probe errors;
+103 offline renders allocated 727,837,604 bytes, sampled peak aggregate
+browser RSS 8.152 GB. Pinned score starts a whale buffer at source offset
+3 s while actual source decoded whale durations are approximately 0.484–0.833 s.
+Its chosen rendered-buffer preparation and recurrence subtraction require
+causal verification. The separate full 1,800-second observation will retain
+any late output or documented silence; no app changes. #283 verified 48
+existing public sample index/manifest responses and cross-format identities
+and started Impact.
+
 
 ## 2026-12-20 — Music station performance review
 
