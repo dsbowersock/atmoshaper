@@ -181,3 +181,42 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 The concurrent workload note records #280 Oxalis 1 synthetic native activity observed at 09:34 UTC (host MemAvailable 10,645,648 KiB). Playback was active and nonzero at the sampled checkpoint; workload effects were not isolated.
 
+### Last Transit (`generative-fm-last-transit`)
+
+Campaign `last-transit-hold`, profile start `2026-12-21T09:52:53.662Z`, runner `43f63a8b`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #283 Didgeridoobeats sustained hold stabilized, #280 Pinwheels browser reference screens at admission; background homelab disk/network maintenance reported 08:58 UTC, stop time unreported; no native emulator observed at launch; MemAvailable 15710348 KiB
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 2.500 / 2.335 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.978 / 1805.410 / 302.051 s |
+| Missing / overlapping frame coordinates | 1,536 / 1,536 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 1 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 1 / 0.000 / 0.000 / 2.295 / 0.012 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 4 / 1 / 2 / 424,205 / 2 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 164 / 86 / 2 / 14,382,379 / 13,197,538 / 1 |
+| Decode count / decoded allocation bytes / summed time | 2 / 13,603,816 / 0.185 s |
+| Offline render count / render allocation bytes / summed time | 4 / 17,138,860 / 1.135 s |
+| Observed browser CPU / renderer task seconds | 2961.770 / 687.662 s |
+| Peak / retained sampled browser-process RSS bytes | 1,072,005,120 / 842,342,400 |
+| Peak / retained sampled JS heap bytes | 43,046,844 / 34,775,048 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 638,561,280 / 638,561,280 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 639,134,720 bytes. Original SHA-256 `2307c87f63b5b734981b94907b743fcb6e03c988ad0cba8d69c81b89e4c35ebd`; decompressed SHA-256 `2307c87f63b5b734981b94907b743fcb6e03c988ad0cba8d69c81b89e4c35ebd`. Index covers 16 unnormalized excerpts and candidate events {'below-threshold-window': 24, 'capture-discontinuity': 12}.
+
+Below-threshold window starts by phase: pre-Play 3, opening 23, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-last-transit-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 8.43 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-014-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-015-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-016-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Concurrent #280 activity transitioned to the Remembering reference by 10:06 UTC, when active raw playback remained nonzero and host MemAvailable was 14,690,140 KiB. Exact transition/impact not isolated.
+
