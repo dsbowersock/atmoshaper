@@ -264,3 +264,26 @@ All 20 cold and 20 warm starts reached digital threshold, with 18 and 17 complet
 The held station spans 1,800.953 s of post-threshold wall time and has 1,847.771 s total sampled output. Its guarded raw recorder reports no probe errors and matched the exact expected/available snapshot size of 653,757,440 bytes. The final raw file includes extra post-snapshot frames, and the full byte-for-byte SHA-verified archive retains those frames. Paired render coordinate candidates total 15,488 missing and 15,488 overlapping frames; the longest strict initial contiguous post-threshold interval is 37.040 s. There are no clipping or ≥0.25 adjacent-delta candidates. One post-Play below-threshold group contains 1,979,442 captured frames (44.885 s), largely attributable to the measured 43.757 s readiness delay followed by the authored 1 s note scheduling and linear attack. This is principally preparation latency; it deserves a startup optimization candidate rather than a musical-rest interpretation. Human listening remains pending for the 92 indexed original-gain clips.
 
 A separate two-minute known-PCM control from the #276 campaign on December 21 compared 5,289,327 consecutive captured active frames against its generated source with zero mismatches and zero maximum sample error, while the coordinate detector retained paired 256 missing and 256 overlapping active-region frame flags. The final 2,673 expected control frames were unobserved. The diagnostic establishes a coordinate false positive on the known control; the real Substrate/Sevenths/Splash discontinuity evidence and full continuous capture remain unresolved. Native evidence is pending.
+
+### Timbral Oscillations (`generative-fm-timbral-oscillations`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations; the attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset and do not certify continuous playback. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`timbral-oscillations-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 20 / 20 | 16.318 / 17.104 | 16.13 / 16.957 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 20 / 20 | 14.255 / 14.605 | 14.073 / 14.413 | 0 / 0 / 0 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 223 / 134 / 20 | 16.181 | 24 / 114.857 / 2776.2 | 16 / 69.852 / 10349.3 | 68.33 | 1234.941 / 1225.848 | 29.997 / 25.228 | 0 / 16029.1 / 72.7 |
+| 25 Mbps warm | 15 / 1 / 1 | 0 | 0 / — / — | 14 / 69.852 / 10384.8 | 47.81 | 1366.906 / 1306.59 | 30.336 / 22.287 | 0 / 14002.9 / 49.9 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 1664/1664, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 4736/4608, clipping/large-change windows 0/0.
+
+All 20 cold and 20 warm post-threshold five-second captures completed. None met the relevant cold three-second or warm one-second startup threshold. Cold median activation was 16.029 s and warm 14.003 s. Every cold attempt performed 16 offline renders (73,245,204 allocation bytes) and every warm attempt 14 renders (73,244,688 bytes), with median summed render intervals 10.349 and 10.385 s. All warm attempts reused 23 selected sample URLs in decoded memory and performed zero new decodes; repeat offline rendering dominates the warm delay. Sampled median peak RSS was 1,294,929,920 bytes cold and 1,433,305,088 bytes warm. Although all requested active five-second capture intervals met the harness criteria, the full per-attempt observation windows include 1,664 missing/1,664 overlapping coordinate frames across the cold receipts and 4,736 missing/4,608 overlapping frames across warm receipts. The known-PCM control diagnostic and full station listening remain relevant. Cache/network screens, extended hold and installed evidence are in progress.
