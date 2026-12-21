@@ -217,3 +217,55 @@ Original-gain listening shortlist (in `generative-fm-spring-again-01-cold-listen
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
+### Pulse-code Modulation (`generative-fm-pulse-code-modulation`)
+
+Campaign `pulse-code-modulation-hold`, profile start `2026-12-21T07:40:39.412Z`, runner `ff2645af`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; guarded admission MemAvailable 16,224,156 KiB at 07:40 UTC; #277 Drones established source-only hold and #279 Yesterday serialized browser reference, both coordinated; no emulator during expensive activation. Extended hold startup not isolated or serialized.
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 50.878 / 49.583 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.947 / 1853.663 / 303.937 s |
+| Missing / overlapping frame coordinates | 4,224 / 4,224 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 43 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 4 / 0.000 / 0.000 / 49.544 / 0.008 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 73 / 43 / 25 / 7,184,634 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 233 / 155 / 25 / 21,161,948 / 19,980,546 / 1 |
+| Decode count / decoded allocation bytes / summed time | 44 / 207,623,472 / 5.250 s |
+| Offline render count / render allocation bytes / summed time | 85 / 514,544,196 / 39.634 s |
+| Observed browser CPU / renderer task seconds | 3194.470 / 668.393 s |
+| Peak / retained sampled browser-process RSS bytes | 3,696,717,824 / 1,533,067,264 |
+| Peak / retained sampled JS heap bytes | 53,692,840 / 38,305,768 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 655,907,840 / 655,907,840 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 656,588,800 bytes. Original SHA-256 `6afefd1f9c5f17c6b9043041a2d84def9700d3d7afb4243b468a62d9430482d7`; decompressed SHA-256 `6afefd1f9c5f17c6b9043041a2d84def9700d3d7afb4243b468a62d9430482d7`. Index covers 34 unnormalized excerpts and candidate events {'below-threshold-window': 501, 'capture-discontinuity': 33}.
+
+Below-threshold window starts by phase: pre-Play 3, opening 500, active post-onset 0, post-Stop 1.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-pulse-code-modulation-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (opening music, 7.32 s)
+- `context-0-032-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-033-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-034-representative-unflagged.wav` (representative music, 8.84 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+## Remaining acceptance and resume checklist
+
+All six stations have one independently scheduled 1,800-second post-onset browser hold. The capture receipts and original-gain indexed listening excerpts are archived with SHA-256 lossless readback verification. The shared loopback build and APK provenance are immutable. This cohort is paused after sustained recording; #281 remains incomplete.
+
+| Station | Pending modern startup/cache/network campaign | Pending Android campaign | Pending listening / physical / continuity items | Baseline disposition candidate |
+| --- | --- | --- | --- | --- |
+| Enough | 20 cold + 20 warm; fresh cached-media; 25/5/1 Mbps separate unprepared and normal constrained screens | Connected cold/replay and verified saved airplane-mode cold/replay | Exact five selected excerpts, remaining indexed events, complete frame and physical/device path | Source-only 0 offline renders, 1.836 s first signal in one observed hold; preserve linear attack, measure repeatability and actual route. |
+| Homage | Same startup/cache/network matrix | Same four Android paths | Exact five excerpts, remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
+| Nakaii | Same startup/cache/network matrix | Same four Android paths | Exact five excerpts, remaining indexed events, coverage and physical paths | Source-only 0 offline renders, 4.455 s threshold and 3.324 s readiness; investigate delivery and expected authored timing. |
+| Soundtrack | Same matrix; use a documented extended readiness timeout and retain misses for heavy preparation; repeat variable outcomes | Same four Android paths, observe renderer failures and consider guarded larger guest if default failure warrants it | Exact five excerpts, remaining indexed events, coverage and physical paths | High-priority 90-minute concurrent test candidate: 130.000 s first signal, 128.777 s activation, 46 offline renders, 744 MB allocated render bytes, 4.445 GB peak sampled RSS. |
+| Spring Again | Same startup/cache/network matrix | Same four Android paths | Exact five excerpts, remaining indexed events, coverage and physical paths | 14.879 s threshold, 13 offline renders, 8.762 s summed render; evaluate prerender fallback and delivery. |
+| Pulse-code Modulation | Same matrix; extended startup/first-signal bounds, explicit host guard, repeat variable outcomes | Same four Android paths, guard fixture memory and record supported comparator if required | Selected opening/coordinate/representative excerpts, remaining indexed events, coverage and physical paths | 50.878 s threshold, 49.544 s activation, 85 offline renders, 514.5 MB allocation, and peak RSS 3.697 GB; high-priority preparation and concurrent-workload candidate. |
+
+All remaining browser reference campaigns acquire `/tmp/atmoshaper-music-reference.lock` one station block at a time. Use the same measured profile (25 Mbps/30 ms; 5 Mbps/75 ms; 1 Mbps/150 ms; Chromium, fresh cold/warm Stop/replay and actual media-cached page restart). The prepared local continuation script `/tmp/music-281-web-short.sh` uses the established harness and unique output directories. For the slower stations first-signal wait and startup limits are extended and explicitly retained in the profile; target misses remain misses, failures remain in the attempted-start denominator. Report nearest-rank p50/p95, counts, thresholds, readiness, page/selected media, cache, allocations, CPU and memory plus interpretation backed by actual signal and source timing. Run repeats with fresh receipt directories for unexpected failures and borderline measurements while accounting for the original attempts.
+
+Native work requires `/tmp/atmoshaper-music-native.lock` first then the reference lock, with exact disposable AVD identity and marker, guarded host MemAvailable and actual guest `MemTotal` evidence, immutable APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926` (proof `/tmp/atmoshaper-spec-275-276/output/android/music-performance-build-proof.json`). The local `/tmp/music-281-native.sh` establishes the guarded default procedure. Confirm authorization/headroom with the parent before any fixture launch or explicit 4 GiB comparator. Preserve failed/partial raw PCM, packet coordinate evidence, service session recreation evidence and native cache condition unavailability; verify actual downloaded payload and airplane mode. Do not treat candidate onset as complete measured onset when initial attachment or packet coverage is incomplete. Actual 90-minute concurrent stress must be coordinated in the catalog acceptance plan. Record unobserved physical Android current-source, older Android, iPhone Safari, desktop physical routes, lock/background/call/Bluetooth/headphone/network interruption paths and owner listening as open until verified. The six baseline dispositions remain pending completion of measurements and catalog ranking. No optimization, media write, or acceptance claim has been made.
