@@ -620,6 +620,13 @@ verified 3,656,505-byte pack, late attachment and recreated replay services.
 Post-hold/Stop teardown crash diagnostics retained, with no observed active
 playback failure in those four attempts (`f3325689`).
 
+#277 paused at clean `b599b6ad` with all seven scheduled holds, the five-minute
+failed Above the Rain repeat, 292 indexed clip hashes and 56 public metadata
+receipt hashes verified. All archive/readback hashes retained; remaining web
+and native matrices and listening/physical/strict capture gates are explicitly
+documented. The newly eligible worker slot advanced #283 in a fresh isolated
+worktree, while #282 continued its holds and #280 advanced the serial queue.
+
 
 ## 2026-12-20 — Music station performance review
 
