@@ -937,6 +937,16 @@ public index/manifest receipts with matching cross-format identities.
 repeat), 331 original gain clip hashes and source/build/raw snapshot receipt
 verification. Gamma Waves enters serialized matrix queue after #277.
 
+A Viable System 20 cold/20 warm reference completed ~12:29 UTC; all 40
+thresholds observed, 18 strictly complete short captures per condition.
+Cold first-signal p50/p95 43.096/47.601 s, warm 37.362/43.042 s, all target
+misses. Each cold attempt rendered 42 buffers allocating 220,525,500 bytes;
+each warm rendered 40 allocating 220,524,984 bytes with all 51 source-memory
+hits and zero new decodes. Cache and network profile screens followed. The
+local orchestration wrapper restarted after the completed reference due to
+a subsequent timeout-option edit while executing; all original attempt
+receipts were preserved and no reference attempt was rerun or omitted.
+
 
 ## 2026-12-20 — Music station performance review
 
