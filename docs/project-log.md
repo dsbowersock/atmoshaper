@@ -408,6 +408,25 @@ and Observable Streams for demanding longer sessions and catalog ranking.
 The merge contains cohort documentation only. #277, #279, #280 and #281
 remain in progress, and #285 remains blocked by the other baseline cohorts.
 
+Above the Rain completed the twenty-ninth distinct half-hour station hold at
+~05:55 UTC (cohort commit `ea1b27b7`). Signal/readiness 9.053/8.850 s, 25
+offline renders allocating 108,226,868 bytes and 4.890 s cumulative render
+duration. Wall hold 1,800.169 s with no clipping, abrupt or probe errors and
+no wholly below-threshold active windows. Paired 5,504-frame coordinate flags
+retain strict capture incompleteness. The genuine run recorded
+`Error: ToneAudioBuffers has no buffer named: F5`. All four fetched chorus
+note indexes for this station contained C5, C6, D5, E5 and G5. The pinned
+generator selects random A5/G5/F5/D5/E5 and invokes direct `chorus.get(note)`;
+the existing preparation helper copies available named keys. The hypothesis
+is that the missing F5 exception interrupts that scheduled layer, with other
+layers continuing. The error timestamp was unavailable from the page-error
+receipt. A bounded separate repeat follows the remaining station holds; no
+optimization or source media change has begun.
+Western Medicine reference began 05:43 UTC after #278 integration. First cold
+and warm thresholds measured 95.722/93.054 s, with 97/96 offline renders
+allocating 812,701,916/812,701,912 bytes despite warm source cache hits and no
+new decodes. Full distributions and network screens remain underway.
+
 
 ## 2026-12-20 — Music station performance review
 
