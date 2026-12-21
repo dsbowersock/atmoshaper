@@ -140,7 +140,7 @@ Original-gain zero-output clips (in `generative-fm-animalia-chordata-01-cold-lis
 
 These clips document exact zero output. Audible-artifact listening cannot pass for a silent station. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
-The concurrent workload receipt also records the root notification of homelab Docker archive exports and completed Clock evidence copies at approximately 08:58 UTC, involving disk/network I/O; the precise earlier start and end were not measured. The duplicate failure preceded this notification. No maintenance causation is established.
+The concurrent workload receipt records the root notification of homelab Docker archive exports and completed Clock evidence copies at approximately 08:58 UTC, involving disk/network I/O. The precise earlier start was not measured. The maintenance end was subsequently confirmed at 09:31:24 UTC for heavy I/O and 09:33:15 UTC for final lightweight checks (after this capture). The duplicate failure preceded the notification. No maintenance causation is established.
 
 ### Beneath Waves (`generative-fm-beneath-waves`)
 
@@ -179,7 +179,7 @@ Original-gain listening shortlist (in `generative-fm-beneath-waves-01-cold-liste
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
-The concurrent workload note records #280 Oxalis 1 synthetic native activity observed at 09:34 UTC (host MemAvailable 10,645,648 KiB). Playback was active and nonzero at the sampled checkpoint; workload effects were not isolated.
+The concurrent workload note records #280 Oxalis 1 synthetic native activity observed at 09:34 UTC (host MemAvailable 10,645,648 KiB). Playback was active and nonzero at the sampled checkpoint; workload effects were not isolated. Root later confirmed heavy maintenance I/O ended 09:31:24 UTC and final lightweight checks ended 09:33:15 UTC, during this hold. The original immutable profile retains the information known at launch.
 
 ### Last Transit (`generative-fm-last-transit`)
 
@@ -218,5 +218,5 @@ Original-gain listening shortlist (in `generative-fm-last-transit-01-cold-listen
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
-Concurrent #280 activity transitioned to the Remembering reference by 10:06 UTC, when active raw playback remained nonzero and host MemAvailable was 14,690,140 KiB. Exact transition/impact not isolated.
+Concurrent #280 activity transitioned to the Remembering reference by 10:06 UTC, when active raw playback remained nonzero and host MemAvailable was 14,690,140 KiB. Exact transition/impact not isolated. Root subsequently confirmed the background storage maintenance had completed before this hold (heavy I/O ended 09:31:24 UTC, final lightweight checks ended 09:33:15 UTC). The original profile records the earlier unknown stop time and remains unchanged.
 
