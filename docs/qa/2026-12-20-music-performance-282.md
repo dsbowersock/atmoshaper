@@ -32,6 +32,8 @@ The web profile uses the real instrumented Chromium 148.0.7778.96 Music journey,
 
 Current-source physical device/route/lifecycle acceptance is open. Previous S22 evidence applies to its earlier installed preview. Owner laptop listening is scoped to named original-gain excerpts and reported pops, clicks, distortion and abrupt changes. No application or media optimization or publication is part of the baseline campaign.
 
+For the installed baseline, a retained browser media-cache condition is unavailable. At proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`, `NativeAudioEngine.kt` routes intercepted media GETs to `MainActivity.download`, which returns `Cache-Control: no-store`. `scripts/music-performance/native.mjs` handles `cached-media` by recording that explicit limitation and returning without a playback attempt. The media-cached measurement is therefore provided on web for each station. The installed engineering matrix contains actual connected cold/replay and verified downloaded cold/replay attempts, with session recreation and capture limitations retained individually. No native cache playback observation is counted for this runtime.
+
 ## Per-station sustained results
 
 ### 420hz Gamma Waves for Big Brain (`generative-fm-420hz-gamma-waves-for-big-brain`)
