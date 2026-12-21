@@ -285,6 +285,22 @@ Paired 6,016-frame coordinate discrepancies retain incomplete strict coverage.
 The first-signal delay aligns with activation 89.650 s after Play. Larger sample
 preparation cost remains a baseline finding for comparative ranking.
 
+The hosted Android retry for the receipt checkpoint passed both jobs
+([run 50724643313](https://github.com/dsbowersock/atmoshaper/actions/runs/50724643313)).
+Lemniscate completed its 20 cold and 20 warm starts with all digital onsets
+observed (17 cold and 16 warm complete captures). Cold p50/p95 4.959/12.458 s,
+warm 3.118/8.678 s; readiness p95 2.238 s/99 ms. Its score uses independent
+random repeats and delayed probabilistic entries, which provide variability
+context while preserving measured target misses. All five eight-second
+connection screen holds completed.
+Remembering completed its half-hour hold at ~04:27 UTC (`0b85feee`), the
+twenty-fourth distinct station. Signal/readiness 15.724/15.531 s; activation
+15.495 s, 24 decode and 15 offline-render operations. Wall hold 1,800.64 s.
+643,148,800 exact available raw snapshot bytes; no clipping, abrupt-change,
+browser or probe errors, with zero active post-onset quiet windows. Paired
+9,472-frame coordinate discrepancies keep strict coverage incomplete. Its
+shortlist is retained for scoped listener feedback.
+
 
 ## 2026-12-20 — Music station performance review
 
