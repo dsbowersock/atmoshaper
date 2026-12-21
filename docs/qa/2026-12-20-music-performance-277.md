@@ -984,3 +984,31 @@ retry is authorized after the next cohort's full station block to capture
 whether the offline path can start under the same variable behavior. Original
 failures remain in their denominators, and larger-guest testing has no
 specific memory-pressure basis here. Current-source physical quality remains open.
+
+#### Above the Rain — bounded verified saved cold retry
+
+The separately authorized default-fixture retry after #282's Beneath Waves
+block retained its own `above-the-rain-saved-retry-native-downloaded-cold/`
+receipt. It used the unchanged approved APK and 2560 MiB runtime guest
+(MemTotal 2,531,832 KiB), verified the same saved 2,435,019-byte pack
+revision, restarted in airplane mode (airplane 1, Wi-Fi 0, mobile data 0),
+and attempted actual saved cold playback. The prior failed attempt remains
+preserved. This second saved cold run again failed before readiness or signal,
+with `page.evaluate: Target page, context or browser has been closed`. Actual
+MediaSession BUFFERING at 14:51:45.033 UTC changed to ERROR at 14:51:51.600 UTC,
+6.567 seconds later. The 309,192 captured 48 kHz stereo PCM frames had
+maximum observed sample peak 0.000061035, below the configured threshold;
+WebAudio probes remained at zero. Missing initial PCM coverage, no signal and
+short hold remain explicit. No packet gap candidate was observed in this
+partial sample. App PSS pre/peak 141,010/143,662 KiB, WebView pre/peak
+88,716/1,084,088 KiB, app/WebView peak sampled CPU 36%/100%. No attributed
+LMKD renderer kill or uncaught exact generator detail in the captured scoped
+logs. The actual early ERROR remains a separate finding from the prior
+browser F5 error recurrence. The original-gain partial WAV and clip index
+are preserved losslessly. The exact fixture stopped by 14:52:25 UTC and
+persistent config digest matched. This bounded retry did not produce
+observed offline playback. The same-profile saved-cold failure is reproducible
+across two actual attempts and the saved replay primer also failed. Above the
+Rain's attempted engineering baseline is now complete with these explicit
+failure dispositions, pending current-source physical and musical-quality
+evidence plus later causal trace and correction after the catalog ranking.
