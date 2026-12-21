@@ -35,7 +35,7 @@ All 64 public index and manifest requests (four formats each for eight stations)
 
 The four 23-note piano stations have matching group, note count and declared payload sizes. Byte-identity proof is still needed for deduplication. At Sunrise's eight rendered vibraphone assets and Trees' 13 rendered piano assets appear under their piece-specific group names. Observable Streams has 16 rendered piano, eight rendered violin and six rendered cor anglais assets, alongside 12 source piano, six source violin and six source cor anglais assets.
 
-Peace's requested rendered flute group is absent in all four live indexes. Its generator's `createPrerenderableSampler` requests the source flute and applies the authored ten-second reverb and nine-semitone downward pitch shift, with a five-second fade in/out. The declared source-only path suggests browser-time preparation work worth quantifying. Actual render timing, startup latency and resulting fidelity are pending the station campaign.
+Peace's requested rendered flute group is absent in all four live indexes. Its generator's `createPrerenderableSampler` requests the source flute and applies the authored ten-second reverb and nine-semitone downward pitch shift, with a five-second fade in/out. The declared source-only path suggests browser-time preparation work worth quantifying. The measured Peace campaign below quantifies that preparation, while rendered-asset fidelity comparison remains pending.
 
 ## Authored scheduling context
 
@@ -249,7 +249,7 @@ The modern startup matrix at `reference/` measured 20 independent cold starts an
 
 All timing observations detected threshold without left censoring. There were zero clipped samples or abrupt-change candidates, with paired 1,280/1,280 cold and 1,664/1,664 warm missing/overlapping capture frames. Two cold starts miss the two-second target, while all 20 meet the three-second threshold. Every warm start misses one second. The +1-second note source scheduling provides context for the usual ~1.24-second warm threshold.
 
-The separate `cached/` sequence's warm replay had a 9,526.698 ms first detected signal despite 92.8 ms observed readiness, 23 sample memory hits, 3.9 ms preparation, and complete five-second post-onset capture. This is an additional rare warm observation outside the 20-pair reference. The authored schedule normalizes initial note delays to zero before the earliest scheduled source attack. Without exact note/scheduler/RNG trace or original raw from this particular observation, the cause remains unexplained. A bounded raw repeat under a comparable UTC/time-of-day condition remains pending. The observed warm miss is preserved explicitly.
+The separate `cached/` sequence's warm replay had a 9,526.698 ms first detected signal despite 92.8 ms observed readiness, 23 sample memory hits, 3.9 ms preparation, and complete five-second post-onset capture. This is an additional rare warm observation outside the 20-pair reference. The authored schedule normalizes initial note delays to zero before the earliest scheduled source attack. Without exact note/scheduler/RNG trace or original raw from this particular observation, the cause remains unexplained. The observed warm miss is retained explicitly. The independent five-pair raw reference repeat below investigates the variability.
 
 | Resource metric (nearest-rank p50) | Cold | Warm |
 | --- | ---: | ---: |
@@ -273,7 +273,11 @@ Every reference cold receipt records 46 selected Opus audio rows across 23 uniqu
 | Normal prewarm, 5 Mbps / 75 ms | 9481.924 | 8312.6 | 46 / 23 / 23 | 3,668,528 | Complete |
 | Normal prewarm, 1 Mbps / 150 ms | 50141.792 | 48975.2 | 46 / 23 / 23 | 3,668,276 | Complete |
 
-All five screens had no probe errors and retained raw PCM. Each held run released one selected index request on Play and reported index prewarm false; HTTP cache is disabled by routing. Held 25/5 transferred about twice the ordinary selected encoded media, and three selected audio requests remained unfinished in held 1 Mbps capture. Both normal 5/1 prewarmed starts report 23 hits and one transfer per unique selected URL, but actual startup misses remain significant under constrained connections. Shared-source preparation and duplicate request coordination merit investigation while retaining the time-dependent musical behavior. The rare warm delay remains an open issue for targeted comparative measurement and physical output acceptance.
+All five screens had no probe errors and retained raw PCM. Each held run released one selected index request on Play and reported index prewarm false; HTTP cache is disabled by routing. Held 25/5 transferred about twice the ordinary selected encoded media, and three selected audio requests remained unfinished in held 1 Mbps capture. Both normal 5/1 prewarmed starts report 23 hits and one transfer per unique selected URL, but actual startup misses remain significant under constrained connections. Shared-source preparation and duplicate request coordination merit investigation while retaining the time-dependent musical behavior. The rare warm delay remains open despite a targeted repeat.
+
+The independent `repeat-clock/` five-pair real-media campaign ran December 21 from 05:28:54–05:30:57 UTC, clean runner `05077ade`, with process-local `TZ=America/St_Johns` in the Chromium measurement and its clock-verification children only. The same headless Chromium 148 configuration verified local time 01:58:54 at start and 02:00:57 at end (GMT−03:30, offset 210 minutes), retained in `clock-before.json` and `clock-after.json`. The original rare cached-sequence warm receipt came from a campaign started at 01:59:38 UTC on the UTC-local host. This repeat brackets that local pitch-clock neighborhood and keeps the absolute UTC recording clock and original reference unchanged. No system or fixture clocks were altered. The station's generator computes pitch continuously from local hour/minute/second; elapsed time and randomized schedule still vary independently between attempts.
+
+Cold first-signal p50/p95 was 1,736.345/1,876.978 ms, readiness p50/p95 537.9/680.5 ms, with 5/5 starts within two seconds. Warm first-signal p50/p95 was 1,224.862/1,238.853 ms, readiness 80.2/91.6 ms, with 0/5 starts within one second. Both have 5/5 signal observations and 4/5 complete captures. The 9.527-second rare warm observation did not recur. Each of the five shared-context Float32 recordings was losslessly compressed and verified against the original SHA-256 in both cold and warm original-gain excerpt indexes. This supports the ordinary roughly 1.2-second warm onset under comparable time-of-day, while the original unexpected delay and its cause remain unresolved.
 
 #### Installed Android screens
 
@@ -482,6 +486,28 @@ Every cold reference receipt records 54 selected audio rows across 30 unique ren
 
 Each held path released its one selected real index request on Play, with index/payload prewarm false. All screens requested 30 unique rendered samples, decoded 31 calls and completed eight seconds of actual digital capture with no probe errors and zero OfflineAudioContext work. Held 25/5 encoded transfer was about 11.7 MB compared with 6.37 MB ordinary prewarm, where HTTP cache shared the repeated sample requests. Held 1 Mbps selected requests included one unfinished row. Both 1 Mbps screens illustrate lengthy startup despite the stable observed post-onset capture. The measured high decoded allocation plus repeated requests support shared sample transfer/preparation and memory work as priorities, while actual rendered asset use and musical composition should be preserved. Further Android output, full waveform coverage and physical acceptance remain outstanding. Retention of the already-published rendered group is supported by the observed zero browser-time render calls; higher encoded payload and decode allocation warrant shared delivery/caching investigation without changing the musical character.
 
+#### Installed Android screens
+
+Observable Streams, Peace and Trees used one guarded API 36 / Android 16 synthetic fixture session from approximately 05:17–05:28 UTC December 21, clean runner `05077ade`, the proved unoptimized APK and WebView 133.0.6943.137. Configured AVD RAM was 2G, actual launch 2,560 MB, and measured guest MemTotal 2,531,832 KiB with four cores. The connected screens configured 25 Mbps/40 ms. Verified saved screens had airplane mode on with Wi-Fi and mobile data off. The lifecycle, proof and memory receipts are in `observable-streams-probe/native/`, and all conditions retain separate run and attempt JSON. The saved Opus pack verified 11,237,510 payload bytes, matching the published manifest.
+
+| Native condition | Readiness upper bound, ms | WebView probe first threshold, ms | Emulator PCM first threshold candidate, ms | PCM after threshold, s | First packet after Play, ms / timestamp gaps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Connected fresh cold | 13625.267 | 15680.429 | Unobserved | Unavailable | 930.446 / 0 |
+| Connected Stop/Play | 3046.107 | 5507.532 | Unobserved | Unavailable | 467.834 / 2 |
+| Verified downloaded cold restart | 2267.812 | 7824.135 | 12818.889–12871.461 | 0.548 | 385.883 / 5 |
+| Verified downloaded Stop/Play | 2134.475 | 4081.179 | 4338.351–4386.533 | 5.608 | 284.850 / 2 |
+
+Both connected observations reached ready and observed WebView probe threshold, but their entire emulator captures peaked at only 0.00006104, below the fixed 0.0001 threshold, so no emulator PCM onset was established. The connected warm prime had the same behavior. Both saved paths captured threshold candidates (peak 0.00054932) with insufficient initial packet coverage, and the saved cold hold remained short after the later PCM crossing. The warm saved prime also remained short after crossing. All four standard screens and both priming receipts reported zero clipped samples, incomplete packet bytes and stream errors. The largest adjacent difference was 0.00009155. Both replays recreated the service WebView, so same-context retention remains unestablished. The native complete onset distributions are null. Connected screens each observed 32 public resource entries, while saved screens observed zero. Native Java transfer/read/decode/render counters remain unavailable, and native cached-media is unavailable under the current no-store interception.
+
+| Native condition | App PSS pre / peak / retained, KiB | WebView PSS pre / peak / retained, KiB | App / WebView peak CPU, % |
+| --- | ---: | ---: | ---: |
+| Connected fresh cold | 75276 / 141831 / 152050 | unavailable / 334657 / unavailable | 112 / 36 |
+| Connected Stop/Play | 153423 / 157237 / 158297 | unavailable / 356931 / unavailable | 44 / 84 |
+| Verified downloaded cold restart | 146610 / 150231 / 144067 | 105932 / 339757 / 334194 | 40 / 108 |
+| Verified downloaded Stop/Play | 150328 / 150680 / 123329 | 345122 / 538101 / 329580 | 32 / 92 |
+
+The standard connected readiness misses and saved diagnostic brackets indicate materially delayed preparation or note onset. The WebView/attenuated emulator signal mismatch and short saved cold observation merit separate longer diagnostics. Original PCM and packet receipts and original-gain excerpt indexes preserve the no-threshold and candidate outputs. The prepared three-instrument web path is in actual use and does not perform browser-time offline renders.
+
 ### Peace — `generative-fm-peace`
 
 The 25 Mbps/30 ms cold 30-minute guarded hold at `generative-fm-peace/hold/` ran December 21 from 02:46–03:17 UTC with source-bound application, clean corrected runner `02b31cde` and overlapping Uun, Pinwheels and Expand/Collapse/native activities. The first-signal observation allowed 90 seconds after readiness, with a 240-second startup timeout for real source-only preparation. The measured first threshold was 6,986.700 ms, readiness 5,733.8 ms. Selected Opus preparation used index but no sample-payload prewarm, ten unique URLs in one batch, zero runtime memory hits or preparation wait, Tone start 0.2 ms, piece activation 5,689.9 ms, schedule 5.5 ms and preparation total 5,695.6 ms.
@@ -533,6 +559,27 @@ Each reference cold run shows 26 selected source-audio rows across ten unique UR
 
 All screens held or fetched actual source Opus, with no rendered sample URL, no capture probe errors, 11 decode calls and exactly 19 OfflineAudioContext renders (same 73,191,892 allocation bytes, 3,843.1–4,263.0 summed ms). Each held-index case released the chosen index request on actual Play, recording `usedPrewarm=false`. Both normal 5/1 screens used prewarm and repeated selected requests despite roughly one source payload transfer, so the measured network and preparation costs remain distinct. All five cold screens miss startup targets. The 30-minute sparse-flute passage artifact-focused owner listening is favorable for the exact reviewed excerpts; intended musical quiet versus audible silence and full frame/physical-device acceptance remain open.
 
+#### Installed Android screens
+
+Peace used the same guarded default fixture session as Observable Streams, with exact build, runner and configured/actual memory provenance above. The connected paths configured 25 Mbps/40 ms. Both saved screens verified the separate 1,159,568-byte Opus pack via Downloads and confirmed airplane mode on, Wi-Fi and mobile data off.
+
+| Native condition | Readiness upper bound, ms | WebView probe first threshold, ms | Emulator PCM first threshold candidate, ms | PCM after threshold, s | First packet after Play, ms / timestamp gaps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Connected fresh cold | 9475.586 | 10707.179 | 11819.584–11865.321 | 5.901 | 597.265 / 2 |
+| Connected Stop/Play | Unavailable (prime failed) | Unavailable | Unavailable | Unavailable | Unavailable |
+| Verified downloaded cold restart | 5163.938 | 6392.290 | 7047.561–7093.525 | 5.886 | 266.500 / 4 |
+| Verified downloaded Stop/Play | 5192.235 | 6420.930 | 7828.328–7872.678 | 5.660 | 250.544 / 2 |
+
+The connected warm prime failed with “Player did not report ready and non-silent output”; reported readiness was 6,683.016 ms and the small early emulator candidate at 568.520–601.137 ms (peak 0.00012207) preceded readiness. No non-silent station WebView probe was observed. The replay did not proceed. The early candidate remains diagnostic rather than evidence of station onset. The separate saved warm prime observed both probe and PCM candidates but only 0.100 seconds of PCM after threshold. The other three requested paths observed actual probe and PCM candidates, with late capture attachment and packet timestamp anomalies, zero clipping, incomplete packet bytes and stream errors, and attenuated emulator peak no greater than 0.00021363. The saved replay recreated the service WebView. Complete native onset distributions are null. The connected cold observed 12 public browser resource entries while both saved paths observed zero. Actual intercepted Java transfer/read/decode/render counters remain unavailable, as does native media caching under no-store.
+
+| Native condition | App PSS pre / peak / retained, KiB | WebView PSS pre / peak / retained, KiB | App / WebView peak CPU, % |
+| --- | ---: | ---: | ---: |
+| Connected fresh cold | 80999 / 149495 / 162725 | unavailable / 586966 / unavailable | 88 / 96 |
+| Verified downloaded cold restart | 146760 / 149212 / 146502 | 85031 / 644007 / 642254 | 24 / 96 |
+| Verified downloaded Stop/Play | 131072 / 137525 / 137052 | 629839 / 686276 / 680617 | 24 / 104 |
+
+The three candidate brackets miss their startup goals, despite saved playback removing selected public resources. Saved readiness remained about five seconds and sampled WebView PSS was substantial, consistent with substantial preparation costs. The native trace does not instrument offline render calls, so the repeated render work is directly quantified by the web baseline only. The native raw PCM, packet timing, failed prime and exact original-gain indexes are retained. The connected warm priming failure requires bounded repeat and investigation.
+
 ### Trees — `generative-fm-trees`
 
 The cold 25 Mbps/30 ms guarded hold at `generative-fm-trees/hold/` ran December 21 from 03:19–03:49 UTC, clean runner `c4d338a7`, proved application and overlapping native Timbral/Transmission, Pinwheels repeat, Uun reference and subsequent native activity. The first detected signal was 1,803.408 ms and observed readiness was 1,604.6 ms. Opus preparation used index prewarm without prior payload prewarm, 13 unique URLs in two batches (maximum 12), no runtime memory hits and zero preparation wait, Tone start 0.3 ms, activation 1,570.8 ms, schedule 5 ms and preparation total 1,576.1 ms. The one observed cold start met the two-second goal. The generator schedules immediate randomized chord attacks and 2–5-second chord spacing, with a randomized progression gap.
@@ -543,7 +590,7 @@ Of 104 below-threshold windows, 23 occurred before first signal, 79 occurred in 
 
 The browser recorded 188 page requests (112 media), 14 media cache hits, 16,074,407 total transferred bytes and 14,890,161 media bytes. Selected station audio network rows comprised 32 requests for 13 unique published rendered piano URLs, all rendered group, 14 cache hits and 2,095,830 selected encoded CDP bytes. Fourteen decode calls allocated 67,117,984 bytes with 1,311.7 summed elapsed decode milliseconds. Zero OfflineAudioContext renders were observed. This confirms the current prepared rendered asset path in actual use, with future delivery coordination relevant to repeated selected requests. Sampled peak/retained JS heap was 47,280,184/36,240,484 bytes and peak/retained sampled browser RSS 1,232,592,896/1,212,223,488 bytes. Observed browser CPU was 2,890.82 s, renderer tasks 646.67 s.
 
-The guarded receipt has 638,059,520 available/expected snapshot bytes and zero probe errors. The finalized stream contained 638,632,960 bytes, compressed losslessly and verified at decoded SHA-256 `faaff1e7c18a10a7b67d96e7849f369318538489f67518d22791cc7b519a7926`. The original-gain `hold/generative-fm-trees-01-cold-listening/index.json` indexes 75 coordinate-discontinuity groups, 25 quiet groups and three representative excerpts, in 73 clips overall. Suggested clicks/pops/distortion review covers `context-0-001-below-threshold-window.wav` (7.78 seconds, opening), `context-0-025-below-threshold-window.wav` (8.95 seconds, full longest active quiet group), `context-0-065-capture-discontinuity.wav` (14.03 seconds, maximum gap-window adjacent change) and `context-0-072-representative-unflagged.wav` (12 seconds). On December 21 the owner listened through Dell laptop speakers to the exact four listed excerpts (`001`, `025`, `065`, `072`), with explicit focus on clicks, pops, distortion and unusual abrupt changes, and reported no issues heard. This establishes a favorable audible-artifact disposition for those four samples; quiet/silence interpretation remains open. Native connected/saved observations and physical-device acceptance remain pending.
+The guarded receipt has 638,059,520 available/expected snapshot bytes and zero probe errors. The finalized stream contained 638,632,960 bytes, compressed losslessly and verified at decoded SHA-256 `faaff1e7c18a10a7b67d96e7849f369318538489f67518d22791cc7b519a7926`. The original-gain `hold/generative-fm-trees-01-cold-listening/index.json` indexes 75 coordinate-discontinuity groups, 25 quiet groups and three representative excerpts, in 73 clips overall. Suggested clicks/pops/distortion review covers `context-0-001-below-threshold-window.wav` (7.78 seconds, opening), `context-0-025-below-threshold-window.wav` (8.95 seconds, full longest active quiet group), `context-0-065-capture-discontinuity.wav` (14.03 seconds, maximum gap-window adjacent change) and `context-0-072-representative-unflagged.wav` (12 seconds). On December 21 the owner listened through Dell laptop speakers to the exact four listed excerpts (`001`, `025`, `065`, `072`), with explicit focus on clicks, pops, distortion and unusual abrupt changes, and reported no issues heard. This establishes a favorable audible-artifact disposition for those four samples; quiet/silence interpretation remains open. Native connected/saved observations follow below; physical-device acceptance remains open.
 
 #### Web startup reference and network screens
 
@@ -582,6 +629,28 @@ All cold reference attempts report 32 selected rendered-piano rows from 13 uniqu
 
 All screens had zero probe errors, 14 decode calls, no OfflineAudioContext render calls and all selected audio rows reached the rendered group. Each held-index case released its one selected index request on actual Play, with index/payload prewarm false. Normal screens recorded index prewarm true, repeated selected request rows and zero prior payload prewarm. The 5 Mbps normal capture indicates zero established contiguous signal coverage under the strict timestamp rule despite a detected onset and 8.170 seconds observed after onset. All constrained 5/1 screens miss startup targets. The measured rendered instrument path and immediate authored progression support retaining the modern web onset behavior, with shared repeated-request/slow-network challenges and full candidate/frame-coordinate/disposition still open.
 
+#### Installed Android screens
+
+Trees used the same guarded default fixture session as Observable Streams and Peace. Exact clean runner, build, API and configured/actual memory are recorded above. Both connected conditions configured 25 Mbps/40 ms, and both saved conditions verified the 5,745,471-byte Opus pack through Downloads and confirmed airplane mode on, Wi-Fi and mobile data off.
+
+| Native condition | Readiness upper bound, ms | WebView probe first threshold, ms | Emulator PCM first threshold candidate, ms | PCM after threshold, s | First packet after Play, ms / timestamp gaps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Connected fresh cold | 5350.786 | 5656.741 | 9785.072–9836.554 | 5.618 | 563.142 / 4 |
+| Connected Stop/Play | 1472.029 | 1677.292 | 1983.778–2030.014 | 5.635 | 351.788 / 2 |
+| Verified downloaded cold restart | 1264.949 | 1367.661 | 1764.929–1817.154 | 5.645 | 431.865 / 5 |
+| Verified downloaded Stop/Play | 1065.703 | 1270.216 | 1559.156–1605.072 | 5.662 | 261.704 / 4 |
+
+All four requested standard conditions observed actual WebView and emulator PCM thresholds. All remain incomplete due to late first packet and timestamp discontinuities. The separate saved warm prime observed a probe crossing, but its PCM maximum 0.00009155 did not meet the fixed emulator threshold. No clipped samples, incomplete packet bytes or stream errors were reported in the requested captures. Largest observed peak was 0.00042725 and maximum adjacent change 0.00009155. Both replays recreated the service WebView and complete native startup distributions remain null. Both connected paths observed 15 public browser resource entries and both saved paths zero. Native Java transfer/read/decode/render counters and no-store media caching remain unavailable.
+
+| Native condition | App PSS pre / peak / retained, KiB | WebView PSS pre / peak / retained, KiB | App / WebView peak CPU, % |
+| --- | ---: | ---: | ---: |
+| Connected fresh cold | 82299 / 153345 / 171559 | unavailable / 188888 / unavailable | 76 / 24 |
+| Connected Stop/Play | 172316 / 172316 / 173169 | unavailable / 188626 / unavailable | 44 / 4 |
+| Verified downloaded cold restart | 148062 / 150843 / 151698 | 92571 / 211557 / 211679 | 36 / 100 |
+| Verified downloaded Stop/Play | 151186 / 152186 / 151575 | 194786 / 278049 / 276931 | 28 / 100 |
+
+The saved cold candidate is within two seconds but cannot certify exact onset. The connected cold and both replay brackets miss corresponding startup goals. Trees' measured modern web rendered asset path supports retention, with native service reuse, network preparation, and physical-device acceptance still open. All requested-condition and priming PCM and packet logs were preserved losslessly with original-gain excerpt indexes. The shared Observable Streams, Peace and Trees fixture fully stopped December 21 at approximately 05:28 UTC. Persistent AVD configuration SHA-256 `822876c2c4c4619756f8b4f0b8d5a4864f62d504da05fb8b0ebecb41aecbb295` matched before and after, with lifecycle evidence in `observable-streams-probe/native/fixture-config.sha256`.
+
 All nine cohort stations now have completed wall-clock 30-minute hold attempts and retained source-bound raw waveform captures on the desktop Chromium reference profile. Every hold's strict frame-coordinate coverage remains incomplete with paired/mixed anomalies documented above. Scoped audible-artifact listening has been obtained for all nine stations; full detector-candidate, silence and physical playback disposition remains open. The remaining startup and native station measurements are tracked independently.
 
-The remaining station measurements, Android connected and saved playback receipts, and participant listening dispositions are pending.
+The standard web and Android condition attempts are now recorded for all supported stations. Bounded native diagnostics and final cohort disposition remain pending.
