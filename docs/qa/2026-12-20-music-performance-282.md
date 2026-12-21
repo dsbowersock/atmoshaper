@@ -584,3 +584,52 @@ Native measurement details.
   - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
 
 Last Transit actual MemTotal 2,531,836 KiB and launch RAM 2560 MiB. Guarded admission recorded 15,430,308 KiB host available at 15:29 UTC; no concurrent browser or emulator measurement. Both saved trials verified the 423,399-byte pack revision `4dc07c4b5c18214720d4409c27ab458aebab706c249fb6681f32420e4a47bc6b`, airplane 1/Wi-Fi 0/mobile data 0. All four trials captured candidate PCM; fresh had no packet gaps but the initial attachment still missed coverage. Both warm sessions recreated the service WebView. Recorded renderer crash lines were 9/8/8 ms after foreground service STOP (fresh/prime/replay); no captured explicit isolated-renderer LMK event or crash during the requested active observation. Six raw native streams including primers were independently compressed and checksum read back with 12 original-gain indexed excerpts. The downloaded-cold representative `last-transit-native-downloaded-cold/attempt-1-listening/context-0-002-representative-unflagged.wav` has original PCM peak 0.00064087; native route listening is pending. The exact synthetic fixture exited, both locks were independently free, and restored persistent configuration hash verified unchanged at 15:33:26 UTC. All short web and native engineering paths are measured, with strict onset and continuity, owner artifact review and physical acceptance open.
+
+### Meditation — short web comparisons (`generative-fm-meditation`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations. The attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset with continuous playback certification remaining dependent on complete capture. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`meditation-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 17 / 20 | 3.264 / 3.652 | 2.124 / 2.512 | 0 / 1 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 14 / 20 | 1.156 / 1.16 | 0.082 / 0.086 | 20 / 20 / 0 | 0 |
+| 25 Mbps cached (`cached`) | 1 / 1 / 1 | 1.613 / 1.613 | 0.483 / 0.483 | 1 / 1 / 0 | 0 |
+| 25 Mbps cache-prime cold (`cached`) | 1 / 0 / 1 | 3.234 / 3.234 | 2.098 / 2.098 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cached`) | 1 / 1 / 1 | 1.167 / 1.167 | 0.095 / 0.095 | 1 / 1 / 0 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 11.562 / 11.562 | 10.423 / 10.423 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 53.042 / 53.042 | 51.903 / 51.903 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 3.346 / 3.346 | 2.205 / 2.205 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 0 / 1 | 12.114 / 12.114 | 10.976 / 10.976 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 54.259 / 54.259 | 53.127 / 53.127 | 0 / 0 / 0 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576, times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm. Phase times can overlap. A dash indicates an unavailable measurement.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 251 / 176 / 30 | 15.205 | 62 / 95.029 / 2337.7 | 0 / — / — | 32.7 | 1008.477 / 973.031 | 21.061 / 17.586 | 0 / 2092.3 / 7.5 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.74 | 994.914 / 972.285 | 21.636 / 19.108 | 0 / 3.1 / 3.5 |
+| 25 Mbps cached | 184 / 109 / 106 | 0 | 62 / 95.029 / 2692.2 | 0 / — / — | 29.28 | 1351.59 / 1179.043 | 20.598 / 18.975 | 0 / 441.5 / 14.2 |
+| 25 Mbps cache-prime cold | 248 / 173 / 27 | 15.237 | 62 / 95.029 / 2059.3 | 0 / — / — | 33.75 | 1011.461 / 995.902 | 20.723 / 16.891 | 0 / 2066.8 / 6.4 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 11.78 | 1003.359 / 984.863 | 21.841 / 16.764 | 0 / 6.2 / 7.2 |
+| 5 Mbps normal | 242 / 167 / 27 | 13.198 | 62 / 95.029 / 1961 | 0 / — / — | 50.86 | 955.887 / 955.887 | 22.118 / 18.281 | 0 / 10391.8 / 6.4 |
+| 1 Mbps normal | 205 / 130 / 26 | 7.05 | 62 / 95.029 / 2076.4 | 0 / — / — | 124.2 | 906.258 / 898.93 | 18.447 / 13.445 | 0 / 51869.8 / 7.6 |
+| 25 Mbps held index | 218 / 143 / 0 | 15.26 | 62 / 95.029 / 2441.7 | 0 / — / — | 32.35 | 970.211 / 923.699 | 20.894 / 16.481 | 90 / 2082.8 / 7.5 |
+| 5 Mbps held index | 205 / 130 / 0 | 12.502 | 62 / 95.029 / 2415.1 | 0 / — / — | 44.24 | 946.152 / 946.152 | 21.46 / 19.238 | 75.2 / 10867.8 / 7.2 |
+| 1 Mbps held index | 175 / 100 / 0 | 6.925 | 62 / 95.029 / 1741.2 | 0 / — / — | 120.78 | 900.586 / 883.004 | 20.615 / 14.063 | 216.3 / 52876.6 / 7.3 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 1152/1152, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 61 / 61. Missing/overlapping frames 3200/3072, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.3 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 61 / 61. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.3 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.3 ms. Selected sample URL requests/decoded-memory hits 61 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+
+Meditation and Impact (#283) participated in the approved light web-only shared-lock pilot `20261221T161500Z`. Both live admission guards passed: 15,770,932 and 15,767,368 KiB at 16:15:00.707 and 16:15:00.999 UTC. The complete paired telemetry and intersections are in `meditation-shared-pilot-20261221T161500Z/paired-overlap-analysis.json`. Of the 504.057 s Meditation reference, 503.604 s overlapped Impact reference. Host 78 samples showed minimum/median/maximum available 13,677,924/14,266,188/15,735,796 KiB (under-load headroom dip retained), minimum swapFree 45,224 KiB, and aggregate CPU busy p50/max 21.614/29.800 percent. Both wrappers exited 0, Meditation 16:27:54.654 and Impact 16:28:26.117 UTC. Exact UTC event-time adjustments and overlap intervals are retained; no third measured browser or emulator ran.
+
+All paired 20+20 actual threshold observations succeeded, while nine short captures were incomplete. Every cold decoded 62 buffers totaling 99,644,616 allocated bytes and 3,203,640 encoded bytes, with zero offline render, summed decode median 2.338 s. Every warm reused 61/61 memory sample URLs with zero decode/render. Selected cold median was 95.5 request rows/61 unique URLs, 31 cache-hit rows, 3,174,975.5 completed transfer bytes and six unfinished rows; warm had no selected network rows. Media-cached selected 27 rows/24 unique URLs, 25 cache hits with zero selected transfer; all 61 sample URLs still decoded. Held 25/5/1 screens 3.346/12.114/54.259 s, normal 5/1 screens 11.562/53.042 s. Cached point 1.613 s. Only one paired cold met 3 s, zero met 2 s, all warm missed 1 s. A separate five-pair exclusive raw comparator addresses the near-goal timing under a different measured host workload.
