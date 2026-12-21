@@ -101,11 +101,12 @@ error receipts retain the invalid-note message. The owner reviewed 33
 selected current browser excerpts across all nine stations, with further
 listening, strict capture, native onset and physical-device acceptance open.
 Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
-candidates for later ranking and demanding-station testing. #277 and #281
-have recorded their scheduled holds and paused with exact remaining serialized
-matrix and listening checklists. #282 and #283 advance their independent
-sustained measurements. #285 remains blocked until the remaining cohorts
-have completed their baseline disposition. Fifty stations have individual 30-minute scheduled browser observations
+candidates for later ranking and demanding-station testing. #277 resumed
+remaining serial matrices, #281 is paused after all station holds, #282 is
+finishing its final sustained observation and #283 has recorded all six station
+holds. #285 remains blocked until the remaining cohorts have completed their
+baseline disposition. Fifty-one stations have individual 30-minute scheduled
+browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
 Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
@@ -114,7 +115,7 @@ Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsi
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
 Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
 Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Impact, Neuroplasticity and
-Didgeridoobeats, Eyes Closed and Awash.
+Didgeridoobeats, Eyes Closed, Awash and Moment.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
