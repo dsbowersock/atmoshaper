@@ -488,6 +488,41 @@ coordinate flags retain strict capture incompleteness. SHA-verified raw and
 five-excerpt shortlist archived. The exceptionally high preparation cost is
 a measured ranking candidate. Spring Again is next with guarded headroom.
 
+Western Medicine's full browser screens finished ~07:19 UTC. Held-index
+25/5/1 Mbps first signals 97.677/116.035/226.529 s; normal 5/1 Mbps
+120.115/225.330 s. Two media-cached reopen thresholds 93.235/94.287 s with
+106/108 page media cache hits and only 243 bytes of transferred media each;
+61 decodes and 97 offline renders still recurred. The guarded default Android
+fixture then failed all four supported paths before readiness or signal.
+Connected cold and warm primer BUFFERING-to-ERROR 60.110/60.058 s, with
+renderer crashes 73/41 ms after errors. Verified downloaded pack 7,230,295 bytes,
+airplane/Wi-Fi/mobile checks passed; downloaded cold/primer 60.071/60.453 s.
+The downloaded primer had an explicit isolated-renderer LMK 2.096 s after
+the watchdog-consistent error, with only 220 kB available swap. Peak sampled
+WebView PSS 2,609,193 KiB for that attempt. The exact timing separates the
+error and observed memory kill; causal attribution remains open. A bounded
+4 GiB comparison follows guarded admission, with the watchdog unchanged.
+
+Documentary Films completed the thirty-fifth scheduled station hold ~07:33 UTC
+(`982e4dca`), signal/readiness 42.788/42.401 s, activation 42.336 s. Observed
+31 decodes allocating 148,076,232 bytes, 40 offline renders allocating
+478,157,484 bytes (33.732 s summed); peak sampled browser RSS 5.555 GB,
+retained 1.316 GB. Wall hold 1,800.156 s, exact PCM snapshot 652,753,920
+bytes, zero active quiet, clip, abrupt, browser or probe errors. Paired
+3,456-frame flags retain strict capture incompleteness. SHA-verified audio
+and indexed clips archived. Drones is next, coordinated with the remaining
+Western/Yesterday matrix and guarded Pulse-code Modulation preparation.
+
+Spring Again completed the thirty-sixth scheduled hold ~07:39 UTC
+(`ff2645af`), signal/readiness 14.879/14.295 s, activation 14.261 s. Observed
+48 decode calls/220,709,440 bytes and 13 offline render calls/63,132,380 bytes
+(8.762 s summed). Wall hold 1,800.614 s, exact snapshot 642,897,920 bytes;
+zero clipping, abrupt, browser or probe errors and zero wholly quiet active
+post-onset windows. Paired 11,520-frame coordinate flags retain strict capture
+incompleteness. SHA-verified raw PCM and five-excerpt shortlist retained.
+Pulse-code Modulation is next with other agents coordinating guarded
+preparation resource headroom.
+
 
 ## 2026-12-20 — Music station performance review
 
