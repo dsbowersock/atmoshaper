@@ -123,8 +123,8 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Thirty-three complete initial reference/native station
-matrix blocks are recorded so far; 25 station matrix blocks remain in the five
+full post-readiness observation. Thirty-four complete initial reference/native station
+matrix blocks are recorded so far; 24 station matrix blocks remain in the five
 unfinished cohorts. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing

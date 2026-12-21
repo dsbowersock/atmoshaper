@@ -1235,6 +1235,22 @@ attachment and recreated replay services. Persistent config hashes matched,
 fixture stopped16:06:35.761. Drones II exclusive repeat/native follows.
 Thirty-three full initial station blocks completed, remaining25.
 
+Drones II exclusive five-pair comparison yielded cold p50/p95
+2.238/2.525 s versus paired2.270/2.489, warm1.174/1.176 versus
+paired1.175/1.185, same target classification. All ten thresholds
+observed, 3/5 cold and 5/5 warm strict. The ordinary exclusive repeat
+retains coordinate flags as well. Default native observed all four
+actual PCM candidates, strict initial onset incomplete and verified
+saved pack1,970,261 bytes. Exact fixture stop and persistent config
+restoration confirmed16:14:14.195; repeat and native evidence archived.
+Thirty-four full initial station matrix blocks now recorded, 24 remain.
+#284 paused clean `08076450` after all six sustained holds and Otherness
+full matrix, five remaining station blocks explicitly retained. #283
+resumed to pair light source-only Impact with #282 Meditation under
+a separate guarded peer/telemetry wrapper after Drones II archive quiet.
+Native and heavy matrices remain exclusive; target-borderline repeats
+retain separate ordinary comparator profiles.
+
 
 ## 2026-12-20 — Music station performance review
 
