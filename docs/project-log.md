@@ -1002,6 +1002,19 @@ windows. Paired 18,816-frame coordinate flags retain strict incomplete
 capture. Verified audio and five selected excerpts archived. Stratospheric
 next after guarded larger-memory fixture release.
 
+Above the Rain reference midpoint at ~13:50 UTC: ten cold/ten requested warm
+conditions, six successful cold holds and four actual cold failed UI/no
+threshold cases. Four successful warm holds, two attempted warm UI failures
+and four unestablished warm requests after failed cold primes. Ninth cold
+receipt independently reproduced `ToneAudioBuffers has no buffer named: F5`
+while first threshold/readiness were 8.314/7.029 s and the short capture
+completed. This confirms repeated uncaught missing-key exceptions even
+with observed music. The separately caught UI-failure cause remains open;
+all attempts retain their denominators. Guarded A Viable System larger
+comparison repeated three watchdog-consistent errors 60.003/60.002/60.005 s;
+no readiness/first threshold, same verified downloaded pack and restored
+config (`3193663a`).
+
 
 ## 2026-12-20 — Music station performance review
 

@@ -136,8 +136,10 @@ Above the Rain reported `ToneAudioBuffers has no buffer named: F5`; the fetched
 chorus assets omit both F5 and A5 while the generator selects those keys.
 A separate bounded repeat entered failed UI state at 8.069 seconds and
 produced exact zero PCM throughout its 302.222-second capture. The caught
-error detail was unavailable, so missing-key recurrence and causation remain
-open. Animalia Chordata
+error detail was unavailable. The separate full reference also reproduced the
+uncaught F5 missing-buffer error in a successful cold start, alongside actual
+failed starts. The relationship between caught initial failures and missing
+keys remains open. Animalia Chordata
 entered playing readiness at 15.254 seconds but produced no measured signal
 through the initial 120-second onset observation. All captured PCM was exact
 zero and peak sampled browser RSS was 8.152 GB. The separate 1,800-second
