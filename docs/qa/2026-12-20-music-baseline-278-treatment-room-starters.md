@@ -445,7 +445,42 @@ The observed wall hold was 1,800.152 s, capture windows contained 1,805.917 s of
 
 The measured browser session shows 186 page requests including 110 media requests, 24 media cache hits, 15,016,622 total bytes and 13,832,377 media bytes transferred. Specifically, 54 selected audio request rows correspond to 30 unique published rendered URLs, comprising 16 piano, eight violin and six cor anglais notes, all accessing the rendered groups, 24 cache hits and 6,370,717 selected encoded CDP bytes transferred. The browser recorded 31 decode calls, 192,029,752 decoded allocation bytes and 4,387.2 summed decode milliseconds, and no OfflineAudioContext render calls. This establishes the existing rendered path's actual use in the measured playback. Sampled peak/retained JS heap was 52,194,164/27,586,968 bytes; peak/retained browser RSS 1,271,349,248/1,263,390,720 bytes; observed browser CPU 2,935.86 s and renderer task time 645.76 s.
 
-The guarded recorder had zero probe errors and exactly 638,668,800 bytes available and expected at snapshot. The finalized 639,313,920-byte append stream was compressed losslessly, verified decoded SHA-256 `1eacff4edf60825b3ce5376ea7719f0126a9e2f9cd0edde8adbeaa4af75df691`. Original-gain `hold/observable-streams-probe-01-cold-listening/index.json` lists 80 coordinate-discontinuity groups in 62 clips, eight below-threshold groups within a single opening excerpt, and three representative clips. Suggested listening is `context-0-001-below-threshold-window.wav` (13.07 seconds, opening and all 18 post-onset near-threshold candidates), `context-0-025-capture-discontinuity.wav` (7.22 seconds, maximum gap-window adjacent change) and `context-0-065-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to these exact three original-gain excerpts (`001`, `025` and `065`) through their Dell laptop speakers, together with four Peace clips, and replied, “No audible problems heard.” The favorable listening disposition covers the named opening near-threshold and representative/gap samples. Other candidate scopes and strict complete frame coverage remain open. Source-bound repeated startup distribution, real cache/network screens and both installed paths remain pending. Retention of the already-published rendered group is supported by the observed zero browser-time render calls; higher encoded payload and decode allocation warrant shared delivery/caching investigation without changing the musical character.
+The guarded recorder had zero probe errors and exactly 638,668,800 bytes available and expected at snapshot. The finalized 639,313,920-byte append stream was compressed losslessly, verified decoded SHA-256 `1eacff4edf60825b3ce5376ea7719f0126a9e2f9cd0edde8adbeaa4af75df691`. Original-gain `hold/observable-streams-probe-01-cold-listening/index.json` lists 80 coordinate-discontinuity groups in 62 clips, eight below-threshold groups within a single opening excerpt, and three representative clips. Suggested listening is `context-0-001-below-threshold-window.wav` (13.07 seconds, opening and all 18 post-onset near-threshold candidates), `context-0-025-capture-discontinuity.wav` (7.22 seconds, maximum gap-window adjacent change) and `context-0-065-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to these exact three original-gain excerpts (`001`, `025` and `065`) through their Dell laptop speakers, together with four Peace clips, and replied, “No audible problems heard.” The favorable listening disposition covers the named opening near-threshold and representative/gap samples. Other candidate scopes and strict complete frame coverage remain open. Both installed paths remain pending.
+
+#### Web startup reference and network screens
+
+The 25 Mbps/30 ms source-bound reference ran December 21 from 04:28–04:43 UTC, clean guarded runner `fb233563` and the proved unoptimized application. Each of the 20 fresh cold and 20 actual in-session Stop/Play warm attempts requested five seconds of post-onset capture.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 3699.256 / 5046.186 | 2076.5 / 3401.9 | 20/20 | 17/20 | 0/20 / 0/20 / 0/20 |
+| Warm | 1765.076 / 2305.530 | 90 / 122 | 20/20 | 16/20 | 16/20 / 19/20 / 0/20 |
+
+Every attempted start reached digital threshold without left censoring. Each cold onset misses both two-/three-second timing targets, and every warm onset misses one second, with a single warm observation exceeding three seconds. Paired missing/overlap totals are 1,664/1,664 cold and 3,712/3,712 warm; no clipping or abrupt-change candidates. The authored +1-second cor anglais and observable note attacks and randomized pipeline give context to variation between readiness and signal. Exact per-take scheduling remains untraced.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 2045.2 / 2037.6 | 8.4 / 4.5 |
+| Selected unique URLs / runtime memory hits | 30 / 0 | 30 / 30 |
+| Page requests / media requests / cache hits | 183 / 110 / 24 | 1 / 1 / 1 |
+| Page transferred bytes / media bytes | 15,014,685 / 13,832,464 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 31 / 192,029,752 / 6070.9 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 22,261,336 / 19,794,032 | 22,869,072 / 20,459,492 |
+| Peak / retained sampled browser RSS bytes | 1,187,364,864 / 1,154,121,728 | 1,165,635,584 / 1,149,456,384 |
+| Observed browser CPU seconds | 38.35 | 14.14 |
+
+Every cold reference receipt records 54 selected audio rows across 30 unique rendered sample URLs (all rows use the piece's rendered instrument groups), median 24 cache hits, median 6,370,508 selected encoded CDP bytes. The runtime receipt reports 24 prewarmed payloads and no memory hits in each median cold request. The warm measurements report 30 runtime memory URL hits and no selected media requests, transfer or further decode/render calls. A separate fresh-page cached-media attempt observed threshold 2,515.572 ms and readiness 1,125.1 ms with full five-second capture, 31 decode calls, no runtime memory hits and zero selected encoded CDP transfer. CDP records 24 selected rendered rows/unique URLs, all cache hits, while runtime requests 30 unique. This demonstrates cache reuse at both condition boundaries, with the fresh-page CDP record covering part of the requested set.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 5784.360 | 4480.3 | 54 / 30 / 0 | 11,700,297 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 25765.452 | 21838.6 | 54 / 30 / 0 | 11,700,423 | Complete |
+| Intentionally held, 1 Mbps / 150 ms | 105419.462 | 103763.5 | 42 / 30 / 0 | 8,525,436 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 18422.198 | 17100.9 | 54 / 30 / 24 | 6,370,714 | Complete |
+| Normal prewarm, 1 Mbps / 150 ms | 88520.376 | 87213.7 | 54 / 30 / 24 | 6,370,580 | Complete |
+
+Each held path released its one selected real index request on Play, with index/payload prewarm false. All screens requested 30 unique rendered samples, decoded 31 calls and completed eight seconds of actual digital capture with no probe errors and zero OfflineAudioContext work. Held 25/5 encoded transfer was about 11.7 MB compared with 6.37 MB ordinary prewarm, where HTTP cache shared the repeated sample requests. Held 1 Mbps selected requests included one unfinished row. Both 1 Mbps screens illustrate lengthy startup despite the stable observed post-onset capture. The measured high decoded allocation plus repeated requests support shared sample transfer/preparation and memory work as priorities, while actual rendered asset use and musical composition should be preserved. Further Android output, full waveform coverage and physical acceptance remain outstanding. Retention of the already-published rendered group is supported by the observed zero browser-time render calls; higher encoded payload and decode allocation warrant shared delivery/caching investigation without changing the musical character.
 
 ### Peace — `generative-fm-peace`
 
