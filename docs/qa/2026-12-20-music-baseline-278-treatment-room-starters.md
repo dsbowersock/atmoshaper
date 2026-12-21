@@ -120,7 +120,42 @@ Each of the four requested attempts is included in the denominator; all have inc
 | Verified downloaded cold restart | 144986 / 148150 / 147906 | 92256 / 265244 / 255957 | 40 / 100 |
 | Verified downloaded Stop/Play | 149583 / 149639 / 149685 | 254770 / 392925 / 391799 | 28 / 96 |
 
-The per-condition `native/<condition>/` receipts retain the original packet timing, PCM and index. Original-gain signed-16-bit WAV listening excerpts and losslessly compressed original recordings include the separate connected/saved warm priming takes. Native PCM attenuation and incomplete coverage limit musical quality analysis. The initial readiness and first-signal diagnostic brackets miss the two-/one-second targets in the respective conditions, warranting investigation of service recreation and delivery startup while preserving the authored phrasing. Web startup sample reuse, repeated cold/warm startup distributions, intentionally unprepared and constrained-network conditions and physical device acceptance remain open.
+The per-condition `native/<condition>/` receipts retain the original packet timing, PCM and index. Original-gain signed-16-bit WAV listening excerpts and losslessly compressed original recordings include the separate connected/saved warm priming takes. Native PCM attenuation and incomplete coverage limit musical quality analysis. The initial readiness and first-signal diagnostic brackets miss the two-/one-second targets in the respective conditions, warranting investigation of service recreation and delivery startup while preserving the authored phrasing. #### Web startup reference and network screens
+
+The complete modern 25 Mbps/30 ms reference ran 00:07–00:20 UTC December 21 with clean guarded runner `78869897`, the same proved application build and shared-host workload. Reference startup observations used 20 independent cold starts and 20 actual Stop/Play warm replays with five seconds requested after first detected output.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 1764.209 / 2418.283 | 563.5 / 1275.4 | 20/20 | 17/20 | 17/20 / 20/20 / 0/20 |
+| Warm | 1216.572 / 10576.520 | 87.9 / 100.9 | 20/20 | 15/20 | 18/20 / 18/20 / 0/20 |
+
+No onset was left-censored. The three incomplete cold and five incomplete warm captures retained 768/768 and 1,152/1,152 missing/overlapping frames respectively. There were no clipped samples or abrupt-change candidates. Cold 95th-percentile performance was inside the three-second goal, with three attempts missing two seconds. Every warm start missed one second despite substantially faster readiness. Two warm observations crossed the signal threshold at about 10.58 and 10.64 seconds, with the corresponding 23 sample-memory hits, no decode work and sub-100 ms readiness. The source assigns note attacks at +1 s with eighth-note offsets; at 102 BPM, 32 eighth notes make a 9.412-second phrase interval. The long observations are consistent with an initial quiet randomized phrase and an attack in a subsequent phrase. The exact random phrase schedule and audible disposition of those two observations remain unconfirmed.
+
+The separate five-pair raw `repeat-variable/` campaign ran 00:20–00:23 UTC, preserving the original distribution and full raw waveform for both conditions. Cold p50/p95 was 1,805.821/2,334.958 ms, readiness p50/p95 594.1/1,210.3 ms. Warm p50/p95 was 1,224.077/1,248.355 ms, readiness p50/p95 96.5/104.5 ms. Each condition observed 5/5 signal and 4/5 complete captures, no probe errors; all five warm starts landed at the ordinary one-second-plus-authored-offset range, so the earlier two long observations did not recur. Each shared cold/warm context recording was verified losslessly against both excerpt indexes. Warm misses remain explicit.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activate, ms | 527.5 / 525.1 | 8.3 / 8.0 |
+| Selected unique URLs / in-runtime memory hits | 23 / 0 | 23 / 23 |
+| Page requests / media requests / cache hits | 176 / 103 / 23 | 1 / 1 / 1 |
+| Page transferred bytes / media bytes | 13,975,861 / 12,793,510 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 24 / 120,436,776 / 3,201.3 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 22,209,280 / 19,091,880 | 22,615,008 / 20,424,260 |
+| Peak / retained sampled browser RSS bytes | 1,119,784,960 / 1,080,336,384 | 1,095,651,328 / 1,080,258,560 |
+| Observed browser CPU seconds | 31.78 | 12.57 |
+
+Every reference cold receipt shows 46 selected station-audio request rows across 23 unique URLs (median 23 cache hits, 3,668,510 selected encoded CDP bytes transferred). Every warm receipt shows zero selected public audio requests, 23 runtime sample-memory hits and zero decode/render calls. The `cached/` media-cached fresh page, with a separate JS/audio context, measured 1,636.410 ms first threshold and 476 ms readiness, complete post-onset five-second capture. The selected station reported 23/23 selected HTTP cache hits, no selected media bytes transferred, no sample-memory hits and 24 decode calls. This demonstrates actual HTTP and same-runtime buffer reuse via different conditions.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio request rows / unique URLs / cache hits | Selected audio encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 6402.107 | 5240.4 | 46 / 23 / 0 | 7,336,884 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 14323.816 | 13148.9 | 38 / 23 / 0 | 6,663,732 | Complete |
+| Intentionally held, 1 Mbps / 150 ms | 61187.090 | 60004.9 | 32 / 23 / 0 | 5,074,864 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 9840.694 | 8615.8 | 46 / 23 / 23 | 3,668,487 | Complete |
+| Normal prewarm, 1 Mbps / 150 ms | 49211.972 | 48054.2 | 46 / 23 / 23 | 3,668,470 | Complete |
+
+All five screen conditions report zero probe errors. Each held condition intercepted one selected index request and released it on Play with `usedPrewarm=false`. The 25 Mbps held run still reports sample-payload work finishing during the Play preparation. Interception turns off HTTP cache, and the 46 request rows in that held run transfer approximately twice the ordinary selected encoded bytes. At held 5/1 Mbps one/three selected media requests remained unfinished. Both normal 5/1 screens reported actual prewarm and cache hits but exceeded startup goals while maintaining eight seconds of contiguous digital output. The observed delivery delay and duplicated requests support prioritizing shared preload/library coordination and slower-connection preparation; the stable authored timing and warm sample reuse should be preserved. The warm timing target remains a measured miss even with no sample work. Complete physical listening across all flagged groups, verified transducer continuity and the longer device/browser matrix remain open.
 
 ### At Sunrise — `generative-fm-at-sunrise`
 
