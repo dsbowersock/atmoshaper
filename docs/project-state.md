@@ -133,8 +133,8 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Forty-one complete initial reference/native
-station matrix blocks are recorded so far. Seventeen station matrix blocks
+full post-readiness observation. Forty-two complete initial reference/native
+station matrix blocks are recorded so far. Sixteen station matrix blocks
 remain in cohorts #281, #282, #283 and #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -168,12 +168,16 @@ post-readiness observation also yielded exact-zero PCM, independently verified
 across all 643,829,760 raw bytes. The source-supported whale
 offset/scheduling hypothesis remains open. Its separate exclusive reference matrix
 observed playing readiness and exact zero signal on all 20 cold and 20
-warm attempts through explicit 30-second post-readiness observations.
+warm attempts through explicit 30-second post-readiness observations, with
+all eight additional cache/network observations silent. The constrained
+Android guest had four directly attributed isolated-renderer memory kills;
+4 GiB also failed both sampled cold paths, with a confirmed memory kill
+on the connected attempt.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav and Documentary Films. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav, Documentary Films and Animalia Chordata. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
