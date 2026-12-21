@@ -15,6 +15,9 @@ The executable catalog identifies these six Generative.fm entries as pinned at g
 | `generative-fm-soundtrack` | `vsco2-cellos-susvib-mp` (13), `vsco2-glock` (6) (`soundtrack__` variants for both) | 35,898,508 / 1,986,910 / 1,736,319 / 2,384,031 |
 | `generative-fm-spring-again` | `vsco2-piano-mf` (23), `vsco2-violins-susvib` (11), `vsco2-cello-susvib-f` (13) (`spring-again__vsco2-piano-mf`) | 154,022,582 / 7,732,785 / 7,646,643 / 10,062,402 |
 
+
+Across Homage, Nakaii, Pulse-code Modulation and Spring Again, the WAV manifests match each of 23 `vsco2-piano-mf` and 11 `vsco2-violins-susvib` notes on source-relative path, dynamic layer, collection type and byte length. The Opus, AAC and MP3 manifests also match each note on encoded byte length and source byte length; each format retains 92 distinct piano URLs and 44 distinct violin URLs across the four stations. For a single source group, manifest Opus payloads are 3,656,505 piano bytes and 1,970,261 violin bytes. These are concrete candidate groups for compatible decoded reuse and deduplicated delivery. The manifests lack per-asset content hashes, so the payloads and any effects processing still require identity verification before reuse.
+
 The installed piece source at `@generative-music/piece-*/dist/esm.js` establishes authored timing and musical contexts for identifying candidate intentional events. The actual generated note stream varies per attempt.
 
 - **Enough** uses a pitch-shifted cor anglais sampler (−24 semitones), linear five-second attack and release, compressor and quiet 10-second feedback delay. The first nonempty chord guarantees one immediately scheduled note, with other attacks delayed up to two seconds. Random chord attempts recur 12–17 seconds apart. Slow attacks, rests and delay tails are expected.
