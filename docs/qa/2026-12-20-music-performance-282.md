@@ -71,7 +71,7 @@ Original-gain listening shortlist (in `generative-fm-420hz-gamma-waves-for-big-b
 - `context-0-015-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-016-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt, December 21, 2026, approximately 17:11 UTC. The owner reported “No issues heard” for the four exact original-gain clips `context-0-001-below-threshold-window.wav`, `context-0-002-capture-discontinuity.wav`, `context-0-014-representative-unflagged.wav` and `context-0-015-representative-unflagged.wav` on the Dell laptop speaker route. The requested scope was audible clicks, pops, distortion and unusual abrupt changes. The selected receipt covers those four clips, with their recorded WAV checksums reverified. `context-0-016-representative-unflagged.wav`, quiet/silence disposition and other candidate contexts remain unreviewed. Strict frame continuity, native listening and current-source physical route/lifecycle acceptance remain open.
 
 ### Animalia Chordata (`generative-fm-animalia-chordata`)
 
