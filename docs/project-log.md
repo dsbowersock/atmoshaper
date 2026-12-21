@@ -1469,6 +1469,40 @@ transient sampled memory PSI and no sustained severe pressure. No other
 benchmark active. Cache/connection screens and native in progress.
 
 
+Documentary Films completed cache/network screens and the default native
+matrix. Three default isolated-renderer deaths had explicitly attributed
+guest lowmemorykiller events, and connected cold crashed during guest
+pressure without a directly attributed kill. All default journeys failed to
+establish playback. A bounded transient 4096 MiB guest comparison observed
+connected cold and verified saved cold/replay candidate onset upper bounds
+42.015/38.961/44.258 s with more than eight seconds of recorded post-onset
+signal each. All three had incomplete PCM coverage, very low-level signal,
+and saved replay recreated the service. The connected renderer crashed 75 ms
+after Stop. Verified 5,708,409-byte saved packs retained airplane-mode
+connectivity, and both persistent AVD configuration digests matched. The
+comparator fixture stopped at 19:27:45 UTC.
+
+Independent #277 engineering-baseline integration completed at `44b756a5`.
+The [seven-station report](qa/2026-12-20-music-performance-277.md) records 280
+reference attempts (260 candidate onsets, 240 strict), 42 cache attempts
+(40/36), 35 connection screens (33/28), seven measured scheduled 30-minute
+holds, and 28 default native journey attempts (13 candidate output, zero
+strict). Above the Rain's separate zero-output repeat, intermittent exact F5
+browser exceptions, and unavailable warm primes retain distinct dispositions.
+Seven native retained-cache screens are unavailable because intercepted media
+uses `no-store`. The separate larger-guest and exclusive light-workload
+comparisons retain their own denominators. The independent review confirmed
+the station identities, durations, receipt and archive provenance, all 56
+metadata hashes, indexed counts of 70 raw sources and 453 original-gain
+clips, and sampled clip hashes without bulk PCM readback during the active
+Animalia measurement. Owner receipts apply to 28 exact browser excerpts
+with favorable scoped audible-artifact checks. Physical, strict capture,
+quiet and continuity classification, native listening, demanding concurrent
+workload and musical fidelity acceptance remain open. Forty-one station
+matrix blocks are complete, with 17 remaining in #281–#284. #285 remains
+blocked. No optimization was implemented.
+
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each

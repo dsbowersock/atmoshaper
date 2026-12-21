@@ -101,12 +101,22 @@ error receipts retain the invalid-note message. The owner reviewed 33
 selected current browser excerpts across all nine stations, with further
 listening, strict capture, native onset and physical-device acceptance open.
 Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
-candidates for later ranking and demanding-station testing. #277 resumed
-remaining serial matrices, #281 is paused after all station holds, #282 is
-completed all seven scheduled observations and will join the serialized matrix
-queue, #283 paused with all six holds
-and exact remaining matrices; #284 completed all six independent holds and
-will join the serialized station-matrix queue. #285 remains blocked until the
+candidates for later ranking and demanding-station testing. The #277 drones,
+strings and cinematic beds A engineering baseline is integrated at `44b756a5`
+for all seven stations. The [cohort report](qa/2026-12-20-music-performance-277.md)
+records 280 reference attempts (260 detected onsets, 240 strict short captures),
+42 cache attempts, 35 connection screens, seven scheduled half-hour holds and
+28 default native journey attempts (13 candidate outputs, zero complete PCM
+startup captures). The owner reviewed 28 exact browser excerpts with no
+reported audible artifact concerns. Above the Rain reproduced the missing F5
+buffer exception. A Viable System's 4 GiB comparison still failed all three
+journeys. Documentary Films had three directly attributed default renderer
+low-memory kills and three candidate outputs on a 4 GiB guest, with low-level
+signal, incomplete coverage and a connected renderer crash after Stop. These
+are priority evidence for later ranking. Strict continuity, quiet-region
+classification, physical-device acceptance and native listening remain open.
+#281, #282, #283 and #284 have completed their scheduled holds and retain
+remaining serialized station matrices. #285 remains blocked until the
 remaining cohorts complete their baseline evidence dispositions. All 58 stations
 have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
@@ -123,9 +133,9 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Forty complete initial reference/native station
-matrix blocks are recorded so far; 18 station matrix blocks remain in the five
-unfinished cohorts. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. Forty-one complete initial reference/native
+station matrix blocks are recorded so far. Seventeen station matrix blocks
+remain in cohorts #281, #282, #283 and #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
@@ -161,7 +171,7 @@ Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed and Neuroplasticity. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav and Documentary Films. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
