@@ -65,8 +65,48 @@ The earlier [#276 harness demonstration](../2026-12-20-music-performance-harness
 
 ## Installed Android connected and downloaded observations
 
-Pending guarded API 36 emulator evidence. Native cached-media control is unavailable because intercepted media responses use `Cache-Control: no-store`. Physical devices remain open.
+Guarded disposable API 36 / Android 16 emulator, `sdk_gphone64_x86_64`, Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137). Runtime `hw.ramSize=2560` MiB, guest MemTotal 2531832 kB; persistent config pre/post SHA-256 `822876c2c4c4619756f8b4f0b8d5a4864f62d504da05fb8b0ebecb41aecbb295`. Matching APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Profile DAKS shared baseline host: Drones II and 420Hz Gamma Waves long browser holds active at launch; other cohort holds may follow; ordinary resident processes; API 36 synthetic dedicated fixture, default AVD config 2G; actual guest launch and memory receipt retained; 25 Mbps/40 ms connected and verified airplane mode saved. Connected shaping 25 Mbps / 40 ms; same verified saved journey with offline connectivity. Reported startup candidate brackets are PCM estimates.
+
+| Condition / receipt | Observed / complete PCM | Ready upper bound (ms) | PCM first-signal bracket (ms) | PCM post-signal seconds / timestamp candidates | Same service reuse | Verified pack bytes |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `little-bells-native-fresh-cold` | True / False | 2,508 | 5,504–5,556 | 8.704 / 0 | — | — |
+| `little-bells-native-warm-replay` | True / False | 1,319 | 4,005–4,052 | 8.693 / 2 | False | — |
+| `little-bells-native-downloaded-cold` | True / False | 820 | 3,170–3,221 | 8.633 / 4 | — | 1,201,099 |
+| `little-bells-native-downloaded-warm` | True / False | 850 | 2,925–2,977 | 8.692 / 3 | False | 1,201,099 |
+
+Each campaign requested eight seconds of output. A warm primer is a separate preparation receipt. Completed startup quantiles require complete PCM and same-service context where relevant.
+
+- `little-bells-native-fresh-cold`. Startup capture quantile signal count 0/1; readiness count 1. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing`. PCM frames 624,064, initial coverage False, post-onset seconds 8.704, packet candidates 0, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 61,307/133,293/150,088; CPU pre/peak/post (%) 0/136/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/147,291/—; CPU pre/peak/post (%) —/60/—.
+- `little-bells-native-warm-replay`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 1,536 ms, first PCM candidate 4,161–4,212 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 249,376, initial coverage False, post-onset seconds 1.782, packet candidates 4, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 79,490/152,776/171,045; CPU pre/peak/post (%) 0/120/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/147,814/—; CPU pre/peak/post (%) —/4/—.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 589,823, initial coverage False, post-onset seconds 8.693, packet candidates 2, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 170,475/170,475/169,626; CPU pre/peak/post (%) 0/44/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/146,448/—; CPU pre/peak/post (%) —/8/—.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `little-bells-native-downloaded-cold`. Startup capture quantile signal count 0/1; readiness count 1. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 552,164, initial coverage False, post-onset seconds 8.633, packet candidates 4, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 143,263/146,106/146,918; CPU pre/peak/post (%) 0/40/0.
+    - webView PSS pre/peak/post-Stop (KiB) 86,435/153,427/151,865; CPU pre/peak/post (%) 0/100/0.
+- `little-bells-native-downloaded-warm`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 786 ms, first PCM candidate 3,027–3,079 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 206,803, initial coverage False, post-onset seconds 1.620, packet candidates 5, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 143,284/146,263/146,959; CPU pre/peak/post (%) 0/40/0.
+    - webView PSS pre/peak/post-Stop (KiB) 85,778/154,594/152,568; CPU pre/peak/post (%) 0/100/0.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 537,392, initial coverage False, post-onset seconds 8.692, packet candidates 3, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 146,618/147,003/147,205; CPU pre/peak/post (%) 0/44/0.
+    - webView PSS pre/peak/post-Stop (KiB) 152,568/161,342/160,200; CPU pre/peak/post (%) 0/100/0.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+Raw PCM, packet, attempt and driver receipts are preserved. Original-gain clips and lossless raw capture verification are indexed alongside each attempt. Native intercept transfer, decode, rendering and local-read counters remain unavailable under this measurement seam. Native media-cache condition remains unavailable because intercepted media uses no-store. Physical-device output, listener acceptance and native interruption behavior remain open.
+
+All four paths observed actual PCM candidates with successful playback observation and more than eight seconds after candidate onset. The warm service document was recreated for both connected and saved replay. The verified 1,201,099-byte saved pack and airplane-mode cold/replay paths were exercised. Complete PCM startup quantiles remain unavailable because the stream missed initial coverage in every trial, including the connected cold recording with zero packet timestamp candidates.
 
 ## Baseline disposition
 
-Open. The exact-source hold had readiness 0.749 s and signal 7.594 s. Hosted rendered glockenspiel avoided offline instrument renders in this sample. The generator schedules probabilistic chord attacks at repeated intervals and feedback delay, making an intentional opening pause a plausible explanation for part of the signal lag. Exact note scheduling/listener classification remains open. Recommend preserving current rendered delivery while measuring cold/warm distribution and listening evidence. Both historical and current digital holds have strict frame-coordinate coverage gaps. The modern reference, cached-media and constrained network screens confirm first-signal delays, including warm replay. Verified downloaded and connected native conditions and physical-device acceptance remain open. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open. The exact-source hold had readiness 0.749 s and signal 7.594 s. Hosted rendered glockenspiel avoided offline instrument renders in this sample. The generator schedules probabilistic chord attacks at repeated intervals and feedback delay, making an intentional opening pause a plausible explanation for part of the signal lag. Exact note scheduling/listener classification remains open. Recommend preserving current rendered delivery while measuring cold/warm distribution and listening evidence. Both historical and current digital holds have strict frame-coordinate coverage gaps. The modern reference, cached-media and constrained network screens confirm first-signal delays, including warm replay. All four synthetic native paths observed output with incomplete PCM coverage; both Stop/Play paths recreated the service document. Exact native startup/continuity, same-context replay, listening and physical-device acceptance remain open. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
