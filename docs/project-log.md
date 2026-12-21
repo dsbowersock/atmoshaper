@@ -427,6 +427,15 @@ and warm thresholds measured 95.722/93.054 s, with 97/96 offline renders
 allocating 812,701,916/812,701,912 bytes despite warm source cache hits and no
 new decodes. Full distributions and network screens remain underway.
 
+Homage closed ~06:03 UTC (`38c6e49c`), the thirtieth distinct scheduled hold.
+Signal/readiness 22.088/20.934 s, activation 20.885 s; 35 decode calls
+allocating 166,546,680 bytes and seven offline renders allocating 104,555,708
+bytes (16.596 s summed render duration). Wall hold 1,800.008 s, exact
+645,442,560-byte snapshot. Zero clipping, abrupt, browser or probe errors and
+zero wholly quiet active post-onset windows. Paired 5,120-frame coordinate
+flags retain strict capture incompleteness. SHA-verified audio and five
+indexed excerpts remain retained for scoped listening. Nakaii is next.
+
 
 ## 2026-12-20 — Music station performance review
 
