@@ -338,7 +338,7 @@ Original-gain listening shortlist (in `generative-fm-zed-01-cold-listening/`):
 - `context-0-033-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-034-representative-unflagged.wav` (representative music, 10.77 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt, December 21, 2026, approximately 17:25 UTC. The owner reported “No issues heard” for four exact original-gain clips `context-0-001-below-threshold-window.wav`, `context-0-013-below-threshold-window.wav`, `context-0-003-capture-discontinuity.wav` and `context-0-032-representative-unflagged.wav` on the Dell laptop speaker route. Requested scope was audible clicks, pops, distortion and unusual abrupt changes. All four indexed WAV hashes were reverified. Other representative and candidate contexts, quiet/silence disposition, strict frame continuity, native listening and current-source physical route/lifecycle acceptance remain open.
 
 The eight wholly below-threshold active interval groups totaled 6.603 s. No active analysis window was exact zero and all eight groups contained nonzero PCM (minimum group peak 7.2191629e-05). The authored lowpass pad/noise and LFO envelopes make these low-level candidates plausible musical dynamics; audible disposition remains pending. The actual published rendered names `zed__pad` and `zed__noise` avoided all observed offline renders in this hold, with decode and transfer cost still present.
 
