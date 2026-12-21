@@ -301,6 +301,113 @@ browser or probe errors, with zero active post-onset quiet windows. Paired
 9,472-frame coordinate discrepancies keep strict coverage incomplete. Its
 shortlist is retained for scoped listener feedback.
 
+The receipt checkpoint `679851e2` passed all hosted CI, Android and trusted review
+coverage checks after the Android emulator retry. Observable Streams completed
+20 cold/20 warm reference starts (`07807941`): p50/p95 3.699/5.046 s cold,
+1.765/2.306 s warm, 17/16 strictly complete. Cold median 31 decode calls and
+192.03 MB decoded allocation, zero offline render operations; warm 30 sample
+memory hits and zero decodes/renders. Held network screen first signals
+5.784/25.765/105.419 s at 25/5/1 Mbps.
+Yesterday completed the twenty-fifth distinct scheduled hold at ~04:49 UTC.
+First threshold/readiness 6.853/5.177 s, 13 offline renders allocating
+65,679,348 bytes, 20 decode calls, 1,800.200 s wall and 639,349,760 exact
+snapshot PCM bytes; zero clipping, abrupt or probe errors. Paired 6,144-frame
+coordinate discrepancies retain incomplete strict coverage. All eight #279
+wall holds and 415 indexed clips have been verified and archived. The #279
+branch paused at `6732a40f` with six measured web/native matrices, the remaining
+Western Medicine and Yesterday matrices/native and listener/physical gates
+explicitly tracked. #277 began in its own worktree to continue independent
+long holds while #278 advances the serialized comparison queue.
+
+Return to Form completed its scheduled half-hour hold ~04:58 UTC, the twenty-sixth
+distinct catalog station. First threshold/readiness 23.283/23.127 s, activation
+23.063 s, 24 decode and 18 offline-render calls, 1,800.95 s wall hold,
+646,123,520 exact snapshot PCM bytes. Zero clipping, large delta, browser or
+probe errors. Paired 8,832 missing/overlap coordinate frames retain incomplete
+strict coverage. The #280 cohort paused cleanly at `17f58e8c` after all nine
+initial holds and the independent Pinwheels repeat were verified and archived.
+Its per-station pending checklist records three measured full web matrices,
+six remaining web matrices, seven remaining native station baselines and
+listener/physical/capture gaps. #281 began in a fresh isolated worktree to
+advance its separate station holds.
+Peace completed its full reference matrix: 20 cold and 20 warm digital onsets,
+cold p50/p95 6.779/7.196 s, warm 6.096/6.604 s. Every cold attempt rendered
+19 buffers allocating 73,191,892 bytes, and every warm attempt rendered 18
+buffers allocating 73,191,888 bytes despite ten source sample memory hits
+and zero new decodes or selected network requests. Warm median summed offline
+render time 4.047 s. The same fallback rendering recurred in all connection
+screens and fresh media-cache replay. This is measured baseline evidence for
+preparation cost, with no generator or application optimization started.
+
+Trees finished the ninth #278 full browser reference matrix with cold p50/p95
+1.549/1.941 s and warm 0.232/0.251 s, 20/20 cold within 3 s and 20/20 warm
+within 1 s. A five-pair bounded repeat retained comparable onset. The cohort
+then began its remaining guarded synthetic native paths. #277 and #281
+verified all existing public index/manifest retrievals and the four format
+note-name coverage sets; their seven and six stations respectively have no
+published rendered note keys in the fetched metadata.
+A Viable System closed the twenty-seventh distinct scheduled station capture
+~05:23 UTC (`abf1c4c3`). First threshold/readiness 50.928/49.725 s, activation
+49.692 s, 52 decode calls allocating 242,076,704 bytes and 42 offline renders
+allocating 220,525,500 bytes, 31.915 s summed render time. Peak sampled browser
+RSS 1.722 GB. Wall hold 1,800.176 s, exact guarded snapshot 654,868,480 bytes.
+Zero clipping, abrupt, browser or probe errors and zero active post-onset quiet
+windows. Paired 12,544-frame coordinate anomalies retain strict incompleteness.
+The five-excerpt shortlist and SHA-verified raw capture are preserved for
+listener review. Above the Rain is next.
+
+The owner reported no issues in the four selected Western Medicine excerpts on
+Dell laptop speakers, with the listening prompt focused on clicks, pops,
+distortion and abrupt changes. The paused #279 branch has the exact scope
+queued for its resumed receipt. Enough closed the twenty-eighth distinct
+scheduled half-hour hold at ~05:32 UTC (`93910210`), signal/readiness
+1.836/1.262 s, 1,800.463 s wall, 638,346,240 exact snapshot PCM bytes.
+Its source-only cor anglais path requested nine URLs, decoded ten buffers
+and performed zero offline renders. No clipping, abrupt-change, browser or
+probe errors and zero active wholly below-threshold windows. Paired 4,480-frame
+coordinate discrepancies retain strict incompleteness. Five representative and
+flagged excerpts await listener review.
+
+The owner reported no issues in the selected Yesterday, Remembering, Return to
+Form and A Viable System clips on Dell laptop speakers, scoped to clicks, pops,
+distortion or abrupt changes. #277 recorded the A Viable System receipt in
+`be48f1f5`; the paused #279/#280 have exact clip receipts queued for resumption.
+#278 completed targeted native diagnostics for all supported station conditions.
+Its initial standard runs observed candidate emulator PCM in 28/32 conditions;
+bounded 20-second repeats established actual PCM in the four remaining
+conditions (Observable Streams connected cold/replay, Eno Machine replay,
+Peace replay), plus longer Observable saved cold. Every supported condition
+has actual output evidence across the measured attempts. Initial attachment
+and packet gaps remain open, with no complete native onset distribution.
+The Day/Dream clock-dependent five-pair repeat used a process-local timezone
+matching the original local hour, checked explicitly in Chromium. Cold p95
+1.877 s and warm p95 1.239 s; the rare 9.527 s warm observation did not recur.
+Original receipts remain intact. Separate static-gain diagnostic audition
+copies of three native PCM clips preserve original samples and hashes, with
+512x gain (+54.1854 dB) and no EQ, dynamics or resampling. Their quantization
+and modified loudness are explicitly recorded; they cannot establish physical
+device acceptance. Native listening results remain pending.
+
+The #278 treatment-room starter engineering baseline was independently reviewed
+and integrated at `d158e8c9` from cohort head `ea9ff524`. The reviewer verified
+the exact nine-station scope, 180 cold and 180 warm source-bound reference
+attempts with reported p95 values and strict completion counts of 142 and 128,
+nine half-hour wall holds with guarded snapshot sizes, and the 28 original plus
+four additional distinct native PCM condition observations. All sixteen
+saved cold/replay receipts verified their packs with airplane mode and radios
+disabled. The review independently counted 101 NAS links and 3,345 archived
+files totaling 7,335,779,599 bytes, and checked compressed and losslessly
+decoded SHA-256 against raw receipts for the Drone and Peace holds and Peace
+native warm diagnostic. The exact nine owner desktop excerpt receipts are
+retained. Strict frame-coordinate continuity and remaining flagged-region and
+silence dispositions, complete native onset and same-context warm timing,
+constrained native screens, physical-device routes, and native diagnostic
+audition listening remain open for acceptance. The baseline recommends Peace
+and Observable Streams for demanding longer sessions and catalog ranking.
+[Engineering baseline report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md).
+The merge contains cohort documentation only. #277, #279, #280 and #281
+remain in progress, and #285 remains blocked by the other baseline cohorts.
+
 
 ## 2026-12-20 — Music station performance review
 
