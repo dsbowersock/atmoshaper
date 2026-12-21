@@ -329,6 +329,41 @@ The Impact paired cold and warm onset values missed the 3- and 1-second goals on
 
 All 10 raw condition receipt indices and five shared-context compressed originals retained in the 84-file SHA-verified archive. Initial indexing removed one raw context after verifying the cold archive while its warm receipt still needed the same file. The warm extractor stopped with explicit missing source; the exact compressed original was restored byte-for-byte with SHA readback and the corrected process verifies both conditions before removing each raw original once. `index-recovery.txt` records the successful recovery. No measured receipt or PCM evidence was lost. Listening and individual candidate dispositions remain pending.
 
+#### Impact installed native default profile
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531828 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / journey observed / signal candidate / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 0 / 0 | 11.505 | —–— | — | 70407 / 135959 / 151731 | — / 376299 / — | — |
+| warm-replay | 1 / 1 / 0 / 0 | 2.723 | —–— | — | 147262 / 148969 / 154288 | — / 376246 / — | — |
+| downloaded-cold | 1 / 1 / 0 / 0 | 1.307 | —–— | — | 146660 / 150112 / 151069 | 90599 / 386815 / 387235 | 3656505 |
+| downloaded-warm | 1 / 1 / 0 / 0 | 1.212 | —–— | — | 150950 / 151106 / 144075 | 380278 / 519644 / 518634 | 3656505 |
+| cached-media | 1 / 0 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 80 / 0, — / 36 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing', 'no-signal', 'short-hold'], failure —.
+  - Run connectivity {'airplane': '0', 'wifi': '2', 'mobileData': '0'}; verified pack None; failure None.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 48 / 0, — / 60 / —. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'no-signal', 'short-hold'], failure —.
+  - Run connectivity {'airplane': '0', 'wifi': '1', 'mobileData': '0'}; verified pack None; failure None.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / 0, 0 / 96 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 4, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'no-signal', 'short-hold'], failure —.
+  - Run connectivity {'airplane': '1', 'wifi': '0', 'mobileData': '0'}; verified pack {'bytes': 3656505, 'revision': 'dbf7f9c6897ecad18ec79f469eeb452b7a16d52b438d38f2b59cc896cee195dc'}; failure None.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / 0, 0 / 100 / 0. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'no-signal', 'short-hold'], failure —.
+  - Run connectivity {'airplane': '1', 'wifi': '0', 'mobileData': '0'}; verified pack {'bytes': 3656505, 'revision': 'dbf7f9c6897ecad18ec79f469eeb452b7a16d52b438d38f2b59cc896cee195dc'}; failure None.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `cached-media`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+  - Run connectivity None; verified pack None; failure None.
+  - Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+
+Impact default native fixture closed at 16:43:53 UTC with identical persistent config hashes and selected fixture restoration. All four supported UI journeys observed with actual captured PCM peak 6.103515625e-5 (two signed-16-bit amplitude levels, below 1e-4 threshold), including verified 3,656,505-byte saved pack with airplane mode and Wi-Fi/data disabled. No candidate threshold or complete PCM startup. Late attachment and packet gaps remain capture limitations, and the repeated warm runs recreated the service context. Keep the original output at measured gain; its absence of a threshold cannot establish audible failure, or playback quality. Earlier browser short readings establish a quiet reverse-piano opening; the native measurement still needs a separate bounded 20-second connected-cold and saved-cold repeat approved by root after Apoapsis. Raw capture and indexed original-gain excerpts, distinct unavailable cached-media attempt, launch/config and scoped renderer receipts all checksum archived.
+
 ## Remaining engineering baseline and acceptance evidence
 
 All six stations have individual source/delivery inventory and 30-minute wall holds after first detected output. Final archive readback independently checked all 48 public metadata SHA receipts, six station/source/build proofs, six exact guarded snapshot counts, all six original/decompressed PCM SHA-256 chains (3,862,727,680 raw bytes; 3,524,022,149 compressed bytes), all 355 original-gain clip hashes and six closed-directory symlink destinations. The actual wall-hold sum is 10,803.949 seconds. `final-hold-audit/readback.json` preserves the exact per-station validation. The paired frame-coordinate flags prevent strict continuous capture acceptance. The original PCM and per-candidate/listening files remain available for comparison. Human listening is scoped to exact clips and route, pending for this cohort's current-build sustained recordings. Earlier #276 Moment listening and S22 preview observations do not attest to these recordings or the current APK. Physical device, route, screen-lock/background, interruption and cross-station acceptance remain open. Do not optimize until the full-catalog #285 gate.
@@ -338,7 +373,7 @@ All six stations have individual source/delivery inventory and 30-minute wall ho
 | Awash | Captured; strict incomplete | Pending | Pending | Pending | 23 actual fallback renders, preparation and full listening comparison; no wholly quiet active windows |
 | Didgeridoobeats | Captured; strict incomplete | Pending | Pending | Pending | 70 selected URLs, five actual renders, two nonzero quiet windows; source ended-buffer bookkeeping/lifecycle investigation |
 | Eyes Closed | Captured; strict incomplete | Pending | Pending | Pending | 52.465s first threshold after 5.399s readiness; stochastic source offset beyond decoded buffer risk and delayed piano entries, full variation/repeat and quiet disposition |
-| Impact | Captured; strict incomplete | Paired 20/20 measured; exclusive five-pair measured | Paired complete | Pending | 52 active below-threshold groups, longest exactly zero 1.016s; reverse-piano authored timing plausible, actual listening and causal disposition pending |
+| Impact | Captured; strict incomplete | Paired 20/20 measured; exclusive five-pair measured | Paired complete | Four default UI journeys observed; all below threshold, bounded 20s diagnostic pending | 52 active below-threshold groups, longest exactly zero 1.016s; reverse-piano authored timing plausible, actual listening and causal disposition pending |
 | Moment | Captured; strict incomplete | Pending | Pending | Pending | Prepared group absence, 82 actual renders, 12.988s first threshold and duplicate hum fallback source; exact listening, warm preparation comparison; earlier calibration separate |
 | Neuroplasticity | Captured; strict incomplete | Pending | Pending | Pending | 0.203s active nonzero quiet group, staggered fades/decay as source context; classify actual interval |
 
