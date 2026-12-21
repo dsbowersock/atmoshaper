@@ -790,6 +790,19 @@ all 23 source URLs yet median offline render count 16 (102.74 MiB) and
 distributions; final cache/network/native paths and bounded comparators
 remain in progress.
 
+Lullaby completed the forty-eighth scheduled hold ~11:05 UTC (`1682074b`).
+First signal/readiness 41.616/40.514 s, activation 40.443 s. 33 decodes
+allocating 321,184,544 bytes and 28 offline renders allocating 296,067,260
+bytes (30.848 s summed). Peak sampled browser RSS 2.316 GB. Wall
+1,800.010 s and exact PCM snapshot 652,216,320 bytes. Zero clipping,
+abrupt, browser or probe errors and zero wholly quiet active windows.
+Paired 2,560-frame flags retain strict incomplete capture. Verified archive
+and four selected clips retained. Meditation prepared next with coordination
+for Return to Form native admission. Return to Form all connection screens
+completed: fresh media-cached 20.315 s; held25/5/1 thresholds
+23.298/33.169/80.129 s; normal5/1 32.012/79.508 s, all five strict short
+intervals complete (`b7ca6c37`).
+
 
 ## 2026-12-20 — Music station performance review
 
