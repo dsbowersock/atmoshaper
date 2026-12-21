@@ -703,6 +703,20 @@ observed actual candidate PCM in all four supported paths
 4,100,439-byte verified saved pack, incomplete initial PCM and recreated
 replay context (`e6a5d287`).
 
+Beneath Waves completed the forty-fourth scheduled hold ~09:51 UTC
+(`43f63a8b`). First threshold/readiness 5.703/4.374 s, 15 decodes allocating
+44,272,488 bytes and 13 offline renders allocating 50,894,724 bytes
+(2.032 s summed). Wall hold 1,800.740 s, exact PCM snapshot 639,779,840
+bytes. Zero clipping, abrupt, browser or probe errors and zero wholly
+quiet active post-onset windows. Paired 4,480-frame coordinate flags retain
+strict incompleteness. Archive and selected clips verified; Last Transit next.
+Pinwheels 20 cold/20 warm starts all produced a threshold, with 16/16
+strictly complete short captures. Cold first signal p50/p95 7.399/8.018 s,
+warm 4.591/5.746 s. Readiness p50/p95 cold 1.995/2.188 s and warm
+0.090/0.114 s. No offline rendering or invalid-note error in the short
+reference; the two separate prolonged silent holds retain their reproduced
+sustained defect status. Cached-media and network screens continue.
+
 
 ## 2026-12-20 — Music station performance review
 
