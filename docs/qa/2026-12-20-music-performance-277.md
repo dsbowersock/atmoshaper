@@ -374,6 +374,14 @@ Listening candidates under `generative-fm-bhairav-01-cold-listening/`:
 - `context-0-054-representative-unflagged.wav`, `context-0-055-representative-unflagged.wav`,
   and `context-0-056-representative-unflagged.wav` (12, 12, 10.768 seconds)
 
+On December 21 UTC the owner listened through Dell laptop speakers to
+`context-0-003-below-threshold-window-end.wav`,
+`context-0-004-capture-discontinuity.wav`, `context-0-054-representative-unflagged.wav`
+and `context-0-055-representative-unflagged.wav`. With listening directed
+to clicks, pops, distortion and unusual abrupt changes, the response was
+“No issues heard.” Remaining candidate, quiet/continuity and physical
+output classification remains open.
+
 Disposition is a cold startup/preparation miss and scheduled wall duration
 observed with incomplete strict frame evidence. Preserve the raga variation,
 cello drones and natural attack in optimization. Listening and the complete
@@ -429,6 +437,14 @@ Listening candidates under `generative-fm-documentary-films-01-cold-listening/`:
 - `context-0-011-capture-discontinuity.wav` (9.759 s, largest paired coordinate candidate)
 - `context-0-026-representative-unflagged.wav`, `context-0-027-representative-unflagged.wav`,
   and `context-0-028-representative-unflagged.wav` (12 s each)
+
+On December 21 UTC the owner listened through Dell laptop speakers to
+`context-0-003-below-threshold-window-end+capture-discontinuity.wav`,
+`context-0-011-capture-discontinuity.wav`, `context-0-026-representative-unflagged.wav`
+and `context-0-027-representative-unflagged.wav`. With listening directed
+to clicks, pops, distortion and unusual abrupt changes, the response was
+“No issues heard.” Remaining candidate, quiet/continuity and physical
+output classification remains open.
 
 Disposition is a material cold preparation and resource miss, suggested
 high-demand stress-test candidate subject to catalog ranking, scheduled
