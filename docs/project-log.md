@@ -1616,6 +1616,37 @@ and intended musical fidelity remain open. Archived diagnostic
 `4a03950172715693d2756c7104a6d95e258c15652b2f0bfe11614c482e490dac`.
 No media or runtime change, owner informed.
 
+Scoped Enough/Didgeridoobeats paired browser pilot `20261221T213000Z`
+admitted both at21:30:08 UTC after #282 final archive quiet. Enough
+20×20 first-signal cold p50/p951.686/1.876 s, warm0.540/0.609 s, all
+40 observed; 17/18 strict short captures; all cold≤2 s and warm≤1 s,
+no offline rendering. Cache p95.891 s, held25/5/1 thresholds1.351/7.858/40.631,
+normal5/1 8.264/40.756. Reference overlap475.011/475.061 s; host min
+13,130,016 KiB, CPU p50/max22.73/30.06%. Exact wrappers exited
+21:42:35.683/21:44:39.539, exclusive repeat after archive quiet yielded
+five-pair cold1.611/1.809 and warm.477/.533 s, all ten strict and no
+coordinate/clipping/abrupt flags, same target disposition. Native all
+four actual candidates6.712–6.763,2.907–2.973,1.897–1.959,2.708–2.756 s,
+verified pack1,716,295 bytes and airplane flags, late initial attachment
+and recreated replays. Exact fixture/config restoration and archive quiet
+21:52:23 (`ff0cb48f`). No attributed LMK or playback failure.
+Didgeridoobeats paired 20×20 all40 observed, 15/15 strict short;
+cold p50/p95 6.186/6.496 s, warm4.754/4.889 s, all target misses with
+no unusual variation warranting extra comparator. Actual reference
+peer overlap635.491/635.720 s, min available ~13.12m KiB,
+CPU p50/max22.355/30.039%. Both wrappers' exact overlap receipt SHA
+`89bcf4717ba5a4addcfe21ac4f0e2e1499a1b3301a5c9bba8918fc7c61f814bd`.
+Default native both connected/saved cold and both warm primes failed
+before readiness or threshold with actual CDP closure, raw 33 s low
+PCM peak6.1035e-5. Verified saved pack898,383 bytes/airplane flags.
+Two connected explicit renderer crashes code−1; scope lacks attributed
+LMKD, event at boot and guest tracepoint failure preserved. Exact fixture
+config match/stop22:02:26.064, archive quiet22:02:36. No further larger-profile
+comparison absent specific pressure. Forty-five complete initial station
+matrix blocks,13 remaining. Stream of Consciousness full heavy exclusive
+next with owner concern retained, then prospective scoped no-render
+Nakaii/Eyes Closed pair if fresh dual admission guards pass.
+
 
 ## 2026-12-20 — Music station performance review
 
