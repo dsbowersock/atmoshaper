@@ -488,6 +488,21 @@ coordinate flags retain strict capture incompleteness. SHA-verified raw and
 five-excerpt shortlist archived. The exceptionally high preparation cost is
 a measured ranking candidate. Spring Again is next with guarded headroom.
 
+Western Medicine's full browser screens finished ~07:19 UTC. Held-index
+25/5/1 Mbps first signals 97.677/116.035/226.529 s; normal 5/1 Mbps
+120.115/225.330 s. Two media-cached reopen thresholds 93.235/94.287 s with
+106/108 page media cache hits and only 243 bytes of transferred media each;
+61 decodes and 97 offline renders still recurred. The guarded default Android
+fixture then failed all four supported paths before readiness or signal.
+Connected cold and warm primer BUFFERING-to-ERROR 60.110/60.058 s, with
+renderer crashes 73/41 ms after errors. Verified downloaded pack 7,230,295 bytes,
+airplane/Wi-Fi/mobile checks passed; downloaded cold/primer 60.071/60.453 s.
+The downloaded primer had an explicit isolated-renderer LMK 2.096 s after
+the watchdog-consistent error, with only 220 kB available swap. Peak sampled
+WebView PSS 2,609,193 KiB for that attempt. The exact timing separates the
+error and observed memory kill; causal attribution remains open. A bounded
+4 GiB comparison follows guarded admission, with the watchdog unchanged.
+
 
 ## 2026-12-20 — Music station performance review
 

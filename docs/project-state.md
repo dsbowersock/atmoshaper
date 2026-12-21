@@ -112,7 +112,11 @@ were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
 812,701,916/812,701,912 bytes, including warm despite all sample memory hits.
 Soundtrack took 130.000 seconds to produce first signal in its sustained run,
 with 46 offline renders, 744,451,020 cumulative allocated bytes and 117.344
-seconds summed render duration. The measured cohort branches contain their individual raw
+seconds summed render duration. Western Medicine default native connected and
+verified downloaded cold/replay attempts all failed before first signal with
+60-second watchdog-consistent errors. The downloaded replay primer also had
+a directly recorded sandboxed renderer low-memory kill after the error.
+A guarded larger-memory comparison remains pending. The measured cohort branches contain their individual raw
 receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
