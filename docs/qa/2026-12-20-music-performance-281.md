@@ -293,6 +293,19 @@ Owner listening receipt through Dell laptop speakers: “No issues heard”. The
 
 Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
+
+## Preparation allocation investigation
+
+The recorded offline render arrays retain individual allocation sizes and elapsed times. The pinned Tone 14.9.17 `Reverb` constructor calls `generate()`, with a default 0.01-second pre-delay. `generate()` creates a stereo offline context of decay plus pre-delay. The Homage, Soundtrack and Pulse-code Modulation fallbacks explicitly call `.generate()` after constructing their Reverb as well. At the measured 44.1 kHz stereo Float32 rate, 50.01 seconds is exactly 17,643,528 bytes and 15.01 seconds is exactly 5,295,528 bytes.
+
+| Station | Matching impulse-duration observations | Allocation bytes / summed operation time | Remaining render observations / allocation bytes / summed time |
+| --- | ---: | ---: | ---: |
+| Homage | 4 × 17,643,528 B | 70,574,112 / 0.404 s | 3 / 33,981,596 / 16.192 s |
+| Soundtrack | 30 × 17,643,528 B | 529,305,840 / 4.247 s | 16 / 215,145,180 / 113.098 s |
+| Pulse-code Modulation | 56 × 5,295,528 B | 296,549,568 / 2.358 s | 29 / 217,994,628 / 37.276 s |
+
+The allocation-size matches, together with the actual package source, identify repeated impulse-generation work as a concrete preparation investigation candidate. The matching counts also align with two generated impulses per requested authored render note (2, 15 and 28 notes respectively). The observer records render operations and sizes without labeling each effect or note, so causal attribution remains subject to a controlled candidate comparison. The summed timings may overlap, and the remaining long render work is also substantial. Preserve the authored reverb and its musical character during any later optimization and verify actual output against the baseline.
+
 ## Remaining acceptance and resume checklist
 
 All six stations have one independently scheduled 1,800-second post-onset browser hold. The capture receipts and original-gain indexed listening excerpts are archived with SHA-256 lossless readback verification. The shared loopback build and APK provenance are immutable. The six selected web listening receipts are recorded above with exact WAV hashes. The startup and native engineering baseline is now resuming; #281 remains incomplete.
