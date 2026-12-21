@@ -1660,6 +1660,12 @@ scrollable app panel.” These are explicit observed failures on unchanged
 application source; both jobs were retried at the same head. No app
 fix or cause assumed from those initial results.
 
+The draft #282 receipt checkpoint `42064bbb` passed exact hosted aggregate
+QA (run50904649124), both Android jobs on the same-head retry
+(run50904649051), and trusted review coverage. Earlier emulator
+connection/scrollable-panel test failures remain documented; the
+unchanged application source required no correction.
+
 
 ## 2026-12-20 — Music station performance review
 
