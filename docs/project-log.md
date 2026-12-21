@@ -241,6 +241,28 @@ bytes. The first run became silent at 510.609855 s post-onset. This establishes
 a repeatable sustained output failure; the hypothesized module-scope octave array
 mutation still requires causal verification after baseline completion.
 
+The owner heard no audible issues in the selected Pinwheels and Uun excerpts,
+then clarified that the evaluation focused on pops and clicks and did not
+independently classify noise or silence. The exact receipt and clarification
+are preserved in #280 `4c22c306`/`ca176a99` and #279 `37414f79`/`77443cff`.
+The objectively reproduced Pinwheels loss of output remains a defect.
+Trees, the twenty-second distinct scheduled hold, closed at ~03:49 UTC.
+First signal 1.803 s, readiness 1.605 s, 13 unique rendered-preferred Opus
+URLs, 14 decode calls totaling 67,117,984 bytes, zero offline renders. Wall
+hold 1,800.519 s, 638,059,520 exact raw PCM bytes, zero probe errors and no
+clipping or abrupt-change candidates. Paired 9,984-frame anomalies retain
+strict frame-coverage incompleteness; station listening remains pending.
+
+The owner heard no clicks, pops, distortion or unusual abrupt changes in four
+selected Trees excerpts (`f940db99`, Dell laptop speakers). The remaining three
+cohort campaigns continue. The Buttafingers separate 4 GiB synthetic Android
+comparison closed 03:55 UTC (`7faa5c33`), with the same connected cold, connected
+replay primer, saved cold and saved replay primer closures before readiness or
+first digital signal. The saved package verified 1,242,463 bytes in airplane
+mode, the guest reported 4,013,808 KiB MemTotal, and the persistent fixture config
+hash was unchanged. Recorded Chromium crashes and WebView process deaths
+provide concrete failure evidence; no explicit guest LMK cause was captured.
+
 
 ## 2026-12-20 — Music station performance review
 
