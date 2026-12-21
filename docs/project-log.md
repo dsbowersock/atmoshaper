@@ -85,7 +85,47 @@ coverage open. Their checkpoint `4b870e3f` retains the original read-only guest
 MemTotal and UTC clock conditions, same APK proof and identical config hashes
 before/after. Timbral Oscillations 20 cold and 20 warm starts all completed
 short holds, p95 17.104/14.605 s (zero first-signal target hits), with repeated
-rendering despite every warm sample group cache hit. The baseline continues.
+rendering despite every warm sample group cache hit. The baseline continues. The owner subsequently reported no
+audible problems in the selected Splash, Buttafingers, Eno Machine, Expand/Collapse,
+Substrate and No Refrain excerpts, all scoped to the individual named clips and
+recorded by cohort agents. Timbral Oscillations scheduled hold closed at 01:28 UTC
+(1,800.623 s wall hold, 1,816.686 s captured, 512 paired coordinate flags, zero
+clipping/large-change/recorder errors), increasing the hold count to fourteen.
+The Buttafingers modern reference observed all 20 cold and 20 warm starts with
+complete short holds, p95 4.425/3.219 s and no target hits; all cached and
+constrained-network screens finished. The owner reported no audible issues
+for the current-build Little Bells repeat and Timbral Oscillations excerpts,
+and identified the listening route as Dell laptop speakers. Physical S22
+listening remains scoped separately. Oxalis 1 and Lemniscate extended holds and
+synthetic native Substrate work are active.
+
+Lemniscate's individual guarded hold closed at 01:37 UTC with first signal
+3.732 s/readiness 2.161 s, 1,800.606 seconds wall hold, no clipping/large-change
+flags, zero probe errors and exact PCM snapshot bytes. The 7,552 paired frame
+coordinate flags keep strict continuity incomplete. All 40 quiet windows were
+outside post-onset active playback. The archived hold is recorded in `c5a3869a`,
+bringing the scheduled-hold count to fifteen. Native Substrate on the configured
+2 GiB / launched 2560 MiB synthetic guest reproduced guest low-memory renderer
+kills on connected starts, connected replay priming and verified downloaded
+cold. Downloaded-warm priming briefly produced PCM before another renderer
+closure; the actual warm attempt never started. The verified saved pack was
+4,147,689 bytes. The cohort preserves scoped kill and renderer logs, raw PCM
+and the exact failed/partial attempt receipts. A separately authorized 4 GiB
+comparison remains pending. At Sunrise reference, Transmission and Oxalis 1
+holds continue.
+
+At Sunrise's full station distribution recorded cold/warm p95 2.615/1.366 s,
+20/20 cold within three seconds and no warm start within one second. Day/Dream
+reference recorded cold p95 2.073 s and warm p95 1.246 s in the measured local
+UTC phase; a separate cached-sequence warm replay took 9.527 s and remains open
+for an authored timing disposition. Oxalis 1 completed its scheduled hold at
+02:01 UTC with first signal 16.913 s, readiness 10.779 s, 28 offline renders
+and exact 643,543,040-byte guarded PCM snapshot. Pair coordinate anomalies
+remain incomplete coverage (11,520 missing/overlap, zero clipping/large-delta
+flags). All 184 below-threshold windows started before active post-onset playback
+or after Stop. The `17d16616` cohort checkpoint archives the sixteenth station
+hold and indexed clips.
+
 
 ## 2026-12-20 — Music station performance review
 
