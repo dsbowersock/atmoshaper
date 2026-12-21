@@ -28,3 +28,43 @@ Package source inspected at `@generative-music/piece-*/dist/esm.js` gives the fo
 
 Measurements use the immutable local QA served build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The corrected #276 browser measurement harness binds provenance and retains interleaved stereo Float32 PCM before the physical output transducer. A separate calibrated known-signal run established that matched PCM can coexist with paired frame-coordinate flags; this does not establish uninterrupted capture of any given station. Actual flags remain incomplete strict capture coverage until disposition. Physical speaker listening, device/OS/lifecycle routes, and station-specific candidate classification remain open. The shared DAKS host compares separately serialized reference/native campaigns and independent prolonged holds with contemporaneous workload recorded in each profile. No runtime optimization, media publication or production deployment has begun.
 
+### Impact (`generative-fm-impact`)
+
+Campaign `impact-hold`, profile start `2026-12-21T08:47:19.440Z`, runner `7bf8d713`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Animalia Chordata extended hold and #280 No Refrain serialized reference; admission MemAvailable approximately 15 GiB, ordinary resident processes, no native emulator at launch
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 3.287 / 2.063 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1801.019 / 1806.222 / 8.670 s |
+| Missing / overlapping frame coordinates | 9,984 / 9,984 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 23 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 1.961 / 0.001 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 52 / 23 / 25 / 3,668,369 / 4 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 212 / 134 / 25 / 17,646,138 / 16,463,906 / 1 |
+| Decode count / decoded allocation bytes / summed time | 24 / 120,436,776 / 3.021 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 2901.730 / 687.359 s |
+| Peak / retained sampled browser-process RSS bytes | 1,257,066,496 / 1,069,486,080 |
+| Peak / retained sampled JS heap bytes | 46,693,540 / 37,996,176 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,098,880 / 639,098,880 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 639,887,360 bytes. Original SHA-256 `964e5d21d09f3c8fac6cdd9a6e7156e818202b99d53ff56e77306d6335d265c1`; decompressed SHA-256 `964e5d21d09f3c8fac6cdd9a6e7156e818202b99d53ff56e77306d6335d265c1`. Index covers 92 unnormalized excerpts and candidate events {'below-threshold-window': 209, 'capture-discontinuity': 78}.
+
+Below-threshold window starts by phase: pre-Play 3, opening 31, active post-onset 177, post-Stop 1.
+52 active quiet groups; longest 1.016 s at 1193.584 s after threshold, peak 0, RMS 0. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-impact-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 9.22 s)
+- `context-0-064-below-threshold-window+capture-discontinuity.wav` (longest active quiet passage, 7.12 s)
+- `context-0-040-below-threshold-window+capture-discontinuity.wav` (largest coordinate candidate, 6.41 s)
+- `context-0-090-representative-unflagged.wav` (representative music, 10.26 s)
+- `context-0-091-representative-unflagged.wav` (representative music, 10.57 s)
+- `context-0-092-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The live score schedules its next reverse-piano attack after a one-second delay, with forward arpeggios triggered from the prior reverse note's duration. The 177 entirely below-threshold active windows include a longest exactly zero 1.016-second passage. These are plausible authored gaps between notes, but that exact interval still requires listening, candidate classification and comparison with source-level event timing. No browser/probe exceptions were observed. `host-overlap-note.txt` preserves the Animalia repeat and subsequent serialized No Refrain native/Oxalis reference overlaps, plus the 08:58 UTC notification of background Docker archive exports and off-host Clock evidence copying. The original launch profile is unchanged, and those overlapping workloads are not established causes of any flags.
+
