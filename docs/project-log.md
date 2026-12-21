@@ -803,6 +803,22 @@ completed: fresh media-cached 20.315 s; held25/5/1 thresholds
 23.298/33.169/80.129 s; normal5/1 32.012/79.508 s, all five strict short
 intervals complete (`b7ca6c37`).
 
+Awash completed the forty-ninth scheduled hold ~11:22 UTC (`fe192dd1`).
+First threshold/readiness 12.813/10.435 s, activation 10.393 s. Observed
+12 decodes allocating 66,937,808 bytes and 23 offline renders allocating
+100,845,404 bytes (7.026 s summed). Wall hold 1,800.226 s and exact PCM
+snapshot 641,571,840 bytes. Zero clipping, large delta, browser or probe
+errors and zero wholly quiet active post-onset windows. Paired 3,456-frame
+flags retain strict incomplete capture. Verified archive and five selected
+clips retained; final #283 hold Moment launched after fixture stop.
+Return to Form default native all four paths failed before readiness or
+first signal; verified saved pack 3,656,505 bytes, process closure/crash
+receipts, no explicit LMKD evidence (`731f9eeb`). Agua Ravine default
+connected warm primer reproduced direct sandboxed renderer LMKD due to
+low swap and thrashing 311% around 11:19:35 UTC; candidate PCM
+32.289–32.319 s, only 1.529 s after signal, no readiness and replay blocked
+(`826e97db`). Guarded 4 GiB comparison started after Moment stabilized.
+
 
 ## 2026-12-20 — Music station performance review
 
