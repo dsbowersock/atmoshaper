@@ -28,3 +28,42 @@ Package inspection at `@generative-music/piece-*/dist/esm.js` establishes the fo
 
 The immutable local QA served build is `B3hlpYW4BLc82tPPTT1b7`, bound to clean source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The corrected #276 harness records interleaved stereo Float32 PCM from the browser destination before any physical output transducer. The known-signal control established that matching PCM and paired frame-coordinate flags can coexist for that controlled waveform. Individual station coordinate flags still require strict capture disposition. The shared DAKS host runs separately serialized reference/native campaigns and independent sustained holds with workload and headroom recorded contemporaneously. Prior storage maintenance ended by 09:33:15 UTC, before the first #284 hold. No current-source physical device, installed native listening, interruption or lifecycle acceptance is asserted at this stage. Root coordinates station-specific listening when the owner is available. The project still requires a full catalog baseline before any optimization, media publication or production deployment.
 
+### Otherness (`generative-fm-otherness`)
+
+Campaign `otherness-hold`, profile start `2026-12-21T11:56:47.811Z`, runner `7bf8d713`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 A Viable System serialized reference and #282 Zed sustained hold overlapping at admission (MemAvailable 15,678,044 KiB); ordinary resident processes; storage maintenance ended 09:33:15 UTC; no native fixture at admission
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 4.227 / 2.617 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.985 / 1809.371 / 10.320 s |
+| Missing / overlapping frame coordinates | 4,480 / 4,480 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 8 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 1 / 0.000 / 0.000 / 2.545 / 0.011 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 22 / 8 / 10 / 5,651,634 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 182 / 104 / 10 / 19,595,520 / 18,408,696 / 1 |
+| Decode count / decoded allocation bytes / summed time | 9 / 150,142,984 / 3.106 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 2930.090 / 659.462 s |
+| Peak / retained sampled browser-process RSS bytes | 1,269,481,472 / 1,259,409,408 |
+| Peak / retained sampled JS heap bytes | 44,389,324 / 38,479,892 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,457,280 / 639,457,280 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 640,066,560 bytes. Original SHA-256 `0e8fb8face399c586152de7fac3bc95367781266285a7c8213d3a19ec2350729`; decompressed SHA-256 `0e8fb8face399c586152de7fac3bc95367781266285a7c8213d3a19ec2350729`. Index covers 36 unnormalized excerpts and candidate events {'below-threshold-window': 42, 'capture-discontinuity': 36}.
+
+Below-threshold window starts by phase: pre-Play 25, opening 41, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-otherness-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 10.19 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-034-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-035-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-036-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The measured onset follows readiness by 1.610 seconds, consistent with the authored +1.5-second note entry; source timing is relevant to first-signal classification. The 30-minute hold showed no entirely below-threshold active windows, despite the randomized note intervals. The separate #282 Zed hold ended during this campaign near 12:08 UTC. Its admission overlap remains recorded in the immutable profile. Further audible event classification and strict continuity remain open.
+
