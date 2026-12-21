@@ -123,8 +123,8 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Thirty complete initial reference station
-matrices are recorded so far; 28 station matrix blocks remain in the five
+full post-readiness observation. Thirty-one complete initial reference/native station
+matrix blocks are recorded so far; 27 station matrix blocks remain in the five
 unfinished cohorts. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -157,7 +157,7 @@ Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain and Beneath Waves. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones and Last Transit. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating

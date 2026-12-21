@@ -1167,6 +1167,17 @@ Transit had observed cache/screen onsets including cached1.659 s, held
 25/5/1 2.218/2.753/27.530 s, normal5/1 7.018/31.761 s. Both near-target
 matrices receive separate exclusive five-pair repeat, then native.
 
+Last Transit exclusive five-pair repeat yielded cold p50/p95 2.135/2.182 s
+and warm1.237/1.280 s versus paired2.159/2.475 and1.392/1.456 s. The
+separate five-pair observations retain the same broad 3 s cold/1 s warm
+target disposition. No causal estimate of concurrency effect is inferred
+from these small samples. Verified default Android four partial candidates
+3.803–3.848, 2.258–2.317, 2.063–2.110 and 2.049–2.118 s; saved pack423,399
+bytes. Strict startup incomplete, replay context recreated and scoped
+crash lines after Stop only, no captured active isolated LMK. Exact fixture
+restored and released15:33:26 (`6d73a98f`). Drones exclusive raw five-pair
+repeat started after lock release.
+
 
 ## 2026-12-20 — Music station performance review
 
