@@ -6,7 +6,18 @@ Station `generative-fm-pinwheels`, generator `5.2.0`. See the [cohort inventory]
 
 | Campaign and condition | Observed signal / attempts | Complete captures | First signal p50 / p95 (ms) | Ready p50 / p95 (ms) | Signal ≤2s / ≤3s / ≤1s | Left censored |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `pinwheels-cached` / media-cached | 1/1 | 1 | 6,395.28 / 6,395.28 | 467.20 / 467.20 | 0 / 0 / 0 | 0 |
+| `pinwheels-cached` / cold | 1/1 | 1 | 6,620.30 / 6,620.30 | 2,092.30 / 2,092.30 | 0 / 0 / 0 | 0 |
+| `pinwheels-cached` / warm | 1/1 | 1 | 3,769.16 / 3,769.16 | 79.30 / 79.30 | 0 / 0 / 0 | 0 |
 | `pinwheels-hold` / cold | 1/1 | 0 | 6,495.96 / 6,495.96 | 2,300.00 / 2,300.00 | 0 / 0 / 0 | 0 |
+| `pinwheels-hold-repeat` / cold | 1/1 | 0 | 7,099.42 / 7,099.42 | 1,871.90 / 1,871.90 | 0 / 0 / 0 | 0 |
+| `pinwheels-normal-1` / cold | 1/1 | 1 | 63,868.38 / 63,868.38 | 59,155.30 / 59,155.30 | 0 / 0 / 0 | 0 |
+| `pinwheels-normal-5` / cold | 1/1 | 0 | 17,679.43 / 17,679.43 | 12,065.10 / 12,065.10 | 0 / 0 / 0 | 0 |
+| `pinwheels-reference` / cold | 20/20 | 16 | 7,398.66 / 8,017.91 | 1,995.20 / 2,188.40 | 0 / 0 / 0 | 0 |
+| `pinwheels-reference` / warm | 20/20 | 16 | 4,591.37 / 5,746.23 | 89.50 / 113.90 | 0 / 0 / 0 | 0 |
+| `pinwheels-unprepared-1` / cold | 1/1 | 0 | 63,568.95 / 63,568.95 | 60,160.10 / 60,160.10 | 0 / 0 / 0 | 0 |
+| `pinwheels-unprepared-25` / cold | 1/1 | 1 | 8,285.66 / 8,285.66 | 2,837.60 / 2,837.60 | 0 / 0 / 0 | 0 |
+| `pinwheels-unprepared-5` / cold | 1/1 | 1 | 16,044.67 / 16,044.67 | 11,540.20 / 11,540.20 | 0 / 0 / 0 | 0 |
 
 Readiness and first signal describe separate observations. Percentiles use nearest rank over finite measurements while the attempt denominator includes all failures. Capture completeness has a separate count. All reference attempts are on the shared DAKS host.
 
@@ -16,9 +27,44 @@ The table reports p50 / p95 over available recordings. CPU seconds and peak/reta
 
 | Campaign / condition | Preparation wait / piece activation p50 (ms) | CPU seconds p50 / p95 | Peak / post-Stop RSS p50 (MiB) | Requests / media-cache hits p50 | Network / media transfer p50 (MiB) | Decode count / MiB / ms p50 | Render count / MiB / ms p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `pinwheels-cached` / media-cached | 0 / 416 | 38 / 38 | 1,340 / 1,232 | 183 / 107 | 0.01 / 0.00 | 24 / 114.86 / 3,239 | 0 / 0.00 / 0 |
+| `pinwheels-cached` / cold | 0 / 2,064 | 40 / 40 | 1,081 / 1,030 | 209 / 20 | 17.33 / 16.20 | 24 / 114.86 / 2,541 | 0 / 0.00 / 0 |
+| `pinwheels-cached` / warm | 0 / 3 | 20 / 20 | 1,057 / 1,057 | 1 / 1 | 0.00 / 0.00 | 0 / 0.00 / 0 | 0 / 0.00 / 0 |
 | `pinwheels-hold` / cold | 0 / 2,270 | 2,918 / 2,918 | 1,196 / 1,191 | 212 / 25 | 16.83 / 15.70 | 24 / 114.86 / 2,769 | 0 / 0.00 / 0 |
+| `pinwheels-hold-repeat` / cold | 0 / 1,846 | 2,889 / 2,889 | 1,163 / 1,139 | 212 / 20 | 17.29 / 16.16 | 24 / 114.86 / 2,053 | 0 / 0.00 / 0 |
+| `pinwheels-normal-1` / cold | 0 / 59,125 | 142 / 142 | 967 / 966 | 169 / 26 | 9.47 / 8.34 | 24 / 114.86 / 2,552 | 0 / 0.00 / 0 |
+| `pinwheels-normal-5` / cold | 0 / 12,019 | 67 / 67 | 1,063 / 1,055 | 209 / 26 | 16.83 / 15.70 | 24 / 114.86 / 3,057 | 0 / 0.00 / 0 |
+| `pinwheels-reference` / cold | 0 / 1,964 | 42 / 45 | 1,078 / 1,048 | 209 / 20 | 17.32 / 16.19 | 24 / 114.86 / 2,804 | 0 / 0.00 / 0 |
+| `pinwheels-reference` / warm | 0 / 4 | 17 / 21 | 1,061 / 1,051 | 1 / 1 | 0.00 / 0.00 | 0 / 0.00 / 0 | 0 / 0.00 / 0 |
+| `pinwheels-unprepared-1` / cold | 205 / 59,922 | 136 / 136 | 950 / 934 | 137 / 0 | 8.81 / 7.69 | 24 / 114.86 / 2,493 | 0 / 0.00 / 0 |
+| `pinwheels-unprepared-25` / cold | 150 / 2,653 | 46 / 46 | 1,060 / 1,026 | 180 / 0 | 16.83 / 15.70 | 24 / 114.86 / 2,957 | 0 / 0.00 / 0 |
+| `pinwheels-unprepared-5` / cold | 53 / 11,452 | 55 / 55 | 1,015 / 1,015 | 180 / 0 | 16.19 / 15.06 | 24 / 114.86 / 2,919 | 0 / 0.00 / 0 |
 
+- `pinwheels-cached` / media-cached. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-cached` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-cached` / warm. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 23. Tone start/schedule p50 (ms) 0 / 0. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
 - `pinwheels-hold` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-hold-repeat` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-normal-1` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-normal-5` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-reference` / cold. Actual format opus: 20; prewarm used 20/20 preparation records; index release by Play 0/20. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 16, capture-incomplete: 4. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-reference` / warm. Actual format opus: 20; prewarm used 20/20 preparation records; index release by Play 0/20. Sample URL count/cache-hit count p50 23 / 23. Tone start/schedule p50 (ms) 0 / 0. Outcomes completed: 16, capture-incomplete: 4. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-unprepared-1` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 2. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-unprepared-25` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `pinwheels-unprepared-5` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 1. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+
+All reference attempts observed digital signal and readiness, but none met the respective first-signal startup target. The cold median first threshold followed readiness by approximately 5.4 s and the warm median by approximately 4.5 s. The warm median retained 23/23 sample URLs, no transfer, no decode and no offline renders; first-signal miss therefore persists despite near-immediate readiness. The authored opening remains a listening-classification item. The short reference includes no `No available buffers for note: NaN` error; the two 30-minute failures remain independent sustained evidence.
+
+Cold 20 attempts: 16 completed, 4 capture-incomplete; 1,664 missing and 1,664 overlapping render frames, 0 full-scale samples and 0 large-adjacent-change candidate windows. Warm 20 attempts: 16 completed, 4 capture-incomplete; 1,792 missing and 1,792 overlapping render frames, 0 full-scale samples and 0 large-adjacent-change candidate windows.
+
+The independent media-cached page recorded 107/108 cache hits, 7358 total transferred bytes and 243 transferred media bytes; 0/23 in-memory sample URLs, 24 decode events and 0 offline renders. Signal 6.395 s, readiness 0.467 s, outcome `completed`.
+
+- `pinwheels-unprepared-25` observed first signal 8.286 s, readiness 2.838 s, outcome `completed`, prewarm `False`, held-index release by Play `True`.
+- `pinwheels-unprepared-5` observed first signal 16.045 s, readiness 11.540 s, outcome `completed`, prewarm `False`, held-index release by Play `True`.
+- `pinwheels-unprepared-1` observed first signal 63.569 s, readiness 60.160 s, outcome `capture-incomplete`, prewarm `False`, held-index release by Play `True`.
+- `pinwheels-normal-5` observed first signal 17.679 s, readiness 12.065 s, outcome `capture-incomplete`, prewarm `True`, held-index release by Play `False`.
+- `pinwheels-normal-1` observed first signal 63.868 s, readiness 59.155 s, outcome `completed`, prewarm `True`, held-index release by Play `False`.
+- Host workload receipt: DAKS shared baseline host; Beneath Waves and Neuroplasticity extended browser holds active at launch, other cohort extended holds may follow; background Docker archive exports and verified off-host Clock evidence copies active since notification 08:58 UTC (disk/network I/O); serialized station reference lock excludes other short/native campaigns.
 
 ## Thirty-minute digital hold and audio candidates
 
@@ -54,4 +100,4 @@ Pending guarded API 36 emulator evidence. Native cached-media control is unavail
 
 ## Baseline disposition
 
-Open; prioritize the repeated actual sustained zero-output failure and matching invalid-note browser error for catalog ranking and controlled causal reproduction. The direct source piano sampler avoids offline instrument rendering in this sample, while cold signal 6.496 s and readiness 2.300 s still miss the first-music goal. Continue modern cold/warm and media-cached measurements plus native paths. Preserve the authored accelerating/decelerating pinwheel timing; any later fix requires a bounded recurrence and musical-fidelity comparison. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open; prioritize the repeated actual sustained zero-output failure and matching invalid-note browser error for catalog ranking and controlled causal reproduction. The direct source piano sampler avoids offline instrument rendering in this sample, while cold signal 6.496 s and readiness 2.300 s still miss the first-music goal. Modern reference, media-cached and constrained web measurements are complete. Native paths remain pending. Preserve the authored accelerating/decelerating pinwheel timing; any later fix requires a bounded recurrence and musical-fidelity comparison. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
