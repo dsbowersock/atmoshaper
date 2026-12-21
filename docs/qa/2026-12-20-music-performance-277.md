@@ -170,3 +170,78 @@ Disposition is significant preparation/first-signal target miss, sustained wall
 hold observed, and favorable scoped audible-artifact listening. Strict frame
 continuity remains incomplete. 20 cold/20 warm, cached, controlled connection and native matrices
 remain open, including installed pack integrity, quality and physical routes.
+
+### Above the Rain (`generative-fm-above-the-rain`)
+
+The December 21 25 Mbps cold hold (`above-the-rain-hold/`) used the clean
+A Viable System checkpoint runner `abf1c4c3` and the verified common browser
+build. Host MemAvailable at prelaunch was 12,714,576 KiB. #278 and #281
+were conducting other baseline work. #279's Western Medicine reference
+campaign additionally began at 05:43:44 UTC while this longer hold was active.
+First candidate signal was 9.053 seconds, readiness 8.850 seconds and piece
+activation 8.810 seconds after Play. The 0.203-second post-ready signal
+interval is the observed digital threshold, with authored long fades
+and variable instrument entry still relevant to perceived onset.
+
+The Opus path requested 15 selected source URLs in two batches (maximum
+12), zero decoded-memory hits and no sample-payload prewarm. CDP recorded
+36 selected asset rows across 15 unique URLs, 18 cache hits and 2,442,760
+selected transferred bytes; four selected rows lacked completion receipts.
+Page totals were 196 request intents, 118 media, 18 cache hits, 16,395,556
+total transferred and 15,211,317 media transferred bytes, with one unfinished
+request. 16 actual decodes allocated 60,046,688 decoded bytes (2,435,067
+encoded bytes, 2,389.3 ms summed time). 25 actual offline render operations
+allocated 108,226,868 bytes in 4,890.4 ms summed render time. Sampled
+browser RSS peak/retained 2,015,068,160/923,021,312 bytes, heap peak/retained
+47,300,364/44,058,432 bytes, observed browser CPU 2,948.07 seconds and
+renderer task 663.128 seconds over the run. The source fallback rendering
+and measured startup target miss require comparable cold/warm measurements.
+
+The wall hold lasted 1,800.169 seconds. Total observed signal windows
+spanned 1,810.997 seconds with strict first contiguous coverage 7.445 seconds
+and 5,504 paired missing/overlapping render frames. No clipping, large-change
+or probe errors. Peak 0.036553. All 91 below-threshold windows were pre-Play
+(2), opening (88) or post-Stop (1); there were zero active post-onset quiet
+windows. The largest paired candidate has 256 missing and 256 overlapping
+frames at context frame 65,859,200 with adjacent sample delta 0.000579.
+Strict outcome `capture-incomplete` retained with expected and available
+snapshot equal at 640,389,120 bytes. The final 641,105,920-byte stereo Float32
+file was preserved as 589,260,655 compressed bytes, decompressed SHA-256
+matching original `f8811c9e09e186c13151cfaffc9f191a7f24a5d5ccd9a0633cd499a3ec2e4cd5`.
+42 original-gain clips include 43 coordinate events (42 groups) and one
+opening below-threshold group.
+
+**Observed generator/sample coverage defect.** The browser receipt contains
+`Error: ToneAudioBuffers has no buffer named: F5` during the sustained run
+(UTC profile start `05:25:30.948Z`, final resource sample `05:55:47.485Z`).
+The existing harness page-error handler records the error string without an
+individual timestamp. Its exact firing time and the associated voice output
+remain unknown. All four verified public indexes listed precisely `C5`, `C6`, `D5`, `E5`,
+and `G5` for `sso-chorus-female`; `F5` and `A5` are absent. The source WAV
+manifest has `missingNotes: []`, which does not establish coverage of all
+playback-time key requests. The pinned Above the Rain generator selects a
+random note from `['A5', 'G5', 'F5', 'D5', 'E5']` for its middle chorus layer,
+then requests `chorus.get(note)` directly. `createPrerenderableBuffers` in
+`@generative-music/utilities/dist/esm.js` iterates `Object.keys` of the source
+group and saves the result keyed by those same source keys. This path does
+not fill missing exact notes. The actual F5 error and exact source/metadata
+coverage corroborate the missing-key defect. The error can terminate that
+layer's recursive play/schedule invocation; the actual onset and continuing
+above-threshold output demonstrate that at least some output persisted, with
+which layers/how much musical output survived still open. A bounded repeat and
+layer-specific trace should confirm recurrence and quantify musical impact.
+Do not interpret the favorable detector flags as full generator fidelity.
+Any future remedy requires review of exact intended chorus notes and source
+provenance under the separate media authorization boundary. No changes made.
+
+Original-gain listening shortlist under `generative-fm-above-the-rain-01-cold-listening/`:
+
+- `context-0-001-merged-candidates.wav` (14.981 s, opening and coordinate candidate)
+- `context-0-032-capture-discontinuity.wav` (6.102 s, largest paired coordinate flag)
+- `context-0-040-representative-unflagged.wav`, `context-0-041-representative-unflagged.wav`,
+  and `context-0-042-representative-unflagged.wav` (12 seconds each)
+
+Disposition: startup miss and confirmed missing exact buffer failure,
+sustained wall observation, incomplete strict frame coverage, ongoing
+listening. Preserve remaining intact drone/chorus voice behavior, complete
+20 cold/20 warm, media-cached, controlled connections and native journeys.
