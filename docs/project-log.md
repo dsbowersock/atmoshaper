@@ -1134,6 +1134,22 @@ archive verification closed. Paired admission live MemAvailable
 other browser or emulator was active. Per-campaign actual overlap and
 10-second telemetry retained; native tests still exclusive.
 
+Independent catalog crosscheck at 15:13 UTC matched all 58 unique exact
+station IDs against the emitted 58-web/57-native catalog. Every selected
+original station receipt identifies immutable build `B3hlpYW4BLc82tPPTT1b7`
+and proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. All 58 guarded raw
+snapshots had exact expected and available byte counts, totaling
+37,351,767,040 bytes. The minimum measured qualifying wall duration was
+1,800.0079305 s; 57 threshold-positive and the independently verified full
+Animalia no-signal observation, zero strict complete continuous captures.
+Excluded the shorter Animalia precursor from the qualifying 58 and retained
+its actual receipt separately. Compact per-station path/hash/readiness/signal
+receipt `test-results/music-performance-275/catalog-initial-hold-receipt.json`
+SHA-256 `6b37188d074f802185a6f9e4bd0574003c0c32959c1db0358eb7cdbfcdc05474`,
+catalog SHA-256 `47116c3801762eb3da2267c0f43f0f6e5c84ece17b3f15f90b2cac76a6fcbb0d`.
+The user requested generated raw evidence cleanup only after complete
+project verification; original PCM and compact proof remain available.
+
 
 ## 2026-12-20 — Music station performance review
 
