@@ -105,3 +105,40 @@ The original-gain clips are exact silence evidence, and musical artifact listeni
 
 The fetched Opus first whale asset `whales-underwater-one-shots.opus.ogg` is 5,062 encoded bytes and matches a unique actual decode row of 195,952 allocated Float32 bytes, two channels. At the measured 44,100 Hz, that duration is approximately 0.555 s. All 16 actual non-control whale decodes are 170,720–294,016 bytes (about 0.484–0.833 s); the 8-byte probe control is distinct. The 103 observed OfflineAudioContext render operations include generated reverb impulses and are not 103 independent source sounds. The installed array fallback uses original source duration plus an optional additional length (default zero); both Animalia passes omit this option. The generator selects `Math.round(rng() * 0.5)` and calls `source.start('+1', 3, buf.duration / playbackRate - 3)`. The source offset (three seconds) exceeds the observed first sample's duration; the authored recurrence subtracts 15–30 seconds from the slow-motion duration. These source facts support a timing/asset compatibility hypothesis for the observed exact silence, with causal instrumentation or controlled correction still required. A separate extended onset observation will preserve this first failed attempt and test the station for at least 1,800 seconds after readiness, with a full half-hour after any detected onset. No runtime or media change is authorized before the catalog baseline/ranking.
 
+#### Animalia Chordata — extended no-signal repeat
+
+Campaign `animalia-chordata-extended-no-signal-hold`, profile start `2026-12-21T08:49:46.663Z`, runner `09ba6a4a`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; separate extended no-signal repeat after original readiness/no-output result; #283 Impact hold stabilized, #280 serialized No Refrain browser reference, no native emulator at admission; MemAvailable 15653628 KiB
+
+| 25 Mbps normal cold extended onset observation (1,800-second deadline after readiness) | Observed |
+| --- | --- |
+| Outcome | `no-signal` |
+| First detected signal / readiness | — / 16.058 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 0.000 / 1818.108 / 0.000 s |
+| Missing / overlapping frame coordinates | 8,448 / 8,448 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 16 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 16.019 / 0.012 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 35 / 16 / 19 / 87,277 / 3 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 195 / 117 / 19 / 14,039,546 / 12,855,299 / 1 |
+| Decode count / decoded allocation bytes / summed time | 17 / 3,746,928 / 0.167 s |
+| Offline render count / render allocation bytes / summed time | 103 / 727,837,604 / 8.545 s |
+| Observed browser CPU / renderer task seconds | 2963.860 / 710.054 s |
+| Peak / retained sampled browser-process RSS bytes | 8,114,569,216 / 869,355,520 |
+| Peak / retained sampled JS heap bytes | 44,740,964 / 22,501,132 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 643,148,800 / 643,148,800 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 643,829,760 bytes. Original SHA-256 `c99396b0ba5d877fb33bf79c89650312ed097bfaafa71e70660ebbf97dd26480`; decompressed SHA-256 `c99396b0ba5d877fb33bf79c89650312ed097bfaafa71e70660ebbf97dd26480`. Index covers 55 unnormalized excerpts and candidate events {'below-threshold-window': 17882, 'capture-discontinuity': 66}.
+
+The observation ended 1,816.2425 seconds after Play, 1,800.1843 seconds after observed readiness. All 17,897 measured signal windows had exact peak and sum of squares zero. The decompressed 643,829,760-byte PCM SHA-256 also equals the independently computed SHA-256 of 643,829,760 zero bytes. This independently verifies the entire recorded byte stream was zero. The first-signal latency is unavailable and no post-onset interval exists. The completed half-hour observation establishes reproducible output failure in this exact measured environment across the initial and repeat attempts. The paired coordinate flags still leave strict coverage incomplete; they cannot explain the exact recorded zero waveform.
+
+Original-gain zero-output clips (in `generative-fm-animalia-chordata-01-cold-listening/`):
+- `context-0-001-below-threshold-window-begin.wav` (start of zero stream)
+- `context-0-028-below-threshold-window-middle.wav` (middle of zero stream)
+- `context-0-055-below-threshold-window-end.wav` (end of zero stream)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+
+These clips document exact zero output. Audible-artifact listening cannot pass for a silent station. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The concurrent workload receipt also records the root notification of homelab Docker archive exports and completed Clock evidence copies at approximately 08:58 UTC, involving disk/network I/O; the precise earlier start and end were not measured. The duplicate failure preceded this notification. No maintenance causation is established.
+
