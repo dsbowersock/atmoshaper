@@ -307,3 +307,56 @@ Disposition is a significant cold preparation/startup miss, scheduled
 sustained wall duration observed, strict frame continuity and human artifact
 classification open. The full startup/cache/network and native matrices remain
 pending. Preserve the authored reversed piano and slow violin swells.
+
+### Bhairav (`generative-fm-bhairav`)
+
+The December 21 25 Mbps cold hold (`bhairav-hold/`) ran on clean
+runner `e9d7ce8d` and the shared verified build, overlapping #279 Western
+Medicine reference and #281 sustained recordings. MemAvailable before
+launch was 14,624,660 KiB. First candidate threshold 16.142 seconds,
+readiness 13.365 seconds and activation 13.323 seconds. The 2.777-second
+post-readiness onset interval is consistent with randomized opening raga or
+cello scheduling and the two-second cello attack, with individual event
+tracing still pending. Both readiness and first-signal goals miss in this run.
+
+The Opus path requested 36 unique source URLs in three batches (maximum
+12) with zero decoded-memory hits and no sample-payload prewarm. CDP
+recorded 66 selected asset rows across 36 unique URLs, 27 cache hits,
+5,217,516 completed transfer bytes, with six selected rows lacking a completion
+receipt. Page totals 226 requests, 148 media, 27 media cache hits,
+19,196,988 total and 18,012,743 media transfer bytes and one unfinished
+request. 37 actual decode operations allocated 159,799,112 decoded bytes
+(5,199,529 encoded, 4,493.2 ms summed); 31 offline render operations allocated
+146,771,372 bytes and 8,218.5 ms cumulative render time. Sampled browser
+RSS peak/retained 2,345,189,376/1,179,615,232 bytes and heap peak/retained
+51,064,672/27,778,924 bytes. Observed browser CPU 2,998.93 s and renderer
+task time 700.787 s. Actual preparation cost supports source-effect
+profiling in the later optimization ranking; repeated reference and native
+comparisons remain pending.
+
+The scheduled post-onset wall observation lasted 1,800.793 seconds. Windows
+covered 1,820.444 seconds, including strict contiguous post-onset coverage
+36.001 seconds. Missing and overlapping coordinate counts 8,576 frames each.
+Peak 0.058280, zero clipping, large-change, browser and probe errors. Quiet
+windows 179 in total (18 pre-Play, 158 opening and 3 post-Stop), with zero
+active post-onset quiet windows. The largest paired coordinate candidate has
+128 missing and 128 overlapping frames at context frame 2,540,160,
+adjacent-sample delta 0.000143. Strict continuity remains incomplete. The
+expected and available raw snapshot equal 643,507,200 bytes. The complete
+644,152,320-byte stereo Float32 raw file was losslessly preserved as
+586,766,094 compressed bytes, with verified decompressed SHA-256 equal
+original `cf8c8b22678bc31f94f039d8c5d7c9dde5d25e0560eab80def4c1b32735267e7`.
+The 56 original-gain indexed clips represent 67 capture-coordinate events
+(64 groups), the opening quiet group and unflagged music.
+
+Listening candidates under `generative-fm-bhairav-01-cold-listening/`:
+
+- `context-0-003-below-threshold-window-end.wav` (6 seconds, opening)
+- `context-0-004-capture-discontinuity.wav` (6.102 seconds, largest paired coordinate candidate)
+- `context-0-054-representative-unflagged.wav`, `context-0-055-representative-unflagged.wav`,
+  and `context-0-056-representative-unflagged.wav` (12, 12, 10.768 seconds)
+
+Disposition is a cold startup/preparation miss and scheduled wall duration
+observed with incomplete strict frame evidence. Preserve the raga variation,
+cello drones and natural attack in optimization. Listening and the complete
+startup/cache/network/native paths remain open.
