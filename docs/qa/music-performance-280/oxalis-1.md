@@ -72,8 +72,48 @@ December 21 owner listening through Dell laptop speakers (owner-reported) covere
 
 ## Installed Android connected and downloaded observations
 
-Pending guarded API 36 emulator evidence. Native cached-media control is unavailable because intercepted media responses use `Cache-Control: no-store`. Physical devices remain open.
+Guarded disposable API 36 / Android 16 emulator, `sdk_gphone64_x86_64`, Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137). Runtime `hw.ramSize=2560` MiB, guest MemTotal 2531836 kB; persistent config pre/post SHA-256 `822876c2c4c4619756f8b4f0b8d5a4864f62d504da05fb8b0ebecb41aecbb295`. Matching APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Profile DAKS shared baseline host: Beneath Waves and Neuroplasticity extended browser holds active at launch; other cohort holds may follow; background Docker archive exports and verified off-host Clock evidence copies active since notification 08:58 UTC; short and native campaigns excluded by ordered locks; API 36 synthetic dedicated fixture, default AVD config 2G; actual guest launch and memory receipt retained; 25 Mbps/40 ms connected and verified airplane mode saved. Connected shaping 25 Mbps / 40 ms; same verified saved journey with offline connectivity. Reported startup candidate brackets are PCM estimates.
+
+| Condition / receipt | Observed / complete PCM | Ready upper bound (ms) | PCM first-signal bracket (ms) | PCM post-signal seconds / timestamp candidates | Same service reuse | Verified pack bytes |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `oxalis-1-native-fresh-cold` | True / False | 20,095 | 26,471–26,523 | 8.692 / 0 | — | — |
+| `oxalis-1-native-warm-replay` | True / False | 10,754 | 17,217–17,266 | 8.729 / 2 | False | — |
+| `oxalis-1-native-downloaded-cold` | True / False | 10,603 | 17,001–17,045 | 8.719 / 3 | — | 4,100,439 |
+| `oxalis-1-native-downloaded-warm` | True / False | 10,664 | 17,047–17,096 | 8.697 / 1 | False | 4,100,439 |
+
+Each campaign requested eight seconds of output. A warm primer is a separate preparation receipt. Completed startup quantiles require complete PCM and same-service context where relevant.
+
+- `oxalis-1-native-fresh-cold`. Startup capture quantile signal count 0/1; readiness count 1. Connectivity observed airplane=0, Wi-Fi=2, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing`. PCM frames 1,639,616, initial coverage False, post-onset seconds 8.692, packet candidates 0, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 67,609/130,685/130,280; CPU pre/peak/post (%) 0/108/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/1,236,897/—; CPU pre/peak/post (%) —/100/—.
+- `oxalis-1-native-warm-replay`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 12,198 ms, first PCM candidate 18,682–18,726 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 942,206, initial coverage False, post-onset seconds 1.676, packet candidates 5, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 89,238/164,129/135,913; CPU pre/peak/post (%) 0/84/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/1,226,795/—; CPU pre/peak/post (%) —/100/—.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 1,223,969, initial coverage False, post-onset seconds 8.729, packet candidates 2, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 134,702/141,015/124,761; CPU pre/peak/post (%) 0/44/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/1,283,687/—; CPU pre/peak/post (%) —/104/—.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `oxalis-1-native-downloaded-cold`. Startup capture quantile signal count 0/1; readiness count 1. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 1,210,438, initial coverage False, post-onset seconds 8.719, packet candidates 3, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 156,986/162,866/117,368; CPU pre/peak/post (%) 0/56/0.
+    - webView PSS pre/peak/post-Stop (KiB) 95,602/1,254,832/1,258,532; CPU pre/peak/post (%) 0/100/0.
+- `oxalis-1-native-downloaded-warm`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 10,312 ms, first PCM candidate 16,678–16,722 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 863,463, initial coverage False, post-onset seconds 1.699, packet candidates 4, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 162,276/166,661/122,928; CPU pre/peak/post (%) 0/36/0.
+    - webView PSS pre/peak/post-Stop (KiB) 97,473/1,239,539/1,248,954; CPU pre/peak/post (%) 0/100/0.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 1,217,989, initial coverage False, post-onset seconds 8.697, packet candidates 1, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 122,810/129,555/110,372; CPU pre/peak/post (%) 0/44/0.
+    - webView PSS pre/peak/post-Stop (KiB) 1,248,987/1,437,158/1,440,142; CPU pre/peak/post (%) 0/100/0.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+Raw PCM, packet, attempt and driver receipts are preserved. Original-gain clips and lossless raw capture verification are indexed alongside each attempt. Native intercept transfer, decode, rendering and local-read counters remain unavailable under this measurement seam. Native media-cache condition remains unavailable because intercepted media uses no-store. Physical-device output, listener acceptance and native interruption behavior remain open.
+
+All four paths observed output and more than eight seconds after the detected signal; every path had incomplete initial PCM coverage. Both warm paths recreated the service; the actual saved pack was 4,100,439 bytes verified in airplane mode. Chromium renderer crash detections at 09:32:14, 09:32:56 and 09:33:30 UTC fall between the corresponding connected cold, warm prime and replay end-of-hold and post-UI-Stop resource samples. The observations completed and Stop succeeded through the UI. These are teardown-interval diagnostics with their cause open. The maintenance workload and independent extended captures are recorded in the native profile.
 
 ## Baseline disposition
 
-Open. Prioritize preparation investigation for measured 10.750 s activation and 28 offline render events on this cold source-only piano/glock station. Preserve the shared Oxalis five-note scheduling and variable glock accents in any compatible rendering comparison. The 16.913 s first detected signal follows readiness by 6.135 s, so opening-rest classification remains open. The scheduled 30-minute wall-clock hold has strict frame coverage gaps and no detected full-scale, large-adjacent difference or post-onset quiet window starts. Modern cold/warm and all cache/network screens confirm substantial signal delay even when the in-memory sample cache is retained. Native conditions remain pending. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open. Prioritize preparation investigation for measured 10.750 s activation and 28 offline render events on this cold source-only piano/glock station. Preserve the shared Oxalis five-note scheduling and variable glock accents in any compatible rendering comparison. The 16.913 s first detected signal follows readiness by 6.135 s, so opening-rest classification remains open. The scheduled 30-minute wall-clock hold has strict frame coverage gaps and no detected full-scale, large-adjacent difference or post-onset quiet window starts. Modern cold/warm and all cache/network screens confirm substantial signal delay even when the in-memory sample cache is retained. All four native connected/downloaded paths observed output; startup PCM coverage and same-context warm reuse remain unresolved. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
