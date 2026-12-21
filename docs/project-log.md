@@ -22,6 +22,71 @@ and verified pack were retained, and the synthetic AVD's persistent 2 GiB config
 matched its original hash after shutdown. The cohort preserves both measured
 profiles and open quality dispositions. No optimization occurred.
 
+The sustained known-sample capture control recorded 120.178 seconds during
+shared-host baseline holds. All 5,289,327 consecutive observed active frames
+matched the deterministic source exactly, despite 256 paired missing/overlapping
+render-coordinate flags in the active windows; 2,673 source tail frames remained
+unobserved. Agents use this scoped instrumentation evidence when interpreting
+paired actual station timing candidates and continue to retain incomplete
+coverage and actual listener observations separately. The exact algorithm and
+hashes are recorded in [harness QA](qa/2026-12-20-music-performance-harness.md#december-21-sustained-known-sample-calibration).
+The synthetic known-sample result does not stand in for station listening.
+The Substrate 30-minute station capture also completed its scheduled hold,
+with paired render-coordinate flags and zero clipping or large-change flags.
+Subsequent guarded launch inspection reconciled the constrained emulator's
+`hw.ramSize=2G` configuration with its actual automatic launch adjustment to
+2560 MiB, confirmed by the historical Agua/Sevenths launcher logs. Original
+constrained Agua guest `MemTotal` was not measured. The explicit 4 GiB comparison
+measured 4,013,808 KiB. The cohort corrected its profile description without
+editing original receipts.
+
+At 00:33 UTC CodeRabbit completed the six-path `30713e3a..a854cbf9`
+document-continuity correction range after quota reset. Hosted Codex and trusted
+[review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/50701569221)
+passed on the same head, and [aggregate QA](https://github.com/dsbowersock/atmoshaper/actions/runs/50697640117)
+and both Android jobs passed. The prior Tidal Glass lane retry was cancelled by
+the new head; its lane 4 passed. The reviewer retained the host sandbox concern.
+A sandbox-enabled Chromium launch on DAKS without navigation failed with “No
+usable sandbox,” confirming the earlier unprivileged user-namespace failure.
+Do not change OS security configuration in the catalog implementation. Record
+separately provisioned host containment as an environmental hardening item. The
+trusted local build, restricted page/recording boundary and exact measured
+artifact identity remain in use. The draft deliberately links all 24 work items
+for integration; the pre-merge linked-issues check stays open until the full
+catalog work is implemented.
+
+At 00:39 UTC the Little Bells full current-build baseline hold completed. It
+recorded a 7.594-second first signal and 0.749-second readiness, 1,801.11 seconds
+observed after onset, zero clipping/large-delta flags and paired 11,008-frame
+coordinate discrepancies. The strict coverage outcome remains incomplete.
+Expected raw PCM bytes matched available bytes (640,424,960); zero recorder
+errors. The cohort retains the new recording and the separate earlier owner
+listening receipt. The scheduled station-hold count is now eleven. Eno Machine,
+No Refrain and Timbral Oscillations measurements are active.
+
+The Eno Machine guarded browser hold closed around 00:54 UTC and recorded
+first signal 4.008 s/readiness 2.364 s, 1,800.412 seconds observed after onset,
+zero clipping/large-change flags and no probe errors. Exact PCM bytes matched
+638,955,520 expected; paired render-coordinate anomalies kept strict capture
+coverage incomplete. All 44 quiet windows occurred before detected onset or
+after Stop. This is the twelfth scheduled station hold. The owner reviewed the
+three At Sunrise and three Day/Dream excerpts and reported “I don't hear any
+audible issues.” The exact clips and limited listening scope are preserved at
+cohort checkpoint `e26c5ec7`. Additional native/reference/hold work continues.
+
+At 01:11 UTC No Refrain completed its scheduled browser hold: first detected
+signal 2.562 s, readiness 1.473 s, 1,800.48 seconds observed after onset, 8,448
+paired frame-coordinate flags, zero clipping and large-delta candidates, and exact
+638,561,280-byte PCM snapshot with zero probe errors. This is the thirteenth
+completed scheduled hold. At Sunrise and Day/Dream produced actual connected
+and verified saved airplane-mode audio on the configured 2 GiB / actual 2560 MiB
+emulator; late packet attachment and service recreation keep complete warm/PCM
+coverage open. Their checkpoint `4b870e3f` retains the original read-only guest
+MemTotal and UTC clock conditions, same APK proof and identical config hashes
+before/after. Timbral Oscillations 20 cold and 20 warm starts all completed
+short holds, p95 17.104/14.605 s (zero first-signal target hits), with repeated
+rendering despite every warm sample group cache hit. The baseline continues.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
