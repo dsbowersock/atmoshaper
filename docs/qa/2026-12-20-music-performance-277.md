@@ -151,7 +151,7 @@ Float32 file was losslessly compressed to 588,885,230 bytes with decompressed
 SHA-256 equal to the original `8752636595c987e1a11da150e151af394ee69ab32aa08e759cc5ab22c2c4a9bc`.
 The archive includes the index of 82 original-gain excerpts, 100 capture
 coordinate events (93 grouped) and the opening below-threshold group. The
-candidate and representative excerpts remain open for listening. Shortlist
+candidate and representative excerpts are separately indexed for listening. Shortlist
 in `generative-fm-a-viable-system-01-cold-listening/`:
 
 - `context-0-003-below-threshold-window-end.wav` (6.0 s, opening entry)
@@ -159,7 +159,14 @@ in `generative-fm-a-viable-system-01-cold-listening/`:
 - `context-0-080-representative-unflagged.wav`, `context-0-081-representative-unflagged.wav`,
   and `context-0-082-representative-unflagged.wav` (12, 12 and 11.276 s)
 
+On December 21 UTC the owner reviewed the original-gain opening clip 003,
+coordinate candidate 030 and representative clips 080 and 081 through the
+reported Dell laptop speakers. The owner listened for clicks, pops, distortion
+and abrupt changes and reported “No issues heard”. The scope is those four
+excerpts. Clip 082, other unreviewed regions, quiet/silence disposition, strict
+frame continuity and physical-device acceptance remain open.
+
 Disposition is significant preparation/first-signal target miss, sustained wall
-hold observed, strict frame continuity and human listening classification
-pending. 20 cold/20 warm, cached, controlled connection and native matrices
+hold observed, and favorable scoped audible-artifact listening. Strict frame
+continuity remains incomplete. 20 cold/20 warm, cached, controlled connection and native matrices
 remain open, including installed pack integrity, quality and physical routes.
