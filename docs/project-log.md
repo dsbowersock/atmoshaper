@@ -1065,6 +1065,19 @@ archived. Stream of Consciousness, the last initial catalog observation,
 was admitted ~14:37 UTC after Beneath Waves first-pair stabilization and
 guarded live host memory preflight.
 
+To improve reference measurement throughput after all sustained holds,
+the next controlled paired browser-only pilot is Drones and Last Transit.
+Both already have measured light preparation/resource profiles. Per the
+approved plan, both will record exact overlapping reference workload and
+live host conditions, with initial MemAvailable at least 14 GiB. A shared
+reference lock allows those two named light campaigns only; native and
+other heavy preparation retain exclusive locks. No tracked harness,
+application or media change. Any near-target or unusual readings require
+separate exclusive comparison, and both sets of raw receipts remain. If
+admission or stability fails, continue ordinary serialized measurements.
+The separately authorized bounded Above the Rain saved cold retry precedes
+the pilot.
+
 
 ## 2026-12-20 — Music station performance review
 
