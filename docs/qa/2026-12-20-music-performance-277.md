@@ -360,3 +360,60 @@ Disposition is a cold startup/preparation miss and scheduled wall duration
 observed with incomplete strict frame evidence. Preserve the raga variation,
 cello drones and natural attack in optimization. Listening and the complete
 startup/cache/network/native paths remain open.
+
+### Documentary Films (`generative-fm-documentary-films`)
+
+The December 21 25 Mbps cold hold (`documentary-films-hold/`) used clean
+runner `4fe563eb` and the common verified build. Prelaunch MemAvailable
+13,530,044 KiB; #279 Western Medicine browser/cache/screens initially
+and later its default synthetic-emulator native campaign overlapped the
+hold. #281 sustained Soundtrack and Spring Again recordings also overlapped.
+During the Documentary Films startup MemAvailable dipped to 9,414,772 KiB
+(07:03 UTC) and recovered to 14,565,336 KiB at 07:17 as preparation settled.
+First threshold was 42.788 seconds, readiness 42.401 seconds and activation
+42.336 seconds. The measured large activation interval accounts for nearly
+all the startup miss.
+
+The Opus path requested 30 unique source URLs in three batches (maximum
+12), zero decoded-memory hits and no sample-payload prewarm. CDP recorded
+60 selected asset rows, 30 distinct URLs, 25 cache hits and 5,725,099
+completed transfer bytes, with five selected rows lacking a completion
+receipt. Page totals were 220 requests, 142 media, 25 media cache hits,
+19,727,682 total and 18,541,412 media transfer bytes, with one unfinished
+request. 31 decodes allocated 148,076,232 decoded bytes (5,708,457 encoded,
+3,203.7 ms summed decode time). 40 actual offline render operations allocated
+478,157,484 bytes (33,732.5 ms cumulative rendering). Peak sampled browser
+RSS was 5,554,835,456 bytes, post-Stop retained sampled RSS 1,316,421,632
+bytes, JS heap peak/retained 48,347,400/43,642,052 bytes, observed browser
+CPU 3,111.87 s and renderer task time 693.791 s. The authored generated
+45-second reverberation, runtime allocation load and high sampled process
+RSS warrant close review in the full-catalog ranking. Peak RSS may include
+shared pages and host-wide headroom is affected by overlapping workloads.
+
+The scheduled wall-clock post-onset hold lasted 1,800.156 seconds. Total
+signal windows covered 1,846.552 seconds, strict contiguous post-onset 175.156
+seconds, missing/overlap counts 3,456 each. Peak 0.062877, zero clipping,
+large-change, browser or probe errors. All 442 below-threshold windows were
+pre-Play (20), opening (420) or post-Stop (2); zero active post-onset quiet
+windows despite the authored sparse brass passages. The largest paired
+coordinate candidate is 256 missing and 256 overlapping frames at context
+frame 27,697,152, adjacent sample delta 0.001510. The strict outcome remains
+`capture-incomplete`. Expected/available raw snapshot matched 652,753,920
+bytes. The full 653,363,200-byte stereo Float32 raw file was preserved
+losslessly as 587,780,977 compressed bytes with decompressed SHA-256 equal
+original `6f293f9464a43042fba25498a53e1f62821bae1fb96ebd35468e226a7f9b6b25`.
+28 original-gain excerpts index all 26 capture-coordinate events/groups,
+the opening quiet group and unflagged representative passages.
+
+Listening candidates under `generative-fm-documentary-films-01-cold-listening/`:
+
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (6.305 s, opening)
+- `context-0-011-capture-discontinuity.wav` (9.759 s, largest paired coordinate candidate)
+- `context-0-026-representative-unflagged.wav`, `context-0-027-representative-unflagged.wav`,
+  and `context-0-028-representative-unflagged.wav` (12 s each)
+
+Disposition is a material cold preparation and resource miss, suggested
+high-demand stress-test candidate subject to catalog ranking, scheduled
+wall duration observed with strict capture and listening classification open.
+The 20 cold/20 warm/cache/network/native journeys remain pending. Preserve
+brass phrasing, tuba drone and intended 45-second effect behavior.
