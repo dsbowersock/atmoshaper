@@ -307,7 +307,40 @@ The observed wall hold was 1,800.412 s, captured window PCM 1,806.425 s, first c
 
 The page recorded 208 requests (132 media), 23 media cache hits, 17,647,013 transferred bytes (16,459,590 media bytes), 24 decode calls, 120,436,776 decoded allocation bytes, 2,961.8 summed decode milliseconds and zero OfflineAudioContext renders. Sampled peak/retained JS heap was 46,193,500/28,797,820 bytes and sampled peak/retained browser RSS 1,225,060,352/1,206,198,272 bytes. Observed browser CPU was 2,935.09 s; renderer task time was 683.44 s.
 
-The guarded raw receipt reports exactly 638,955,520 available and expected bytes, with zero probe errors. The finalized stream contained 639,600,640 bytes, archived losslessly at verified decoded SHA-256 `44af3d8299ef24ba065ce79a3375bbfec3f9f63bdf3a493902636778d08e1d53`. Original-gain `hold/generative-fm-eno-machine-01-cold-listening/index.json` lists 94 discontinuity groups in 68 clips, one opening quiet group and three representative clips. Suggested listening covers `context-0-001-below-threshold-window.wav` (9.99 seconds), `context-0-025-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference) and `context-0-071-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to the three named Eno Machine excerpts (`001`, `025` and `071`) together with Expand/Collapse selections and replied, “No audible defects heard.” This is a favorable listening disposition for the three Eno Machine clips. Other indexed candidates, complete coordinate coverage and physical route/device evidence remain open. The repeated web timing distribution and marked unprepared/normal network/cache screens remain pending.
+The guarded raw receipt reports exactly 638,955,520 available and expected bytes, with zero probe errors. The finalized stream contained 639,600,640 bytes, archived losslessly at verified decoded SHA-256 `44af3d8299ef24ba065ce79a3375bbfec3f9f63bdf3a493902636778d08e1d53`. Original-gain `hold/generative-fm-eno-machine-01-cold-listening/index.json` lists 94 discontinuity groups in 68 clips, one opening quiet group and three representative clips. Suggested listening covers `context-0-001-below-threshold-window.wav` (9.99 seconds), `context-0-025-capture-discontinuity.wav` (6.10 seconds, maximum gap-window adjacent difference) and `context-0-071-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to the three named Eno Machine excerpts (`001`, `025` and `071`) together with Expand/Collapse selections and replied, “No audible defects heard.” This is a favorable listening disposition for the three Eno Machine clips. Other indexed candidates, complete coordinate coverage and physical route/device evidence remain open. #### Web startup reference and network screens
+
+The 25 Mbps/30 ms reference ran December 21 from 03:54–04:10 UTC with clean guarded runner `f940db99` and the same proved application build. The onset observer allowed 90 seconds after readiness for authored random openings. It measured 20 independent cold starts and 20 warm Stop/Play replays with five seconds of requested post-threshold capture.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 5043.131 / 7333.325 | 2095.9 / 2207.2 | 20/20 | 14/20 | 0/20 / 0/20 / 0/20 |
+| Warm | 3036.923 / 7712.403 | 90.2 / 99.5 | 20/20 | 14/20 | 3/20 / 9/20 / 0/20 |
+
+Cold misses both onset targets in every attempt and warm misses the one-second target in every attempt. The source's individual 0–40 s randomized initial delays and +1 s attack scheduling are consistent with substantial variability despite measured ready-state speed and warm sample-memory reuse. The exact per-take note schedule is unrecorded, so the observed timing misses remain explicit. The cold and warm incomplete attempts retain paired 2,432/2,432 and 2,560/2,560 missing/overlapping frames respectively. All attempts observed threshold without censoring, and no clipping or abrupt-change threshold candidates were reported.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 2068.4 / 2065.8 | 4.5 / 3.7 |
+| Selected unique URLs / runtime memory hits | 23 / 0 | 23 / 23 |
+| Page requests / media requests / cache hits | 205 / 132 / 20 | 1 / 1 / 1 |
+| Page transfer bytes / media bytes | 18,161,581 / 16,977,339 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 24 / 120,436,776 / 2784.4 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 21,856,944 / 18,732,676 | 22,477,944 / 19,545,592 |
+| Peak / retained sampled browser RSS bytes | 1,128,628,224 / 1,090,555,904 | 1,104,035,840 / 1,095,274,496 |
+| Observed browser CPU seconds | 37.75 | 14.85 |
+
+Every cold reference receipt shows 52 selected sample-audio request rows from 23 unique source piano Opus URLs, median 20 HTTP cache hits and 4,186,060 selected encoded CDP bytes. Index prewarm was recorded but payload prewarm was incomplete at Play. A median 2.07 s activation was spent despite the public encoded pack being comparatively small. In every warm attempt, zero selected audio requests, 23 in-runtime memory hits, zero decode/render calls and near-zero preparation time establish real sample-buffer reuse. The distinct cached-media fresh page measured first threshold 1,890.193 ms and readiness 465.2 ms with complete five-second capture. It recorded 26 selected audio rows, 23 unique, 24 cache hits and zero selected encoded media transfer bytes, no runtime memory hits and 24 decode calls. The extra cold/warm/cache sequence provides additional observations of the authored timing variation.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 5282.215 | 2741.0 | 23 / 23 / 0 | 3,668,319 | Incomplete (3.828 contiguous s) |
+| Intentionally held, 5 Mbps / 75 ms | 14646.971 | 12089.0 | 23 / 23 / 0 | 3,668,397 | Complete |
+| Intentionally held, 1 Mbps / 150 ms | 63470.249 | 60021.1 | 23 / 23 / 0 | 3,668,272 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 14168.558 | 12069.3 | 52 / 23 / 26 | 3,668,448 | Incomplete (0.954 contiguous s) |
+| Normal prewarm, 1 Mbps / 150 ms | 66551.328 | 58983.8 | 52 / 23 / 26 | 3,668,442 | Complete |
+
+All screen observations have zero probe errors, 24 actual decode calls and zero OfflineAudioContext renders. Every held index screen intercepted one real selected request released by Play, with index/payload prewarm false. All normal screens recorded index prewarm true and no payload prewarm, repeated selected URL requests at 52 rows compared with 23 in held-index screens. Both normal and deliberately held conditions miss startup goals under constrained connections, with varying authored delay after readiness. Prioritize shared repeated-request and prewarm coordination while preserving the randomized note timing. The precise distinction between intended tonal gaps and any unconfirmed startup scheduling issue rests on targeted generated-note and output comparisons. Physical listening and complete capture remain open.
 
 #### Installed Android screens
 
