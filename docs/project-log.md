@@ -768,6 +768,19 @@ guarded host headroom. The final #280 Return to Form reference matrix
 commenced ~10:35 UTC under recorded current host overlap. Lullaby was
 admitted after the Remembering fixture stopped.
 
+Eyes Closed completed the forty-seventh scheduled station hold ~10:51 UTC
+(`0df6eda3`). First signal/readiness 52.465/5.399 s, activation 5.341 s.
+49 decodes allocating 285,269,392 bytes and zero offline renders. Wall
+1,800.875 s, exact PCM snapshot 656,373,760 bytes. Zero clipping, abrupt,
+browser or probe errors, two nonzero active 0.102 s quiet windows. Paired
+2,816-frame flags retain strict incomplete capture. Source supports a
+startup timing risk: uniquely matched first glissando decoded 1,448,949
+stereo frames (about 32.856 s at 44.1 kHz, actual decode rate unrecorded),
+while pinned score randomly selects offset `rng()^3*120` and duration
+60–120 s, with piano independently after 30–90 s. Actual random offsets
+and causal voice trace are unavailable; first-signal miss remains measured
+regardless. SHA-verified capture and selected clips archived. Awash next.
+
 
 ## 2026-12-20 — Music station performance review
 
