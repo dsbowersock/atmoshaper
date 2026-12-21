@@ -228,9 +228,16 @@ not fill missing exact notes. The actual F5 error and exact source/metadata
 coverage corroborate the missing-key defect. The error can terminate that
 layer's recursive play/schedule invocation; the actual onset and continuing
 above-threshold output demonstrate that at least some output persisted, with
-which layers/how much musical output survived still open. A bounded repeat and
-layer-specific trace should confirm recurrence and quantify musical impact.
-Do not interpret the favorable detector flags as full generator fidelity.
+which layers/how much musical output survived still open. A bounded five-minute repeat after the seven initial holds should check
+recurrence. The chorus source decode sizes uniquely match the five encoded
+manifest size values in this run and imply 1.80–5.95-second buffers at
+44.1 kHz stereo, with the prerender utility using zero additional length
+and the generator at quarter speed. Its next-play expression has a
+maximum approximately 22.30-second interval for those available notes.
+A five-minute observation therefore allows many repeated middle-chorus
+selections when the layer remains active. This is a duration rationale,
+not a deterministic reproduction guarantee. Layer-specific tracing remains
+necessary to establish the musical impact. Do not interpret the favorable detector flags as full generator fidelity.
 Any future remedy requires review of exact intended chorus notes and source
 provenance under the separate media authorization boundary. No changes made.
 
