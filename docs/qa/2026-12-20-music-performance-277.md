@@ -248,6 +248,16 @@ Original-gain listening shortlist under `generative-fm-above-the-rain-01-cold-li
 - `context-0-040-representative-unflagged.wav`, `context-0-041-representative-unflagged.wav`,
   and `context-0-042-representative-unflagged.wav` (12 seconds each)
 
+On December 21 UTC the owner listened through Dell laptop speakers to
+the four named original-gain clips `context-0-001-merged-candidates.wav`,
+`context-0-032-capture-discontinuity.wav`, `context-0-040-representative-unflagged.wav`
+and `context-0-041-representative-unflagged.wav`. With listening directed
+to clicks, pops, distortion and unusual abrupt changes, the response was
+“No issues heard.” This records that specific audible-artifact check.
+The intermittent missing-buffer failure, affected layer fidelity,
+quiet/continuity classification, unreviewed candidates and physical
+output remain open.
+
 Disposition: startup miss and confirmed missing exact buffer failure,
 sustained wall observation, incomplete strict frame coverage, ongoing
 listening. Preserve remaining intact drone/chorus voice behavior, complete
@@ -302,6 +312,14 @@ Listening candidates under `generative-fm-apoapsis-01-cold-listening/`:
 - `context-0-004-capture-discontinuity.wav` (13.924 s, largest paired coordinate flag)
 - `context-0-052-representative-unflagged.wav`, `context-0-053-representative-unflagged.wav`,
   and `context-0-054-representative-unflagged.wav` (12, 11.276, 12 s)
+
+On December 21 UTC the owner listened through Dell laptop speakers to
+`context-0-003-below-threshold-window-end.wav`,
+`context-0-004-capture-discontinuity.wav`, `context-0-052-representative-unflagged.wav`
+and `context-0-053-representative-unflagged.wav`. With listening directed
+to clicks, pops, distortion and unusual abrupt changes, the response was
+“No issues heard.” Remaining candidate, quiet/continuity and physical
+output classification remains open.
 
 Disposition is a significant cold preparation/startup miss, scheduled
 sustained wall duration observed, strict frame continuity and human artifact
