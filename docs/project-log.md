@@ -1015,6 +1015,30 @@ comparison repeated three watchdog-consistent errors 60.003/60.002/60.005 s;
 no readiness/first threshold, same verified downloaded pack and restored
 config (`3193663a`).
 
+Stratospheric completed the fifty-sixth scheduled station hold ~14:03 UTC
+(`a423c6df`). First signal/readiness 39.655/38.482 s, activation 38.453 s.
+23 decodes allocating115,116,424 bytes and 67 offline renders allocating
+580,967,652 bytes (30.231 s summed), peak sampled browser RSS 6.077 GB.
+Wall 1,800.630 s and exact PCM snapshot 651,857,920 bytes. Zero clipping,
+abrupt, browser or probe errors; 123 active wholly quiet windows in six
+groups all exact zero, longest 6.095 s at 1,513.735 s after first threshold.
+The sparse authored timing is plausible context; listener/causal
+classification remains open. Paired 8,448-frame flags retain strict capture
+incompleteness. Verified lossless archive and selected excerpts retained.
+Townsend is next.
+Above the Rain 20 cold and 20 requested warm conditions closed ~14:04 UTC.
+Cold 11/20 observed, all eleven strictly complete; nine actual failed UI
+starts at Play+6.617–7.481 s, zero measured peak, 120 s bounded waits. Warm
+9/20 observed, eight strictly complete; nine unestablished warm requests
+from failed cold starts and two actual warm failures at 5.029/5.224 s.
+Available onset p50/p95 cold 8.135/8.480 s, warm 6.329/6.536 s; zero target
+hits. Exact uncaught F5 missing-buffer repeated in successful cold attempts
+9 and 16. Every cold performed 25 renders allocating 108,226,868 bytes and
+each of eleven actually dispatched warm requests performed 24 renders
+allocating 108,226,864 bytes with no new decodes, including the failures.
+All denominator outcomes and source/error receipts retained; cache/network
+screens continue.
+
 
 ## 2026-12-20 — Music station performance review
 
