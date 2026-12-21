@@ -1092,6 +1092,16 @@ default native conditions observed partial PCM candidates
 replay contexts, incomplete initial attachment. Exact fixture restored and
 stopped ~14:50 UTC; next Above the Rain one saved cold retry.
 
+Above the Rain bounded default saved-cold retry (`b4348186`) independently
+reproduced error before readiness or first signal with the same verified
+2,435,019-byte pack and airplane/Wi-Fi/mobile state. Actual BUFFERING-to-ERROR
+6.567 s, 309,192 PCM frames with peak 6.1035e-5 below threshold and zero
+WebView probe peak. No explicit LMKD and no caught buffer-key detail.
+Fixture stopped/restored ~14:52 UTC. The two saved cold attempts and saved
+replay primer reproduce offline failure; original intermittent connected
+output and F5 browser exceptions remain distinct evidence. No further
+retry required for the unoptimized engineering baseline.
+
 
 ## 2026-12-20 — Music station performance review
 
