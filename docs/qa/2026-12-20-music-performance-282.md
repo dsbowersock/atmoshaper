@@ -179,7 +179,7 @@ Original-gain listening shortlist (in `generative-fm-beneath-waves-01-cold-liste
 - `context-0-034-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-035-representative-unflagged.wav` (representative music, 7.11 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt, December 21, 2026, approximately 17:14 UTC. The owner reported “No issues heard” for four exact original-gain clips `context-0-001-below-threshold-window.wav`, `context-0-014-capture-discontinuity.wav`, `context-0-033-representative-unflagged.wav` and `context-0-034-representative-unflagged.wav` on the Dell laptop speaker route. The requested scope was audible clicks, pops, distortion and unusual abrupt changes. All four indexed clip checksums were reverified. `context-0-035-representative-unflagged.wav`, quiet/silence disposition and other candidate contexts remain unreviewed. Strict frame continuity, native listening and current-source physical route/lifecycle acceptance remain open.
 
 The concurrent workload note records #280 Oxalis 1 synthetic native activity observed at 09:34 UTC (host MemAvailable 10,645,648 KiB). Playback was active and nonzero at the sampled checkpoint; workload effects were not isolated. Root later confirmed heavy maintenance I/O ended 09:31:24 UTC and final lightweight checks ended 09:33:15 UTC, during this hold. The original immutable profile retains the information known at launch.
 
@@ -218,7 +218,7 @@ Original-gain listening shortlist (in `generative-fm-last-transit-01-cold-listen
 - `context-0-015-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-016-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt, December 21, 2026, approximately 17:14 UTC. The owner reported “No issues heard” for four exact original-gain clips `context-0-001-below-threshold-window.wav`, `context-0-002-capture-discontinuity.wav`, `context-0-014-representative-unflagged.wav` and `context-0-015-representative-unflagged.wav` on the Dell laptop speaker route. The requested scope was audible clicks, pops, distortion and unusual abrupt changes. All four indexed clip checksums were reverified. `context-0-016-representative-unflagged.wav`, quiet/silence disposition and other candidate contexts remain unreviewed. Strict frame continuity, native listening and current-source physical route/lifecycle acceptance remain open.
 
 Concurrent #280 activity transitioned to the Remembering reference by 10:06 UTC, when active raw playback remained nonzero and host MemAvailable was 14,690,140 KiB. Exact transition/impact not isolated. Root subsequently confirmed the background storage maintenance had completed before this hold (heavy I/O ended 09:31:24 UTC, final lightweight checks ended 09:33:15 UTC). The original profile records the earlier unknown stop time and remains unchanged.
 
