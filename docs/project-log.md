@@ -64,6 +64,16 @@ errors. The cohort retains the new recording and the separate earlier owner
 listening receipt. The scheduled station-hold count is now eleven. Eno Machine,
 No Refrain and Timbral Oscillations measurements are active.
 
+The Eno Machine guarded browser hold closed around 00:54 UTC and recorded
+first signal 4.008 s/readiness 2.364 s, 1,800.412 seconds observed after onset,
+zero clipping/large-change flags and no probe errors. Exact PCM bytes matched
+638,955,520 expected; paired render-coordinate anomalies kept strict capture
+coverage incomplete. All 44 quiet windows occurred before detected onset or
+after Stop. This is the twelfth scheduled station hold. The owner reviewed the
+three At Sunrise and three Day/Dream excerpts and reported “I don't hear any
+audible issues.” The exact clips and limited listening scope are preserved at
+cohort checkpoint `e26c5ec7`. Additional native/reference/hold work continues.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
