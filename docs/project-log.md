@@ -212,6 +212,47 @@ Timbral Oscillations native connected cold produced no signal, with a measured
 60-second watchdog; the underlying stall remains unresolved and no associated
 WebView low-memory-killer evidence was observed.
 
+The owner reported no audible issues in the three selected Lemniscate excerpts
+and no audible problems in the three Observable Streams and four Peace excerpts
+through the Dell laptop speakers. #278 recorded the scoped receipts at `219b2850`
+and `0668396d`, leaving strict coordinate coverage open. Uun finished its 20 cold
+and 20 warm start matrix (`896c4ca2`): cold p50/p95 3.034/3.280 seconds, warm
+1.157/1.164 seconds, warm playing readiness p95 103 ms, no offline renders in
+either condition. The authored one-second delayed note entry is a plausible
+contributor to warm onset and must be retained. Pinwheels exact-build repeat
+spot checks show continued zero output through 974.22 seconds of capture, with
+the complete scheduled run still in progress.
+
+The owner reported no audible problems in the selected three Oxalis 1 and four
+Transmission excerpts on the Dell laptop speakers. These receipts are preserved
+at cohort commits `aa42ee66` and `a139a3cb`. Uun native default observed digital
+output in connected cold/replay and verified airplane-mode downloaded cold/replay,
+with approximate first-observed ranges 11.762–11.813, 3.734–3.785, 2.981–3.031
+and 3.047–3.096 seconds, respectively. The verified downloaded pack was 3,656,505
+bytes. Both replay documents were recreated and PCM remained incomplete.
+
+The independently scheduled 30-minute Pinwheels repeat closed ~03:43 UTC.
+Cold first signal 7.099 seconds, readiness 1.872 seconds. After 521.953060 s
+post-onset, 12,583 consecutive active quiet windows (56,371,840 frames,
+1,278.273 seconds) had peak and RMS exactly zero through Stop. The browser again
+reported `Error: No available buffers for note: NaN`, with no intervening user
+control and no probe errors; expected and available raw PCM were both 639,994,880
+bytes. The first run became silent at 510.609855 s post-onset. This establishes
+a repeatable sustained output failure; the hypothesized module-scope octave array
+mutation still requires causal verification after baseline completion.
+
+The owner heard no audible issues in the selected Pinwheels and Uun excerpts,
+then clarified that the evaluation focused on pops and clicks and did not
+independently classify noise or silence. The exact receipt and clarification
+are preserved in #280 `4c22c306`/`ca176a99` and #279 `37414f79`/`77443cff`.
+The objectively reproduced Pinwheels loss of output remains a defect.
+Trees, the twenty-second distinct scheduled hold, closed at ~03:49 UTC.
+First signal 1.803 s, readiness 1.605 s, 13 unique rendered-preferred Opus
+URLs, 14 decode calls totaling 67,117,984 bytes, zero offline renders. Wall
+hold 1,800.519 s, 638,059,520 exact raw PCM bytes, zero probe errors and no
+clipping or abrupt-change candidates. Paired 9,984-frame anomalies retain
+strict frame-coverage incompleteness; station listening remains pending.
+
 
 ## 2026-12-20 — Music station performance review
 
