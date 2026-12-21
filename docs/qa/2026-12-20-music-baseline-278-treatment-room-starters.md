@@ -376,7 +376,44 @@ The observed hold reached 1,800.606 seconds; the capture windows contain 1,806.2
 
 Resource evidence includes 208 page requests (132 media), 23 media cache hits, 17,646,047 total transferred bytes (16,461,208 media), 24 decode calls with 120,436,776 decoded allocation bytes and 2,559.8 summed decode ms, and no OfflineAudioContext render calls. Sampled peak/retained JS heap was 51,656,224/36,657,960 bytes, sampled peak/retained browser RSS 1,225,093,120/1,197,666,304 bytes, observed browser CPU 2,963.62 s and renderer task time 661.86 s.
 
-The guarded receipt reports 638,955,520 exact expected/available bytes and zero probe errors. The final raw stream contained 639,779,840 bytes, compressed losslessly at verified decoded SHA-256 `33f577a75d1e9dad7e5c3fbf475209fbe5c8f900511f6b82c139e5507cdf6e34`. The original-gain `hold/generative-fm-lemniscate-01-cold-listening/index.json` lists 56 coordinate-discontinuity groups in 47 clips including one combined opening/coordinate clip, a single opening quiet group and three representative unflagged passages. Shortlisted owner listening covers `context-0-001-below-threshold-window+capture-discontinuity.wav` (9.66 seconds), `context-0-018-capture-discontinuity.wav` (6.10 seconds maximum gap-window adjacent difference), and `context-0-049-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to the three named original-gain clips (`001`, `018` and `049`) through their Dell laptop speakers and replied, “No audible issues heard.” This provides a favorable disposition for those three samples. Further candidate listening, repeated web startup distribution, held/normal network/cache observations and physical device acceptance remain pending.
+The guarded receipt reports 638,955,520 exact expected/available bytes and zero probe errors. The final raw stream contained 639,779,840 bytes, compressed losslessly at verified decoded SHA-256 `33f577a75d1e9dad7e5c3fbf475209fbe5c8f900511f6b82c139e5507cdf6e34`. The original-gain `hold/generative-fm-lemniscate-01-cold-listening/index.json` lists 56 coordinate-discontinuity groups in 47 clips including one combined opening/coordinate clip, a single opening quiet group and three representative unflagged passages. Shortlisted owner listening covers `context-0-001-below-threshold-window+capture-discontinuity.wav` (9.66 seconds), `context-0-018-capture-discontinuity.wav` (6.10 seconds maximum gap-window adjacent difference), and `context-0-049-representative-unflagged.wav` (12 seconds). On December 21 the owner listened to the three named original-gain clips (`001`, `018` and `049`) through their Dell laptop speakers and replied, “No audible issues heard.” This provides a favorable disposition for those three samples. Further candidate listening and physical device acceptance remain pending.
+
+#### Web startup reference and network screens
+
+The 25 Mbps/30 ms reference at `reference/` ran December 21 from 04:11–04:27 UTC, using clean guarded runner `97194dc8` and the same proved application build. The startup observer allowed 90 seconds after readiness for the authored independent note timings/probabilities. The campaign measured 20 independent cold and 20 warm Stop/Play starts with five seconds intended capture after first threshold.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Cold | 4959.449 / 12458.085 | 2007.3 / 2238.2 | 20/20 | 17/20 | 0/20 / 0/20 / 0/20 |
+| Warm | 3117.871 / 8677.740 | 89.0 / 99.0 | 20/20 | 16/20 | 4/20 / 8/20 / 0/20 |
+
+Every attempt observed actual threshold without left censoring. All cold starts missed both onset targets and all warm starts missed one second. The generator uses independent 30–80-second note repetitions, 0–50-second first delays, LFO-derived attack filtering and +1-second attack scheduling, supplying a plausible explanation for variation despite warm median readiness under 100 ms. The exact random schedule per take remains untraced. All startup misses remain explicit. Incomplete cold and warm short captures preserve 1,920/1,920 and 3,712/3,712 missing/overlapping frames respectively; no clipped samples or abrupt-change threshold candidates.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 1977.5 / 1959.3 | 11.6 / 4.2 |
+| Selected unique URLs / runtime memory hits | 23 / 0 | 23 / 23 |
+| Page requests / media requests / cache hits | 205 / 132 / 20 | 1 / 1 / 1 |
+| Page transferred bytes / media bytes | 18,153,735 / 16,971,732 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 24 / 120,436,776 / 2756.7 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 22,198,656 / 18,959,512 | 22,891,788 / 19,370,564 |
+| Peak / retained sampled browser RSS bytes | 1,128,144,896 / 1,095,458,816 | 1,106,481,152 / 1,094,385,664 |
+| Observed browser CPU seconds | 38.55 | 17.85 |
+
+Every cold reference receipt records 52 selected source-piano audio rows from 23 unique Opus URLs, median 20 cache hits and 4,178,758 selected encoded CDP bytes. Index prewarm true with payload prewarm false matches the observed ~1.96 s activation. Every warm request had zero selected public audio network requests, 23 in-runtime memory hits and no decode/render calls.
+
+The fresh-page cached-media attempt observed threshold at 9,803.860 ms and readiness 490.3 ms, with complete five-second capture, 24 decode calls and no runtime memory hits. CDP selected audio events show 21 request rows for 18 unique URLs, 16 cache hits and zero selected encoded transfer bytes, while runtime preparation requests all 23 unique URLs. This is partial HTTP cache request evidence with no selected transfer and real decoding. The substantial startup interval even after early readiness is consistent with authored probability-dependent openings, and remains a timing miss. The separate cached sequence's ordinary warm signal was 2,449.966 ms after readiness 106.2 ms and was incomplete capture.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 6929.343 | 1878.5 | 23 / 23 / 0 | 3,668,538 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 13702.865 | 12350.5 | 23 / 23 / 0 | 3,668,386 | Complete |
+| Intentionally held, 1 Mbps / 150 ms | 63240.349 | 60380.2 | 23 / 23 / 0 | 3,668,441 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 18816.878 | 11931.5 | 52 / 23 / 26 | 3,668,311 | Complete |
+| Normal prewarm, 1 Mbps / 150 ms | 63564.815 | 59123.8 | 52 / 23 / 26 | 3,668,600 | Complete |
+
+All five screens had complete requested eight-second capture, no probe errors, 24 decode calls and zero OfflineAudioContext renders. Each held case released one selected index request through actual Play, index/payload prewarm false. Normal 5/1 screens show repeated selected URL rows but actual encoded transfer close to a single payload. Startup misses remain substantial under constrained connection conditions. Further sample delivery/preload coordination, native service retention and authored sequence-preserving onset comparisons merit consideration. Full silence/quiet classification, strict sustained capture and physical-device listening remain open.
 
 #### Installed Android screens
 
