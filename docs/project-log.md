@@ -735,6 +735,18 @@ PCM, verified saved pack 3,656,505 bytes, strict startup incomplete and
 recreated replay contexts (`04da46b6`). This short evidence cannot address
 the two observed prolonged zero-output failures.
 
+Last Transit closed the forty-sixth scheduled station hold ~10:23 UTC
+(`63efffac`). First threshold/readiness 2.500/2.335 s, two decodes
+allocating 13,603,816 bytes, four offline renders allocating 17,138,860
+bytes (1.135 s summed). Wall 1,800.978 s, exact guarded PCM snapshot
+638,561,280 bytes. Zero clip, abrupt, browser or probe errors and zero
+fully quiet active windows; paired 1,536-frame coordinate flags retain
+strict incompleteness. SHA-verified audio and five selected excerpts archived.
+Lullaby heavy preparation next, staggered with guarded native fixture.
+Remembering browser screens completed: media-cached 13.905 s, held
+25/5/1 Mbps 15.177/25.468/73.692 s, normal 5/1 24.929/72.016 s, all five
+screen audio intervals strictly complete (`d4d6f334`).
+
 
 ## 2026-12-20 — Music station performance review
 
