@@ -241,6 +241,18 @@ bytes. The first run became silent at 510.609855 s post-onset. This establishes
 a repeatable sustained output failure; the hypothesized module-scope octave array
 mutation still requires causal verification after baseline completion.
 
+The owner heard no audible issues in the selected Pinwheels and Uun excerpts,
+then clarified that the evaluation focused on pops and clicks and did not
+independently classify noise or silence. The exact receipt and clarification
+are preserved in #280 `4c22c306`/`ca176a99` and #279 `37414f79`/`77443cff`.
+The objectively reproduced Pinwheels loss of output remains a defect.
+Trees, the twenty-second distinct scheduled hold, closed at ~03:49 UTC.
+First signal 1.803 s, readiness 1.605 s, 13 unique rendered-preferred Opus
+URLs, 14 decode calls totaling 67,117,984 bytes, zero offline renders. Wall
+hold 1,800.519 s, 638,059,520 exact raw PCM bytes, zero probe errors and no
+clipping or abrupt-change candidates. Paired 9,984-frame anomalies retain
+strict frame-coverage incompleteness; station listening remains pending.
+
 
 ## 2026-12-20 — Music station performance review
 
