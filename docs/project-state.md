@@ -71,13 +71,13 @@ work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. Five cohort branches are underway (#277–#281). Twenty-seven stations have
+results. Five cohort branches are underway (#277–#281). Twenty-eight stations have
 individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
-Remembering, Return to Form and A Viable System.
+Remembering, Return to Form, A Viable System and Enough.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A
 December 21 known-sample calibration matched 5,289,327 consecutive observed
@@ -85,7 +85,8 @@ active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
 The owner reported no audible clicks, pops or other artifact concerns in
-selected excerpts for twenty-two station holds, including Pinwheels, Uun and Trees,
+selected excerpts for twenty-three station holds, including Pinwheels, Uun, Trees
+and Western Medicine,
 listening through Dell laptop speakers. The owner clarified the subjective
 feedback was focused on audible artifacts, with silence disposition still open.
 Pinwheels produced ~21m30s of exact zero output at the end of its
