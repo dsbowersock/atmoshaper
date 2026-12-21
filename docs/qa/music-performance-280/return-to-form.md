@@ -72,8 +72,42 @@ December 21 owner listening through Dell laptop speakers (owner-reported) covere
 
 ## Installed Android connected and downloaded observations
 
-Pending guarded API 36 emulator evidence. Native cached-media control is unavailable because intercepted media responses use `Cache-Control: no-store`. Physical devices remain open.
+Guarded disposable API 36 / Android 16 emulator, `sdk_gphone64_x86_64`, Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137). Runtime `hw.ramSize=2560` MiB, guest MemTotal 2531836 kB; persistent config pre/post SHA-256 `822876c2c4c4619756f8b4f0b8d5a4864f62d504da05fb8b0ebecb41aecbb295`. Matching APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Profile DAKS shared baseline host: Awash and Meditation extended browser holds active; Meditation measured nonzero output and stabilized preparation before this guarded launch; host preflight >=10GiB; maintenance heavy I/O completed 09:31:24 and checks 09:33:15 UTC; serialized station locks exclude other short/native campaigns; API 36 synthetic dedicated fixture, default AVD config 2G; actual guest launch and memory receipt retained; 25 Mbps/40 ms connected and verified airplane mode saved. Connected shaping 25 Mbps / 40 ms; same verified saved journey with offline connectivity. Reported startup candidate brackets are PCM estimates.
+
+| Condition / receipt | Observed / complete PCM | Ready upper bound (ms) | PCM first-signal bracket (ms) | PCM post-signal seconds / timestamp candidates | Same service reuse | Verified pack bytes |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `return-to-form-native-fresh-cold` | False / False | — | — | — / 0 | — | — |
+| `return-to-form-native-warm-replay` | False / False | — | — | — / — | — | — |
+| `return-to-form-native-downloaded-cold` | False / False | — | — | — / 5 | — | 3,656,505 |
+| `return-to-form-native-downloaded-warm` | False / False | — | — | — / — | — | 3,656,505 |
+
+Each campaign requested eight seconds of output. A warm primer is a separate preparation receipt. Completed startup quantiles require complete PCM and same-service context where relevant.
+
+- `return-to-form-native-fresh-cold`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=0, Wi-Fi=2, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing, no-signal, short-hold`. PCM frames 1,580,995, initial coverage False, post-onset seconds —, packet candidates 0, failure `page.evaluate: Target page, context or browser has been closed`.
+    - app PSS pre/peak/post-Stop (KiB) 70,035/133,816/—; CPU pre/peak/post (%) 0/116/—.
+    - webView PSS pre/peak/post-Stop (KiB) —/356,156/—; CPU pre/peak/post (%) —/24/—.
+- `return-to-form-native-warm-replay`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound — ms, first PCM candidate — ms, observation False.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity, no-signal, short-hold`. PCM frames 1,586,690, initial coverage False, post-onset seconds —, packet candidates 5, failure `page.evaluate: Target page, context or browser has been closed`.
+    - app PSS pre/peak/post-Stop (KiB) 80,776/154,437/—; CPU pre/peak/post (%) 0/92/—.
+    - webView PSS pre/peak/post-Stop (KiB) —/342,801/—; CPU pre/peak/post (%) —/60/—.
+  - Attempt capture reasons `none reported`. PCM frames —, initial coverage —, post-onset seconds —, packet candidates —, failure `Warm replay priming failed: page.evaluate: Target page, context or browser has been closed`.
+- `return-to-form-native-downloaded-cold`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity, no-signal, short-hold`. PCM frames 1,585,450, initial coverage False, post-onset seconds —, packet candidates 5, failure `page.evaluate: Target page, context or browser has been closed`.
+    - app PSS pre/peak/post-Stop (KiB) 148,608/152,040/—; CPU pre/peak/post (%) 4/48/—.
+    - webView PSS pre/peak/post-Stop (KiB) 91,209/360,095/—; CPU pre/peak/post (%) 0/96/—.
+- `return-to-form-native-downloaded-warm`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound — ms, first PCM candidate — ms, observation False.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity, no-signal, short-hold`. PCM frames 1,585,398, initial coverage False, post-onset seconds —, packet candidates 4, failure `page.evaluate: Target page, context or browser has been closed`.
+    - app PSS pre/peak/post-Stop (KiB) 146,628/151,356/—; CPU pre/peak/post (%) 0/40/—.
+    - webView PSS pre/peak/post-Stop (KiB) 91,520/368,551/—; CPU pre/peak/post (%) 0/100/—.
+  - Attempt capture reasons `none reported`. PCM frames —, initial coverage —, post-onset seconds —, packet candidates —, failure `Warm replay priming failed: page.evaluate: Target page, context or browser has been closed`.
+
+Raw PCM, packet, attempt and driver receipts are preserved. Original-gain clips and lossless raw capture verification are indexed alongside each attempt. Native intercept transfer, decode, rendering and local-read counters remain unavailable under this measurement seam. Native media-cache condition remains unavailable because intercepted media uses no-store. Physical-device output, listener acceptance and native interruption behavior remain open.
+
+All four default paths failed before readiness or first signal. Both connected and saved warm primers closed their target before replay. The saved pack was verified at 3,656,505 bytes in airplane mode. Chromium renderer crash and matching process-death logs for connected cold and warm-primer attempts occurred at 11:09:09 and 11:11:59 UTC; saved attempts also report page closure and process-death entries. No explicit guest low-memory-killer line in the filtered stream establishes the cause. All four captures retained approximately 1.58 million PCM frames with no signal candidate. A separate guarded four-GiB comparison was authorized following repeated failure, subject to host admission.
 
 ## Baseline disposition
 
-Open. Prioritize the measured 23.063 s activation, 18 offline render events and source-only piano manifest in later catalog ranking; first detected signal followed readiness by 0.155 s. Preserve the authored repeated timed patterns, piano reverb and feedback delay. The observed 30-minute post-onset output has strict frame-coordinate coverage gaps but zero post-onset quiet-window starts and no clipping or large-change candidates. Modern cold/warm and the complete cache/network matrix confirm the costly preparation at every tested condition. Native conditions remain pending. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open. Prioritize the measured 23.063 s activation, 18 offline render events and source-only piano manifest in later catalog ranking; first detected signal followed readiness by 0.155 s. Preserve the authored repeated timed patterns, piano reverb and feedback delay. The observed 30-minute post-onset output has strict frame-coordinate coverage gaps but zero post-onset quiet-window starts and no clipping or large-change candidates. Modern cold/warm and the complete cache/network matrix confirm the costly preparation at every tested condition. The four default native attempts failed before readiness and first signal; larger-guest comparison remains pending. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
