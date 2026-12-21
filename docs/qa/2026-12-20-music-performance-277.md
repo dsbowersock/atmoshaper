@@ -252,3 +252,58 @@ Disposition: startup miss and confirmed missing exact buffer failure,
 sustained wall observation, incomplete strict frame coverage, ongoing
 listening. Preserve remaining intact drone/chorus voice behavior, complete
 20 cold/20 warm, media-cached, controlled connections and native journeys.
+
+### Apoapsis (`generative-fm-apoapsis`)
+
+The December 21 25 Mbps cold hold (`apoapsis-hold/`) used the clean
+runner `ea1b27b7` and common browser build. #279's heavy Western Medicine
+reference and #281's sustained work were overlapping. Prelaunch host
+MemAvailable was 16,031,596 KiB. First threshold 30.919 seconds, readiness
+29.612 seconds and activation 29.572 seconds after Play. The 1.307-second
+post-readiness interval is consistent with the reversed piano entry,
+which follows the earliest independent schedule at +1 second. The large
+measured preparation delay remains a startup miss even with the authored
+attack preserved.
+
+The Opus path requested 34 unique source URLs in three batches (maximum
+12), no decoded-memory hits, and no sample-payload prewarm. CDP recorded
+64 selected sample rows, 34 distinct URLs, 25 cache hits and 5,644,675
+selected transferred bytes, with six rows lacking a completion receipt.
+Page totals were 248 request intents, 146 media, 25 media cache hits,
+19,623,683 total transfer and 18,439,434 media transfer bytes, with one
+unfinished request. Actual decode operations 35, 5,626,814 encoded and
+166,546,680 decoded allocation bytes, 3,876.9 ms summed decode time. The
+26 actual offline render operations allocated 131,846,300 bytes with
+19,356.2 ms summed render duration. Sampled RSS peak/retained values were
+1,510,498,304/1,489,027,072 bytes, sampled JS heap peak/retained
+52,517,260/28,181,332 bytes, observed browser CPU 3,019.69 s and renderer
+task 707.956 s over the run. Repeated cold/warm fallback render and cache
+measurements remain required.
+
+The wall-clock post-onset hold lasted 1,800.321 seconds. Total sampled
+signal windows covered 1,834.768 seconds, with 12.561 seconds strict
+contiguous post-onset coverage and 9,088 paired missing/overlapping
+coordinate frames. Peak 0.067016, zero clipping/large-change candidates,
+browser errors or probe errors. All 324 below-threshold windows were
+pre-Play (19), opening (303) or post-Stop (2); no active post-onset quiet
+window. The largest paired coordinate candidate has 128 missing and
+128 overlapping frames at context frame 2,154,496, adjacent sample delta
+0.000367. Strict continuity remains incomplete. Expected and available
+raw snapshot bytes matched at 648,524,800. The full 649,205,760-byte stereo
+Float32 raw file was preserved as 588,940,220 compressed bytes and
+verified with decompressed SHA-256 equal to original
+`ee029b7a01cf3682af73d8f484249672e9bce65c7210148a61f4fe6cb7bf2e74`.
+The 54 original-gain clips cover 71 coordinate events (67 groups), the
+opening quiet group and representative passages.
+
+Listening candidates under `generative-fm-apoapsis-01-cold-listening/`:
+
+- `context-0-003-below-threshold-window-end.wav` (6.0 s, opening)
+- `context-0-004-capture-discontinuity.wav` (13.924 s, largest paired coordinate flag)
+- `context-0-052-representative-unflagged.wav`, `context-0-053-representative-unflagged.wav`,
+  and `context-0-054-representative-unflagged.wav` (12, 11.276, 12 s)
+
+Disposition is a significant cold preparation/startup miss, scheduled
+sustained wall duration observed, strict frame continuity and human artifact
+classification open. The full startup/cache/network and native matrices remain
+pending. Preserve the authored reversed piano and slow violin swells.
