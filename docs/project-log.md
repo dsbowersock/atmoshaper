@@ -153,6 +153,20 @@ process death observed but explicit guest LMK cause not established. The cohort
 archived original receipts and keeps the cause open. Pinwheels and Observable
 Streams scheduled holds and Transmission reference remain active or queued.
 
+Observable Streams completed the eighteenth station hold at 02:36 UTC. Actual
+first threshold 3.837 s/readiness 2.138 s; 30 unique rendered sample URLs
+(24 payload-prewarmed), 192,029,752 decoded bytes and zero offline rendering.
+Observed 1,800.152 seconds after onset, exact 638,668,800-byte snapshot and zero
+probe errors/clipping/large-delta flags. Paired 11,264-frame coordinate flags keep
+strict capture continuity incomplete. Quiet windows during active output were
+limited to the initial 3.133 seconds after threshold; candidate clips await
+listener review. Transmission's complete 20/20 reference observed cold/warm
+p95 2.586/1.187 s with 18/20 complete short holds in each condition. The warm
+trace showed 12 memory hits, zero decode/render observations, and near 17 ms
+activation. Cache and controlled network screens are recorded in `2967882a`.
+Existing published rendered delivery is preserved. Native Eno Machine and
+Lemniscate measurement, Uun and Pinwheels sustained holds now continue.
+
 
 ## 2026-12-20 — Music station performance review
 
