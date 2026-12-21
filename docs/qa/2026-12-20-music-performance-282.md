@@ -34,3 +34,40 @@ Current-source physical device/route/lifecycle acceptance is open. Previous S22 
 
 ## Per-station sustained results
 
+### 420hz Gamma Waves for Big Brain (`generative-fm-420hz-gamma-waves-for-big-brain`)
+
+Campaign `420hz-gamma-waves-for-big-brain-hold`, profile start `2026-12-21T08:14:08.661Z`, runner `7bf8d713`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 Drones II extended hold and #280 serialized Little Bells reference; simultaneous extended station hold, ordinary resident processes; admission MemAvailable approximately 15 GiB. No native emulator at launch.
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 7.488 / 6.241 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.704 / 1810.083 / 18.529 s |
+| Missing / overlapping frame coordinates | 1,536 / 1,536 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 34 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 6.176 / 0.037 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 64 / 34 / 21 / 12,322,418 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 222 / 145 / 21 / 26,301,251 / 25,114,984 / 1 |
+| Decode count / decoded allocation bytes / summed time | 35 / 338,920,456 / 6.865 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 3224.200 / 687.611 s |
+| Peak / retained sampled browser-process RSS bytes | 1,355,612,160 / 1,212,923,904 |
+| Peak / retained sampled JS heap bytes | 51,842,588 / 41,884,424 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,708,160 / 639,708,160 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 640,317,440 bytes. Original SHA-256 `286bb88494697c3a6e402ae557860ec7300b544cd8fd7902ff5e5405675115b4`; decompressed SHA-256 `286bb88494697c3a6e402ae557860ec7300b544cd8fd7902ff5e5405675115b4`. Index covers 16 unnormalized excerpts and candidate events {'below-threshold-window': 74, 'capture-discontinuity': 12}.
+
+Below-threshold window starts by phase: pre-Play 2, opening 73, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-420hz-gamma-waves-for-big-brain-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 13.43 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-014-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-015-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-016-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
