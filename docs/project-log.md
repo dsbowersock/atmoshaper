@@ -1666,6 +1666,15 @@ QA (run50904649124), both Android jobs on the same-head retry
 connection/scrollable-panel test failures remain documented; the
 unchanged application source required no correction.
 
+Stream of Consciousness full exclusive 20 cold/20 warm reference closed
+~22:45 UTC, all40 actual thresholds observed, ten cold/13 warm strictly
+complete short captures. Cold first-signal p50/p95 53.862/54.749 s, warm
+50.933/51.752 s; readiness p50/p95 52.736/53.625 and49.830/50.614 s.
+All target misses, stable distribution beyond target; no extra bounded
+repeat required. Substantial repeated preparation and audible timbre
+concern remain separate measured baselines. Cache/connection screens and
+native comparison in progress.
+
 
 ## 2026-12-20 — Music station performance review
 
