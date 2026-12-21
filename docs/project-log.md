@@ -1364,6 +1364,23 @@ blocks complete,21 remaining. Zed/Neuroplasticity light paired browser
 admitted under the same scoped dual guard and telemetry; Bhairav and
 Documentary Films heavy exclusive blocks follow, with no optimization.
 
+The owner reported no issues in four selected excerpts each from the
+current full Moment hold, Otherness, Skyline and Ritual, through Dell
+laptop speakers with the same audible artifact scope. Moment's prior
+calibration feedback remains separate from the newly verified full-hold
+shortlist. #283 all six selected station shortlists now reviewed; #284
+receipts queued for resumption. Fifty-four current station shortlists
+reviewed.
+Zed/Neuroplasticity scoped paired reference `20261221T173115Z` admitted
+live15,794,484/15,797,340 KiB ~17:31 UTC after Impact diagnostic archive
+quiet. Both 20×20 reference matrices observed all 40 thresholds. Zed
+cold p50/p95 4.521/5.370 s, warm0.399/0.861 s (19/20 ≤1 s, cold zero
+≤3 s), 20/11 strict, 20 cold decodes225,692,312 bytes, warm zero decode
+and render. Neuroplasticity cold3.868/4.131 s, warm1.409/5.201 s and
+maximum warm8.621 s despite readiness p95 89 ms; 18/16 strict, all
+target misses. Both separate exclusive raw five-pair comparators
+authorized due borderline/variable timing, then exclusive native.
+
 
 ## 2026-12-20 — Music station performance review
 
