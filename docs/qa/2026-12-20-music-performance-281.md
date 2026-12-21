@@ -69,3 +69,40 @@ Original-gain listening shortlist (in `generative-fm-enough-01-cold-listening/`)
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
+### Homage (`generative-fm-homage`)
+
+Campaign `homage-hold`, profile start `2026-12-21T05:33:07.262Z`, runner `93910210`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 Above the Rain extended hold and #278 serialized reference/native campaigns, which may overlap. Extended hold startup not isolated or serialized.
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 22.088 / 20.934 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.008 / 1824.000 / 28.949 s |
+| Missing / overlapping frame coordinates | 5,120 / 5,120 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 34 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 20.885 / 0.010 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 64 / 34 / 26 / 5,644,646 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 224 / 146 / 26 / 19,621,009 / 18,436,213 / 1 |
+| Decode count / decoded allocation bytes / summed time | 35 / 166,546,680 / 3.937 s |
+| Offline render count / render allocation bytes / summed time | 7 / 104,555,708 / 16.596 s |
+| Observed browser CPU / renderer task seconds | 3042.400 / 678.959 s |
+| Peak / retained sampled browser-process RSS bytes | 1,946,632,192 / 1,077,006,336 |
+| Peak / retained sampled JS heap bytes | 49,679,648 / 29,087,932 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 645,442,560 / 645,442,560 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 646,195,200 bytes. Original SHA-256 `aa0dad7bf3a7d12fdde5a9837216786dd57c6f0593c613dde2ffb36e8e68721a`; decompressed SHA-256 `aa0dad7bf3a7d12fdde5a9837216786dd57c6f0593c613dde2ffb36e8e68721a`. Index covers 43 unnormalized excerpts and candidate events {'below-threshold-window': 218, 'capture-discontinuity': 41}.
+
+Below-threshold window starts by phase: pre-Play 3, opening 217, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-homage-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end.wav` (opening music, 6.00 s)
+- `context-0-004-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-041-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-042-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-043-representative-unflagged.wav` (representative music, 5.69 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
