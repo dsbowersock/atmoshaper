@@ -757,6 +757,17 @@ directory verified present. The exact end receipt was communicated to
 original profiles and leaving performance attribution open. The owner
 confirmed listening checks should resume later while measurements continue.
 
+Remembering failed four guarded default Android paths before readiness or
+threshold, including both replay priming attempts. Verified saved pack
+3,656,505 bytes; connected cold/primer matched Chromium renderer crash and
+process death, saved routes showed page closure and process deaths. No
+explicit LMKD evidence identified for these attempts. All four raw PCM
+captures and diagnostics verified and archived (`0f0d9057`). A separate
+4 GiB bounded comparison is planned with exact fixture restoration and
+guarded host headroom. The final #280 Return to Form reference matrix
+commenced ~10:35 UTC under recorded current host overlap. Lullaby was
+admitted after the Remembering fixture stopped.
+
 
 ## 2026-12-20 — Music station performance review
 
