@@ -1269,6 +1269,22 @@ guards passed; CPU busy median/max21.614/29.800% and21.442/29.791%.
 No causal workload effect inferred. Separate ordinary comparators and
 native measurements advance in exclusive sequence.
 
+The owner reported no issues in the four exact selected Above the Rain,
+Apoapsis, Bhairav and Documentary Films excerpts, each through Dell laptop
+speakers and scoped to clicks, pops, distortion and abrupt changes.
+Recorded in #277 commits `b68547cf` and `5a25f4ae`. The reproduced objective
+Above the Rain intermittent failure remains open.
+Meditation exclusive five-pair raw repeat all ten strictly complete,
+cold p50/p95 3.341/3.392 s, warm1.155/1.158 s, same broad target misses
+as paired. Connected native partial threshold intervals20.34–20.40 and
+5.232–5.276 s, saved2.598–2.648 and2.527–2.597 s; exact saved pack
+3,203,592 bytes, all actual candidates, initial onset coverage incomplete.
+Six raw native streams/18 indexed clips verified, restored config SHA,
+fixture locks released16:36:09 (`dc977a4c`). Thirty-five full station
+blocks complete, 23 remain. Impact exclusive repeat/native next, followed
+by Apoapsis heavy exclusive. A guarded light Zed/Neuroplasticity pair
+is planned after Apoapsis fixture closure with the same dual guards.
+
 
 ## 2026-12-20 — Music station performance review
 
