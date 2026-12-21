@@ -118,7 +118,16 @@ Original-gain listening shortlist (in `generative-fm-neuroplasticity-01-cold-lis
 - `context-0-026-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-027-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner receipt relayed by root on December 21 at approximately 17:26 UTC. The owner listened through Dell laptop speakers and reported “No issues heard” for clicks, pops, distortion and abrupt changes in the following exact original-gain excerpts:
+
+| Clip | Raw context-0 frame range | SHA-256 |
+| --- | --- | --- |
+| `context-0-001-below-threshold-window.wav` | 101665–544460 | `f17cec7680d6f09d67b68bb637cc9be1cafadb53d1ac4a8b0c3237246b2ec64d` |
+| `context-0-004-below-threshold-window.wav` | 11452980–11726540 | `2eee2cb258823c614c3a287cd2923748127ac1dad43923f36ad3b8791fc8a106` |
+| `context-0-002-capture-discontinuity.wav` | 1776180–2045260 | `e9470b366fb6a6c69bb5c78c7edb9d67e3a0110bb80939f40909486ed5f73d0d` |
+| `context-0-025-representative-unflagged.wav` | 3418581–3947781 | `7cb934986a76d10884411ea6450771a9eec63c8af5dfd817c25181488d2bad08` |
+
+Quiet intent, full capture continuity, all other unreviewed excerpts and current-build physical/native output remain open.
 
 Only two active wholly below-threshold windows form one 0.203-second candidate at nonzero peak. Slow fades, staggered guitar entrances, feedback delay and sparse piano recurrences are part of the score. Their relationship to this exact candidate remains unverified. The mid-hold workload transitioned through #282 Beneath Waves and #280 Oxalis native then Pinwheels reference. `host-overlap-note.txt` records those changes and the separately notified maintenance workload, without attributing the flags to any concurrent work.
 
@@ -158,7 +167,16 @@ Original-gain listening shortlist (in `generative-fm-didgeridoobeats-01-cold-lis
 - `context-0-077-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-078-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner receipt relayed by root on December 21 at approximately 17:26 UTC. The owner listened through Dell laptop speakers and reported “No issues heard” for clicks, pops, distortion and abrupt changes in the following exact original-gain excerpts:
+
+| Clip | Raw context-0 frame range | SHA-256 |
+| --- | --- | --- |
+| `context-0-001-merged-candidates.wav` | 53721–678860 | `22e0ccc83d92a5aff2aa66855f49b26a14d6b21dafac08a37d0def2f938c1539` |
+| `context-0-058-below-threshold-window.wav` | 61718580–62027980 | `c4427735ccf4acbebac4729416c24e79c7e40d737705a5ce61c9f1fe90706918` |
+| `context-0-002-capture-discontinuity.wav` | 539700–808780 | `787ee5fc3848feb03d4253d9b3853c6f5b3ce4627ce8396f557530e9a2235d02` |
+| `context-0-076-representative-unflagged.wav` | 3239040–3664640 | `88f77df4bf2e057660a0ef68bb308d4d4a4a82611bc9574456d27f7add4fab3c` |
+
+Quiet intent, full capture continuity, all other unreviewed excerpts and current-build physical/native output remain open.
 
 Didgeridoobeats had two separate active below-threshold windows, each with nonzero PCM in the captured signal. The score's staggered didgeridoo and percussion entrances, randomized note patterns and 75-second drum gain envelopes give a possible musical context. Exact audible disposition remains open. The measured small encoded package still incurred 70 unique sample URL requests and five real offline renders. The post-onset recording shows no observed clipping, large-change, uncaught browser or probe flags. The source ended-buffer bookkeeping concern needs targeted repeated lifecycle and retained-resource evidence; the sampled RSS and JS peak/retained values do not establish a leak. Additional Last Transit and Pinwheels native/Remembering reference overlaps are preserved in `host-overlap-note.txt`.
 
@@ -375,16 +393,16 @@ Impact default native fixture closed at 16:43:53 UTC with identical persistent c
 
 ## Remaining engineering baseline and acceptance evidence
 
-All six stations have individual source/delivery inventory and 30-minute wall holds after first detected output. Final archive readback independently checked all 48 public metadata SHA receipts, six station/source/build proofs, six exact guarded snapshot counts, all six original/decompressed PCM SHA-256 chains (3,862,727,680 raw bytes; 3,524,022,149 compressed bytes), all 355 original-gain clip hashes and six closed-directory symlink destinations. The actual wall-hold sum is 10,803.949 seconds. `final-hold-audit/readback.json` preserves the exact per-station validation. The paired frame-coordinate flags prevent strict continuous capture acceptance. The original PCM and per-candidate/listening files remain available for comparison. Human listening is scoped to exact clips and route. The owner reported no listed artifacts in four specific Impact excerpts via Dell laptop speakers; other sustained recordings and unreviewed excerpts remain pending. Earlier #276 Moment listening and S22 preview observations do not attest to these recordings or the current APK. Physical device, route, screen-lock/background, interruption and cross-station acceptance remain open. Do not optimize until the full-catalog #285 gate.
+All six stations have individual source/delivery inventory and 30-minute wall holds after first detected output. Final archive readback independently checked all 48 public metadata SHA receipts, six station/source/build proofs, six exact guarded snapshot counts, all six original/decompressed PCM SHA-256 chains (3,862,727,680 raw bytes; 3,524,022,149 compressed bytes), all 355 original-gain clip hashes and six closed-directory symlink destinations. The actual wall-hold sum is 10,803.949 seconds. `final-hold-audit/readback.json` preserves the exact per-station validation. The paired frame-coordinate flags prevent strict continuous capture acceptance. The original PCM and per-candidate/listening files remain available for comparison. Human listening is scoped to exact clips and route. The owner reported no listed artifacts in four specific excerpts each for Impact, Neuroplasticity and Didgeridoobeats through Dell laptop speakers; other sustained recordings and unreviewed excerpts remain pending. Earlier #276 Moment listening and S22 preview observations do not attest to these recordings or the current APK. Physical device, route, screen-lock/background, interruption and cross-station acceptance remain open. Do not optimize until the full-catalog #285 gate.
 
 | Station | Actual-output hold | 20 cold / 20 warm reference | Media-cached and 25/5/1 Mbps network screens | Installed native connected cold/replay + verified saved cold/replay | Remaining candidate disposition |
 | --- | --- | --- | --- | --- | --- | --- |
 | Awash | Captured; strict incomplete | Pending | Pending | Pending | 23 actual fallback renders, preparation and full listening comparison; no wholly quiet active windows |
-| Didgeridoobeats | Captured; strict incomplete | Pending | Pending | Pending | 70 selected URLs, five actual renders, two nonzero quiet windows; source ended-buffer bookkeeping/lifecycle investigation |
+| Didgeridoobeats | Captured; strict incomplete | Pending | Pending | Pending | 70 selected URLs, five actual renders, two nonzero quiet windows; four exact artifact-only favorable clips, source ended-buffer bookkeeping/lifecycle investigation remains open |
 | Eyes Closed | Captured; strict incomplete | Pending | Pending | Pending | 52.465s first threshold after 5.399s readiness; stochastic source offset beyond decoded buffer risk and delayed piano entries, full variation/repeat and quiet disposition |
 | Impact | Captured; strict incomplete | Paired 20/20 measured; exclusive five-pair measured | Paired complete | Four default UI journeys observed; all below threshold, bounded 20s diagnostic pending | 52 active below-threshold groups, longest exactly zero 1.016s; reverse-piano authored timing plausible, four exact clips received favorable artifact-only listening; quiet intent, continuity and other clips remain open |
 | Moment | Captured; strict incomplete | Pending | Pending | Pending | Prepared group absence, 82 actual renders, 12.988s first threshold and duplicate hum fallback source; exact listening, warm preparation comparison; earlier calibration separate |
-| Neuroplasticity | Captured; strict incomplete | Pending | Pending | Pending | 0.203s active nonzero quiet group, staggered fades/decay as source context; classify actual interval |
+| Neuroplasticity | Captured; strict incomplete | Pending | Pending | Pending | 0.203s active nonzero quiet group, staggered fades/decay as source context; four exact artifact-only favorable clips, classify actual quiet interval |
 
 Each pending reference station requires 20 independent cold and 20 same-context warm attempts with actual first digital signal and readiness (including target misses, unavailable/failed attempts and incomplete captures), media cache replay, deliberately unprepared index holding at 25/5/1 Mbps, normal 5/1 Mbps comparison, source-bound phase timings and CPU/peak/retained JS and aggregate process memory/network/decode/render metrics. Bounded repeats for unexpected variability should preserve the first receipt and exact changed workload. Use the current corrected proof-bound harness. Reference and native campaigns share `flock /tmp/atmoshaper-music-reference.lock`; native also obtains `/tmp/atmoshaper-music-native.lock` first and exercises only the exact guarded synthetic fixture. Coordinate host memory/station preparation before launch; all four native paths need actual output or failure evidence, connected 25 Mbps/40 ms, verified downloaded pack size and airplane-mode/Wi-Fi/data status. Retain any renderer/watchdog/LMKD events and the fixture config/guest memory proof. Fixture use cannot certify physical device output. The temporary helper scripts `/tmp/music-283-web-short.sh`, `/tmp/music-283-native.sh`, `/tmp/music-283-hold-report.py`, `/tmp/music-283-hold-section.py`, `/tmp/music-283-verify-holds.py` are available for resumption, unrun for serial/native trials. All commands must retain distinct output paths and actual attempt receipts.
 
