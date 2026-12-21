@@ -193,3 +193,42 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 The first threshold was 47.066 seconds later than readiness despite a successful 5.341-second activation. The published first `dan-tranh-gliss-ps` sample, `dan-tranh-gliss-ps-spanish-guitars-signaturesounds-org-01.opus.ogg` (423,892 manifest bytes), uniquely matches an observed decode row with 11,591,592 decoded bytes across two channels, equivalent to 1,448,949 frames (about 32.856 seconds if decoded at the measured 44.1 kHz output rate; the decode-row sample rate is not separately recorded). The pinned piece chooses offset `rng()^3 * 120` seconds and requests 60–120 seconds of that first recording, while both pitched piano streams independently schedule initial entries after 30–90 seconds. This is a source-supported explanation candidate for long opening silence, including selecting an offset beyond the actual buffer. The runtime random offset and per-voice signal were not captured, so the cause of this attempt's opening remains open. Preserve the measured miss, genuine 30-minute hold after signal and two nonzero active below-threshold windows. The report retains all 48 delivered sample URLs despite the generator using glissando array entry zero. `host-overlap-note.txt` records actual Remembering native, Lullaby and Return to Form overlaps and the separate maintenance timing correction.
 
+### Awash (`generative-fm-awash`)
+
+Campaign `awash-hold`, profile start `2026-12-21T10:51:32.086Z`, runner `85d1a510`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Lullaby active extended hold and #280 Return to Form serialized browser reference/cache/network campaign; admission MemAvailable approximately 14.1m KiB; prior storage maintenance ended09:31:24 heavy I/O and09:33:15 final checks, no maintenance continuing, ordinary resident processes, no native emulator at launch
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 12.813 / 10.435 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.226 / 1815.060 / 55.509 s |
+| Missing / overlapping frame coordinates | 3,456 / 3,456 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 11 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 1 / 0.000 / 0.000 / 10.393 / 0.013 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 28 / 11 / 12 / 2,384,704 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 186 / 109 / 12 / 16,337,036 / 15,152,197 / 1 |
+| Decode count / decoded allocation bytes / summed time | 12 / 66,937,808 / 1.647 s |
+| Offline render count / render allocation bytes / summed time | 23 / 100,845,404 / 7.026 s |
+| Observed browser CPU / renderer task seconds | 2977.350 / 665.860 s |
+| Peak / retained sampled browser-process RSS bytes | 1,654,333,440 / 1,152,098,304 |
+| Peak / retained sampled JS heap bytes | 46,713,348 / 37,222,024 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 641,571,840 / 641,571,840 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 642,145,280 bytes. Original SHA-256 `0f81e06e92a9734e1d8ccaa27853ff6ebe4c4b76e16bd83cde6e7c754c305e2e`; decompressed SHA-256 `0f81e06e92a9734e1d8ccaa27853ff6ebe4c4b76e16bd83cde6e7c754c305e2e`. Index covers 31 unnormalized excerpts and candidate events {'below-threshold-window': 126, 'capture-discontinuity': 28}.
+
+Below-threshold window starts by phase: pre-Play 3, opening 125, active post-onset 0, post-Stop 3.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-awash-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end.wav` (opening music, 6.00 s)
+- `context-0-004-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-029-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-030-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-031-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The 10.393-second activation included 23 real offline render allocations totaling 100,845,404 bytes despite only 11 selected sample URLs. The guitar and ocean-buffer reverb, slow attack and fade timing are established score behavior. This is a measured preparation cost candidate for the catalog ranking; warm reuse still needs the serialized reference trial. Every below-threshold window start was outside the active post-onset interval, while continuity remains unresolved due to paired coordinate flags. The actual Last Transit/Lullaby to Meditation and Return to Form/Agua Ravine fixture overlap is preserved in the measurement note, with no inferred effect.
+
