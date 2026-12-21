@@ -142,3 +142,42 @@ These clips document exact zero output. Audible-artifact listening cannot pass f
 
 The concurrent workload receipt also records the root notification of homelab Docker archive exports and completed Clock evidence copies at approximately 08:58 UTC, involving disk/network I/O; the precise earlier start and end were not measured. The duplicate failure preceded this notification. No maintenance causation is established.
 
+### Beneath Waves (`generative-fm-beneath-waves`)
+
+Campaign `beneath-waves-hold`, profile start `2026-12-21T09:21:29.190Z`, runner `8b8eede2`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #283 Neuroplasticity sustained hold stabilized, #280 serialized Oxalis 1 reference, no native emulator observed at admission; background homelab disk/network maintenance reported at08:58 UTC with stop unknown; MemAvailable 14904500 KiB
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 5.703 / 4.374 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.740 / 1809.778 / 17.955 s |
+| Missing / overlapping frame coordinates | 4,480 / 4,480 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 14 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 4.309 / 0.019 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 37 / 14 / 18 / 1,959,657 / 4 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 197 / 119 / 18 / 15,934,774 / 14,754,529 / 1 |
+| Decode count / decoded allocation bytes / summed time | 15 / 44,272,488 / 1.066 s |
+| Offline render count / render allocation bytes / summed time | 13 / 50,894,724 / 2.032 s |
+| Observed browser CPU / renderer task seconds | 2999.310 / 676.418 s |
+| Peak / retained sampled browser-process RSS bytes | 1,497,763,840 / 1,078,059,008 |
+| Peak / retained sampled JS heap bytes | 48,866,500 / 25,961,048 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,779,840 / 639,779,840 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 640,496,640 bytes. Original SHA-256 `fde934fe578cf9ab605afd6b7efb71b3909a28935eab715eac31a947906b7f10`; decompressed SHA-256 `fde934fe578cf9ab605afd6b7efb71b3909a28935eab715eac31a947906b7f10`. Index covers 35 unnormalized excerpts and candidate events {'below-threshold-window': 56, 'capture-discontinuity': 34}.
+
+Below-threshold window starts by phase: pre-Play 18, opening 55, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-beneath-waves-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 11.68 s)
+- `context-0-014-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-033-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-034-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-035-representative-unflagged.wav` (representative music, 7.11 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The concurrent workload note records #280 Oxalis 1 synthetic native activity observed at 09:34 UTC (host MemAvailable 10,645,648 KiB). Playback was active and nonzero at the sampled checkpoint; workload effects were not isolated.
+
