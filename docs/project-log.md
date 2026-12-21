@@ -301,6 +301,24 @@ browser or probe errors, with zero active post-onset quiet windows. Paired
 9,472-frame coordinate discrepancies keep strict coverage incomplete. Its
 shortlist is retained for scoped listener feedback.
 
+The receipt checkpoint `679851e2` passed all hosted CI, Android and trusted review
+coverage checks after the Android emulator retry. Observable Streams completed
+20 cold/20 warm reference starts (`07807941`): p50/p95 3.699/5.046 s cold,
+1.765/2.306 s warm, 17/16 strictly complete. Cold median 31 decode calls and
+192.03 MB decoded allocation, zero offline render operations; warm 30 sample
+memory hits and zero decodes/renders. Held network screen first signals
+5.784/25.765/105.419 s at 25/5/1 Mbps.
+Yesterday completed the twenty-fifth distinct scheduled hold at ~04:49 UTC.
+First threshold/readiness 6.853/5.177 s, 13 offline renders allocating
+65,679,348 bytes, 20 decode calls, 1,800.200 s wall and 639,349,760 exact
+snapshot PCM bytes; zero clipping, abrupt or probe errors. Paired 6,144-frame
+coordinate discrepancies retain incomplete strict coverage. All eight #279
+wall holds and 415 indexed clips have been verified and archived. The #279
+branch paused at `6732a40f` with six measured web/native matrices, the remaining
+Western Medicine and Yesterday matrices/native and listener/physical gates
+explicitly tracked. #277 began in its own worktree to continue independent
+long holds while #278 advances the serialized comparison queue.
+
 
 ## 2026-12-20 — Music station performance review
 
