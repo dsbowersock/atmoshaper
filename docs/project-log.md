@@ -979,6 +979,19 @@ delay alongside typical ~1.2 s, despite actual memory reuse. Authored
 wave/chorus timing and local-time score context require causal verification.
 Five-pair bounded repeat to follow connection screens before native.
 
+Gamma complete web matrix and five-pair comparative repeat (`2cbafa6a`)
+reproduced first thresholds 14.806 s cold and 8.975 s warm in pair three,
+readiness 6.183 s and 85 ms, with low nonzero PCM before threshold and
+ten exact-zero windows each. All ten repeat captures strictly complete.
+Held 25/5/1 Mbps thresholds 8.457/36.198/175.079 s; normal5/1
+35.932/182.178 s, fresh cached 2.371 s. Every cold 35 decodes allocating
+338,920,456 bytes, every warm 34/34 memory hits and no new decodes or
+renders. Default native all four threshold candidates observed
+(17.492–17.541, 8.799–8.841, 5.865–5.911 and 5.868–5.911 s), initial
+attachment incomplete and recreated warm services. Exact fixture restored
+and stopped ~13:25 UTC. The next shared lock advances the guarded A Viable
+System larger-memory comparator and then #277 station comparison.
+
 
 ## 2026-12-20 — Music station performance review
 
