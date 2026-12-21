@@ -167,6 +167,51 @@ activation. Cache and controlled network screens are recorded in `2967882a`.
 Existing published rendered delivery is preserved. Native Eno Machine and
 Lemniscate measurement, Uun and Pinwheels sustained holds now continue.
 
+Pinwheels completed the nineteenth scheduled station hold at ~02:47 UTC.
+Initial digital threshold 6.496 s/readiness 2.300 s was followed by a sustained
+signal loss at 510.61 s after onset: 1,289.65 s (about 21m30s) below threshold
+through the final Stop, 12,695 active quiet windows, and browser error `No
+available buffers for note: NaN`. There was no intervening Stop. This is a
+measured defect candidate distinct from ordinary opening rests, with exact raw
+bytes and guard receipt. Repeat reproduction, root cause and listener review
+remain open. Preserve the original data; do not change the station until the
+full baseline and frozen priority assignment. Other cohorts continue.
+
+Pinwheels raw readback confirmed all 56,873,600 frames in the prolonged active
+tail had zero peak and RMS. Source inspection of pinned `piece-pinwheels` 5.2.0
+and `shuffle-array` 1.0.1 found a hypothesis: the module-scoped octave array is
+shuffled in place and popped when successor chains are spawned. Depletion can
+produce an invalid note. The captured NaN-buffer error is untimestamped and the
+causal connection remains to be controlled in a separate repeat. The `203933e2`
+cohort checkpoint preserves source references, audio excerpts and the raw zero
+tail without changing generator code.
+
+Uun scheduled hold closed ~03:08 UTC, the twentieth station hold. The source
+piano path selected 23 sample URLs with 24 decode operations and zero offline
+render observations; first signal 3.615 s/readiness 2.500 s. Exact guarded
+638,991,360-byte snapshot, zero probe errors and zero clipping/large-change
+flags; paired 9,216-frame coordinate anomalies keep strict coverage incomplete.
+The owner shortlist remains pending. Expand/Collapse observed 20/20 digital
+starts in both conditions, cold p95 13.950 s and warm p95 12.069 s, and zero
+target hits in either condition. Fourteen scoped historical listener sets were
+reviewed through Dell laptop speakers without reported audible defects; further
+station-specific and physical/device evidence remains open.
+
+Peace completed its scheduled hold at 03:17 UTC, the twenty-first individual
+station capture. Cold first threshold 6.987 s/readiness 5.734 s; current hosted
+coverage used ten source flute URLs, eleven decode calls and nineteen actual
+offline render operations (73,191,892 bytes allocated, 4,128.4 ms cumulative
+render durations). The hold observed 1,800.337 seconds after onset with exact
+639,994,880-byte PCM snapshot and zero recorder/clipping/large-change flags,
+but paired 7,808-frame coordinate anomalies remain incomplete strict coverage.
+The sparse musical quiet groups and listener classifications remain open.
+Expand/Collapse's full browser matrix completed; warm 23/23 sample memory hits
+still produced 69 offline renders. Pinwheels exact-build repeat is underway.
+Timbral Oscillations native connected cold produced no signal, with a measured
+60.003-second service BUFFERING-to-ERROR interval consistent with the existing
+60-second watchdog; the underlying stall remains unresolved and no associated
+WebView low-memory-killer evidence was observed.
+
 
 ## 2026-12-20 — Music station performance review
 
