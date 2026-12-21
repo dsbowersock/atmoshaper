@@ -679,8 +679,43 @@ the entire 643,829,760-byte final PCM. Zero browser/probe errors; paired
 offline renders (727,837,604 bytes, 8.545 s summed), peak sampled browser RSS
 8.115 GB. The earlier 120-second no-signal receipt and source-supported
 whale offset/duration/scheduling hypothesis remain distinct. This is a
-reproduced station-level absence of music, not an accepted sustained
-playback. Three exact zero-output indexed excerpts and raw archive retained.
+reproduced station-level absence of music and a failed sustained playback
+acceptance observation. Three exact zero-output indexed excerpts and raw archive retained.
+
+Oxalis 1 reference completed 20 cold/20 warm starts, all thresholds observed
+with 16/14 strictly complete short captures. Cold signal p50/p95
+17.372/18.084 s, warm 15.002/15.485 s; readiness p50/p95 11.238/11.943 s
+cold and 8.869/9.347 s warm. Warm reused all 29 source URLs in memory with
+zero decodes yet repeated 27 offline renders allocating 125.93 MiB. Cached
+media threshold 16.605 s; held 25/5/1 Mbps 17.502/28.453/83.204 s and
+normal 5/1 28.965/84.464 s (`249a214e`). Guarded default native journeys
+commenced under the exact recorded ongoing host-workload overlap.
+
+Neuroplasticity closed the forty-third scheduled hold ~09:48 UTC (`4ce83eb2`).
+First signal/readiness 4.103/2.765 s, 28 decodes allocating 142,121,296 bytes,
+zero offline renders, sampled peak RSS 1.159 GB. Wall 1,800.993 s and exact
+639,313,920-byte PCM snapshot. No clipping, abrupt, browser or probe
+errors. One 0.203 s active low-level group remained nonzero; disposition
+open. Paired 2,816-frame flags retain strict incompleteness. SHA-verified PCM
+and selected excerpts archived. Didgeridoobeats began next. Oxalis 1 native
+observed actual candidate PCM in all four supported paths
+(26.471–26.523, 17.217–17.266, 17.001–17.045 and 17.047–17.096 s) with
+4,100,439-byte verified saved pack, incomplete initial PCM and recreated
+replay context (`e6a5d287`).
+
+Beneath Waves completed the forty-fourth scheduled hold ~09:51 UTC
+(`43f63a8b`). First threshold/readiness 5.703/4.374 s, 15 decodes allocating
+44,272,488 bytes and 13 offline renders allocating 50,894,724 bytes
+(2.032 s summed). Wall hold 1,800.740 s, exact PCM snapshot 639,779,840
+bytes. Zero clipping, abrupt, browser or probe errors and zero wholly
+quiet active post-onset windows. Paired 4,480-frame coordinate flags retain
+strict incompleteness. Archive and selected clips verified; Last Transit next.
+Pinwheels 20 cold/20 warm starts all produced a threshold, with 16/16
+strictly complete short captures. Cold first signal p50/p95 7.399/8.018 s,
+warm 4.591/5.746 s. Readiness p50/p95 cold 1.995/2.188 s and warm
+0.090/0.114 s. No offline rendering or invalid-note error in the short
+reference; the two separate prolonged silent holds retain their reproduced
+sustained defect status. Cached-media and network screens continue.
 
 
 ## 2026-12-20 — Music station performance review
