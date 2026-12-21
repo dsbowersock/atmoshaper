@@ -99,6 +99,21 @@ and identified the listening route as Dell laptop speakers. Physical S22
 listening remains scoped separately. Oxalis 1 and Lemniscate extended holds and
 synthetic native Substrate work are active.
 
+Lemniscate's individual guarded hold closed at 01:37 UTC with first signal
+3.732 s/readiness 2.161 s, 1,800.606 seconds wall hold, no clipping/large-change
+flags, zero probe errors and exact PCM snapshot bytes. The 7,552 paired frame
+coordinate flags keep strict continuity incomplete. All 40 quiet windows were
+outside post-onset active playback. The archived hold is recorded in `c5a3869a`,
+bringing the scheduled-hold count to fifteen. Native Substrate on the configured
+2 GiB / launched 2560 MiB synthetic guest reproduced guest low-memory renderer
+kills on connected starts, connected replay priming and verified downloaded
+cold. Downloaded-warm priming briefly produced PCM before another renderer
+closure; the actual warm attempt never started. The verified saved pack was
+4,147,689 bytes. The cohort preserves scoped kill and renderer logs, raw PCM
+and the exact failed/partial attempt receipts. A separately authorized 4 GiB
+comparison remains pending. At Sunrise reference, Transmission and Oxalis 1
+holds continue.
+
 
 ## 2026-12-20 — Music station performance review
 
