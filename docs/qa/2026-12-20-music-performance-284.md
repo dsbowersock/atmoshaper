@@ -67,3 +67,41 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 The measured onset follows readiness by 1.610 seconds, consistent with the authored +1.5-second note entry; source timing is relevant to first-signal classification. The 30-minute hold showed no entirely below-threshold active windows, despite the randomized note intervals. The separate #282 Zed hold ended during this campaign near 12:08 UTC. Its admission overlap remains recorded in the immutable profile. Further audible event classification and strict continuity remain open.
 
+### Skyline (`generative-fm-skyline`)
+
+Campaign `skyline-hold`, profile start `2026-12-21T12:28:36.172Z`, runner `9e733a93`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #277 A Viable System serialized reference active at admission (MemAvailable 16,593,972 KiB); #282 Zed hold ended earlier, ordinary resident processes, storage maintenance ended 09:33:15 UTC; no native fixture at admission
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 20.434 / 19.578 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.673 / 1822.984 / 9.317 s |
+| Missing / overlapping frame coordinates | 48,128 / 48,128 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 78 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 7 / 0.000 / 0.000 / 19.536 / 0.009 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 108 / 78 / 25 / 2,395,623 / 3 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 268 / 190 / 25 / 16,394,302 / 15,209,461 / 1 |
+| Decode count / decoded allocation bytes / summed time | 79 / 57,344,248 / 1.398 s |
+| Offline render count / render allocation bytes / summed time | 19 / 133,503,596 / 14.196 s |
+| Observed browser CPU / renderer task seconds | 3015.020 / 634.849 s |
+| Peak / retained sampled browser-process RSS bytes | 1,831,874,560 / 1,324,171,264 |
+| Peak / retained sampled JS heap bytes | 108,795,216 / 86,650,088 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 644,295,680 / 644,295,680 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 644,869,120 bytes. Original SHA-256 `d8f5dc6d39ea697b263c64678e56ceab022b6e45b2f0b550af7987548d370820`; decompressed SHA-256 `d8f5dc6d39ea697b263c64678e56ceab022b6e45b2f0b550af7987548d370820`. Index covers 142 unnormalized excerpts and candidate events {'below-threshold-window': 201, 'capture-discontinuity': 375}.
+
+Below-threshold window starts by phase: pre-Play 3, opening 200, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-skyline-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (opening music, 6.81 s)
+- `context-0-140-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-141-representative-unflagged.wav` (representative music, 9.65 s)
+- `context-0-142-representative-unflagged.wav` (representative music, 11.38 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Startup measured 19 offline renders despite the package selecting only three ordinary percussion recordings and three violin-note keys for preparation. All 78 published Opus URLs were requested, so source selection alone does not bound transferred or decoded work. The first threshold follows readiness by 0.856 seconds. There were no wholly below-threshold active windows or browser/probe errors. High paired coordinate counts remain incomplete capture evidence. The largest coordinate event lies in the opening clip, `context-0-003-below-threshold-window-end+capture-discontinuity.wav`, before the first signal. The separate active candidate `context-0-004-capture-discontinuity.wav` (6.10 s) is also selected for listening. The pinned percussion source tracking concern requires explicit repeated lifecycle/resource testing. #277 A Viable System's native fixture ran during the latter part of this hold and stopped at 12:56:46 UTC; #282 Gamma serialized reference began around 12:57 UTC. These overlap timings are separate from the immutable admission profile.
+
