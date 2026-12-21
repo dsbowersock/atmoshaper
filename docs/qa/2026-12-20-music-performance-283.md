@@ -68,3 +68,43 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 The live score schedules its next reverse-piano attack after a one-second delay, with forward arpeggios triggered from the prior reverse note's duration. The 177 entirely below-threshold active windows include a longest exactly zero 1.016-second passage. These are plausible authored gaps between notes, but that exact interval still requires listening, candidate classification and comparison with source-level event timing. No browser/probe exceptions were observed. `host-overlap-note.txt` preserves the Animalia repeat and subsequent serialized No Refrain native/Oxalis reference overlaps, plus the 08:58 UTC notification of background Docker archive exports and off-host Clock evidence copying. The original launch profile is unchanged, and those overlapping workloads are not established causes of any flags.
 
+### Neuroplasticity (`generative-fm-neuroplasticity`)
+
+Campaign `neuroplasticity-hold`, profile start `2026-12-21T09:18:04.636Z`, runner `d5428752`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Animalia Chordata extended repeat and #280 Oxalis 1 serialized browser reference/network work; admission MemAvailable approximately 15.3m KiB, background Docker archive exports and completed Clock evidence off-host copies active since 08:58 UTC notification (end unverified), ordinary resident processes, no native emulator at launch
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 4.103 / 2.765 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.993 / 1808.559 / 33.867 s |
+| Missing / overlapping frame coordinates | 2,816 / 2,816 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 27 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 2.712 / 0.018 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 57 / 27 / 27 / 4,483,718 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 217 / 139 / 27 / 18,455,767 / 17,274,962 / 1 |
+| Decode count / decoded allocation bytes / summed time | 28 / 142,121,296 / 3.594 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 2952.610 / 672.062 s |
+| Peak / retained sampled browser-process RSS bytes | 1,159,417,856 / 1,151,893,504 |
+| Peak / retained sampled JS heap bytes | 44,597,184 / 39,376,180 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,313,920 / 639,313,920 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 639,959,040 bytes. Original SHA-256 `b0541f2de5a234901e3b19eae6a7b9c1880048cf1ae6c9b48d731b72be764920`; decompressed SHA-256 `b0541f2de5a234901e3b19eae6a7b9c1880048cf1ae6c9b48d731b72be764920`. Index covers 27 unnormalized excerpts and candidate events {'below-threshold-window': 42, 'capture-discontinuity': 22}.
+
+Below-threshold window starts by phase: pre-Play 18, opening 39, active post-onset 2, post-Stop 2.
+1 active quiet groups; longest 0.203 s at 253.296 s after threshold, peak 9.5199088e-05, RMS 3.5696403e-05. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-neuroplasticity-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 10.04 s)
+- `context-0-004-below-threshold-window.wav` (longest active quiet passage, 6.20 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-025-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-026-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-027-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Only two active wholly below-threshold windows form one 0.203-second candidate at nonzero peak. Slow fades, staggered guitar entrances, feedback delay and sparse piano recurrences are part of the score. Their relationship to this exact candidate remains unverified. The mid-hold workload transitioned through #282 Beneath Waves and #280 Oxalis native then Pinwheels reference. `host-overlap-note.txt` records those changes and the separately notified maintenance workload, without attributing the flags to any concurrent work.
+
