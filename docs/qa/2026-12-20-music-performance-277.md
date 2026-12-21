@@ -6,7 +6,9 @@ The unoptimized baseline uses the [web and signal harness](2026-12-20-music-perf
 and [native measurement procedure](2026-12-20-music-performance-native.md).
 Raw receipt files, metadata and original-gain listening excerpts reside in
 `test-results/music-performance-275/277/` and are excluded from tracked source.
-The cohort's engineering and acceptance work is in progress.
+The cohort's prescribed attempted engineering matrix is complete, with the
+strict capture, physical route and broader listening acceptance gaps recorded
+in the final disposition below.
 
 ## Station identities and delivery
 
@@ -89,8 +91,9 @@ DAKS Chromium 148.0.7778.96 in the 1440 × 900 headless viewport runs the
 immutable local Browser QA build `B3hlpYW4BLc82tPPTT1b7` (source proof
 `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`) at port 3014. Reference startup
 campaigns use controlled CDP 25 Mbps / 30 ms, 5 Mbps / 75 ms and 1 Mbps /
-150 ms. Short campaigns use exclusive reference serialization. Extended holds
-may overlap other cohort workloads and record that profile. First audible
+150 ms. Short campaigns use exclusive reference serialization, with two separately
+approved guarded paired light web comparisons documented in this report.
+Extended holds may overlap other cohort workloads and record that profile. First audible
 measurement uses the actual digital destination signal threshold and reports
 readiness independently. The capture path cannot certify physical output.
 Known-sample calibration demonstrated paired coordinate flags in its own exact
@@ -1392,7 +1395,7 @@ signal coverage and packet continuity remain incomplete. Service WebView
 recreation prevents qualifying the replay attempts as same-document
 decoded-memory reuse. The no-store cache condition is recorded unavailable.
 Six actual native WAV sources (including replay primers) preserve ten
-original-gain clip indices. The dedicated fixture stopped and config-after
+original-gain clips across their six recording indices. The dedicated fixture stopped and config-after
 was recorded at 16:14:14.195 UTC with matching persistent AVD config hash.
 All seven new repeat/native evidence directories are SHA-verified on the
 authorized archive with their local evidence links preserved. Strict
@@ -1653,3 +1656,302 @@ and delivery cost while preserving raga/cello musical identity.
 Scoped owner listening is recorded in the individual hold section.
 Strict sustained continuity, full listener candidate and current-source
 physical output acceptance remain open.
+
+### Documentary Films — serialized reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 18 / 20 | 34.122 / 34.538 | 33.617 / 34.011 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm | 20 / 19 / 20 | 31.634 / 31.876 | 30.467 / 30.712 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached | 2 / 2 / 2 | 31.27 / 31.771 | 30.944 / 31.407 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold | 2 / 2 / 2 | 33.877 / 34.058 | 33.555 / 33.705 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 2 / 2 / 2 | 31.462 / 31.553 | 30.285 / 30.392 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index | 1 / 1 / 1 | 34.17 / 34.17 | 33.707 / 33.707 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index | 1 / 1 / 1 | 51.3 / 51.3 | 50.118 / 50.118 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 1 / 1 | 131.938 / 131.938 | 130.776 / 130.776 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 0 / 1 | 52.229 / 52.229 | 51.024 / 51.024 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 1 / 1 | 132.088 / 132.088 | 130.92 / 130.92 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 217 / 142 / 21 | 18.136 | 31 / 141.216 / 2391.9 | 40 / 456.007 / 25498.5 | 108.49 | 5191.172 / 5175.125 | 25.895 / 22.192 | 0 / 33576.2 / 18.5 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 39 / 456.007 / 25520.6 | 87.75 | 7540.621 / 5765.797 | 27.935 / 18.017 | 0 / 30443.1 / 14.6 |
+| 25 Mbps cached | 184 / 109 / 107 | 0 | 31 / 141.216 / 2678.1 | 40 / 456.007 / 25485.8 | 98.8 | 5862.367 / 5451.422 | 26.165 / 14.809 | 0 / 30899.3 / 18.4 |
+| 25 Mbps cache-prime cold | 217 / 142 / 21 | 18.066 | 31 / 141.216 / 2187.6 | 40 / 456.007 / 25414.6 | 105.07 | 5272.797 / 5219.828 | 26.33 / 24.77 | 0 / 33511.9 / 19.2 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 39 / 456.007 / 25416.1 | 87.24 | 7517.133 / 5246.273 | 26.86 / 18.836 | 0 / 30259.7 / 14.1 |
+| 25 Mbps held index | 187 / 112 / 0 | 17.683 | 31 / 141.216 / 2171.2 | 40 / 456.007 / 25299.1 | 103.77 | 5243.777 / 5161.496 | 24.19 / 15.275 | 76.2 / 33587.3 / 19.3 |
+| 5 Mbps held index | 187 / 112 / 0 | 17.683 | 31 / 141.216 / 2694.9 | 40 / 456.007 / 25737.9 | 138.55 | 5250.562 / 5210.816 | 21.151 / 19.279 | 68.1 / 50002.2 / 20 |
+| 1 Mbps held index | 182 / 108 / 0 | 16.365 | 31 / 141.216 / 2473.8 | 40 / 456.007 / 25536.7 | 269.56 | 5226.898 / 5220.148 | 20.467 / 17.304 | 139.7 / 130592.3 / 18.5 |
+| 5 Mbps normal | 217 / 142 / 27 | 17.682 | 31 / 141.216 / 2224 | 40 / 456.007 / 25881.8 | 142.25 | 5283.266 / 5264.293 | 21.061 / 14.329 | 0 / 50980.7 / 18.6 |
+| 1 Mbps normal | 217 / 142 / 24 | 17.044 | 31 / 141.216 / 2582.1 | 40 / 456.007 / 25620.3 | 275.44 | 5246.836 / 5229.5 | 20.594 / 19.536 | 0 / 130875.9 / 19.4 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`documentary-films-reference`). Formats {'opus': 20}; outcomes {'completed': 18, 'capture-incomplete': 2}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 60 / 30 / 21 / 6200744 across 20 network receipts. Capture missing / overlapping 2048/2048, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`documentary-films-reference`). Formats {'opus': 20}; outcomes {'completed': 19, 'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 30 / 30; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 3328/3328, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`documentary-films-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 27 / 24 / 26 / 0 across 2 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`documentary-films-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 60 / 30 / 21 / 6127183 across 2 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`documentary-films-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 30 / 30; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 2 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`documentary-films-unprepared-25`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 30 / 30 / 0 / 5725085 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`documentary-films-unprepared-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 30 / 30 / 0 / 5724879 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`documentary-films-unprepared-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 30 / 30 / 0 / 5725035 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`documentary-films-normal-5`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 60 / 30 / 27 / 5724987 across 1 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`documentary-films-normal-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 30 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 60 / 30 / 24 / 5725164 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+
+The exclusive December 21 short matrix began after Bhairav's fixture
+and archive workload closed, with 15,987,664 KiB host MemAvailable
+and no other benchmark browser or emulator. All 40 observed modern
+startup attempts crossed the digital threshold; 18/20 cold and
+19/20 warm strictly completed. Cold p95 34.538 seconds and warm
+p95 31.876 seconds substantially miss the approved startup targets.
+Every cold reference attempt performed 31 decodes allocating
+148,076,232 bytes and 40 offline renders allocating 478,157,484
+bytes. Every warm start avoided new source decodes and repeated
+39 offline renders allocating 478,157,480 bytes. The two fresh
+media-cache onsets were 31.270/31.771 seconds with zero selected media
+transfer but renewed decode and render work. All controlled connection
+screens observed signal, with normal 5 Mbps capture incomplete.
+Held/normal 1 Mbps thresholds 131.938/132.088 seconds show large
+delivery delay in addition to fallback activation cost.
+
+Cold peak sampled browser RSS p95 was 5,504,860,160 bytes, warm p95
+8,270,516,224 bytes and observed warm maximum 8,558,268,416 bytes.
+RSS can include shared pages. Live host sampling during this exclusive
+matrix recorded memory recovery between individual preparations.
+After initial spot samples, the reference-lock-scoped ten-second
+telemetry retained 231 samples from 18:36:13.444 through
+19:14:37.553 UTC, minimum/maximum MemAvailable 6,796,476/16,179,064
+KiB, and minimum SwapFree zero. Recorded memory-pressure stall
+maxima were some/full avg10 both 1.62%, avg60 0.56/0.53%, avg300
+0.13/0.12%. Pressure was transient with headroom recovery and no
+other benchmark workload. The separate initial samples, ten-second
+host counters, wrapper source and exact launch profiles reside in
+`documentary-films-host-receipts/`. The measured allocation load,
+long authored reverb fallback, repeat render and resource costs
+make this a high-demand station for subsequent catalog ranking.
+
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531832 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 0 / 0 | — | —–— | — | 64631 / 138948 / 121750 | — / 1630881 / — | — |
+| warm-replay | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+| downloaded-cold | 1 / 0 / 0 | — | 19.326–19.381 | 2.469 | 148597 / 151925 / — | 96585 / 2665194 / — | 5708409 |
+| downloaded-warm | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | 5708409 |
+| cached-media | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 68 / 0, — / 104 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 28 / —, 0 / 104 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 10, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+- `cached-media`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+  - Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+
+#### Documentary Films — native default memory pressure and failed preparation
+
+All four requested default native paths failed before observed player
+readiness. The two replay primers failed before actual replay, leaving
+their requested attempts unestablished. All four actual raw sources
+were captured with incomplete initial coverage. The connected cold
+and saved replay primer never crossed threshold. The connected replay
+primer and saved cold had only 17 and 15 above-threshold frames
+respectively, peak four signed 16-bit steps (0.0001220703125), without
+readiness or successful playback. Those two candidate brackets remain
+evidence of the brief digital excursion, with no claim of musical
+output. The default fresh-cold raw connectivity indicator was Wi-Fi 2,
+airplane 0, mobile data 0, and connected primer Wi-Fi 1. Both verified
+saved journeys recorded airplane 1, Wi-Fi 0, mobile data 0 with the
+same independently verified 5,708,409-byte source pack.
+
+| Actual native input | First BUFFERING UTC | Renderer death and ERROR chronology | Raw seconds / peak | Above-threshold frames / packet gaps | Peak sampled WebView PSS KiB |
+| --- | --- | --- | --- | --- | ---: |
+| Connected cold | 19:15:42.939 | Crash 19:16:11.580 (+28.641 s); no ERROR transition captured | 24.639 / 0.000061035 | 0 / 0 | 1630881 |
+| Connected replay primer | 19:16:29.697 | LMK 19:16:54.537, crash +0.333 s, ERROR +0.367 s (+25.207 s from BUFFERING) | 24.775 / 0.000122070 | 17 / 13 | 2639888 |
+| Verified saved cold | 19:19:05.982 | LMK 19:19:27.649, crash +0.074 s, ERROR +0.136 s (+21.803 s from BUFFERING) | 21.384 / 0.000122070 | 15 / 10 | 2665194 |
+| Verified saved replay primer | 19:20:19.191 | LMK 19:20:32.284, crash +0.131 s, ERROR +0.147 s (+13.240 s from BUFFERING) | 12.961 / 0.000061035 | 0 / 2 | 1651590 |
+
+The connected cold failure followed guest lowmemorykiller events
+19:16:04–08 targeting unrelated background processes for low watermark
+and low swap. The measured renderer crash followed this actual pressure
+period, with no corresponding directly attributed renderer kill line
+in its retained scope. The subsequent three renderer deaths have
+explicit attributed guest lowmemorykiller receipts. Connected primer
+PID 4829 was killed with oom_score_adj 1, freeing 1,153,280 KiB
+RSS and 1,554,160 KiB swap with 84 KiB swap remaining versus a
+189,884 KiB threshold and thrashing 304%. Verified saved cold
+PID 7666 was killed with oom_score_adj 1, freeing 1,144,012 KiB
+RSS and 1,570,432 KiB swap with 180 KiB remaining and thrashing
+304%. Verified saved replay primer PID 9808 was killed with
+oom_score_adj 1, freeing 1,446,364 KiB RSS and 561,996 KiB swap
+when min watermark was breached and swap remained below threshold
+(116,052/189,884 KiB). Exact app/resource and event receipts retain
+the ordering. These are earlier than the app's 60-second preparation
+watchdog and establish station-specific guest memory pressure and
+three directly attributed renderer kills.
+
+Four actual failed/default raw WAV sources retain 14 original-gain
+indexed excerpts. Default fixture configured 2 GiB, automatically
+launched 2560 MiB, actual MemTotal 2,531,832 KiB. It stopped at
+19:20:56.235 UTC with matching persistent config digest and both
+ordered locks released. This directly measured station-specific
+pressure warranted the approved bounded larger memory comparison.
+
+#### Documentary Films — bounded 4096 MiB guest comparator
+
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, transient -memory 4096 override, MemTotal:        4013808 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 0 | 40.391 | 41.966–42.015 | 8.852 | 75573 / 142173 / 132715 | — / 4457668 / — | — |
+| downloaded-cold | 1 / 1 / 0 | 37.242 | 38.918–38.961 | 8.679 | 152269 / 153832 / 82940 | 98197 / 4552602 / 4529010 | 5708409 |
+| downloaded-warm | 1 / 1 / 0 | 43.063 | 44.116–44.258 | 8.769 | 65850 / 98505 / 85276 | 4530333 / 4594367 / 4435045 | 5708409 |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 64 / 0, — / 104 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 3, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 28 / 0, 0 / 104 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 6, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 40 / 0, 0 / 104 / 0. PCM attachment covered false, service session reused false, packet timestamp discontinuities 6, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+The approved comparator changed only the disposable fixture's ephemeral
+launch RAM to 4096 MiB over the persistent 2 GiB configuration.
+Live preflight MemAvailable was 16,176,864 KiB. Actual guest MemTotal
+was 4,013,808 KiB, with the same clean-source APK, 25 Mbps/40 ms
+connected profile and verified airplane-mode saved paths. Three
+requested connected cold, verified saved cold and saved replay
+conditions all observed candidate digital threshold and readiness.
+The saved replay primer itself also observed candidate onset
+38.816–38.882 seconds, with 1.763 captured seconds after onset
+during its shorter prime. Actual onset upper bounds for the three
+requested paths were 42.015/38.961/44.258 seconds, each recording
+more than eight seconds after candidate threshold. All three
+strict captures remained incomplete from initial attachment and
+packet gaps. Saved replay recreated the service WebView. Both
+verified saved conditions retained the same exact 5,708,409-byte
+pack and airplane 1, Wi-Fi 0, mobile data 0.
+
+The larger guest demonstrated a differential from the four failed
+default journeys. It sustained candidate playback through the
+requested short observation with no attributed renderer kill during
+those holds. It did experience guest background process lowmemorykiller
+events. Connected MediaSession reached PLAYING at 19:23:30.331,
+STOPPED at 19:23:43.983, and renderer crash was logged at
+19:23:44.058, 75 ms after STOPPED, after observed output. Retain
+this as separate Stop/teardown evidence. Sampled WebView PSS peaks
+were 4,457,668/4,552,602/4,594,367 KiB, with saved replay retained
+sample 4,435,045 KiB. These sampled measures need device-specific
+confirmation. Actual recorded PCM peaks for these three conditions
+were only 0.000549/0.000580/0.000610; the low-level candidate
+output and capture route require separate continuity and musical
+fidelity evaluation. These results support guest memory pressure as
+a materially relevant preparation failure in the default fixture.
+They do not qualify native startup targets, musical fidelity,
+full endurance or physical hardware acceptance.
+
+Four actual larger guest WAV sources including the replay primer
+retain 16 indexed original-gain excerpts. Fixture stopped at
+19:27:45.101 UTC with unchanged persistent AVD SHA-256 and both
+ordered locks released. All 18 new web/default/larger/native
+host and launch evidence directories returned verified per-file
+archive readback, with local paths preserved. The source/media
+delivery, watchdog, app and production state are unchanged by
+the measurement.
+
+
+## Final cohort engineering disposition
+
+The December 21 engineering baseline retains the exact immutable browser
+build and installed APK throughout. The required seven 30-minute
+post-threshold scheduled wall observations, 20 cold and 20 warm modern
+reference attempts per station, media-cached starts and their prime
+attempts, held 25/5/1 Mbps and normal 5/1 Mbps screens, supported native
+connected and verified saved cold/replay attempts, and native cache
+availability were measured and independently checked. All unsuccessful
+attempts and lack of qualifying playback remain in the attempted
+denominator. The controlled paired distributions and their isolated
+five-pair raw comparisons remain separate populations.
+
+| Station | Reference cold / warm p95 (s) | Observed cold / warm out of 20 each | Default native observed journeys out of 4 | Priority evidence |
+| --- | --- | --- | ---: | --- |
+| A Viable System | 47.601 / 43.042 | 20 / 20 | 0 | Repeated 220.525 MB fallback render allocation, watchdog-timed failure in default and 4096 MiB guest |
+| Above the Rain | 8.480 / 6.536 (available onsets) | 11 / 9 | 1 | Intermittent missing exact-buffer exception and failed starts, including verified saved repeat. Layer fidelity and exact remediation open |
+| Apoapsis | 24.111 / 20.860 | 20 / 20 | 0 | Repeated 131.846 MB fallback render allocation, four watchdog-timed native failures |
+| Bhairav | 13.882 / 10.469 | 20 / 20 | 4 | Repeated 146.771 MB fallback render allocation, connected and saved PCM candidates with resource/coverage gaps |
+| Documentary Films | 34.538 / 31.876 | 20 / 20 | 0 | Repeated 478.157 MB fallback render allocation, high browser RSS, default guest pressure and three attributed renderer LMK events, three candidate onsets with 4096 MiB |
+| Drones | 3.345 / 1.169 | 20 / 20 | 4 | Source decode without offline render, paired and exclusive same timing classification |
+| Drones II | 2.489 / 1.185 | 20 / 20 | 4 | Lighter source-only decode, paired and exclusive same near-target classification |
+
+The 280 main reference attempts yielded 260 candidate onsets and 240
+strict completed short captures. Cache campaigns retained 42 attempts
+including their prime conditions, 40 observed onsets and 36 strict
+completed captures. The 35 controlled connection screens observed 33
+onsets and strictly completed 28 captures. The additional two
+five-pair exclusive raw comparators observed all 20 onset attempts,
+18 strictly completed; their separate denominators are preserved.
+The default synthetic native matrix retained 28 journey attempts,
+13 with candidate output and zero qualifying complete strict
+captures. All seven native retained-media-cache availability records
+report no-store interception. All seven verified downloaded stations
+have actual installed pack byte and connectivity receipts, including
+the failed startup conditions. The A Viable System 4096 MiB comparator
+(three failed journeys), Above the Rain single saved retry (failed),
+and Documentary Films 4096 MiB comparator (three candidate journeys,
+strict incomplete) remain separately reported.
+
+All seven scheduled sustained wall holds extended past 1,800 seconds
+after observed first digital threshold. Their strict continuity remains
+incomplete at the first reported coordinate discontinuity, even with
+matching raw PCM emitted byte counts and lossless archive provenance.
+The owner reviewed four specified opening, coordinate-candidate and
+representative clips per station (28 selected passages total) through
+Dell laptop speakers on December 21. Each scoped review reported
+“No issues heard” for unintended clicks, pops, distortion or abrupt
+changes. The individual exact clip names and limitations are recorded
+above. The Above the Rain actual source exception and startup failures
+remain objective failure evidence alongside favorable selected audible
+artifact reviews.
+
+Independent final verification at 19:29 UTC completed successfully.
+`final-audit/music-277-audit-final.json` and its accompanying exact audit
+script retain the seven station inventories, attempted denominators,
+observed and strict outcome counts, 56 read-only public metadata response
+status and original SHA-256 confirmations, archived local directory
+pointers, original/compressed/decompressed provenance and clip checks for
+70 raw receipt source indices and 453 original-gain excerpts. Shared
+cold/warm raw context indices are counted as separate receipt sources
+and have their matching archive hashes verified. All default and
+approved comparator guest config-before/config-after hashes match.
+The readback verified 115 archived directories before the final audit
+directory itself was added and SHA-verified. The temporary evidence
+location is the owner-authorized dedicated NAS subtree with local
+references preserved for continued classification and final cleanup
+when the parent specification's evidence use is complete.
+
+The seven station engineering artifacts are ready for the parent
+catalog ranking and independent review. Current-source physical
+Android/iOS route measurements, demanding concurrent and lifecycle
+conditions, full station-specific coordinate/quiet classifications,
+native listening including low-level Documentary Films comparator
+output, same-context native reuse, complete strict sustained continuity
+and final musical fidelity acceptance remain open. The selected
+owner listening receipts and installed synthetic candidate observations
+have the exact scopes described above. The parent specification
+retains separate media publication and production deployment
+authorization. No implementation optimization was performed during
+this baseline.
