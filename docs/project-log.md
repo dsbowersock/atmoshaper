@@ -74,6 +74,32 @@ three At Sunrise and three Day/Dream excerpts and reported “I don't hear any
 audible issues.” The exact clips and limited listening scope are preserved at
 cohort checkpoint `e26c5ec7`. Additional native/reference/hold work continues.
 
+At 01:11 UTC No Refrain completed its scheduled browser hold: first detected
+signal 2.562 s, readiness 1.473 s, 1,800.48 seconds observed after onset, 8,448
+paired frame-coordinate flags, zero clipping and large-delta candidates, and exact
+638,561,280-byte PCM snapshot with zero probe errors. This is the thirteenth
+completed scheduled hold. At Sunrise and Day/Dream produced actual connected
+and verified saved airplane-mode audio on the configured 2 GiB / actual 2560 MiB
+emulator; late packet attachment and service recreation keep complete warm/PCM
+coverage open. Their checkpoint `4b870e3f` retains the original read-only guest
+MemTotal and UTC clock conditions, same APK proof and identical config hashes
+before/after. Timbral Oscillations 20 cold and 20 warm starts all completed
+short holds, p95 17.104/14.605 s (zero first-signal target hits), with repeated
+rendering despite every warm sample group cache hit. The baseline continues. The owner subsequently reported no
+audible problems in the selected Splash, Buttafingers, Eno Machine, Expand/Collapse,
+Substrate and No Refrain excerpts, all scoped to the individual named clips and
+recorded by cohort agents. Timbral Oscillations scheduled hold closed at 01:28 UTC
+(1,800.623 s wall hold, 1,816.686 s captured, 512 paired coordinate flags, zero
+clipping/large-change/recorder errors), increasing the hold count to fourteen.
+The Buttafingers modern reference observed all 20 cold and 20 warm starts with
+complete short holds, p95 4.425/3.219 s and no target hits; all cached and
+constrained-network screens finished. The owner reported no audible issues
+for the current-build Little Bells repeat and Timbral Oscillations excerpts,
+and identified the listening route as Dell laptop speakers. Physical S22
+listening remains scoped separately. Oxalis 1 and Lemniscate extended holds and
+synthetic native Substrate work are active.
+
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
