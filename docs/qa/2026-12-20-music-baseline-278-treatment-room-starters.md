@@ -236,7 +236,44 @@ Measured wall hold was 1,800.962 s; captured PCM windows contain 1,804.902 s, wi
 
 There were 179 page requests including 103 media requests, 23 media cache hits, 13,978,151 total transferred bytes (12,791,884 media bytes), 24 decode calls totaling 120,436,776 decoded allocation bytes and 4,141.3 summed elapsed decode milliseconds, and zero OfflineAudioContext render calls. Sampled peak/retained JS heap was 47,502,308/46,948,176 bytes, peak/retained browser RSS 1,160,814,592/1,151,107,072 bytes, observed browser-process CPU 3,053.6 s and renderer task time 685.25 s.
 
-The guarded recorder retained 638,310,400 expected/available bytes at snapshot with zero probe errors. Its final 638,991,360-byte stream was decoded losslessly from the compressed artifact, verified SHA-256 `82a78fd18cf9a43603ea472d8e4943b9b87b49a4b8eeceb05f875c01f0304b4b`. The `hold/generative-fm-day-dream-01-cold-listening/index.json` lists 25 capture-discontinuity groups, one opening quiet group and three representative passages. The combined opening and first coordinate-discontinuity excerpt `context-0-001-below-threshold-window+capture-discontinuity.wav` is 13.01 seconds, `context-0-003-capture-discontinuity.wav` (maximum gap-window adjacent difference) 6.10 seconds, and `context-0-027-representative-unflagged.wav` 12 seconds. On December 21 the owner listened to these exact three original-gain clips (`001`, `003` and `027`), together with three At Sunrise excerpts, and replied, “I don't hear any audible issues.” This supplies a favorable disposition for the named Day/Dream clips. Other candidate windows, complete frame coverage and physical output route/device evidence remain open. This single measured start met the cold two-second goal; full repeated web reference distributions and additional network and cache screens remain outstanding.
+The guarded recorder retained 638,310,400 expected/available bytes at snapshot with zero probe errors. Its final 638,991,360-byte stream was decoded losslessly from the compressed artifact, verified SHA-256 `82a78fd18cf9a43603ea472d8e4943b9b87b49a4b8eeceb05f875c01f0304b4b`. The `hold/generative-fm-day-dream-01-cold-listening/index.json` lists 25 capture-discontinuity groups, one opening quiet group and three representative passages. The combined opening and first coordinate-discontinuity excerpt `context-0-001-below-threshold-window+capture-discontinuity.wav` is 13.01 seconds, `context-0-003-capture-discontinuity.wav` (maximum gap-window adjacent difference) 6.10 seconds, and `context-0-027-representative-unflagged.wav` 12 seconds. On December 21 the owner listened to these exact three original-gain clips (`001`, `003` and `027`), together with three At Sunrise excerpts, and replied, “I don't hear any audible issues.” This supplies a favorable disposition for the named Day/Dream clips. Other candidate windows, complete frame coverage and physical output route/device evidence remain open. This single measured start met the cold two-second goal.
+
+#### Web startup reference and network screens
+
+The modern startup matrix at `reference/` measured 20 independent cold starts and 20 actual Stop/Play warm replays over 25 Mbps/30 ms, after the prior UTC late-night hold. The clean guarded runner `10b1273a` identifies the same unoptimized application build. The campaign began December 21 at 01:51:33.816 UTC and all normal, cache and held screens completed by 02:04 UTC. Each campaign profile records the UTC local launch clock. The generator's after-midnight pitch shift is approximately 27.7 to 27.4 semitones downward during this window; these time-dependent observations remain separately scoped from the previous 23:14–23:44 hold and the ~01:03 Android screens.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 1781.050 / 2073.135 | 567.5 / 905.0 | 20/20 | 13/20 | 18/20 / 20/20 / 0/20 |
+| Warm | 1236.164 / 1246.433 | 89.1 / 98.2 | 20/20 | 13/20 | 20/20 / 20/20 / 0/20 |
+
+All timing observations detected threshold without left censoring. There were zero clipped samples or abrupt-change candidates, with paired 1,280/1,280 cold and 1,664/1,664 warm missing/overlapping capture frames. Two cold starts miss the two-second target, while all 20 meet the three-second threshold. Every warm start misses one second. The +1-second note source scheduling provides context for the usual ~1.24-second warm threshold.
+
+The separate `cached/` sequence's warm replay had a 9,526.698 ms first detected signal despite 92.8 ms observed readiness, 23 sample memory hits, 3.9 ms preparation, and complete five-second post-onset capture. This is an additional rare warm observation outside the 20-pair reference. The authored schedule normalizes initial note delays to zero before the earliest scheduled source attack. Without exact note/scheduler/RNG trace or original raw from this particular observation, the cause remains unexplained. A bounded raw repeat under a comparable UTC/time-of-day condition remains pending. The observed warm miss is preserved explicitly.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 531.1 / 529.4 | 4.1 / 3.7 |
+| Selected unique URLs / runtime memory hits | 23 / 0 | 23 / 23 |
+| Page requests / media requests / cache hits | 176 / 103 / 23 | 1 / 1 / 1 |
+| Page transferred bytes / media bytes | 13,973,836 / 12,791,602 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 24 / 120,436,776 / 3,235.3 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 21,796,036 / 19,755,560 | 22,462,180 / 19,991,548 |
+| Peak / retained sampled browser RSS bytes | 1,118,945,280 / 1,075,896,320 | 1,086,705,664 / 1,077,530,624 |
+| Observed browser CPU seconds | 32.73 | 12.42 |
+
+Every reference cold receipt records 46 selected Opus audio rows across 23 unique URLs, median 23 HTTP cache hits and selected encoded CDP transfer median 3,668,382 bytes. Every warm receipt has zero selected public audio requests and 23 runtime memory hits. The fresh-page cache condition observed threshold at 1,621.523 ms/readiness 460.8 ms, with selected HTTP cache hits 23/23 and zero selected encoded media bytes transferred, but 24 real decode calls. It establishes first-signal and actual HTTP reuse; capture is incomplete with 2.079 contiguous seconds of a 5.074-second observed post-threshold interval.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 2948.265 | 1756.6 | 46 / 23 / 0 | 7,336,811 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 13523.770 | 12395.9 | 46 / 23 / 0 | 7,337,395 | Incomplete (6.715 contiguous seconds) |
+| Intentionally held, 1 Mbps / 150 ms | 61598.719 | 60419.0 | 32 / 23 / 0 | 5,075,024 | Complete |
+| Normal prewarm, 5 Mbps / 75 ms | 9481.924 | 8312.6 | 46 / 23 / 23 | 3,668,528 | Complete |
+| Normal prewarm, 1 Mbps / 150 ms | 50141.792 | 48975.2 | 46 / 23 / 23 | 3,668,276 | Complete |
+
+All five screens had no probe errors and retained raw PCM. Each held run released one selected index request on Play and reported index prewarm false; HTTP cache is disabled by routing. Held 25/5 transferred about twice the ordinary selected encoded media, and three selected audio requests remained unfinished in held 1 Mbps capture. Both normal 5/1 prewarmed starts report 23 hits and one transfer per unique selected URL, but actual startup misses remain significant under constrained connections. Shared-source preparation and duplicate request coordination merit investigation while retaining the time-dependent musical behavior. The rare warm delay remains an open issue for targeted comparative measurement and physical output acceptance.
 
 #### Installed Android screens
 
