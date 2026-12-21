@@ -639,6 +639,21 @@ any late output or documented silence; no app changes. #283 verified 48
 existing public sample index/manifest responses and cross-format identities
 and started Impact.
 
+No Refrain completed 20 cold/20 warm starts: cold threshold p50/p95
+2.436/2.653 s with all 20 within 3 s; warm 1.107/1.209 s with none within
+1 s. Five separately repeated pairs retained cold 2.339–2.938 s and warm
+1.088–1.171 s. Readiness p95 1.508/0.101 s, cached fresh threshold 1.389 s.
+Held-index 25/5/1 Mbps 2.565/8.876/41.429 s and normal 5/1 8.837/42.555 s
+(`2534d990`, `b12e677a`). Four native paths underway.
+At ~08:58 UTC the separate owner-authorized storage-maintenance task
+notified this measurement campaign of concurrent background Docker archive
+exports and verified off-host copies of completed Clock evidence, with
+disk/network I/O. The task explicitly excluded music evidence, shared SDK
+and browser tools, Git metadata, active preview and all `/tmp` paths.
+Current cohort receipts retain the overlap from notification time pending
+completion notification; measurement impact has not been inferred. The
+previous pushed #279 checkpoint passed all CI, Android and review checks.
+
 
 ## 2026-12-20 — Music station performance review
 

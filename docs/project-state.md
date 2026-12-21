@@ -127,7 +127,7 @@ Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse and Little Bells. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells and No Refrain. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
