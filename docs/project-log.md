@@ -735,6 +735,61 @@ PCM, verified saved pack 3,656,505 bytes, strict startup incomplete and
 recreated replay contexts (`04da46b6`). This short evidence cannot address
 the two observed prolonged zero-output failures.
 
+Last Transit closed the forty-sixth scheduled station hold ~10:23 UTC
+(`63efffac`). First threshold/readiness 2.500/2.335 s, two decodes
+allocating 13,603,816 bytes, four offline renders allocating 17,138,860
+bytes (1.135 s summed). Wall 1,800.978 s, exact guarded PCM snapshot
+638,561,280 bytes. Zero clip, abrupt, browser or probe errors and zero
+fully quiet active windows; paired 1,536-frame coordinate flags retain
+strict incompleteness. SHA-verified audio and five selected excerpts archived.
+Lullaby heavy preparation next, staggered with guarded native fixture.
+Remembering browser screens completed: media-cached 13.905 s, held
+25/5/1 Mbps 15.177/25.468/73.692 s, normal 5/1 24.929/72.016 s, all five
+screen audio intervals strictly complete (`d4d6f334`).
+
+The owner authorized sending the protected music-audit paths to the separate
+DAKS storage-maintenance chat, and the message was delivered. Maintenance
+reported heavy archive/export/removal I/O ended 09:31:24 UTC and lightweight
+Docker state/health checks ended 09:33:15 UTC. No additional storage
+workload is scheduled; protected paths were excluded and active evidence
+directory verified present. The exact end receipt was communicated to
+#280, #282 and #283 for supplemental workload annotations, preserving
+original profiles and leaving performance attribution open. The owner
+confirmed listening checks should resume later while measurements continue.
+
+Remembering failed four guarded default Android paths before readiness or
+threshold, including both replay priming attempts. Verified saved pack
+3,656,505 bytes; connected cold/primer matched Chromium renderer crash and
+process death, saved routes showed page closure and process deaths. No
+explicit LMKD evidence identified for these attempts. All four raw PCM
+captures and diagnostics verified and archived (`0f0d9057`). A separate
+4 GiB bounded comparison is planned with exact fixture restoration and
+guarded host headroom. The final #280 Return to Form reference matrix
+commenced ~10:35 UTC under recorded current host overlap. Lullaby was
+admitted after the Remembering fixture stopped.
+
+Eyes Closed completed the forty-seventh scheduled station hold ~10:51 UTC
+(`0df6eda3`). First signal/readiness 52.465/5.399 s, activation 5.341 s.
+49 decodes allocating 285,269,392 bytes and zero offline renders. Wall
+1,800.875 s, exact PCM snapshot 656,373,760 bytes. Zero clipping, abrupt,
+browser or probe errors, two nonzero active 0.102 s quiet windows. Paired
+2,816-frame flags retain strict incomplete capture. Source supports a
+startup timing risk: uniquely matched first glissando decoded 1,448,949
+stereo frames (about 32.856 s at 44.1 kHz, actual decode rate unrecorded),
+while pinned score randomly selects offset `rng()^3*120` and duration
+60–120 s, with piano independently after 30–90 s. Actual random offsets
+and causal voice trace are unavailable; first-signal miss remains measured
+regardless. SHA-verified capture and selected clips archived. Awash next.
+
+Return to Form completed its 20 cold/20 warm reference starts ~10:56 UTC,
+all thresholds observed and 17/20 cold, 20/20 warm strictly complete short
+captures. Cold p50/p95 threshold 22.067/23.274 s, warm 20.055/20.739 s;
+readiness cold 21.877/23.105 s, warm 19.871/20.559 s. Every warm run retains
+all 23 source URLs yet median offline render count 16 (102.74 MiB) and
+15.104 s aggregate render. #280 has now observed all nine station startup
+distributions; final cache/network/native paths and bounded comparators
+remain in progress.
+
 
 ## 2026-12-20 — Music station performance review
 
