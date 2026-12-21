@@ -88,12 +88,13 @@ listening, strict capture, complete onset and physical-device acceptance remain
 open. Substrate, Timbral Oscillations and Western Medicine are candidates for
 90-minute concurrent-workload tests because of repeat preparation costs and
 observed native failures. #277 and #281 continue sustained baselines, and #280
-awaits resumption of its remaining serialized comparisons. Thirty-six stations
-have individual 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
+has resumed its remaining serialized comparisons. Thirty-seven stations have
+individual 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
-Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Documentary Films, Enough, Homage, Nakaii, Soundtrack and Spring Again.
+Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Bhairav, Documentary Films, Drones, Enough, Homage, Nakaii, Soundtrack and Spring
+Again.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing

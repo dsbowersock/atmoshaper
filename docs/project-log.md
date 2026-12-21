@@ -551,6 +551,17 @@ The [integrated #279 report](qa/2026-12-20-music-performance-279.md) retains
 remaining strict capture, noise/silence, native listening and physical-device
 acceptance requirements. No playback implementation or media change was made.
 
+Drones completed the thirty-seventh scheduled hold at ~08:05 UTC (`18d172ba`).
+Signal/readiness 3.105/2.032 s; 21 source decodes allocating 81,085,000 bytes
+and zero offline renders, sampled peak RSS 1.167 GB. Wall 1,800.919 s and
+638,812,160 exact guarded PCM snapshot bytes. Zero active quiet, clipping,
+abrupt, browser or probe errors and paired 640-frame coordinate flags with
+strict incompleteness. SHA-verified audio and four selected excerpts archived.
+Drones II is the final #277 initial hold, followed by the bounded Above the
+Rain recurrence diagnostic. #280 resumed its six outstanding serialized web
+matrices and seven outstanding native baselines after the independently
+integrated #279 engineering disposition.
+
 
 ## 2026-12-20 — Music station performance review
 
