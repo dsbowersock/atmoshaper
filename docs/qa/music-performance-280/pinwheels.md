@@ -96,8 +96,48 @@ This establishes recurrence of the actual web playback failure and observed erro
 
 ## Installed Android connected and downloaded observations
 
-Pending guarded API 36 emulator evidence. Native cached-media control is unavailable because intercepted media responses use `Cache-Control: no-store`. Physical devices remain open.
+Guarded disposable API 36 / Android 16 emulator, `sdk_gphone64_x86_64`, Current WebView package (name, version): (com.google.android.webview, 133.0.6943.137). Runtime `hw.ramSize=2560` MiB, guest MemTotal 2531832 kB; persistent config pre/post SHA-256 `822876c2c4c4619756f8b4f0b8d5a4864f62d504da05fb8b0ebecb41aecbb295`. Matching APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Profile DAKS shared baseline host: Didgeridoobeats and Last Transit extended browser holds active at launch; other cohort holds may follow; background Docker archive exports and verified off-host Clock evidence copies active since notification 08:58 UTC; short and native campaigns excluded by ordered locks; API 36 synthetic dedicated fixture, default AVD config 2G; actual guest launch and memory receipt retained; 25 Mbps/40 ms connected and verified airplane mode saved. Connected shaping 25 Mbps / 40 ms; same verified saved journey with offline connectivity. Reported startup candidate brackets are PCM estimates.
+
+| Condition / receipt | Observed / complete PCM | Ready upper bound (ms) | PCM first-signal bracket (ms) | PCM post-signal seconds / timestamp candidates | Same service reuse | Verified pack bytes |
+| --- | --- | ---: | ---: | ---: | --- | ---: |
+| `pinwheels-native-fresh-cold` | True / False | 9,040 | 13,104–13,154 | 8.728 / 0 | — | — |
+| `pinwheels-native-warm-replay` | True / False | 2,331 | 8,610–8,659 | 8.688 / 3 | False | — |
+| `pinwheels-native-downloaded-cold` | True / False | 1,606 | 8,077–8,125 | 8.703 / 5 | — | 3,656,505 |
+| `pinwheels-native-downloaded-warm` | True / False | 1,533 | 6,217–6,260 | 8.663 / 3 | False | 3,656,505 |
+
+Each campaign requested eight seconds of output. A warm primer is a separate preparation receipt. Completed startup quantiles require complete PCM and same-service context where relevant.
+
+- `pinwheels-native-fresh-cold`. Startup capture quantile signal count 0/1; readiness count 1. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing`. PCM frames 1,005,643, initial coverage False, post-onset seconds 8.728, packet candidates 0, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 74,670/146,537/164,147; CPU pre/peak/post (%) 0/108/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/248,998/—; CPU pre/peak/post (%) —/32/—.
+- `pinwheels-native-warm-replay`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=0, Wi-Fi=1, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 2,764 ms, first PCM candidate 7,668–7,717 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 422,461, initial coverage False, post-onset seconds 1.684, packet candidates 2, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 79,682/152,749/156,312; CPU pre/peak/post (%) 0/96/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/257,987/—; CPU pre/peak/post (%) —/72/—.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 811,899, initial coverage False, post-onset seconds 8.688, packet candidates 3, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 155,692/155,692/142,935; CPU pre/peak/post (%) 0/48/0.
+    - webView PSS pre/peak/post-Stop (KiB) —/257,962/—; CPU pre/peak/post (%) —/52/—.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `pinwheels-native-downloaded-cold`. Startup capture quantile signal count 0/1; readiness count 1. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 786,588, initial coverage False, post-onset seconds 8.703, packet candidates 5, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 141,777/145,022/145,806; CPU pre/peak/post (%) 0/40/0.
+    - webView PSS pre/peak/post-Stop (KiB) 90,176/264,499/253,381; CPU pre/peak/post (%) 0/96/0.
+- `pinwheels-native-downloaded-warm`. Startup capture quantile signal count 0/1; readiness count 0. Connectivity observed airplane=1, Wi-Fi=0, mobile data=0; initial connectivity is retained in `run.json`.
+  - Primer readiness upper bound 1,660 ms, first PCM candidate 7,286–7,332 ms, observation True.
+  - Prime capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 413,147, initial coverage False, post-onset seconds 1.741, packet candidates 4, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 142,140/145,348/146,282; CPU pre/peak/post (%) 0/44/0.
+    - webView PSS pre/peak/post-Stop (KiB) 90,692/264,702/265,144; CPU pre/peak/post (%) 0/100/0.
+  - Attempt capture reasons `initial-coverage-missing, timestamp-discontinuity`. PCM frames 701,876, initial coverage False, post-onset seconds 8.663, packet candidates 3, failure `none`.
+    - app PSS pre/peak/post-Stop (KiB) 145,962/146,312/146,447; CPU pre/peak/post (%) 0/24/0.
+    - webView PSS pre/peak/post-Stop (KiB) 265,148/417,220/394,249; CPU pre/peak/post (%) 0/96/0.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+Raw PCM, packet, attempt and driver receipts are preserved. Original-gain clips and lossless raw capture verification are indexed alongside each attempt. Native intercept transfer, decode, rendering and local-read counters remain unavailable under this measurement seam. Native media-cache condition remains unavailable because intercepted media uses no-store. Physical-device output, listener acceptance and native interruption behavior remain open.
+
+All four paths observed more than eight seconds after the candidate signal and UI Stop completed. Initial PCM startup coverage was incomplete in each case, both warm paths recreated the service document, and the 3,656,505-byte saved pack was verified in airplane mode. No `No available buffers for note: NaN` was found in the short attempt receipts. These eight-second screens cannot assess the earlier 510–522-second onset-relative reproduced sustained failure. Chromium renderer crash logs at 09:55:43, 09:56:13 and 09:56:38 UTC fall between the respective connected cold, warm primer and replay end-of-hold and post-Stop UI resource samples. They remain teardown-interval diagnostics with cause open.
 
 ## Baseline disposition
 
-Open; prioritize the repeated actual sustained zero-output failure and matching invalid-note browser error for catalog ranking and controlled causal reproduction. The direct source piano sampler avoids offline instrument rendering in this sample, while cold signal 6.496 s and readiness 2.300 s still miss the first-music goal. Modern reference, media-cached and constrained web measurements are complete. Native paths remain pending. Preserve the authored accelerating/decelerating pinwheel timing; any later fix requires a bounded recurrence and musical-fidelity comparison. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open; prioritize the repeated actual sustained zero-output failure and matching invalid-note browser error for catalog ranking and controlled causal reproduction. The direct source piano sampler avoids offline instrument rendering in this sample, while cold signal 6.496 s and readiness 2.300 s still miss the first-music goal. Modern reference, media-cached and constrained web measurements are complete. All four native paths observed output with incomplete startup PCM and recreated service documents on warm replay. Preserve the authored accelerating/decelerating pinwheel timing; any later fix requires a bounded recurrence and musical-fidelity comparison. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
