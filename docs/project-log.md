@@ -576,6 +576,15 @@ verified. Its clean branch paused with explicit remaining web/native
 matrices and listener/physical/capture gates. #282 began its independent
 sustained measurements; no optimization has begun.
 
+Little Bells completed 20 cold/20 warm modern reference starts ~08:24 UTC.
+Cold threshold p50/p95 7.884/8.265 s, warm 21.664/22.933 s. Readiness
+p50/p95 0.702/0.779 s cold, 0.088/0.096 s warm. All 40 digital onsets
+observed, 16/15 strictly complete short holds, no cold or warm target hits.
+Warm sample cache reuse is established; the pinned score schedules 20- and
+22-second transport repeats and the delayed first signal requires further
+clock/schedule investigation. Preserve musical timing and do not conflate
+readiness with first music. Full cached-media and network screens continue.
+
 
 ## 2026-12-20 — Music station performance review
 
