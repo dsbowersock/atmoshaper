@@ -679,8 +679,17 @@ the entire 643,829,760-byte final PCM. Zero browser/probe errors; paired
 offline renders (727,837,604 bytes, 8.545 s summed), peak sampled browser RSS
 8.115 GB. The earlier 120-second no-signal receipt and source-supported
 whale offset/duration/scheduling hypothesis remain distinct. This is a
-reproduced station-level absence of music, not an accepted sustained
-playback. Three exact zero-output indexed excerpts and raw archive retained.
+reproduced station-level absence of music and a failed sustained playback
+acceptance observation. Three exact zero-output indexed excerpts and raw archive retained.
+
+Oxalis 1 reference completed 20 cold/20 warm starts, all thresholds observed
+with 16/14 strictly complete short captures. Cold signal p50/p95
+17.372/18.084 s, warm 15.002/15.485 s; readiness p50/p95 11.238/11.943 s
+cold and 8.869/9.347 s warm. Warm reused all 29 source URLs in memory with
+zero decodes yet repeated 27 offline renders allocating 125.93 MiB. Cached
+media threshold 16.605 s; held 25/5/1 Mbps 17.502/28.453/83.204 s and
+normal 5/1 28.965/84.464 s (`249a214e`). Guarded default native journeys
+commenced under the exact recorded ongoing host-workload overlap.
 
 
 ## 2026-12-20 — Music station performance review
