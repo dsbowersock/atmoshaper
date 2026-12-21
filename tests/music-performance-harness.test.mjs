@@ -69,7 +69,7 @@ import { evaluateCapture } from '../scripts/music-performance/report.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof } from '../scripts/music-performance/provenance.mjs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 
 test('a playback run requires observed readiness, a first signal and complete render-frame coverage', () => {
   const first = { contextId: 0, sampleRate: 1000, startFrame: 0, frames: 100, firstAudibleFrame: 20, clockOffsetMs: 0 }
@@ -201,7 +201,25 @@ test('raw recorder accepts only the measured top-level page and its authorized P
   assert.throws(() => validatePcmPayload({ ...payload, contextId: '../outside' }, 'fixture-probe'), /frame|context/i)
   assert.throws(() => validatePcmPayload({ ...payload, frames: -1 }, 'fixture-probe'), /frame/i)
   assert.throws(() => validatePcmPayload({ ...payload, pcm: 'AAAA' }, 'fixture-probe'), /byte/i)
-  assert.equal(checkedPcmDestination('/tmp/campaign', 'drone-01', 3), '/tmp/campaign/drone-01-context-3.f32le')
-  assert.throws(() => checkedPcmDestination('/tmp/campaign', 'drone-01', '../outside'), /context/i)
-  assert.throws(() => checkedPcmDestination('/tmp/campaign', '../outside', 3), /campaign/i)
+  const campaign = resolve(tmpdir(), 'campaign')
+  assert.equal(checkedPcmDestination(campaign, 'drone-01', 3), join(campaign, 'drone-01-context-3.f32le'))
+  assert.throws(() => checkedPcmDestination(campaign, 'drone-01', '../outside'), /context/i)
+  assert.throws(() => checkedPcmDestination(campaign, '../outside', 3), /campaign/i)
+})
+
+import { createMeasurementDocumentGuard } from '../scripts/music-performance/provenance.mjs'
+
+test('raw and timing evidence cannot continue after the verified document is replaced', () => {
+  const guard = createMeasurementDocumentGuard()
+  const before = guard.navigationCount
+  assert.throws(() => guard.assert('first-document'), /verified document/i)
+  guard.noteNavigation()
+  guard.verify('first-document', before)
+  assert.doesNotThrow(() => guard.assert('first-document'))
+  assert.doesNotThrow(() => guard.assert())
+  assert.throws(() => guard.assert(undefined), /verified document/i)
+  assert.throws(() => guard.assert('other-document'), /verified document/i)
+  guard.noteNavigation() // CDP cross-document navigation, even on the same origin.
+  assert.throws(() => guard.assert('first-document'), /verified document/i)
+  assert.throws(() => guard.verify('second-document', before), /verified document/i)
 })

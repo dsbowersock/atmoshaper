@@ -1,5 +1,27 @@
 # AtmoShaper Project Log
 
+## 2026-12-21 — Continued music station baseline
+
+Expand/Collapse completed its scheduled browser hold (first detected signal
+15.576 s, readiness 14.467 s, 70 offline render operations). Its guarded recorder
+wrote exact PCM bytes with zero errors and kept paired frame discontinuities
+open. Sevenths and aisatsana have real connected and verified downloaded Android
+PCM observations on the dedicated 2 GiB synthetic fixture, with late stream
+coverage and packet discontinuity limitations and recreated service on replay.
+Aisatsana's owner reviewed four named browser excerpts and reported no audible
+issues. The owner provided this scoped evidence on its cohort branch
+`400f67df`. The remaining cohort measurements and listening continue.
+
+Agua Ravine on an ephemeral 4 GiB guest (`MemTotal` 4,013,808 KiB) completed
+connected, saved cold and saved replay playback without the 2 GiB renderer kills.
+Candidate first PCM brackets were 29.875–29.918, 33.030–33.071 and
+27.798–27.843 seconds; observed readiness 28.839, 26.161 and 26.151 seconds.
+Peak WebView PSS sampled up to 3,015,570 KiB. These starts remain target misses
+and incomplete signal coverage; replay recreated its service. The installed APK
+and verified pack were retained, and the synthetic AVD's persistent 2 GiB config
+matched its original hash after shutdown. The cohort preserves both measured
+profiles and open quality dispositions. No optimization occurred.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
@@ -163,11 +185,53 @@ boundary in the Browser QA raw PCM binding. Local correction `a69c71a7` confines
 raw destination creation to the campaign directory and verified main frame,
 authorizes the measurement probe and waits for served build verification before
 writing, and validates context/frame and byte-length metadata. Focused tests
-passed 26/26 and lint passed. The real authorized capture smoke is queued under
-the reference lock and a new correction-range review will be requested after
-verification. Existing completed recordings retain their exact earlier runner
+passed 26/26 and lint passed. The authorized Drone smoke subsequently matched the served build
+`B3hlpYW4BLc82tPPTT1b7`, wrote exactly 2,544,640 expected PCM bytes and had
+zero probe errors. The measured signal began at 187.360 ms; the paired 128-frame
+overlap/gap leaves the hold capture incomplete. The smoke verifies the corrected
+write path; the incomplete hold remains explicit. Pushed `30713e3a` and requested
+CodeRabbit and hosted Codex review. CodeRabbit reported a 24-minute free OSS
+quota reset at 22:59 UTC. Retry the exact correction range after reset. Existing completed recordings retain their exact earlier runner
 identity; all future campaigns adopt this corrected harness at their next safe
 boundary. No application playback runtime or media mutation occurred.
+
+The first three cohorts remain active. Individual browser holds now cover eight
+stations (Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Agua Ravine,
+Buttafingers), with exact captures and incomplete continuity dispositions. The
+At Sunrise, Day/Dream and Buttafingers guarded recordings had expected PCM bytes
+matching disk and zero probe errors. Day/Dream's live UTC 23:14–23:44 profile
+retains its time-dependent pitch-shift context. Agua Ravine's 20/20 cold and
+warm digital threshold observations all missed the targets (p95 46.488/39.758 s);
+warm replay still rendered 57 instrument effects with 354.58 MiB allocation.
+Substrate's 20/20 cold/warm p95 was 50.216/47.690 s, both with zero target hits;
+all cold/warm attempts rendered 73/72 offline instruments with approximately
+508.5 MB allocated. Warm source-buffer hits eliminated decode but did not eliminate
+rendering. Cohort branches hold the measured evidence, including #280 commit
+`7e6a8751`, #279 `946c11e9`, and #278 `d42bb9a3`. No rank has been frozen.
+
+At 23:34 UTC CodeRabbit completed seven-path review `ae26aebe..30713e3a` after
+its quota reset, and hosted Codex cleared that head. Trusted review coverage
+passed. The correction review identified a related issue: a same-origin
+replacement document could inherit the original proof, affecting both raw and
+timing evidence, and a Windows-only path assertion. Focused correction
+`968eb3b7` binds the capture to the verified document nonce and CDP full-document
+navigation count, rejects replacement documents and uses portable path helpers.
+All 27 measurement tests and lint passed. The real document-guarded Drone
+concurrent smoke completed 3.089 s station and 3.048 s workload captured holds,
+matched 6,128,640 expected/stored PCM bytes and had zero probe errors. Both
+Drone and White noise individually played with the moving visualizer and Clock.
+The overall capture includes a paired 128-frame anomaly outside the accepted
+hold intervals; the recorded hold evaluations are complete. Integrated at
+`9fad6631` and pushed `a854cbf9`. CodeRabbit rate-limited the bounded correction
+request at 23:57 UTC, reporting a 28-minute reset. Retry the exact head after
+the reset. The reviewer also
+noted Chromium's QA no-sandbox launch; unprivileged user namespace creation on
+DAKS returned EPERM. This host containment improvement is deferred to a
+separately provisioned measurement host; retain the documented trusted local
+preview and exact build conditions, without changing OS security settings or
+the measured reference profile. The existing Tidal Glass Clock resize test
+failed lane 4 on `30713e3a`, while code quality, lanes 1–3 and both Android jobs
+passed. A failed-lane retry is underway. No Clock runtime changes are in scope.
 
 
 ## 2026-12-14 — Clock release closeout

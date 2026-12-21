@@ -54,17 +54,32 @@ real mixer-layer state readback passed. Hosted Codex cleared `ae26aebe`. CodeRab
 range after its free OSS quota reset, confirmed all three initial issues addressed,
 and the trusted coverage check passed. Its additional raw recorder host-write
 boundary finding was corrected locally at `a69c71a7`; 26 focused tests and lint
-passed. Actual smoke and review of this final boundary delta remain pending.
+passed. The actual authorized Drone capture wrote exactly 2,544,640 bytes with zero
+probe errors. Capture continuity remains open (paired 128-frame anomaly);
+Hosted Codex and CodeRabbit completed the `30713e3a` correction range after the
+quota reset and trusted review coverage passed. Two additional related findings
+about cross-document attribution and a Windows-specific assertion were corrected
+in `968eb3b7` and merged at `9fad6631`. The real corrected Drone mixer/visualizer
+smoke completed both requested holds, with exact PCM bytes and zero probe errors;
+CodeRabbit rate-limited the final correction request against `a854cbf9` at
+23:57 UTC, reporting a 28-minute reset. Hosted mobile Clock Tidal Glass
+resize QA failed on `30713e3a`; failed-lane retry is running.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Drone, Sevenths and Agua Ravine
-have produced individual 30-minute scheduled browser captures; all three have
-unresolved paired render-frame discontinuities. The owner reported no problems
-in the selected clips for all three stations. Source-bound Drone and Sevenths
-20 cold/20 warm comparisons are recorded on their cohort branches. Agua Ravine
+results. #278, #279 and #280 are in progress. Nine stations have individual
+30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
+Sevenths, Splash, Agua Ravine, Buttafingers and Expand/Collapse. Paired render-frame discontinuities
+remain open even where listening excerpts have no reported audible problems.
+The owner reported no audible problems in the selected Drone, Agua Ravine and
+Sevenths clips. Source-bound 20 cold/20 warm distributions recorded so far are
+Drone, Sevenths, Agua Ravine, Splash and Substrate. The first three cohort branches
+contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
-in connected and downloaded playback and during replay priming. A larger-memory
-fixture comparison remains pending. No shared or station optimization has begun.
+in connected and downloaded playback and during replay priming. A separately guarded
+4 GiB emulator comparison produced connected, verified saved cold and saved
+replay output without renderer kills; candidate first-output timing still took
+roughly 28–33 seconds and the PCM completeness limits remain. The 2 GiB device
+profile and immutable build are preserved. No shared or station optimization has begun.
 Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
