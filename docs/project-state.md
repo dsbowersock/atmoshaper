@@ -103,8 +103,9 @@ listening, strict capture, native onset and physical-device acceptance open.
 Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
 candidates for later ranking and demanding-station testing. #277 resumed
 remaining serial matrices, #281 is paused after all station holds, #282 is
-finishing its final sustained observation and #283 has recorded all six station
-holds. #285 remains blocked until the remaining cohorts have completed their
+finishing its final sustained observation, #283 paused with all six holds
+and exact remaining matrices, and #284 began its six independent holds.
+#285 remains blocked until the remaining cohorts have completed their
 baseline disposition. Fifty-one stations have individual 30-minute scheduled
 browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
