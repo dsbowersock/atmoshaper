@@ -528,3 +528,106 @@ Disposition is a measured light source-buffer preparation path, scheduled
 wall duration observed with incomplete strict frame evidence, human
 listening and full reference/cache/network/native matrices pending. Retain
 its intended layered low-frequency/reversed drones and modulation.
+
+## Above the Rain bounded five-minute diagnostic repeat
+
+After all seven scheduled initial holds, the separately named
+`above-the-rain-diagnostic-repeat/` campaign ran from 08:38:23.606 UTC
+(profile start) through the last resource sample 08:43:32.628 UTC. The
+runner `42ccca19` and application build identity were exact. The
+#280 default emulator and #282 gamma hold overlapped, with prelaunch host
+MemAvailable 11,828,744 KiB. The planned 300 seconds after onset could
+not begin: the real Music UI received Play, entered `state:loading`
+36.7 ms later, and entered `state:failed` 8,069.2 ms after Play. The
+300,000 ms readiness wait timed out, `capture.outcome` was
+`readiness-unobserved`, and both `firstSignalMs` and `readinessMs` were
+null. Stop was observed at 300,411.2 ms after Play and `state:stopped`
+followed. This is an observed initial playback failure, independent of
+the initial sustained run's F5 page error. The repeat contains no page
+errors or probe errors and the current harness's UI observation does
+not include the caught application error detail. The missing chorus-key
+source mismatch remains a supported candidate cause; whether it caused
+this particular initial-play failure requires a trace.
+
+Actual decodes completed (16 operations, 60,046,688 decoded allocation
+bytes); 25 offline renders allocated 108,226,868 bytes over 5,243.4 ms
+summed render time. No completed preparation event. CDP observed 39
+selected existing Opus sample asset rows across 15 distinct URLs, 23
+cache hits and 2,336,245 selected transferred bytes, with four selected
+rows lacking completion receipt. The page recorded 199 requests, 121
+media requests, 23 media hits, 16,290,580 total and 15,104,312 media
+transfer bytes; one unfinished request. Sampled RSS peak/retained
+2,017,869,824/891,543,552 bytes and JS heap peak/retained
+29,634,424/20,467,444 bytes, observed browser CPU 503.95 seconds,
+renderer task 118.148 seconds.
+
+The 2,975 sampled signal windows covered 302.222 seconds and all had
+zero peak and zero adjacent delta, with 1,152 paired missing/overlapping
+coordinate frame counts and no clipping or large-change candidates. Expected
+and available raw snapshot equal 108,236,800 bytes. An independent raw
+readback of the final stereo Float32 file (`exact-zero-readback.json`)
+checked all 27,095,040 float samples (13,547,520 stereo frames, 307.2 seconds).
+Every float value was exactly zero, including all post-Play captured signal.
+There were 4 quiet windows pre-Play, 79 during loading, 2,878 after the
+observed failure and before Stop, and 14 starting after Stop. The final
+108,380,160-byte raw file is stored losslessly as 3,415 compressed bytes,
+with SHA-256 matching the verified decompressed original
+`9e4f06cc8d2e79a58a4ce29bfa929d5506830e76fe089e4010de8d53e111f723`.
+Eleven original-gain clips index nine separate coordinate candidates and
+the quiet group beginning, middle and end. There is no captured musical
+representative excerpt in this failed run. The exact-zero evidence and
+observed failed player state establish technical failure of this Play attempt.
+It did not produce the planned five-minute audible hold. Retain both the
+first actual sustained recording with an uncaught F5 error and this
+separate startup failure in the ranking. Missing-key recurrence and its
+layer-specific impact remain unresolved until direct diagnostic trace and
+controlled source correction are permitted after the baseline.
+
+## Baseline checkpoint and remaining work
+
+All seven initial scheduled wall-clock holds lasted at least 1,800 seconds
+after observed first digital threshold, with verified raw preservation and
+indexed clip receipts. All seven strict continuous-capture outcomes remain
+incomplete because of paired render-coordinate flags. The separate Above the
+Rain startup failure is retained in the attempted-run denominator. The
+cohort is explicitly incomplete at its December 21 pause. Root coordinates
+the next comparison slot and owns integration of the report. No generator,
+runtime, media, device or production change was made.
+
+| Station | 30-minute wall hold | 20 cold/20 warm reference, cached, 25/5/1 network screens | Native connected/cached/downloaded conditions | Listening and quality disposition |
+| --- | --- | --- | --- | --- |
+| A Viable System | Observed, strict capture incomplete | Pending all | Pending all | Four named owner excerpts favorable for audible artifacts; remaining flags, quiet and physical open |
+| Above the Rain | Observed + separate failed initial-play repeat | Pending all | Pending all | Exact original F5 missing-buffer error and separate all-zero failed attempt; trace and listener classification open |
+| Apoapsis | Observed, strict capture incomplete | Pending all | Pending all | Shortlist sent to root; listening and candidate disposition pending |
+| Bhairav | Observed, strict capture incomplete | Pending all | Pending all | Shortlist sent to root; listening and candidate disposition pending |
+| Documentary Films | Observed, strict capture incomplete | Pending all | Pending all | Major preparation/high-resource candidate; shortlist and classification open |
+| Drones | Observed, strict capture incomplete | Pending all | Pending all | Source-only, shortlist and classification open |
+| Drones II | Observed, strict capture incomplete | Pending all | Pending all | Source-only, shortlist and classification open |
+
+Resume in the isolated #277 worktree with the same immutable app artifact.
+Perform each station's 20 cold and 20 warm at modern 25 Mbps/30 ms,
+media-cached startup, normal and deliberately held-index connection screens
+at the approved 25/5/1 Mbps and corresponding latency settings. Preserve
+all failed attempts, onset/readiness distinctions and exact sample format,
+network/cache/decode/render/resource measurements. The ready-to-run local
+`/tmp/music-277-web-short.sh` serializes the comparison against the other
+cohorts; it has been syntax-checked and awaits actual campaign execution.
+Run the same real Music and Downloads native paths on the guarded exact
+synthetic API36 fixture (configured 2 GiB, actual default launch 2560 MiB),
+record guest memory and build proof, readback verified connected and saved
+cold/replay plus no-store cached-media availability, airplane-mode restart,
+actual PCM candidate bracket and strict coverage, resource and process
+failures. `/tmp/music-277-native.sh` is the prepared local unrun wrapper
+for later explicit scheduling with both shared locks and host admission.
+`/tmp/music-277-handoff.md` retains the detailed continuation checklist and
+exact helpers for the resumed agent. Any unavailable or failed condition
+stays in its denominator. No changed App/score or media work until the
+full catalog is measured and ranked.
+
+All current-source physical output route, lifecycle/interruption, older
+Android and iPhone Safari, and selected demanding concurrent workloads
+remain pending as required. The existing installed older S22 observations
+cannot certify the current build. The owner's focused Dell speaker
+listening receipts remain limited to named artifact excerpts. Preserve
+remaining quiet/continuity and candidate dispositions open until actual
+listener and device evidence supports acceptance.
