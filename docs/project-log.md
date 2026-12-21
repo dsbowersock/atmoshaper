@@ -1039,6 +1039,21 @@ allocating 108,226,864 bytes with no new decodes, including the failures.
 All denominator outcomes and source/error receipts retained; cache/network
 screens continue.
 
+Above the Rain completed its cache/network profile and default native
+comparison (`1c903aa0`). Cache fresh reopens had one onset (7.029 s) and
+one actual failure. Held 25/1 Mbps returned no readiness/threshold at
+300 s cutoff; held5 onset15.959 s, normal5 16.932 s, normal1 58.099 s
+with incomplete short capture. Native connected cold actual candidate PCM
+15.411–15.458 s, readiness upper bound12.422 s, 8.717 s post-threshold
+output and incomplete onset. Connected replay prime, verified saved cold
+and saved replay prime failed with no threshold, early BUFFERING-to-ERROR
+7.512/6.547/6.613 s. No attributed LMKD; failures precede the 60 s
+watchdog and caught generator detail remains unavailable. Saved pack
+2,435,019 bytes verified airplane/Wi-Fi/mobile state. Exact default fixture
+restored, all original attempts retained. One bounded default saved cold
+retry is authorized after Beneath Waves to investigate intermittent offline
+output; no larger-memory comparison indicated by these receipts.
+
 
 ## 2026-12-20 — Music station performance review
 
