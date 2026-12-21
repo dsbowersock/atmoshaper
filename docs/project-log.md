@@ -1102,6 +1102,38 @@ replay primer reproduce offline failure; original intermittent connected
 output and F5 browser exceptions remain distinct evidence. No further
 retry required for the unoptimized engineering baseline.
 
+The final initial station, Stream of Consciousness, closed its real scheduled
+hold ~15:08 UTC (`da6dfb73`). Threshold/readiness 62.439/61.313 s, activation
+61.255 s; 105 decodes allocating 155,961,768 bytes and 130 offline renders
+allocating 771,978,508 bytes (48.320 s summed), peak sampled RSS 5.465 GB.
+Wall 1,800.958 s; exact snapshot PCM 659,706,880 bytes. No clipping, abrupt,
+browser or probe errors and zero wholly quiet active windows. Paired
+7,040-frame flags retain strict incomplete capture. First stir sample
+source-duration/schedule hypothesis retained without attributing a
+whole-station defect. Verified archive and five selected excerpts retained.
+All six #284 scheduled holds (10,804.742 s wall), 48 metadata hashes, six
+source/snapshot receipts, 468 exact indexed clip hashes and all six raw SHA
+readbacks verified.
+
+All 58 catalog entries now have actual scheduled half-hour signal
+observations. Fifty-seven reached first signal and completed ≥1,800 s of wall
+playback; Animalia Chordata independently reproduced 1,800.1843 s of entirely
+zero measured output after readiness. Continuous frame coverage and some
+artist-intended quiet classifications remain open. There are 30 complete
+initial station startup/connection/native comparison blocks and 28 remaining
+station blocks across #277, #281, #282, #283 and #284. Owner scoped web
+listening is recorded for 27 current station holds and pending for the others
+with exact indexed excerpts retained. Animalia has no audible music to
+assess on the captured path. #285 remains blocked; no app/station optimization
+has started.
+
+Controlled Drones/Last Transit paired light-reference pilot
+`20261221T151105Z` began ~15:11 after all station hold browsers and heavy
+archive verification closed. Paired admission live MemAvailable
+15,612,124/15,649,896 KiB; both exceeded the 14 GiB threshold and no
+other browser or emulator was active. Per-campaign actual overlap and
+10-second telemetry retained; native tests still exclusive.
+
 
 ## 2026-12-20 — Music station performance review
 

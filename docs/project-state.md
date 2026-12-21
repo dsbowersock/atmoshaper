@@ -105,10 +105,10 @@ candidates for later ranking and demanding-station testing. #277 resumed
 remaining serial matrices, #281 is paused after all station holds, #282 is
 completed all seven scheduled observations and will join the serialized matrix
 queue, #283 paused with all six holds
-and exact remaining matrices, and #284 began its six independent holds.
-#285 remains blocked until the remaining cohorts have completed their
-baseline disposition. Fifty-seven stations have individual 30-minute scheduled
-browser observations
+and exact remaining matrices; #284 completed all six independent holds and
+will join the serialized station-matrix queue. #285 remains blocked until the
+remaining cohorts complete their baseline evidence dispositions. All 58 stations
+have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
 Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
@@ -117,8 +117,13 @@ Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsi
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
 Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
 Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Zed, Impact, Neuroplasticity and
-Didgeridoobeats, Eyes Closed, Awash, Moment, Otherness, Skyline, Ritual, Stratospheric and Townsend.
-Paired render-frame discontinuities remain open even where listening excerpts
+Didgeridoobeats, Eyes Closed, Awash, Moment, Otherness, Skyline, Ritual,
+Stratospheric, Townsend and Stream of Consciousness.
+Fifty-seven stations reached a digital threshold and recorded at least 1,800
+seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
+full post-readiness observation. Thirty complete initial reference station
+matrices are recorded so far; 28 station matrix blocks remain in the five
+unfinished cohorts. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
