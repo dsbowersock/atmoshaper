@@ -101,11 +101,14 @@ error receipts retain the invalid-note message. The owner reviewed 33
 selected current browser excerpts across all nine stations, with further
 listening, strict capture, native onset and physical-device acceptance open.
 Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
-candidates for later ranking and demanding-station testing. #277 and #281
-have recorded their scheduled holds and paused with exact remaining serialized
-matrix and listening checklists. #282 and #283 advance their independent
-sustained measurements. #285 remains blocked until the remaining cohorts
-have completed their baseline disposition. Fifty stations have individual 30-minute scheduled browser observations
+candidates for later ranking and demanding-station testing. #277 resumed
+remaining serial matrices, #281 is paused after all station holds, #282 is
+completed all seven scheduled observations and will join the serialized matrix
+queue, #283 paused with all six holds
+and exact remaining matrices, and #284 began its six independent holds.
+#285 remains blocked until the remaining cohorts have completed their
+baseline disposition. Fifty-seven stations have individual 30-minute scheduled
+browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
 Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
@@ -113,8 +116,8 @@ Agua Ravine, Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1,
 Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis,
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
 Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
-Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Impact, Neuroplasticity and
-Didgeridoobeats, Eyes Closed and Awash.
+Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Zed, Impact, Neuroplasticity and
+Didgeridoobeats, Eyes Closed, Awash, Moment, Otherness, Skyline, Ritual, Stratospheric and Townsend.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -133,8 +136,10 @@ Above the Rain reported `ToneAudioBuffers has no buffer named: F5`; the fetched
 chorus assets omit both F5 and A5 while the generator selects those keys.
 A separate bounded repeat entered failed UI state at 8.069 seconds and
 produced exact zero PCM throughout its 302.222-second capture. The caught
-error detail was unavailable, so missing-key recurrence and causation remain
-open. Animalia Chordata
+error detail was unavailable. The separate full reference also reproduced the
+uncaught F5 missing-buffer error in a successful cold start, alongside actual
+failed starts. The relationship between caught initial failures and missing
+keys remains open. Animalia Chordata
 entered playing readiness at 15.254 seconds but produced no measured signal
 through the initial 120-second onset observation. All captured PCM was exact
 zero and peak sampled browser RSS was 8.152 GB. The separate 1,800-second
@@ -145,7 +150,7 @@ Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering and Return to Form. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain and Beneath Waves. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
