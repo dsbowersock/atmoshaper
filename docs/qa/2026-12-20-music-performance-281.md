@@ -67,7 +67,14 @@ Original-gain listening shortlist (in `generative-fm-enough-01-cold-listening/`)
 - `context-0-034-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-035-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt through Dell laptop speakers: “No audible issues heard”. The requested check covered clicks, pops, distortion and unusual abrupt changes in the 5 excerpts below. Their paths are relative to `enough-hold/generative-fm-enough-01-cold-listening/` and each WAV was independently hash-verified against the archived index on resumption.
+  - `context-0-001-below-threshold-window.wav` — SHA-256 `e3778c8ad5475d5e64a9703fcb5ad7ca65a4910345f16482fb139d4b1f7feb7f`
+  - `context-0-002-capture-discontinuity.wav` — SHA-256 `f74b485b666c43a2a09cf482b6cc2493b2a3b519e046d7d2eee861d0ad774ef2`
+  - `context-0-033-representative-unflagged.wav` — SHA-256 `96ae3deeeaa7db4d679294b536a07303a85dd66723ee4ecdd89d953e7200429b`
+  - `context-0-034-representative-unflagged.wav` — SHA-256 `f22b1d1a5cb81b64929f7696489f8d19ce422194a545c5be755381bde4ab8ed7`
+  - `context-0-035-representative-unflagged.wav` — SHA-256 `958b2089c142ba7d4257e021f129c6f1b261222300cb6c9d55bf646622c3eb0b`
+
+Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
 ### Homage (`generative-fm-homage`)
 
@@ -104,7 +111,13 @@ Original-gain listening shortlist (in `generative-fm-homage-01-cold-listening/`)
 - `context-0-042-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-043-representative-unflagged.wav` (representative music, 5.69 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt through Dell laptop speakers: “No issues heard”. The requested check covered clicks, pops, distortion and unusual abrupt changes in the 4 excerpts below. Their paths are relative to `homage-hold/generative-fm-homage-01-cold-listening/` and each WAV was independently hash-verified against the archived index on resumption.
+  - `context-0-003-below-threshold-window-end.wav` — SHA-256 `c43b56de3161968d0dd0c895623a7cdf3ca1f261ad6d58cbfb541a3d2d5d54c2`
+  - `context-0-004-capture-discontinuity.wav` — SHA-256 `84fdf586ef561bfe22649762394e4d5f9d67f49f7bc52c8cff7d36ae2d952ba4`
+  - `context-0-041-representative-unflagged.wav` — SHA-256 `391edd072bf20010657f9c13757d9220c4909ce86b444c923475e91f4ab8ad89`
+  - `context-0-042-representative-unflagged.wav` — SHA-256 `16b6df4412709c481062338dfd2bb00c0e00d9cd229bb265af7b5eb6e54ddb54`
+
+Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
 ### Nakaii (`generative-fm-nakaii`)
 
@@ -141,7 +154,13 @@ Original-gain listening shortlist (in `generative-fm-nakaii-01-cold-listening/`)
 - `context-0-027-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-028-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt through Dell laptop speakers: “No issues heard”. The requested check covered clicks, pops, distortion and unusual abrupt changes in the 4 excerpts below. Their paths are relative to `nakaii-hold/generative-fm-nakaii-01-cold-listening/` and each WAV was independently hash-verified against the archived index on resumption.
+  - `context-0-001-below-threshold-window.wav` — SHA-256 `46c616fc1e91fa5b45f34feef3da4479c413a87d09141d572217f55019f0d408`
+  - `context-0-002-capture-discontinuity.wav` — SHA-256 `94c3d455db148676f1c57e7b6a797396435d248127ef7f4b9df2be50f24a1e86`
+  - `context-0-026-representative-unflagged.wav` — SHA-256 `abb8b973382f97f912c5526dd7f614b2695ffb4eb48558ed21479b46d6ac4812`
+  - `context-0-027-representative-unflagged.wav` — SHA-256 `89f481f2fb44d1e0658cb16e6f2da58b244f3459f530879ce0b4323e4feb64ff`
+
+Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
 ### Soundtrack (`generative-fm-soundtrack`)
 
@@ -178,7 +197,13 @@ Original-gain listening shortlist (in `generative-fm-soundtrack-01-cold-listenin
 - `context-0-034-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-035-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt through Dell laptop speakers: “No issues heard”. The requested check covered clicks, pops, distortion and unusual abrupt changes in the 4 excerpts below. Their paths are relative to `soundtrack-hold/generative-fm-soundtrack-01-cold-listening/` and each WAV was independently hash-verified against the archived index on resumption.
+  - `context-0-004-below-threshold-window-end.wav` — SHA-256 `34aecbd06e69e4904fddb62a49c0ce0fdc9caef3b47b02261fbcd4557d692f52`
+  - `context-0-003-capture-discontinuity.wav` — SHA-256 `80e152b841cc68ca4bb8073836efebb84213bcffe9cb68c8d17b9c79a49cf54b`
+  - `context-0-033-representative-unflagged.wav` — SHA-256 `853580ed51237f79c87d71ea6435f25928cc0a5dd73004abccdcca1c3ef6603b`
+  - `context-0-034-representative-unflagged.wav` — SHA-256 `2e437e0c82a98f7802425e90e3ea7997ea2f9f4f9ade8f52296c4b57a517dd4d`
+
+Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
 ### Spring Again (`generative-fm-spring-again`)
 
@@ -215,7 +240,13 @@ Original-gain listening shortlist (in `generative-fm-spring-again-01-cold-listen
 - `context-0-076-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-077-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt through Dell laptop speakers: “No issues heard”. The requested check covered clicks, pops, distortion and unusual abrupt changes in the 4 excerpts below. Their paths are relative to `spring-again-hold/generative-fm-spring-again-01-cold-listening/` and each WAV was independently hash-verified against the archived index on resumption.
+  - `context-0-003-below-threshold-window-end.wav` — SHA-256 `4bfb818d4bf5c76f0bf40e53ab29887d0bb7922dc7bbce65d30ee756791d6eff`
+  - `context-0-045-capture-discontinuity.wav` — SHA-256 `97a63af9800fbaf5274f271e9f42beff11e69f13130caf45f305b1a4a2df2a01`
+  - `context-0-075-representative-unflagged.wav` — SHA-256 `a45307ac06ad9c37942c25bcb08ef531577bf3204b9043e9cae841f433c7dd6e`
+  - `context-0-076-representative-unflagged.wav` — SHA-256 `c8597567f8b7d4aa25c50ad71c5cfe8f6a1d72d8260f671a11de69cca9efeb9a`
+
+Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
 ### Pulse-code Modulation (`generative-fm-pulse-code-modulation`)
 
@@ -251,21 +282,27 @@ Original-gain listening shortlist (in `generative-fm-pulse-code-modulation-01-co
 - `context-0-033-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-034-representative-unflagged.wav` (representative music, 8.84 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening receipt through Dell laptop speakers: “No issues heard”. The requested check covered clicks, pops, distortion and unusual abrupt changes in the 4 excerpts below. Their paths are relative to `pulse-code-modulation-hold/generative-fm-pulse-code-modulation-01-cold-listening/` and each WAV was independently hash-verified against the archived index on resumption.
+  - `context-0-003-below-threshold-window-end+capture-discontinuity.wav` — SHA-256 `3bb45189821b58aec5f78cd837bbe66c125d50bd6a0232db7bbb96be5e94458b`
+  - `context-0-032-representative-unflagged.wav` — SHA-256 `6c9ff2149d4936d44b441abe21305104cb56e0a1179e1aca164721c34e6f62c5`
+  - `context-0-033-representative-unflagged.wav` — SHA-256 `6ad742edfbe33e0e5d65edf4cddce322cc92af256ca14b38e45f368cd333d52e`
+  - `context-0-034-representative-unflagged.wav` — SHA-256 `24aa437ac29aa2280b98e3e8b274c5b5aa94fcfc7da122f8489db34f104c873c`
+
+Remaining indexed excerpts, quiet/silence and strict frame-continuity disposition, physical and installed acceptance remain open.
 
 ## Remaining acceptance and resume checklist
 
-All six stations have one independently scheduled 1,800-second post-onset browser hold. The capture receipts and original-gain indexed listening excerpts are archived with SHA-256 lossless readback verification. The shared loopback build and APK provenance are immutable. This cohort is paused after sustained recording; #281 remains incomplete.
+All six stations have one independently scheduled 1,800-second post-onset browser hold. The capture receipts and original-gain indexed listening excerpts are archived with SHA-256 lossless readback verification. The shared loopback build and APK provenance are immutable. The six selected web listening receipts are recorded above with exact WAV hashes. The startup and native engineering baseline is now resuming; #281 remains incomplete.
 
 | Station | Pending modern startup/cache/network campaign | Pending Android campaign | Pending listening / physical / continuity items | Baseline disposition candidate |
 | --- | --- | --- | --- | --- |
-| Enough | 20 cold + 20 warm; fresh cached-media; 25/5/1 Mbps separate unprepared and normal constrained screens | Connected cold/replay and verified saved airplane-mode cold/replay | Exact five selected excerpts, remaining indexed events, complete frame and physical/device path | Source-only 0 offline renders, 1.836 s first signal in one observed hold; preserve linear attack, measure repeatability and actual route. |
-| Homage | Same startup/cache/network matrix | Same four Android paths | Exact five excerpts, remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
-| Nakaii | Same startup/cache/network matrix | Same four Android paths | Exact five excerpts, remaining indexed events, coverage and physical paths | Source-only 0 offline renders, 4.455 s threshold and 3.324 s readiness; investigate delivery and expected authored timing. |
-| Soundtrack | Same matrix; use a documented extended readiness timeout and retain misses for heavy preparation; repeat variable outcomes | Same four Android paths, observe renderer failures and consider guarded larger guest if default failure warrants it | Exact five excerpts, remaining indexed events, coverage and physical paths | High-priority 90-minute concurrent test candidate: 130.000 s first signal, 128.777 s activation, 46 offline renders, 744 MB allocated render bytes, 4.445 GB peak sampled RSS. |
-| Spring Again | Same startup/cache/network matrix | Same four Android paths | Exact five excerpts, remaining indexed events, coverage and physical paths | 14.879 s threshold, 13 offline renders, 8.762 s summed render; evaluate prerender fallback and delivery. |
-| Pulse-code Modulation | Same matrix; extended startup/first-signal bounds, explicit host guard, repeat variable outcomes | Same four Android paths, guard fixture memory and record supported comparator if required | Selected opening/coordinate/representative excerpts, remaining indexed events, coverage and physical paths | 50.878 s threshold, 49.544 s activation, 85 offline renders, 514.5 MB allocation, and peak RSS 3.697 GB; high-priority preparation and concurrent-workload candidate. |
+| Enough | 20 cold + 20 warm; fresh cached-media; 25/5/1 Mbps separate unprepared and normal constrained screens | Connected cold/replay and verified saved airplane-mode cold/replay | Five selected web excerpts reviewed; remaining indexed events, complete frame and physical/device path | Source-only 0 offline renders, 1.836 s first signal in one observed hold; preserve linear attack, measure repeatability and actual route. |
+| Homage | Same startup/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
+| Nakaii | Same startup/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Source-only 0 offline renders, 4.455 s threshold and 3.324 s readiness; investigate delivery and expected authored timing. |
+| Soundtrack | Same matrix; use a documented extended readiness timeout and retain misses for heavy preparation; repeat variable outcomes | Same four Android paths, observe renderer failures and consider guarded larger guest if default failure warrants it | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | High-priority 90-minute concurrent test candidate: 130.000 s first signal, 128.777 s activation, 46 offline renders, 744 MB allocated render bytes, 4.445 GB peak sampled RSS. |
+| Spring Again | Same startup/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | 14.879 s threshold, 13 offline renders, 8.762 s summed render; evaluate prerender fallback and delivery. |
+| Pulse-code Modulation | Same matrix; extended startup/first-signal bounds, explicit host guard, repeat variable outcomes | Same four Android paths, guard fixture memory and record supported comparator if required | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | 50.878 s threshold, 49.544 s activation, 85 offline renders, 514.5 MB allocation, and peak RSS 3.697 GB; high-priority preparation and concurrent-workload candidate. |
 
 All remaining browser reference campaigns acquire `/tmp/atmoshaper-music-reference.lock` one station block at a time. Use the same measured profile (25 Mbps/30 ms; 5 Mbps/75 ms; 1 Mbps/150 ms; Chromium, fresh cold/warm Stop/replay and actual media-cached page restart). The prepared local continuation script `/tmp/music-281-web-short.sh` uses the established harness and unique output directories. For the slower stations first-signal wait and startup limits are extended and explicitly retained in the profile; target misses remain misses, failures remain in the attempted-start denominator. Report nearest-rank p50/p95, counts, thresholds, readiness, page/selected media, cache, allocations, CPU and memory plus interpretation backed by actual signal and source timing. Run repeats with fresh receipt directories for unexpected failures and borderline measurements while accounting for the original attempts.
 
-Native work requires `/tmp/atmoshaper-music-native.lock` first then the reference lock, with exact disposable AVD identity and marker, guarded host MemAvailable and actual guest `MemTotal` evidence, immutable APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926` (proof `/tmp/atmoshaper-spec-275-276/output/android/music-performance-build-proof.json`). The local `/tmp/music-281-native.sh` establishes the guarded default procedure. Confirm authorization/headroom with the parent before any fixture launch or explicit 4 GiB comparator. Preserve failed/partial raw PCM, packet coordinate evidence, service session recreation evidence and native cache condition unavailability; verify actual downloaded payload and airplane mode. Do not treat candidate onset as complete measured onset when initial attachment or packet coverage is incomplete. Actual 90-minute concurrent stress must be coordinated in the catalog acceptance plan. Record unobserved physical Android current-source, older Android, iPhone Safari, desktop physical routes, lock/background/call/Bluetooth/headphone/network interruption paths and owner listening as open until verified. The six baseline dispositions remain pending completion of measurements and catalog ranking. No optimization, media write, or acceptance claim has been made.
+Native work requires `/tmp/atmoshaper-music-native.lock` first then the reference lock, with exact disposable AVD identity and marker, guarded host MemAvailable and actual guest `MemTotal` evidence, immutable APK SHA-256 `533c3616f019cb300cd63e3c3bf631320b6b314809694ca12a7f32d48b6c5926` (proof `/tmp/atmoshaper-spec-275-276/output/android/music-performance-build-proof.json`). The local `/tmp/music-281-native.sh` establishes the guarded default procedure. Confirm authorization/headroom with the parent before any fixture launch or explicit 4 GiB comparator. Preserve failed/partial raw PCM, packet coordinate evidence, service session recreation evidence and native cache condition unavailability; verify actual downloaded payload and airplane mode. Do not treat candidate onset as complete measured onset when initial attachment or packet coverage is incomplete. Actual 90-minute concurrent stress must be coordinated in the catalog acceptance plan. Record unobserved physical Android current-source, older Android, iPhone Safari, desktop physical routes, lock/background/call/Bluetooth/headphone/network interruption paths and remaining owner listening as open until verified. The six baseline dispositions remain pending completion of measurements and catalog ranking. No optimization, media write, or acceptance claim has been made.
