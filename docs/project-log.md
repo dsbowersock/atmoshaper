@@ -947,6 +947,19 @@ local orchestration wrapper restarted after the completed reference due to
 a subsequent timeout-option edit while executing; all original attempt
 receipts were preserved and no reference attempt was rerun or omitted.
 
+A Viable System web matrix completed ~12:45 UTC (`630f7780`). Media-cached
+first thresholds 38.155/38.326 s with no selected transfer and 42 repeated
+renders; held25/5/1 Mbps 42.704/64.952/178.917 s, normal5/1
+66.040/178.250 s. All cache/connection trials observed threshold; held25
+and normal5 strict short coverage incomplete. Guarded default native all four
+paths failed before readiness and signal, replay primers blocked; verified
+saved pack 8,644,694 bytes and airplane/Wi-Fi/mobile state. Service BUFFERING
+to ERROR 60.003/60.006/60.004/60.003 s and connected renderer crashes
+5/13 ms after error. No attributed LMKD; sampled default native PCM peaks
+were below digital threshold. Exact fixture restored and stopped ~12:56 UTC.
+Gamma Waves full reference next under fair shared queue, with bounded 4 GiB
+A Viable System comparator afterward.
+
 
 ## 2026-12-20 — Music station performance review
 
