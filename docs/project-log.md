@@ -1456,6 +1456,18 @@ actual candidate PCM (connected cold/replay upper25.772/14.071 s, saved
 Forty full initial station blocks complete, 18 remain. Documentary Films
 next as the final #277 station block.
 
+Documentary Films completed exclusive 20 cold/20 warm reference ~19:02
+UTC, all 40 thresholds observed, 18/19 strict short captures. Cold
+first-signal p50/p95 34.122/34.538 s, warm31.634/31.876 s. Readiness
+p95 34.011/30.712 s; all target misses. Each cold31 decode calls
+allocating148,076,232 bytes and40 offline renders478,157,484 bytes;
+each warm zero decode and39 offline renders478,157,480 bytes. Sampled
+browser aggregate RSS p95 cold5.505 GB, warm8.271 GB (max8.558 GB,
+aggregate includes shared pages). Ten-second host telemetry recorded
+min available7,456,108 KiB with recovery between preparation periods,
+transient sampled memory PSI and no sustained severe pressure. No other
+benchmark active. Cache/connection screens and native in progress.
+
 
 ## 2026-12-20 — Music station performance review
 
