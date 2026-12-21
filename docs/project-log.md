@@ -459,6 +459,15 @@ zero wholly quiet active post-onset windows. Paired 3,200-frame coordinate
 flags retain strict incompleteness. SHA-verified PCM/clip index and shortlist
 are archived. Soundtrack is next, subject to available host headroom.
 
+Western Medicine completed its 20 cold and 20 warm modern reference starts
+~06:54 UTC with all thresholds observed and 17/18 strictly complete short
+captures. Cold first-signal p50/p95 96.918/100.419 s; warm 93.281/96.478 s.
+Every cold trial decoded 61 source buffers and ran 97 offline renders; every
+warm trial hit all 60 source URLs in memory, decoded zero and still rendered
+96 buffers. Exact allocation totals 812,701,916/812,701,912 bytes; median
+summed offline rendering 81.978/82.085 s. All startup observations missed the
+target. Cached-media and network screens continue under the recorded profile.
+
 
 ## 2026-12-20 — Music station performance review
 

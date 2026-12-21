@@ -105,10 +105,11 @@ The observed partial-layer failure hypothesis awaits a bounded repeat.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
-Timbral Oscillations, Transmission, Uun, Agua Ravine, Buttafingers and
+Timbral Oscillations, Transmission, Uun, Western Medicine, Agua Ravine, Buttafingers and
 Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
-sustained campaign, with 97 offline renders and 812,701,916 cumulative allocated
-render bytes. The measured cohort branches contain their individual raw
+sustained campaign. The 20 cold/20 warm reference first-signal p95 values
+were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
+812,701,916/812,701,912 bytes, including warm despite all sample memory hits. The measured cohort branches contain their individual raw
 receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
