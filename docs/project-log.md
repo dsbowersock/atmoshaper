@@ -654,6 +654,34 @@ Current cohort receipts retain the overlap from notification time pending
 completion notification; measurement impact has not been inferred. The
 previous pushed #279 checkpoint passed all CI, Android and review checks.
 
+Impact completed the forty-first scheduled hold ~09:17 UTC (`c8ec1173`).
+First threshold/readiness 3.287/2.063 s, 24 decodes allocating 120,436,776
+bytes, zero offline renders. Wall 1,801.019 s; exact snapshot 639,098,880
+bytes. No clipping, abrupt, browser or probe errors; paired 9,984-frame
+coordinate discrepancies retain strict incompleteness. 177 active wholly
+below-threshold windows across 52 groups, longest exact-zero interval 1.016 s
+near 1,193.584 s post-first-signal. The pinned score schedules a one-second
+wait before the next reverse note; actual quiet classification remains open.
+SHA-verified raw and six selected excerpts archived. Neuroplasticity began
+next under the documented concurrent archive-copy workload. No Refrain
+native observed actual candidate PCM in all four supported conditions
+(6.676–6.730, 3.535–3.581, 2.827–2.885 and 2.690–2.743 s) with verified
+6,018,061-byte pack, late attachment and recreated replay context (`1ed533df`).
+
+Animalia Chordata completed its separate extended failure observation ~09:20
+UTC (`8b8eede2`), the forty-second station with a full scheduled half-hour
+observation. Readiness 16.058 s; Play-to-observation-end 1,816.2425 s,
+1,800.1843 s after readiness. No first signal and therefore no post-onset
+hold. Every one of 17,897 measured windows had exact zero peak and sums.
+Independent decompressed SHA equality to an all-zero byte sequence verified
+the entire 643,829,760-byte final PCM. Zero browser/probe errors; paired
+8,448-frame flags remain strict capture incompleteness. Again 103 actual
+offline renders (727,837,604 bytes, 8.545 s summed), peak sampled browser RSS
+8.115 GB. The earlier 120-second no-signal receipt and source-supported
+whale offset/duration/scheduling hypothesis remain distinct. This is a
+reproduced station-level absence of music, not an accepted sustained
+playback. Three exact zero-output indexed excerpts and raw archive retained.
+
 
 ## 2026-12-20 — Music station performance review
 

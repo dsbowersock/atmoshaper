@@ -90,14 +90,15 @@ open. Substrate, Timbral Oscillations and Western Medicine are candidates for
 observed native failures. #277 and #281 have recorded all their scheduled holds
 and paused with exact remaining serialized matrix and listening checklists.
 #280 continues its remaining comparisons, while #282 and #283 advance their
-independent sustained measurements. Forty stations have individual 30-minute
-scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream, Eno
+independent sustained measurements. Forty-two stations have individual 30-minute scheduled browser observations
+(including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
 Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
 Agua Ravine, Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1,
 Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis,
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
-Soundtrack, Spring Again, Pulse-code Modulation and 420hz Gamma Waves for Big Brain.
+Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
+Animalia Chordata and Impact.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -120,9 +121,10 @@ error detail was unavailable, so missing-key recurrence and causation remain
 open. Animalia Chordata
 entered playing readiness at 15.254 seconds but produced no measured signal
 through the initial 120-second onset observation. All captured PCM was exact
-zero and peak sampled browser RSS was 8.152 GB. A separate 30-minute
-observation and the source-supported whale offset/scheduling hypothesis are
-in progress.
+zero and peak sampled browser RSS was 8.152 GB. The separate 1,800-second
+post-readiness observation also yielded exact-zero PCM, independently verified
+across all 643,829,760 raw bytes. The source-supported whale
+offset/scheduling hypothesis remains open.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
