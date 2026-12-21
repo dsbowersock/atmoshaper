@@ -108,3 +108,43 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Only two active wholly below-threshold windows form one 0.203-second candidate at nonzero peak. Slow fades, staggered guitar entrances, feedback delay and sparse piano recurrences are part of the score. Their relationship to this exact candidate remains unverified. The mid-hold workload transitioned through #282 Beneath Waves and #280 Oxalis native then Pinwheels reference. `host-overlap-note.txt` records those changes and the separately notified maintenance workload, without attributing the flags to any concurrent work.
 
+### Didgeridoobeats (`generative-fm-didgeridoobeats`)
+
+Campaign `didgeridoobeats-hold`, profile start `2026-12-21T09:48:46.238Z`, runner `c8ec1173`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Beneath Waves active extended hold and #280 Pinwheels serialized cache/network screens; admission MemAvailable approximately 15.1m KiB, background Docker archive exports and completed Clock evidence off-host copies notified at 08:58 UTC (end unverified), ordinary resident processes, no native emulator at launch
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 8.277 / 5.919 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.408 / 1811.403 / 2.743 s |
+| Missing / overlapping frame coordinates | 11,776 / 11,776 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 70 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 6 / 0.000 / 0.000 / 5.852 / 0.014 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 100 / 70 / 27 / 923,250 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 263 / 182 / 27 / 14,901,125 / 13,714,302 / 1 |
+| Decode count / decoded allocation bytes / summed time | 71 / 24,208,160 / 0.551 s |
+| Offline render count / render allocation bytes / summed time | 5 / 14,032,732 / 1.873 s |
+| Observed browser CPU / renderer task seconds | 3033.050 / 684.749 s |
+| Peak / retained sampled browser-process RSS bytes | 1,075,548,160 / 935,997,440 |
+| Peak / retained sampled JS heap bytes | 78,428,368 / 70,084,440 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 640,174,080 / 640,174,080 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 640,819,200 bytes. Original SHA-256 `04935616daf6b268fd37c5184cad31db841fdfa3b690be284428e016d44d7967`; decompressed SHA-256 `04935616daf6b268fd37c5184cad31db841fdfa3b690be284428e016d44d7967`. Index covers 78 unnormalized excerpts and candidate events {'below-threshold-window': 83, 'capture-discontinuity': 95}.
+
+Below-threshold window starts by phase: pre-Play 11, opening 80, active post-onset 2, post-Stop 2.
+2 active quiet groups; longest 0.102 s at 1390.019 s after threshold, peak 5.7467128e-05, RMS 2.1494157e-05. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-didgeridoobeats-01-cold-listening/`):
+- `context-0-001-merged-candidates.wav` (opening music, 14.18 s)
+- `context-0-058-below-threshold-window.wav` (longest active quiet passage, 7.02 s)
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-076-representative-unflagged.wav` (representative music, 9.65 s)
+- `context-0-077-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-078-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Didgeridoobeats had two separate active below-threshold windows, each with nonzero PCM in the captured signal. The score's staggered didgeridoo and percussion entrances, randomized note patterns and 75-second drum gain envelopes give a possible musical context. Exact audible disposition remains open. The measured small encoded package still incurred 70 unique sample URL requests and five real offline renders. The post-onset recording shows no observed clipping, large-change, uncaught browser or probe flags. The source ended-buffer bookkeeping concern needs targeted repeated lifecycle and retained-resource evidence; the sampled RSS and JS peak/retained values do not establish a leak. Additional Last Transit and Pinwheels native/Remembering reference overlaps are preserved in `host-overlap-note.txt`.
+
