@@ -543,7 +543,44 @@ Of 104 below-threshold windows, 23 occurred before first signal, 79 occurred in 
 
 The browser recorded 188 page requests (112 media), 14 media cache hits, 16,074,407 total transferred bytes and 14,890,161 media bytes. Selected station audio network rows comprised 32 requests for 13 unique published rendered piano URLs, all rendered group, 14 cache hits and 2,095,830 selected encoded CDP bytes. Fourteen decode calls allocated 67,117,984 bytes with 1,311.7 summed elapsed decode milliseconds. Zero OfflineAudioContext renders were observed. This confirms the current prepared rendered asset path in actual use, with future delivery coordination relevant to repeated selected requests. Sampled peak/retained JS heap was 47,280,184/36,240,484 bytes and peak/retained sampled browser RSS 1,232,592,896/1,212,223,488 bytes. Observed browser CPU was 2,890.82 s, renderer tasks 646.67 s.
 
-The guarded receipt has 638,059,520 available/expected snapshot bytes and zero probe errors. The finalized stream contained 638,632,960 bytes, compressed losslessly and verified at decoded SHA-256 `faaff1e7c18a10a7b67d96e7849f369318538489f67518d22791cc7b519a7926`. The original-gain `hold/generative-fm-trees-01-cold-listening/index.json` indexes 75 coordinate-discontinuity groups, 25 quiet groups and three representative excerpts, in 73 clips overall. Suggested clicks/pops/distortion review covers `context-0-001-below-threshold-window.wav` (7.78 seconds, opening), `context-0-025-below-threshold-window.wav` (8.95 seconds, full longest active quiet group), `context-0-065-capture-discontinuity.wav` (14.03 seconds, maximum gap-window adjacent change) and `context-0-072-representative-unflagged.wav` (12 seconds). On December 21 the owner listened through Dell laptop speakers to the exact four listed excerpts (`001`, `025`, `065`, `072`), with explicit focus on clicks, pops, distortion and unusual abrupt changes, and reported no issues heard. This establishes a favorable audible-artifact disposition for those four samples; quiet/silence interpretation remains open. The full startup distribution, cache/network screens, native connected/saved observations and physical-device acceptance remain pending.
+The guarded receipt has 638,059,520 available/expected snapshot bytes and zero probe errors. The finalized stream contained 638,632,960 bytes, compressed losslessly and verified at decoded SHA-256 `faaff1e7c18a10a7b67d96e7849f369318538489f67518d22791cc7b519a7926`. The original-gain `hold/generative-fm-trees-01-cold-listening/index.json` indexes 75 coordinate-discontinuity groups, 25 quiet groups and three representative excerpts, in 73 clips overall. Suggested clicks/pops/distortion review covers `context-0-001-below-threshold-window.wav` (7.78 seconds, opening), `context-0-025-below-threshold-window.wav` (8.95 seconds, full longest active quiet group), `context-0-065-capture-discontinuity.wav` (14.03 seconds, maximum gap-window adjacent change) and `context-0-072-representative-unflagged.wav` (12 seconds). On December 21 the owner listened through Dell laptop speakers to the exact four listed excerpts (`001`, `025`, `065`, `072`), with explicit focus on clicks, pops, distortion and unusual abrupt changes, and reported no issues heard. This establishes a favorable audible-artifact disposition for those four samples; quiet/silence interpretation remains open. Native connected/saved observations and physical-device acceptance remain pending.
+
+#### Web startup reference and network screens
+
+The modern 25 Mbps/30 ms reference ran December 21 from 05:02–05:13 UTC with guarded clean runner `d841545e`, same source-bound application build and shared-host profile. It measured 20 independent cold starts and 20 warm Stop/Play starts, with five seconds requested after threshold.
+
+| Condition | First-signal p50/p95, ms | Readiness p50/p95, ms | Signal observations / attempts | Complete capture / attempts | Within 2 s / 3 s / 1 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 1548.565 / 1941.325 | 1334.8 / 1736 | 20/20 | 15/20 | 19/20 / 20/20 / 0/20 |
+| Warm | 231.707 / 250.988 | 86.7 / 96.9 | 20/20 | 11/20 | 20/20 / 20/20 / 20/20 |
+
+No first signal was left-censored. All 20 cold starts landed inside three seconds, one exceeded two, and all 20 warm starts were inside one second. The p95 cold value is close to two seconds and warrants a bounded repeat. The 5 cold and 9 warm incomplete captures retain paired 896/896 and 2,304/2,304 missing/overlapping coordinate frames respectively, with no clipped samples or abrupt-change candidates.
+
+The independent five-pair raw `repeat-borderline/` campaign (05:14–05:16 UTC) observed cold p50/p95 1,499.834/1,640.483 ms, readiness p50/p95 1,314.7/1,412.2 ms; warm p50/p95 218.656/232.631 ms, readiness p50/p95 87.1/104.2 ms. All five cold attempts were within two seconds and five warm attempts within one second. Each condition has 4/5 complete captures and 5/5 signal observations, and the original 20-pair reference distribution is preserved separately. Each shared context recording was losslessly compressed with both original-gain condition indexes bound to the same verified raw file. These repeat timings support the original rendered-note playback profile as a retention candidate while retaining the isolated evidence of a cold two-second miss.
+
+| Resource metric (nearest-rank p50) | Cold | Warm |
+| --- | ---: | ---: |
+| Selected preparation total / piece activation, ms | 1301.5 / 1295.0 | 5.6 / 3.8 |
+| Selected unique URLs / runtime memory hits | 13 / 0 | 13 / 13 |
+| Page requests / media requests / cache hits | 185 / 112 / 10 | 1 / 1 / 1 |
+| Page transfer bytes / media bytes | 16,730,788 / 15,548,567 | 0 / 0 |
+| Decode calls / decoded bytes / summed elapsed ms | 14 / 67,117,984 / 1619.2 | 0 / 0 / 0 |
+| Offline render calls | 0 | 0 |
+| Peak / retained sampled JS heap bytes | 21,858,296 / 18,353,760 | 22,591,324 / 19,342,204 |
+| Peak / retained sampled browser RSS bytes | 1,064,456,192 / 1,032,638,464 | 1,042,755,584 / 1,031,716,864 |
+| Observed browser CPU seconds | 30.88 | 10.65 |
+
+All cold reference attempts report 32 selected rendered-piano rows from 13 unique Opus URLs, median ten HTTP cache hits and 2,754,519 selected encoded CDP bytes transferred. Every warm run shows zero selected audio requests, 13 runtime memory hits, zero decode/render calls. The distinct cache campaign's fresh page measured first threshold 618.977 ms and readiness 333.6 ms with full five-second capture, 16 selected rendered request rows from 13 unique URLs, 14 cache hits, zero selected encoded transfer, no runtime buffer hits and 14 decode calls. Its separate ordinary cold prime measured 2,084.994 ms, and warm measured 272.727 ms, keeping that additional borderline observation separate.
+
+| Screen | First signal, ms | Readiness, ms | Selected audio rows / unique URLs / cache hits | Selected encoded CDP bytes | Eight-second capture |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Intentionally held, 25 Mbps / 30 ms | 1955.805 | 1762 | 13 / 13 / 0 | 2,095,699 | Complete |
+| Intentionally held, 5 Mbps / 75 ms | 8783.764 | 8574.9 | 13 / 13 / 0 | 2,095,863 | Incomplete (1.396 contiguous s) |
+| Intentionally held, 1 Mbps / 150 ms | 40415.832 | 40208.7 | 13 / 13 / 0 | 2,095,755 | Incomplete (5.896 contiguous s) |
+| Normal prewarm, 5 Mbps / 75 ms | 8007.253 | 7814.8 | 32 / 13 / 16 | 2,095,744 | Incomplete (0 contiguous s) |
+| Normal prewarm, 1 Mbps / 150 ms | 40652.233 | 40469.6 | 32 / 13 / 16 | 2,095,784 | Complete |
+
+All screens had zero probe errors, 14 decode calls, no OfflineAudioContext render calls and all selected audio rows reached the rendered group. Each held-index case released its one selected index request on actual Play, with index/payload prewarm false. Normal screens recorded index prewarm true, repeated selected request rows and zero prior payload prewarm. The 5 Mbps normal capture indicates zero established contiguous signal coverage under the strict timestamp rule despite a detected onset and 8.170 seconds observed after onset. All constrained 5/1 screens miss startup targets. The measured rendered instrument path and immediate authored progression support retaining the modern web onset behavior, with shared repeated-request/slow-network challenges and full candidate/frame-coordinate/disposition still open.
 
 All nine cohort stations now have completed wall-clock 30-minute hold attempts and retained source-bound raw waveform captures on the desktop Chromium reference profile. Every hold's strict frame-coordinate coverage remains incomplete with paired/mixed anomalies documented above. Scoped audible-artifact listening has been obtained for all nine stations; full detector-candidate, silence and physical playback disposition remains open. The remaining startup and native station measurements are tracked independently.
 
