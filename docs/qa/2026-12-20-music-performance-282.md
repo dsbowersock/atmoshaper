@@ -71,3 +71,37 @@ Original-gain listening shortlist (in `generative-fm-420hz-gamma-waves-for-big-b
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
+### Animalia Chordata (`generative-fm-animalia-chordata`)
+
+Campaign `animalia-chordata-hold`, profile start `2026-12-21T08:45:39.290Z`, runner `e57f62dc`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #280 serialized No Refrain browser reference, #277 closing/archive after bounded Above the Rain diagnostic; ordinary resident processes and prospective #283 extended hold; MemAvailable 16,321,700 KiB immediately before admission, no native emulator at launch.
+
+| 25 Mbps normal cold initial onset observation (scheduled 30-minute hold did not begin) | Observed |
+| --- | --- |
+| Outcome | `no-signal` |
+| First detected signal / readiness | — / 15.254 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 0.000 / 139.276 / 0.000 s |
+| Missing / overlapping frame coordinates | 640 / 640 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 16 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 15.218 / 0.011 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 47 / 16 / 25 / 106,242 / 4 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 204 / 129 / 25 / 14,056,440 / 12,874,213 / 1 |
+| Decode count / decoded allocation bytes / summed time | 17 / 3,746,928 / 0.086 s |
+| Offline render count / render allocation bytes / summed time | 103 / 727,837,604 / 7.365 s |
+| Observed browser CPU / renderer task seconds | 246.650 / 58.930 s |
+| Peak / retained sampled browser-process RSS bytes | 8,152,002,560 / 853,790,720 |
+| Peak / retained sampled JS heap bytes | 30,842,908 / 25,157,908 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 50,319,360 / 50,319,360 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 50,355,200 bytes. Original SHA-256 `1f439dcd797cd6d532209a521222ef537e48b9772f347ad6e79ec279ba91e943`; decompressed SHA-256 `1f439dcd797cd6d532209a521222ef537e48b9772f347ad6e79ec279ba91e943`. Index covers 6 unnormalized excerpts and candidate events {'below-threshold-window': 1342, 'capture-discontinuity': 5}.
+
+All 1,371 measured windows were exactly zero (maximum peak and sum of squares both zero). The Play-to-observation-end interval was 136.050 s, including 120.796 s following observed readiness. There was no post-onset interval. The first-signal deadline ended this attempt, so it does not satisfy the scheduled half-hour hold. Paired flags still prevent strict frame coverage. The candidate is output loss, independent of the timestamp discrepancy.
+
+Original-gain zero-output evidence (no audible music present; not a quality listening pass) (in `generative-fm-animalia-chordata-01-cold-listening/`):
+- `context-0-002-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+
+The original-gain clips are exact silence evidence, and musical artifact listening is unavailable for this attempt. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The fetched Opus first whale asset `whales-underwater-one-shots.opus.ogg` is 5,062 encoded bytes and matches a unique actual decode row of 195,952 allocated Float32 bytes, two channels. At the measured 44,100 Hz, that duration is approximately 0.555 s. All 16 actual non-control whale decodes are 170,720–294,016 bytes (about 0.484–0.833 s); the 8-byte probe control is distinct. The 103 observed OfflineAudioContext render operations include generated reverb impulses and are not 103 independent source sounds. The installed array fallback uses original source duration plus an optional additional length (default zero); both Animalia passes omit this option. The generator selects `Math.round(rng() * 0.5)` and calls `source.start('+1', 3, buf.duration / playbackRate - 3)`. The source offset (three seconds) exceeds the observed first sample's duration; the authored recurrence subtracts 15–30 seconds from the slow-motion duration. These source facts support a timing/asset compatibility hypothesis for the observed exact silence, with causal instrumentation or controlled correction still required. A separate extended onset observation will preserve this first failed attempt and test the station for at least 1,800 seconds after readiness, with a full half-hour after any detected onset. No runtime or media change is authorized before the catalog baseline/ranking.
+
