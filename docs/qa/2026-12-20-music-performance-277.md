@@ -474,3 +474,57 @@ zero actual offline rendering, sustained wall duration observed, strict
 continuous capture and human listening still open. Complete the reference,
 cache, network and native matrices before determining retention. Preserve
 low-pitched drone modulation.
+
+### Drones II (`generative-fm-drones-2`)
+
+The December 21 25 Mbps cold hold (`drones-2-hold/`) used clean runner
+`18d172ba` and the common browser build. Prelaunch host MemAvailable
+16,520,672 KiB with #281 Pulse-code Modulation hold in progress and #279
+fixture stopped before launch. #282's gamma-wave hold began at
+08:14:08.661 UTC during this session; other serialized reference work also
+occupied the shared host. First candidate threshold 2.435 seconds,
+playing readiness 1.283 seconds and activation 1.244 seconds after Play.
+The 1.152-second post-readiness interval corresponds plausibly to the
+source-buffer +1-second entry. This hold is within three seconds and misses
+the two-second cold goal. The 20/20 distributions remain necessary.
+
+The Opus path requested 11 source URLs in one batch, zero decoded-memory
+hits and no sample-payload prewarm. CDP recorded 28 selected asset rows,
+11 distinct URLs, 11 cache hits, 1,976,200 selected transferred bytes and six
+rows without a completion receipt. Page totals were 188 requests, 110 media,
+11 media cache hits, 15,976,927 total and 14,791,527 media transfer bytes,
+with one unfinished request. 12 decodes allocated 46,109,912 decoded bytes
+(1,970,309 encoded bytes, 1,013.6 ms summed decode), zero actual offline
+render operations. Peak/retained sampled RSS 1,091,170,304/844,746,752
+bytes, sampled heap peak/retained 45,715,636/21,495,060 bytes. Observed
+browser CPU 3,003.56 s and renderer task time 668.082 s over the campaign.
+Source-only preparation is lighter in this single hold than the cohort's
+multi-instrument fallback routes.
+
+The scheduled post-onset hold lasted 1,800.128 seconds. Total observed
+signal windows covered 1,804.495 seconds, strict first contiguous post-onset
+350.884 seconds, paired missing/overlap counts 896 frames each. Peak
+0.063297 with zero clipping/large-change candidates, browser or probe
+errors. All 27 below-threshold windows were pre-Play (3), opening (22)
+or after Stop (2); no active post-onset quiet windows. Largest paired
+candidate at context frame 15,817,600 has 128 missing and 128 overlapping
+frames, adjacent sample delta 0.002209. Strict outcome is `capture-incomplete`;
+no unexplained artifact acceptance claimed. Expected and available raw
+snapshot matched at 638,417,920 bytes. The full 639,098,880-byte stereo
+Float32 final file is losslessly preserved as 587,872,432 compressed bytes,
+matching original/decompressed SHA-256
+`6752eb5187816813d663e83d2df7861fa6696eb3dd2afb7ec298d35c6fc930aa`.
+11 original-gain clips index seven coordinate events/groups, opening quiet
+and representative unflagged music.
+
+Listening candidates under `generative-fm-drones-2-01-cold-listening/`:
+
+- `context-0-001-below-threshold-window.wav` (8.335 s, opening)
+- `context-0-002-capture-discontinuity.wav` (6.102 s, largest paired coordinate candidate)
+- `context-0-009-representative-unflagged.wav`, `context-0-010-representative-unflagged.wav`,
+  and `context-0-011-representative-unflagged.wav` (12 seconds each)
+
+Disposition is a measured light source-buffer preparation path, scheduled
+wall duration observed with incomplete strict frame evidence, human
+listening and full reference/cache/network/native matrices pending. Retain
+its intended layered low-frequency/reversed drones and modulation.
