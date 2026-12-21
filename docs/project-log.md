@@ -177,6 +177,26 @@ bytes and guard receipt. Repeat reproduction, root cause and listener review
 remain open. Preserve the original data; do not change the station until the
 full baseline and frozen priority assignment. Other cohorts continue.
 
+Pinwheels raw readback confirmed all 56,873,600 frames in the prolonged active
+tail had zero peak and RMS. Source inspection of pinned `piece-pinwheels` 5.2.0
+and `shuffle-array` 1.0.1 found a hypothesis: the module-scoped octave array is
+shuffled in place and popped when successor chains are spawned. Depletion can
+produce an invalid note. The captured NaN-buffer error is untimestamped and the
+causal connection remains to be controlled in a separate repeat. The `203933e2`
+cohort checkpoint preserves source references, audio excerpts and the raw zero
+tail without changing generator code.
+
+Uun scheduled hold closed ~03:08 UTC, the twentieth station hold. The source
+piano path selected 23 sample URLs with 24 decode operations and zero offline
+render observations; first signal 3.615 s/readiness 2.500 s. Exact guarded
+638,991,360-byte snapshot, zero probe errors and zero clipping/large-change
+flags; paired 9,216-frame coordinate anomalies keep strict coverage incomplete.
+The owner shortlist remains pending. Expand/Collapse observed 20/20 digital
+starts in both conditions, cold p95 13.950 s and warm p95 12.069 s, and zero
+target hits in either condition. Fourteen scoped historical listener sets were
+reviewed through Dell laptop speakers without reported audible defects; further
+station-specific and physical/device evidence remains open.
+
 
 ## 2026-12-20 — Music station performance review
 
