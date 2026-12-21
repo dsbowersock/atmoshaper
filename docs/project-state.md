@@ -66,17 +66,20 @@ CodeRabbit rate-limited the final correction request against `a854cbf9` at
 resize QA failed on `30713e3a`; failed-lane retry is running.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Eight stations have individual
+results. #278, #279 and #280 are in progress. Nine stations have individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Sevenths, Splash, Agua Ravine, and Buttafingers. Paired render-frame discontinuities
+Sevenths, Splash, Agua Ravine, Buttafingers and Expand/Collapse. Paired render-frame discontinuities
 remain open even where listening excerpts have no reported audible problems.
 The owner reported no audible problems in the selected Drone, Agua Ravine and
 Sevenths clips. Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, Sevenths, Agua Ravine, Splash and Substrate. The first three cohort branches
 contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB API 36 emulator reproduced guest low-memory renderer kills
-in connected and downloaded playback and during replay priming. A larger-memory
-fixture comparison remains pending. No shared or station optimization has begun.
+in connected and downloaded playback and during replay priming. A separately guarded
+4 GiB emulator comparison produced connected, verified saved cold and saved
+replay output without renderer kills; candidate first-output timing still took
+roughly 28–33 seconds and the PCM completeness limits remain. The 2 GiB device
+profile and immutable build are preserved. No shared or station optimization has begun.
 Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)

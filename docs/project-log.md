@@ -1,5 +1,27 @@
 # AtmoShaper Project Log
 
+## 2026-12-21 — Continued music station baseline
+
+Expand/Collapse completed its scheduled browser hold (first detected signal
+15.576 s, readiness 14.467 s, 70 offline render operations). Its guarded recorder
+wrote exact PCM bytes with zero errors and kept paired frame discontinuities
+open. Sevenths and aisatsana have real connected and verified downloaded Android
+PCM observations on the dedicated 2 GiB synthetic fixture, with late stream
+coverage and packet discontinuity limitations and recreated service on replay.
+Aisatsana's owner reviewed four named browser excerpts and reported no audible
+issues. The owner provided this scoped evidence on its cohort branch
+`400f67df`. The remaining cohort measurements and listening continue.
+
+Agua Ravine on an ephemeral 4 GiB guest (`MemTotal` 4,013,808 KiB) completed
+connected, saved cold and saved replay playback without the 2 GiB renderer kills.
+Candidate first PCM brackets were 29.875–29.918, 33.030–33.071 and
+27.798–27.843 seconds; observed readiness 28.839, 26.161 and 26.151 seconds.
+Peak WebView PSS sampled up to 3,015,570 KiB. These starts remain target misses
+and incomplete signal coverage; replay recreated its service. The installed APK
+and verified pack were retained, and the synthetic AVD's persistent 2 GiB config
+matched its original hash after shutdown. The cohort preserves both measured
+profiles and open quality dispositions. No optimization occurred.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
