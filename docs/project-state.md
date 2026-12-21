@@ -115,7 +115,24 @@ low-memory kills and three candidate outputs on a 4 GiB guest, with low-level
 signal, incomplete coverage and a connected renderer crash after Stop. These
 are priority evidence for later ranking. Strict continuity, quiet-region
 classification, physical-device acceptance and native listening remain open.
-#281, #282, #283 and #284 have completed their scheduled holds and retain
+The #282 nature and field textures engineering baseline is integrated at
+`942a2e05` for all seven stations. The
+[cohort report](qa/2026-12-20-music-performance-282.md) records 336 base web
+attempts (250 strictly complete short captures, 38 incomplete captures with
+threshold observations and 48 no-signal failures), 40 strict exclusive
+comparators, seven full-duration observations and Animalia Chordata's separate
+120-second failed onset observation. All 28 default native journeys were
+attempted (23 candidate outputs and zero complete PCM startup captures).
+Two Animalia larger-guest paths failed and one same-profile Lullaby connected
+warm retry produced candidate output after the original replay failed.
+The owner reviewed 25 exact browser excerpts across six audible stations and
+reported no audible artifact concerns. Animalia had no music to assess.
+Animalia's reproducible output failure and memory pressure, Lullaby's repeated
+high-cost preparation and Meditation's periodic exact-zero windows feed the
+later catalog ranking. All strict sustained capture, quiet-interval
+classification, native listening and current-source physical acceptance gates
+remain open.
+#281, #283 and #284 have completed their scheduled holds and retain
 remaining serialized station matrices. #285 remains blocked until the
 remaining cohorts complete their baseline evidence dispositions. All 58 stations
 have individual 30-minute scheduled browser observations
@@ -133,9 +150,9 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Forty-two complete initial reference/native
-station matrix blocks are recorded so far. Sixteen station matrix blocks
-remain in cohorts #281, #282, #283 and #284. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. Forty-three complete initial reference/native
+station matrix blocks are recorded so far. Fifteen station matrix blocks
+remain in cohorts #281, #283 and #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
@@ -177,7 +194,8 @@ Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav, Documentary Films and Animalia Chordata. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav, Documentary Films, Animalia Chordata and
+Lullaby. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating

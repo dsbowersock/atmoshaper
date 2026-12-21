@@ -1561,6 +1561,41 @@ retain actual high preparation cost. Remaining cache/connection and
 default native profiles in progress as final #282 station.
 
 
+Lullaby's full web matrix closed at 21:15 UTC (48 candidate onsets, 46 strict
+short captures). Default native fresh and both verified saved conditions
+produced candidate station PCM; the initial connected replay failed before
+readiness despite a successful primer. No captured explicit active isolated
+renderer low-memory kill was established for that failure. The same default
+profile's bounded connected warm retry subsequently observed candidate onset
+37.241–37.325 s and 8.711 s post-onset PCM, with recreated WebView and incomplete
+initial/packet coverage. Both 9,500,004-byte saved paths verified airplane
+mode with Wi-Fi and mobile data disabled. The fixture stopped with persistent configuration SHA unchanged
+at 21:27:09 UTC. The original failure and distinct retry remain preserved.
+
+Independent #282 engineering-baseline integration completed at `942a2e05`.
+The [seven-station report](qa/2026-12-20-music-performance-282.md) records 336
+base web attempts (250 strict short captures, 38 incomplete threshold
+observations, 48 no-signal failures), 40 separate strict web comparison attempts,
+28 default native paths (23 candidate outputs, zero strict starts), three
+bounded additional native paths (one candidate output) and eight sustained
+observations. Animalia's initial and full-duration recordings retained exact
+zero PCM and separate failed native paths; five native renderer low-memory
+kills were directly attributed, while the larger saved-path closure cause
+remains unresolved. The final independent evidence receipt covers all 56
+metadata files and 530 indexed original-gain clip hashes, with SHA-256
+`d58c573abb3a05d4d1b35c1b200427d8563f70fc39bef38e354c0088ebe1c7ae`.
+The merge reviewer rechecked the recorded receipt totals, all 25 owner-selected
+clip hashes across six audible stations, original hold receipts, sampled
+short-start and native receipts, stored raw/decompression hash chains, the
+small Animalia compressed sources, representative format metadata, and
+paired-workload overlap records during the #281/#283 light pair. These checks
+used brief receipt and excerpt reads around 21:31–21:34 UTC during concurrent
+measurements and did not repeat the large NAS audio readback. Strict capture, native listening,
+quiet/continuity classification, physical acceptance and demanding workload
+verification remain open. Forty-three station matrix blocks are complete and
+15 remain across #281, #283 and #284. #285 remains blocked; optimization has
+not begun.
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
