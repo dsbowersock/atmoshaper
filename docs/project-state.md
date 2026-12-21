@@ -107,7 +107,7 @@ completed all seven scheduled observations and will join the serialized matrix
 queue, #283 paused with all six holds
 and exact remaining matrices, and #284 began its six independent holds.
 #285 remains blocked until the remaining cohorts have completed their
-baseline disposition. Fifty-four stations have individual 30-minute scheduled
+baseline disposition. Fifty-five stations have individual 30-minute scheduled
 browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
@@ -117,7 +117,7 @@ Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, Apoapsi
 Bhairav, Documentary Films, Drones, Drones II, Enough, Homage, Nakaii,
 Soundtrack, Spring Again, Pulse-code Modulation, 420hz Gamma Waves for Big Brain,
 Animalia Chordata, Beneath Waves, Last Transit, Lullaby, Meditation, Zed, Impact, Neuroplasticity and
-Didgeridoobeats, Eyes Closed, Awash, Moment, Otherness and Skyline.
+Didgeridoobeats, Eyes Closed, Awash, Moment, Otherness, Skyline and Ritual.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
