@@ -230,5 +230,60 @@ Original-gain listening shortlist (in `generative-fm-awash-01-cold-listening/`):
 
 Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
-The 10.393-second activation included 23 real offline render allocations totaling 100,845,404 bytes despite only 11 selected sample URLs. The guitar and ocean-buffer reverb, slow attack and fade timing are established score behavior. This is a measured preparation cost candidate for the catalog ranking; warm reuse still needs the serialized reference trial. Every below-threshold window start was outside the active post-onset interval, while continuity remains unresolved due to paired coordinate flags. The actual Last Transit/Lullaby to Meditation and Return to Form/Agua Ravine fixture overlap is preserved in the measurement note, with no inferred effect.
+The 10.393-second activation included 23 real offline render allocations totaling 100,845,404 bytes despite only 11 selected sample URLs. The guitar and ocean-buffer reverb, slow attack and fade timing are established score behavior. This is a measured preparation cost candidate for the catalog ranking; warm reuse still needs the serialized reference trial. Every below-threshold window start was outside the active post-onset interval, while continuity remains unresolved due to paired coordinate flags. The actual Lullaby to Meditation and Return to Form/Agua Ravine fixture overlap is preserved in the measurement note, with no inferred effect.
 
+### Moment (`generative-fm-moment`)
+
+Campaign `moment-hold`, profile start `2026-12-21T11:22:23.957Z`, runner `0df6eda3`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #282 Meditation active extended hold; #280 Agua Ravine default warm-only fixture stopped and locks released at11:21:26 UTC, larger native fixture admission deferred until Moment signal and resources stabilize; MemAvailable approximately 16.2m KiB, storage maintenance ended09:31:24 heavy I/O and09:33:15 final checks, ordinary resident processes, no native emulator at launch
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 12.988 / 12.764 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.428 / 1815.263 / 10.129 s |
+| Missing / overlapping frame coordinates | 19,584 / 19,584 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 23 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 12.726 / 0.001 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 52 / 23 / 20 / 5,712,560 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 212 / 134 / 20 / 19,654,960 / 18,468,689 / 1 |
+| Decode count / decoded allocation bytes / summed time | 24 / 149,231,096 / 2.104 s |
+| Offline render count / render allocation bytes / summed time | 82 / 249,842,684 / 7.780 s |
+| Observed browser CPU / renderer task seconds | 2913.490 / 644.950 s |
+| Peak / retained sampled browser-process RSS bytes | 3,236,618,240 / 1,316,741,120 |
+| Peak / retained sampled JS heap bytes | 49,431,500 / 30,061,048 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 642,252,800 / 642,252,800 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 642,826,240 bytes. Original SHA-256 `8bb6121a2d93e22b18fb466e8900b9672e57d652771671789ba9746bf8b76b0d`; decompressed SHA-256 `8bb6121a2d93e22b18fb466e8900b9672e57d652771671789ba9746bf8b76b0d`. Index covers 98 unnormalized excerpts and candidate events {'below-threshold-window': 128, 'capture-discontinuity': 148}.
+
+Below-threshold window starts by phase: pre-Play 2, opening 127, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-moment-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end.wav` (opening music, 6.00 s)
+- `context-0-025-capture-discontinuity.wav` (largest coordinate candidate, 9.15 s)
+- `context-0-096-representative-unflagged.wav` (representative music, 7.62 s)
+- `context-0-097-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-098-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+Moment's 12.726-second activation included 82 real offline render allocations totaling 249,842,684 bytes and cumulative offline render time 7.780 seconds. The measured signal appeared 0.224 seconds after readiness. The old #276 Moment excerpt (owner “sounds good” for the short opening) does not accept this separately captured extended current-build run, nor its coordinate candidates. All wholly below-threshold window starts were outside active post-onset playback. Its prepared group absence and the pinned fallback source for the two distinct hum keys warrant source-equivalent comparison and later ranking; prepare/cached/warm performance still requires the serialized startup trials. `host-overlap-note.txt` records the source-bound native fixture admissions after Moment output stabilized and the other extended hold. No optimization has begun.
+
+## Remaining engineering baseline and acceptance evidence
+
+All six stations have individual source/delivery inventory and 30-minute wall holds after first detected output. Final archive readback independently checked all 48 public metadata SHA receipts, six station/source/build proofs, six exact guarded snapshot counts, all six original/decompressed PCM SHA-256 chains (3,862,727,680 raw bytes; 3,524,022,149 compressed bytes), all 355 original-gain clip hashes and six closed-directory symlink destinations. The actual wall-hold sum is 10,803.949 seconds. `final-hold-audit/readback.json` preserves the exact per-station validation. The paired frame-coordinate flags prevent strict continuous capture acceptance. The original PCM and per-candidate/listening files remain available for comparison. Human listening is scoped to exact clips and route, pending for this cohort's current-build sustained recordings. Earlier #276 Moment listening and S22 preview observations do not attest to these recordings or the current APK. Physical device, route, screen-lock/background, interruption and cross-station acceptance remain open. Do not optimize until the full-catalog #285 gate.
+
+| Station | Actual-output hold | 20 cold / 20 warm reference | Media-cached and 25/5/1 Mbps network screens | Installed native connected cold/replay + verified saved cold/replay | Remaining candidate disposition |
+| --- | --- | --- | --- | --- | --- | --- |
+| Awash | Captured; strict incomplete | Pending | Pending | Pending | 23 actual fallback renders, preparation and full listening comparison; no wholly quiet active windows |
+| Didgeridoobeats | Captured; strict incomplete | Pending | Pending | Pending | 70 selected URLs, five actual renders, two nonzero quiet windows; source ended-buffer bookkeeping/lifecycle investigation |
+| Eyes Closed | Captured; strict incomplete | Pending | Pending | Pending | 52.465s first threshold after 5.399s readiness; stochastic source offset beyond decoded buffer risk and delayed piano entries, full variation/repeat and quiet disposition |
+| Impact | Captured; strict incomplete | Pending | Pending | Pending | 52 active below-threshold groups, longest exactly zero 1.016s; reverse-piano authored timing plausible, actual listening and causal disposition pending |
+| Moment | Captured; strict incomplete | Pending | Pending | Pending | Prepared group absence, 82 actual renders, 12.988s first threshold and duplicate hum fallback source; exact listening, warm preparation comparison; earlier calibration separate |
+| Neuroplasticity | Captured; strict incomplete | Pending | Pending | Pending | 0.203s active nonzero quiet group, staggered fades/decay as source context; classify actual interval |
+
+Each pending reference station requires all 20 independent cold and 20 same-context warm attempts with actual first digital signal and readiness (including target misses, unavailable/failed attempts and incomplete captures), media cache replay, deliberately unprepared index holding at 25/5/1 Mbps, normal 5/1 Mbps comparison, source-bound phase timings and CPU/peak/retained JS and aggregate process memory/network/decode/render metrics. Bounded repeats for unexpected variability should preserve the first receipt and exact changed workload. Use the current corrected proof-bound harness. Reference and native campaigns share `flock /tmp/atmoshaper-music-reference.lock`; native also obtains `/tmp/atmoshaper-music-native.lock` first and exercises only the exact guarded synthetic fixture. Coordinate host memory/station preparation before launch; all four native paths need actual output or failure evidence, connected 25 Mbps/40 ms, verified downloaded pack size and airplane-mode/Wi-Fi/data status. Retain any renderer/watchdog/LMKD events and the fixture config/guest memory proof. Fixture use cannot certify physical device output. The temporary helper scripts `/tmp/music-283-web-short.sh`, `/tmp/music-283-native.sh`, `/tmp/music-283-hold-report.py`, `/tmp/music-283-hold-section.py`, `/tmp/music-283-verify-holds.py` are available for resumption, unrun for serial/native trials. All commands must retain distinct output paths and actual attempt receipts.
+
+Demanding candidates for later ranking include measured fallback work in Awash/Moment and the unusually slow threshold in Eyes Closed (startup miss sustained even after readiness). Impact's short exact-zero active spans and source timing need classification. No station has yet been accepted, no ranking has been frozen and no optimization, media publication or production changes have begun.
