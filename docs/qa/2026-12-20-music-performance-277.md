@@ -772,3 +772,56 @@ A separately bounded 4 GiB ephemeral comparator was authorized to assess
 changed guest headroom after the next cohort's station block, retaining the
 same immutable APK, watchdog, actual default failures and persistent fixture
 config restoration. This is a comparison of profiles, with the cause unresolved.
+
+#### A Viable System — bounded 4 GiB synthetic comparator
+
+After #282's station block, the approved 13:25–13:32 UTC comparison ran
+three native conditions using an ephemeral `-memory 4096` launch override.
+Guest MemTotal was 4,013,824 KiB, with the original app APK, watchdog and
+fixture identity unchanged. Host preflight exceeded the admission threshold,
+and the exact fixture was stopped by 13:32:37 UTC. The persistent config
+digest matched before and after launch, with its original `hw.ramSize = 2G`
+readback. The overlapping #284 hold and subsequent heavy start coordination
+were recorded. This bounded comparison tests whether the larger guest profile
+restores the failed default paths.
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, transient -memory 4096 override, MemTotal:        4013824 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 0 / 0 | — | —–— | — | 76519 / 142628 / — | — / 495115 / — | — |
+| downloaded-cold | 1 / 0 / 0 | — | —–— | — | 140250 / 140872 / — | 101563 / 497566 / — | 8644694 |
+| downloaded-warm | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | 8644694 |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 68 / —, — / 68 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / —, 0 / 108 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 5, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+
+The larger profile still failed to observe readiness or first PCM signal in
+all three requested conditions. Saved cold and saved replay primer verified
+the same 8,644,694-byte pack and airplane/Wi-Fi/mobile indicators 1/0/0.
+Actual MediaSession transition and PCM receipts follow.
+
+| Attempt | First BUFFERING UTC | ERROR UTC | Interval (s) | Observed PCM frame count / peak | App peak PSS / WebView peak PSS (KiB) |
+| --- | --- | --- | ---: | --- | --- |
+| Connected cold | 13:25:58.662 | 13:26:58.665 | 60.003 | 1,581,987 / 0.000061035 | 142,628 / 495,115 |
+| Verified saved cold | 13:29:09.201 | 13:30:09.203 | 60.002 | 1,585,815 / 0.000061035 | 140,872 / 497,566 |
+| Verified saved replay primer | 13:31:00.441 | 13:32:00.446 | 60.005 | 1,585,739 / 0.000061035 | 139,449 / 498,632 |
+
+All three have observed 60-second ERROR timing consistent with the unchanged
+service watchdog. Connected cold Chromium logged renderer PID 3613 crash at
+13:26:58.677, after its ERROR. No explicit attributed LMKD renderer kill
+was captured. All three have zero browser-probe peak and PCM below signal
+threshold. Three partial PCM WAVs and their indexed clips were retained.
+Higher guest memory did not restore the measured paths, including the saved
+pack. This reinforces the reproducible native stall/watchdog disposition
+while leaving the underlying rendering/delivery cause open. A Viable System now
+has its complete attempted engineering web/default-native matrix plus bounded
+profile comparison; current-source physical and complete audio-quality evidence
+remain open. The measured repeated 220 MB browser render allocation and severe
+cold/warm startup misses support high preparation priority in #285.
