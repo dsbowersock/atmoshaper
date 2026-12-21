@@ -71,9 +71,9 @@ work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Twenty-one stations have individual
+results. #278, #279 and #280 are in progress. Twenty-two stations have individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Eno Machine, Lemniscate, Observable Streams, Peace, Sevenths, Splash, Substrate,
+Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1 and Pinwheels. Paired render-frame discontinuities
 remain open even where listening excerpts have no reported audible problems. A
@@ -81,10 +81,11 @@ December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
-The owner reported no audible problems in selected excerpts for nineteen
-station holds, including Lemniscate, Observable Streams, Peace, Oxalis 1 and
-Transmission, listening through Dell laptop speakers. Pinwheels and Uun listening
-are pending. Pinwheels produced ~21m30s of exact zero output at the end of its
+The owner reported no audible clicks, pops or other artifact concerns in
+selected excerpts for twenty-one station holds, including Pinwheels and Uun,
+listening through Dell laptop speakers. The owner clarified the subjective
+feedback was focused on audible artifacts, with silence disposition still open.
+Trees listening is pending. Pinwheels produced ~21m30s of exact zero output at the end of its
 first scheduled hold and a browser `No available buffers for note: NaN` error.
 The exact-build repeat reproduced ~21m18s of exact zero output and the same
 error. The source-level hypothesis remains open until the cause is controlled. Source-bound 20 cold/20 warm distributions recorded so far are
