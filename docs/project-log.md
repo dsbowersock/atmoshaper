@@ -436,6 +436,21 @@ zero wholly quiet active post-onset windows. Paired 5,120-frame coordinate
 flags retain strict capture incompleteness. SHA-verified audio and five
 indexed excerpts remain retained for scoped listening. Nakaii is next.
 
+The independently integrated #278 checkpoint `6598853c` was pushed to draft
+PR #300, with the entire hosted CI, Android and review coverage passing.
+Western Medicine reference midpoint had all ten cold and ten warm signal
+observations, with p95 100.137/97.009 s. Every cold run decoded 61 buffers
+(228,432,232 bytes) and rendered 97 buffers; warm zero decodes/60 source
+memory hits still rendered 96 buffers. Approximate median summed offline
+render durations 81.838/82.127 s, peak sampled RSS up to 3.90 GB.
+Apoapsis closed ~06:28 UTC (`e9d7ce8d`), the thirty-first scheduled station
+hold. Signal/readiness 30.919/29.612 s, 35 decode calls (166,546,680 bytes)
+and 26 offline renders (131,846,300 bytes; 19.356 s summed render duration).
+Wall hold 1,800.321 s, exact PCM snapshot 648,524,800 bytes. Zero clipping,
+abrupt, browser or probe errors and zero active post-onset quiet windows;
+paired 9,088-frame coordinate flags retain strict incomplete capture. The
+SHA-verified archived audio and five-excerpt shortlist await owner listening.
+
 
 ## 2026-12-20 — Music station performance review
 
