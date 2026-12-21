@@ -300,3 +300,45 @@ The 209 active below-threshold groups span 168.838 s in aggregate. Each group in
 
 Concurrent work includes #280 Return native admission 11:07:25.770, after confirmed Meditation signal, and shutdown config receipt 11:17:28.322; #283 Awash to Moment transition around 11:22; #280 Agua Ravine and then Remembering guarded 4GiB comparisons active at the 11:25 and 11:29 checkpoints. Exact profiles, host memory observations and source details are in workload-notes.md. No performance effect isolated.
 
+### Zed (`generative-fm-zed`)
+
+Campaign `zed-hold`, profile start `2026-12-21T11:38:31.206Z`, runner `8a22f995`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #283 Moment sustained actual output stable; #280 Remembering 4GiB fixture stopped and locks released11:37:41 as confirmed by agent; next Return to Form 4GiB deferred until Zed actual onset stabilized; maintenance completed before launch; MemAvailable 16068528 KiB
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 5.079 / 4.536 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.505 / 1808.863 / 42.339 s |
+| Missing / overlapping frame coordinates | 3,328 / 3,328 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 19 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 2 / 0.000 / 0.000 / 4.477 / 0.019 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 44 / 19 / 21 / 7,478,028 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 204 / 126 / 21 / 21,431,544 / 20,246,703 / 1 |
+| Decode count / decoded allocation bytes / summed time | 20 / 225,692,312 / 3.482 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 3032.290 / 666.307 s |
+| Peak / retained sampled browser-process RSS bytes | 1,330,556,928 / 1,324,843,008 |
+| Peak / retained sampled JS heap bytes | 46,590,692 / 23,978,180 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,313,920 / 639,313,920 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 640,030,720 bytes. Original SHA-256 `8b292b23344084684785e1d6a05fc26440756e18084b1b04bcef63beb3351811`; decompressed SHA-256 `8b292b23344084684785e1d6a05fc26440756e18084b1b04bcef63beb3351811`. Index covers 34 unnormalized excerpts and candidate events {'below-threshold-window': 115, 'capture-discontinuity': 27}.
+
+Below-threshold window starts by phase: pre-Play 16, opening 49, active post-onset 65, post-Stop 2.
+8 active quiet groups; longest 2.235 s at 664.358 s after threshold, peak 8.5477848e-05, RMS 1.0486851e-05. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-zed-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 11.06 s)
+- `context-0-013-below-threshold-window.wav` (longest active quiet passage, 8.23 s)
+- `context-0-003-capture-discontinuity.wav` (largest coordinate candidate, 6.10 s)
+- `context-0-032-representative-unflagged.wav` (representative music, 10.26 s)
+- `context-0-033-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-034-representative-unflagged.wav` (representative music, 10.77 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The eight wholly below-threshold active interval groups totaled 6.603 s. No active analysis window was exact zero and all eight groups contained nonzero PCM (minimum group peak 7.2191629e-05). The authored lowpass pad/noise and LFO envelopes make these low-level candidates plausible musical dynamics; audible disposition remains pending. The actual published rendered names `zed__pad` and `zed__noise` avoided all observed offline renders in this hold, with decode and transfer cost still present.
+
+The workload note records Return to Form 4GiB fixture admission 11:39:20.393 and config-after 11:49:16.957, plus A Viable System shared reference resumption at 11:55. Output stabilized before native admission and remained nonzero at sampled checkpoints; overlap effects were not isolated.
+
