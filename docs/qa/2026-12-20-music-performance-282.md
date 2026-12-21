@@ -220,3 +220,41 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 Concurrent #280 activity transitioned to the Remembering reference by 10:06 UTC, when active raw playback remained nonzero and host MemAvailable was 14,690,140 KiB. Exact transition/impact not isolated. Root subsequently confirmed the background storage maintenance had completed before this hold (heavy I/O ended 09:31:24 UTC, final lightweight checks ended 09:33:15 UTC). The original profile records the earlier unknown stop time and remains unchanged.
 
+### Lullaby (`generative-fm-lullaby`)
+
+Campaign `lullaby-hold`, profile start `2026-12-21T10:34:47.493Z`, runner `5742c210`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #283 Eyes Closed sustained hold stabilized; #280 Remembering guarded native confirmed stopped and locks released before admission, prospective Return to Form serialized browser reference; maintenance ended before launch; MemAvailable 16148416 KiB
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 41.616 / 40.514 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.010 / 1843.403 / 140.387 s |
+| Missing / overlapping frame coordinates | 2,560 / 2,560 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 32 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 3 / 0.000 / 0.000 / 40.443 / 0.043 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 62 / 32 / 25 / 9,521,347 / 6 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 222 / 144 / 25 / 23,474,888 / 22,290,045 / 1 |
+| Decode count / decoded allocation bytes / summed time | 33 / 321,184,544 / 4.736 s |
+| Offline render count / render allocation bytes / summed time | 28 / 296,067,260 / 30.848 s |
+| Observed browser CPU / renderer task seconds | 3266.900 / 717.405 s |
+| Peak / retained sampled browser-process RSS bytes | 2,316,132,352 / 1,636,937,728 |
+| Peak / retained sampled JS heap bytes | 51,562,312 / 38,079,092 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 652,216,320 / 652,216,320 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 652,825,600 bytes. Original SHA-256 `bcaf090677132d48859826e0c2f33f922235c2a2c4133d36780a89f6b07058f3`; decompressed SHA-256 `bcaf090677132d48859826e0c2f33f922235c2a2c4133d36780a89f6b07058f3`. Index covers 23 unnormalized excerpts and candidate events {'below-threshold-window': 410, 'capture-discontinuity': 21}.
+
+Below-threshold window starts by phase: pre-Play 2, opening 409, active post-onset 0, post-Stop 2.
+No entirely below-threshold windows began during the measured active post-onset interval. The threshold criterion does not certify individual physical output continuity.
+
+Original-gain listening shortlist (in `generative-fm-lullaby-01-cold-listening/`):
+- `context-0-003-below-threshold-window-end+capture-discontinuity.wav` (opening music, 11.89 s)
+- `context-0-021-representative-unflagged.wav` (representative music, 12.00 s)
+- `context-0-022-representative-unflagged.wav` (representative music, 4.06 s)
+- `context-0-023-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The workload note records #280 Return to Form reference activity by 10:41 UTC and #283 Awash preparation from about 10:51:30 UTC, with nonzero output confirmed after that preparation. No impact isolated.
+
