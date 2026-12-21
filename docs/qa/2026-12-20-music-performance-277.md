@@ -1012,3 +1012,95 @@ across two actual attempts and the saved replay primer also failed. Above the
 Rain's attempted engineering baseline is now complete with these explicit
 failure dispositions, pending current-source physical and musical-quality
 evidence plus later causal trace and correction after the catalog ranking.
+
+### Drones — guarded paired light reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 20 / 20 | 3.1 / 3.345 | 2.005 / 2.219 | 0 / 1 / 0 | 0 |
+| 25 Mbps warm | 20 / 20 / 20 | 1.162 / 1.169 | 0.081 / 0.101 | 20 / 20 / 0 | 0 |
+| 25 Mbps cached | 2 / 2 / 2 | 1.529 / 1.592 | 0.403 / 0.462 | 2 / 2 / 0 | 0 |
+| 25 Mbps cache-prime cold | 2 / 2 / 2 | 3.063 / 3.121 | 1.945 / 2.002 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 2 / 1 / 2 | 1.159 / 1.159 | 0.08 / 0.084 | 2 / 2 / 0 | 0 |
+| 25 Mbps held index | 1 / 1 / 1 | 2.751 / 2.751 | 1.621 / 1.621 | 0 / 1 / 0 | 0 |
+| 5 Mbps held index | 1 / 1 / 1 | 12.561 / 12.561 | 11.467 / 11.467 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 1 / 1 | 59.266 / 59.266 | 58.154 / 58.154 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 1 / 1 | 12.8 / 12.8 | 11.675 / 11.675 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 1 / 1 | 58.856 / 58.856 | 57.74 / 57.74 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 203 / 128 / 17 | 15.803 | 21 / 77.329 / 1793.6 | 0 / — / — | 34.12 | 1017 / 980.34 | 21.423 / 19.112 | 0 / 1917 / 34.9 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 13.51 | 991.223 / 982.098 | 22.683 / 20.714 | 0 / 2.9 / 19.6 |
+| 25 Mbps cached | 172 / 97 / 96 | 0 | 21 / 77.329 / 1942.7 | 0 / — / — | 29.99 | 1241.035 / 1172.738 | 21.79 / 18.119 | 0 / 338.1 / 33.9 |
+| 25 Mbps cache-prime cold | 203 / 128 / 19 | 15.7 | 21 / 77.329 / 1918.9 | 0 / — / — | 32.89 | 1017.703 / 965.281 | 21.24 / 16.394 | 0 / 1879.1 / 34.7 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 12.55 | 991.305 / 965.863 | 22.377 / 19.392 | 0 / 2.6 / 18.5 |
+| 25 Mbps held index | 177 / 102 / 0 | 15.58 | 21 / 77.329 / 1550.2 | 0 / — / — | 30.22 | 948.059 / 908.602 | 23.126 / 19.623 | 85.3 / 1471.3 / 38.2 |
+| 5 Mbps held index | 164 / 89 / 0 | 12.823 | 21 / 77.329 / 2194.8 | 0 / — / — | 46.72 | 921.91 / 921.91 | 21.83 / 18.953 | 90.4 / 11282.2 / 37.1 |
+| 1 Mbps held index | 132 / 58 / 0 | 7.369 | 21 / 77.329 / 1415.3 | 0 / — / — | 119.02 | 899.406 / 886.566 | 21.062 / 14.716 | 170.6 / 57924.9 / 30.9 |
+| 5 Mbps normal | 203 / 128 / 23 | 14.942 | 21 / 77.329 / 1652.6 | 0 / — / — | 54.83 | 983.332 / 983.332 | 20.077 / 17.326 | 0 / 11622.6 / 30.3 |
+| 1 Mbps normal | 160 / 85 / 23 | 7.37 | 21 / 77.329 / 1558.7 | 0 / — / — | 132.96 | 891.656 / 891.656 | 19.153 / 13.794 | 0 / 57684.5 / 32 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`drones-reference`). Formats {'opus': 20}; outcomes {'completed': 20}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 46 / 20 / 17 / 3755575 across 20 network receipts. Capture missing / overlapping 1664/1664, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`drones-reference`). Formats {'opus': 20}; outcomes {'completed': 20}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 20 / 20; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 640/640, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`drones-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 15 / 12 / 15 / 0 across 2 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`drones-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 46 / 20 / 19 / 3647637 across 2 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`drones-cache`). Formats {'opus': 2}; outcomes {'capture-incomplete': 1, 'completed': 1}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 20 / 20; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 2 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`drones-unprepared-25`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 20 / 20 / 0 / 3522046 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`drones-unprepared-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 20 / 20 / 0 / 3522021 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`drones-unprepared-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 20 / 20 / 0 / 3522005 across 1 network receipts. Capture missing / overlapping 1280/0, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`drones-normal-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 46 / 20 / 23 / 3522215 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`drones-normal-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 20 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 46 / 20 / 23 / 3521795 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+
+The 20 cold and 20 warm reference distributions above are from the explicitly
+approved paired light web pilot `20261221T151105Z` with #282 Last Transit.
+Neither station had concurrent third browser or emulator work. #284's final
+sustained browser and subsequent full checksum/readback finished before both
+participants acquired the shared reference lock. Both independently passed the
+live 14 GiB paired memory gate as recorded in
+`drones-shared-pilot-20261221T151105Z/`: Drones 15,612,124 KiB at
+15:11:17.472 UTC and Last Transit 15,649,896 KiB at 15:11:17.342 UTC.
+The paired wrapper is restricted to these two station identities and all other
+ordinary reference and native campaigns retain exclusive locking.
+
+Drones reference wall time was 503.898 seconds, with 503.414 seconds of
+counterpart overlap, including 484.701 seconds of Last Transit reference and
+18.713 seconds of Last Transit cached work. Actual shared work overlap was
+81.201 of 81.929 s for Drones cache, 15.003 of 15.003 s for held 25 Mbps,
+25.983 of 26.043 s for held 5 Mbps, and 61.865 of 80.286 s for held 1 Mbps.
+Last Transit finished at 15:22:46.553 UTC; Drones' normal 5 and 1 Mbps
+campaigns were run after that peer exited, as captured in the actual kickoff
+profiles and overlap events. Drones completed at 15:25:00.193 UTC, with both
+wrappers exit 0 and exclusive lock availability confirmed. Host telemetry
+had 83 Drones and 69 Last Transit 10-second samples. Drones sampled minimum
+/ maximum MemAvailable 13,736,372 / 16,675,192 KiB and aggregate CPU busy
+p50 / max 21.713 / 26.495%, while its peer recorded 13,805,616 / 16,219,172
+KiB and 22.612 / 26.882%. SwapFree reached zero in sampled host state. These
+aggregate host counters include ordinary resident workloads and do not assign
+all CPU to these browsers. Exact admission, per-campaign events, individual
+resource receipts and cross-analysis are retained rather than assigning an
+uncontrolled condition to the isolated reference. Shared headroom remained
+sufficient for the actual two light campaigns and their observed outcomes.
+
+All 40 requested Drones modern reference holds captured observed threshold
+and strictly completed. Cold p95 3.345 seconds and warm p95 1.169 seconds
+miss the respective targets; 1/20 cold reached within three seconds and none
+of the warm onsets reached within one second. Warm readiness p95 was 100.5 ms,
+consistent with ready output followed by the authored +1-second drone entry.
+The actual cold preparation used 21 decodes (81,085,000 decoded allocation
+bytes) and no offline renders. Warm used every one of 20 selected decoded
+memory hits, zero new decode/render, and zero selected transfer. The two
+fresh media-cached starts observed first signal 1.529/1.592 seconds with
+zero selected transfer and renewed decode. Both held and normal connection
+screens produced signal, with 25/5/1 held 2.751/12.561/59.266 s and normal
+5/1 12.800/58.856 s. Because cold and warm onsets are close to the approved
+target thresholds and the main distribution used paired workload, a separate
+ordinary exclusive five-pair raw comparator is approved after #282's
+exclusive Last Transit repeat and native block. Preserve both profiles and
+avoid treating their separate denominators as a single homogeneous sample.
