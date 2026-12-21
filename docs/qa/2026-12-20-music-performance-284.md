@@ -63,7 +63,7 @@ Original-gain listening shortlist (in `generative-fm-otherness-01-cold-listening
 - `context-0-035-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-036-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening was pending at capture time. See the subsequent shortlist receipts. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
 The measured onset follows readiness by 1.610 seconds, consistent with the authored +1.5-second note entry; source timing is relevant to first-signal classification. The 30-minute hold showed no entirely below-threshold active windows, despite the randomized note intervals. The separate #282 Zed hold ended during this campaign near 12:08 UTC. Its admission overlap remains recorded in the immutable profile. Further audible event classification and strict continuity remain open.
 
@@ -101,7 +101,7 @@ Original-gain listening shortlist (in `generative-fm-skyline-01-cold-listening/`
 - `context-0-141-representative-unflagged.wav` (representative music, 9.65 s)
 - `context-0-142-representative-unflagged.wav` (representative music, 11.38 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening was pending at capture time. See the subsequent shortlist receipts. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
 Startup measured 19 offline renders despite the package selecting only three ordinary percussion recordings and three violin-note keys for preparation. All 78 published Opus URLs were requested, so source selection alone does not bound transferred or decoded work. The first threshold follows readiness by 0.856 seconds. There were no wholly below-threshold active windows or browser/probe errors. High paired coordinate counts remain incomplete capture evidence. The largest coordinate event lies in the opening clip, `context-0-003-below-threshold-window-end+capture-discontinuity.wav`, before the first signal. The separate active candidate `context-0-004-capture-discontinuity.wav` (6.10 s) is also selected for listening. The pinned percussion source tracking concern requires explicit repeated lifecycle/resource testing. #277 A Viable System's native fixture ran during the latter part of this hold and stopped at 12:56:46 UTC; #282 Gamma serialized reference began around 12:57 UTC. These overlap timings are separate from the immutable admission profile.
 
@@ -140,7 +140,7 @@ Original-gain listening shortlist (in `generative-fm-ritual-01-cold-listening/`)
 - `context-0-102-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-103-representative-unflagged.wav` (representative music, 9.14 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening was pending at capture time. See the subsequent shortlist receipts. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
 Actual measured preparation included 49 offline renders and 15.990 summed render seconds with sampled peak browser RSS 3.479 GB. First detected signal follows readiness by about 1.252 seconds. No active window was wholly below threshold. The unoptimized score's percussion ownership concern remains for repeat switching and Stop/disposal testing. #282 Gamma native ran during the hold from approximately 13:20 until its verified 13:25:09 UTC fixture release. #277 A Viable System transient 4 GiB fixture launched immediately afterward and continued through the end of the Ritual hold. Host memory was reduced under that overlapping workload; launch of the next heavy station will wait until fixture release and a renewed guard. The original profile and measurements remain unchanged.
 
@@ -180,7 +180,7 @@ Original-gain listening shortlist (in `generative-fm-stratospheric-01-cold-liste
 - `context-0-061-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-062-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening was pending at capture time. See the subsequent shortlist receipts. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
 Preparation measured 67 offline renders totaling 580,967,652 allocated bytes, 30.231 cumulative render seconds and sampled peak browser-process RSS 6.077 GB. This warrants a demanding-station candidate for the later ranking, with memory caution on constrained devices. The six below-threshold active groups all had zero peak and RMS; their file-order durations were 6.095, 2.946, 1.016, 1.016, 1.016 and 0.406 seconds. The longest is at 1,513.735 seconds after first detected signal. The score's randomized 30–90-second recurrence and varying playback probabilities are compatible with sparse intentional spacing, but exact interval disposition requires source timing and listening. The retained capture is strictly incomplete. #277 Above the Rain serialized reference began after Stratospheric's startup stabilized at approximately 13:34:38 UTC (host memory recovered to 14,226,960 KiB); the overlap is recorded separately from launch profile.
 
@@ -219,7 +219,7 @@ Original-gain listening shortlist (in `generative-fm-townsend-01-cold-listening/
 - `context-0-077-representative-unflagged.wav` (representative music, 10.77 s)
 - `context-0-078-representative-unflagged.wav` (representative music, 9.04 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening was pending at capture time. See the subsequent shortlist receipts. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
 Preparation measured 39 offline render allocations totaling 324,749,404 bytes and 27.031 seconds summed render duration. The 36.696-second first threshold follows readiness by 1.372 seconds. All measured active windows included some above-threshold signal, with zero browser/probe errors; strict frame-coordinate coverage remains incomplete. The measured preparation cost supports inclusion among later ranking candidates while preserving the characteristic flute and guitar timing. #277 Above the Rain guarded native fixture launched around14:23 UTC and fully stopped14:29:59. #282 Beneath Waves web reference then began, with first pair stabilized by14:31:07. These workload transitions overlap the final part of the sustained hold and supplement the original profile.
 
@@ -258,7 +258,7 @@ Original-gain listening shortlist (in `generative-fm-stream-of-consciousness-01-
 - `context-0-046-representative-unflagged.wav` (representative music, 12.00 s)
 - `context-0-047-representative-unflagged.wav` (representative music, 12.00 s)
 
-Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+Owner listening was pending at capture time. See the subsequent shortlist receipts. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
 
 The actual first-signal latency of 62.439 seconds is a measured cold target miss, mostly during preparation (61.255 seconds activation). Observed 130 offline renders total 771,978,508 allocated bytes and 48.320 summed seconds; sampled peak browser-process RSS 5.465 GB. This supports later demanding-station prioritization. All measured active windows included some above-threshold signal. The pinned score's first brush-stir entry has a source-level duration concern: its index array entry zero is `snare-brush-stir-beach-rocks-percussion-one-shots-textures-1.opus.ogg`, with encoded length 10,601 bytes, matching two actual decode events of 283,184 bytes each, two Float32 channels (35,398 frames, about 0.803 seconds at 44.1 kHz, actual decode rate unavailable). These source lengths are consistent with observed equal-sized render allocations; the generic fallback defaults extra render length to zero and renders `buffer.duration + additionalRenderLength`. The score passes `stirBuffer.duration - 5` at start and subtracts 10–15 seconds for recurrence. The actual scheduled stir voice, Tone duration handling, and resulting behavior remain untraced. The full hold produced above-threshold activity without browser/probe errors, but that outcome cannot establish the stir voice's individual behavior or continuity. #282 Beneath Waves native fixture overlapped 14:46:19.979–14:50:25.443 UTC (admission and post-config receipt), after this station established actual music. Final browser closure was verified by15:08:58 UTC.
 
@@ -270,12 +270,12 @@ The following per-station matrix remains pending at this checkpoint. A normal 20
 
 | Station | 30-minute observations | Reference/cached/connection | Android connected cold/replay and verified saved cold/replay | Owner shortlist and artifact disposition |
 | --- | --- | --- | --- | --- |
-| Otherness | Captured, strict incomplete | Measured, paired reference | Four observed candidates; strict incomplete | Pending |
-| Ritual | Captured, strict incomplete | Pending | Pending | Pending |
-| Skyline | Captured, strict incomplete | Pending | Pending | Pending |
-| Stratospheric | Captured, strict incomplete | Pending | Pending | Pending, six zero-output quiet passages require classification |
-| Stream of Consciousness | Captured, strict incomplete | Pending | Pending | Pending |
-| Townsend | Captured, strict incomplete | Pending | Pending | Pending |
+| Otherness | Captured, strict incomplete | Measured, paired reference | Four observed candidates; strict incomplete | Owner shortlist favorable |
+| Ritual | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
+| Skyline | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
+| Stratospheric | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable, six zero-output quiet passages require classification |
+| Stream of Consciousness | Captured, strict incomplete | Pending | Pending | Cymbal timbre/fidelity concern open |
+| Townsend | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
 
 Current-source physical hardware/browser, listening, device interruption and lifecycle acceptance, exhaustive audio candidate classification and selected demanding 90-minute concurrent use tests remain open. Parent coordinates the serialized reference/native lock queue and acceptance. The owner asked to continue measuring until available for listening later. All preparation and source risks recorded here are current-output observations or specific source hypotheses for #285 ranking and eventual verified corrections; application/runtime optimizations and media mutations have not started.
 
@@ -355,3 +355,58 @@ The four supported default-guest routes produced candidate PCM over 8.686 second
 All six original-gain native PCM WAVs, including warm primers, were archived alongside compressed copies and clip indexes. Raw WAV originals are retained in the verified NAS directory as well. Optional native-artifact listening excerpt from the verified airplane-mode cold attempt is `otherness-native-downloaded-cold/attempt-1-listening/context-0-002-representative-unflagged.wav`. Listening should remain scoped to the actual captured signal and reported output route; physical-device acceptance is open.
 
 Independent Otherness checkpoint readback verified all seven archived web campaign source/build identities, 40/40 reference threshold candidates (35 strict captures), eight additional cache/screen threshold observations (six strict captures), four native conditions and verified saved package/connectivity, all six retained PCM WAV/compressed/decompressed SHA chains and twelve native indexed clips. The exact fixture config receipts match. This station has an engineering baseline disposition with its remaining listening, strict continuity and physical acceptance items explicit. Parent directed a temporary pause to rotate the shared serial measurement queue. All five other station matrices remain pending per the checklist above, with their sustained observations already archived.
+
+## Owner listening receipts — sustained browser shortlist
+
+The owner reviewed these 24 original-gain excerpts on the Dell Laptop 25 built-in speakers and responded “No issues heard” for each listed station or pair, scoped to clicks, pops, distortion and unusual abrupt changes. The four per-station paths below resolve under the exact station evidence directory `<station>-hold/generative-fm-<station>-01-cold-listening/`. The following SHA-256 values were independently checked against both the archived WAV and its listening index on resumption.
+
+| Station / archive clip | Raw file frame interval | SHA-256 |
+| --- | --- | --- |
+| otherness / `context-0-001-below-threshold-window.wav` | 117697–566860 | `edbcb1b239754d0650ff1d4612251642ff27a1ad4d8405d68fbf4d01cbebcf0b` |
+| otherness / `context-0-002-capture-discontinuity.wav` | 759220–1028300 | `66726197e57c7185533651aca861b4c56c2e9b4a0dedaa5ec819b741b9a134f1` |
+| otherness / `context-0-034-representative-unflagged.wav` | 3434693–3963893 | `21216a07292e7a831dbbeab95e7bf217e10e3d58295286076991f92303ed70a4` |
+| otherness / `context-0-035-representative-unflagged.wav` | 41852160–42381360 | `3579e8a9cd1cdee28be316324bced210222ed94495b4a0fe3df4bd7cdbbde2e4` |
+| skyline / `context-0-003-below-threshold-window-end+capture-discontinuity.wav` | 884660–1185100 | `5cd561602a1e555bc30425c6dbb9b274542582e10f42999810b8e59baa3cc0a5` |
+| skyline / `context-0-004-capture-discontinuity.wav` | 1332660–1601740 | `a64bf25c232ef1021a59aa86c8bc8f159004857fd1c75eaa9b4c41bd0138e424` |
+| skyline / `context-0-140-representative-unflagged.wav` | 3099600–3628800 | `2b8a75cfc5991d407a897e4a3e09971436307ad14f9aad3d68761678a5c634f9` |
+| skyline / `context-0-141-representative-unflagged.wav` | 40131840–40557440 | `975805c37d32b478919014cf4f0d48e90a82dd7fa0c31d00e1436603f6c825da` |
+| ritual / `context-0-003-below-threshold-window-end+capture-discontinuity.wav` | 1081780–1444940 | `647e3ea846f23a18720f9f47c18feaf373c2ef36cd9723358b83c0b42a5e7c7a` |
+| ritual / `context-0-068-capture-discontinuity.wav` | 53560500–54174540 | `5f02b9c8d8501c3f2930a07de51b44d4503c55408e343a309ff2c303c95a57e3` |
+| ritual / `context-0-101-representative-unflagged.wav` | 3108560–3637760 | `2d780f258f222c35f9ed10b8a797e11c98ce83863defed052a5be51c25c94e17` |
+| ritual / `context-0-102-representative-unflagged.wav` | 40265680–40794880 | `31027df2def5a48b1f44aa253632ef6a6397e552dcceba1743a33c58c3ec1044` |
+| stratospheric / `context-0-003-below-threshold-window-end.wav` | 1870260–2134860 | `52e6de93c264285bf7823e4c6f5586016595d809ef514060a66fe23954a9af98` |
+| stratospheric / `context-0-051-below-threshold-window.wav` | 68626740–69160140 | `cd11edbc79e07c266d8675573c082930e080e4c11fa07026cd43a187f00f783f` |
+| stratospheric / `context-0-004-capture-discontinuity.wav` | 10731700–11000780 | `10e3591a6ccccbf5316c5f4f6546a75dd67e42fdb885e860886dcdccb1ffeb3b` |
+| stratospheric / `context-0-060-representative-unflagged.wav` | 3500571–4029771 | `93351489b2a5f3ffd436bbc1f41219913c84f1960d868f5c3678b5f9d6e48480` |
+| townsend / `context-0-003-below-threshold-window-end+capture-discontinuity.wav` | 1731380–2179660 | `00f9b7a17f2efd7d5f436c1697e929a061e20a5eacea0e07704ddc84510d266d` |
+| townsend / `context-0-007-capture-discontinuity.wav` | 6041140–6310220 | `81ae3e7613e9fa932ceebead50f3e923dcabc029325ade65a03accec862b706b` |
+| townsend / `context-0-076-representative-unflagged.wav` | 3491257–4020457 | `aecde4b66e1cc288917ceec6fc64efc5f7221ac295252a2400165c8a68f6c201` |
+| townsend / `context-0-077-representative-unflagged.wav` | 40042240–40517120 | `8a1e7fa4dd4342f12fc4db1d3f59f24b610ddbb717153e78d9f20449d3436fb6` |
+| stream-of-consciousness / `context-0-003-below-threshold-window-end+capture-discontinuity.wav` | 2672180–3098060 | `71ad562b97f4f26d9cc5af8846b61f3e7f7cfc4ee17d188e9894867dbd208562` |
+| stream-of-consciousness / `context-0-041-capture-discontinuity.wav` | 74607540–74876620 | `31ce40cb94992334271125e7d08e7c8e1184caaeac51d9a2f58b3151ffec6bb3` |
+| stream-of-consciousness / `context-0-045-representative-unflagged.wav` | 3502824–4032024 | `297af71ea5a4b3bd86829e4940e97f8329d2b475482572d36febcd699066cd45` |
+| stream-of-consciousness / `context-0-046-representative-unflagged.wav` | 41246800–41776000 | `9fc8a235618cf6efd5edbc459f4bfa60796daf215d972bfd9747ad661d4ed530` |
+
+The owner subsequently clarified the Stream of Consciousness listening result, referring primarily to boundary clip 041 and representative clip 045: “Mostly boundary and representative have lots of cymbal crashes and I'm not sure if that's how it's supposed to sound. We can review that later, but I wanted to note it will on my mind”. Five stations therefore have favorable scoped listening receipts. Stream of Consciousness remains open for musical fidelity review, with the initial artifact response and subsequent concern both retained. The six measured quiet zero-output groups in Stratospheric remain a separate duration/source question. The owner did not certify each automated flag, uninterrupted 30-minute delivery or native/device sound.
+
+### Stream of Consciousness — percussion timbre investigation
+
+The pinned `@generative-music/piece-stream-of-consciousness` 5.2.0 score schedules `randomRide()` on all eight beats in `playMeasure()`. Tempo stays in the programmed 60–100 BPM range (beat interval approximately 0.60–1.00 s), with small timing variation. The ride voice randomly selects from `ride-brush-p` and varies its playback rate between 0.95 and 1.05; snare hits, synth kick, piano and reverse-piano voices also contribute to the mix. The score names a brushed ride role. The current adaptation delivers a different recorded instrument timbre to that score.
+
+All 25 ordered entries in the pinned station's delivered `ride-brush-p` group are named `ride-brush-p-cymbal-crash-{1…25}` in Opus, with equivalent sample identities in the other three index formats. Both `snare-brush-stir` and `snare-brush-hit-p` have 28 corresponding beach-rock percussion texture entries. The mapping is deliberate in `lib/atmosphere/generative-fm-sample-coverage.js` (`Signature Sounds cymbal crash ride-brush replacement`, `Signature Sounds beach-rock brush-stir replacement`, `Signature Sounds beach-rock brush-hit replacement`) and `lib/atmosphere/generative-fm-first-batch-samples.js` (cymbal crash and beach-rock file selection). The sustained run actually requested the Opus group entries, as recorded by the network and decode receipts. The published mappings retained the package-facing sample groups and the authored score's event cadence.
+
+The historical 2026-06-19 remaining-generator rollout in legacy repository `dsbowersock/massagelab`, commit `4a126b4c796336ce1ea48dce8ac4fb69f8c1b589` and [PR #83](https://github.com/dsbowersock/massagelab/pull/83), introduced this replacement. `docs/wiki/atmosphere-audio.md` records verification of the available local libraries, the previously uncovered percussion and brush groups, and acceptance of the Signature Sounds site-wide CC0 evidence for the corresponding packs. The legacy PR describes coverage, targeted checks and hosted asset availability/CORS/range checks. No station-specific listening comparison is documented in that PR. The package's code license does not establish raw sample redistribution rights. The examined evidence does not establish whether the package's original brushed ride recordings have compatible hosted-media redistribution rights.
+
+A small read-only waveform diagnostic used the four original-gain float32 WAV excerpts the owner actually reviewed (`stream-cymbal-diagnostic/analysis.json`, reproducibility script beside it, both archived with manifest verification). The two specifically questioned excerpts have these measured characteristics:
+
+| Excerpt | Raw frame-order seconds relative to first threshold | Maximum absolute PCM sample / clipped samples | Strongest derivative-attack correlation lag in 0.60–1.00 s / coefficient |
+| --- | --- | --- | --- |
+| Boundary 041 | 1624.437–1630.538 | 0.064073 / 0 | 0.91 s / 0.203 |
+| Representative 045 | 12.085–24.085 | 0.067665 / 0 | 0.79 s / 0.220 |
+| Representative 046 (also listened) | 867.957–879.957 | 0.060708 / 0 | 0.85 s / 0.211 |
+
+The diagnostic uses 10 ms bins and the frame-to-frame first-difference RMS rise over the preceding 50 ms as a high-frequency attack proxy. The largest correlation within the authored beat range is modest in each excerpt. Boundary 041 includes prominent attack rises at 0.54, 1.45, 3.27 and 5.12 s (intervals 0.91, 1.82, 1.85 s, approximately one or two programmed beats). Representative 045 includes rises at 2.44, 3.26, 4.05, 4.88, 6.48, 8.12, 9.73 and 10.53 s (differences 0.82, 0.79, 0.83, 1.60, 1.64, 1.61, 0.80 s). These repeated attacks are consistent with the score's cadence, but the mixed signal is not an isolated percussion stem and the method cannot identify individual buffer triggers. The relative timestamps describe captured frame order with the first threshold as origin, with strict output continuity still incomplete.
+
+Boundary 041's specific coordinate candidate occurs at 3.000–3.102 seconds into the excerpt. The corresponding signal window has 256 reported missing and 256 overlapping frames, peak 0.014367 and maximum adjacent sample delta 0.001169, with no clipped samples. Several prominent attacks occur away from that reported coordinate event. Representative 045 has no source-group candidate flags and also elicited the cymbal concern. The full run had zero clipping and zero abrupt-change flags. These observations support a real current adaptation/timbre issue for follow-up rather than assuming the owner's concern arose from the boundary candidate. They cannot exclude other delivery defects or prove that every particular sound is an intended musical event.
+
+Preserve this concern in #285 ranking and the later musical-fidelity review. Verification should compare the pinned score using source-appropriate licensed brush/soft ride and suitable stir/hit recordings against the currently delivered crash/texture family, with isolated percussion attribution and owner listening of matched musical sections. Any proposed alternative needs source-specific redistribution evidence and the required human review. Playback scheduling, current assets and publication have not changed during this baseline.
