@@ -562,6 +562,20 @@ Rain recurrence diagnostic. #280 resumed its six outstanding serialized web
 matrices and seven outstanding native baselines after the independently
 integrated #279 engineering disposition.
 
+Pulse-code Modulation completed the thirty-eighth scheduled hold ~08:11 UTC
+(`6c93ce71`). First threshold/readiness 50.878/49.583 s, activation 49.544 s;
+85 offline renders allocating 514,544,196 bytes (39.634 s summed) and 44
+decode calls allocating 207,623,472 bytes. Peak sampled browser RSS
+3,696,717,824 bytes. Wall 1,800.947 s, exact snapshot 655,907,840 bytes.
+Zero clipping, abrupt, browser or probe errors and zero wholly below-threshold
+active post-onset windows. Paired 4,224-frame coordinate flags retain strict
+incompleteness. The source utility coalesces concurrent same-key preparation,
+so the measured 85 renders are retained independently of source-only estimates.
+All six #281 scheduled holds and 252 indexed clip hashes are archived and
+verified. Its clean branch paused with explicit remaining web/native
+matrices and listener/physical/capture gates. #282 began its independent
+sustained measurements; no optimization has begun.
+
 
 ## 2026-12-20 — Music station performance review
 
