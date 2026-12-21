@@ -923,6 +923,20 @@ station observations. A Viable System started its first reference pairs
 with measured cold/warm threshold 41.918/40.732 s and repeated 42/40 offline
 renders despite warm all 51 source-memory hits and no new decodes.
 
+Otherness closed the fifty-third scheduled station hold ~12:27 UTC
+(`9e733a93`). Threshold/readiness 4.227/2.617 s, nine decodes allocating
+150,142,984 bytes, no offline renders. Wall 1,800.985 s, exact PCM snapshot
+639,457,280 bytes. No clipping, abrupt, browser or probe errors and zero
+wholly quiet active windows. Paired 4,480-frame flags retain strict incomplete
+capture. The 1.610 s readiness-to-threshold interval is consistent with the
+authored delayed note entry, causal timing remains scoped. SHA-verified audio
+and five selected excerpts archived. Skyline next; #284 verified all 48
+public index/manifest receipts with matching cross-format identities.
+#282 clean full-hold checkpoint `ee8ee305` has eight archived campaigns
+(six threshold-positive half-hours and Animalia initial plus full no-signal
+repeat), 331 original gain clip hashes and source/build/raw snapshot receipt
+verification. Gamma Waves enters serialized matrix queue after #277.
+
 
 ## 2026-12-20 — Music station performance review
 
