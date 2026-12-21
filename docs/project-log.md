@@ -970,6 +970,15 @@ browser or probe errors and zero wholly quiet active windows. Paired
 raw and five selected excerpts archived. Ritual next, after Gamma first
 reference pair stabilized and default native fixture was released.
 
+420hz Gamma Waves for Big Brain completed 20 cold/20 warm reference
+starts ~13:07 UTC. Every threshold and strictly complete short capture
+observed. Cold p50/p95 7.585/14.971 s, warm 1.288/8.786 s; readiness p95
+6.482 s/92.6 ms. No cold≤3 s or warm≤1 s observations, 16 warm ≤3 s.
+Four warm and three cold cases had roughly 8.6 s readiness-to-actual-output
+delay alongside typical ~1.2 s, despite actual memory reuse. Authored
+wave/chorus timing and local-time score context require causal verification.
+Five-pair bounded repeat to follow connection screens before native.
+
 
 ## 2026-12-20 — Music station performance review
 
