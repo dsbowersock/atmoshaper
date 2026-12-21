@@ -270,7 +270,7 @@ The following per-station matrix remains pending at this checkpoint. A normal 20
 
 | Station | 30-minute observations | Reference/cached/connection | Android connected cold/replay and verified saved cold/replay | Owner shortlist and artifact disposition |
 | --- | --- | --- | --- | --- |
-| Otherness | Captured, strict incomplete | Pending | Pending | Pending |
+| Otherness | Captured, strict incomplete | Measured, paired reference | Four observed candidates; strict incomplete | Pending |
 | Ritual | Captured, strict incomplete | Pending | Pending | Pending |
 | Skyline | Captured, strict incomplete | Pending | Pending | Pending |
 | Stratospheric | Captured, strict incomplete | Pending | Pending | Pending, six zero-output quiet passages require classification |
@@ -327,3 +327,29 @@ Selected sample and capture diagnostics.
 The parent-approved second light paired web measurement used the exact scoped launcher `/tmp/music-277-284-light-pilot.sh` (SHA-256 `909a82f48166c7d62fb21c56b77f8d80f45640f1edc3c92f4dfa51d8a938ee25`) with Drones II under shared reference lock. Both participants passed ≥14 GiB live admission checks (Otherness 16,109,424 KiB, Drones II 16,112,428 KiB). `otherness-shared-pilot-20261221T154430Z/` retains raw events, participant status and 98 contemporaneous 10-second host samples. Sampled available memory range 13,983,968–16,601,676 KiB, swap-free minimum 18,660 KiB, sampled aggregate CPU busy p50/max 20.865%/26.843%. Union-of-wall-clock intersections with peer phases is recorded in `overlap-analysis.json`, preserving raw timestamps. The Otherness reference overlapped 563.358/563.432 seconds, cached 45.334/45.459, unprepared 25 Mbps 17.595/17.595, unprepared 5 Mbps 39.639/39.696, unprepared 1 Mbps 71.906/133.192. Both normal screens followed Drones II wrapper exit at15:57:05.396 UTC and had zero peer overlap. Otherness wrapper completed successfully at16:01:05.747 UTC. These are measured paired/condition-specific workloads, with no isolated-equivalence claim.
 
 All 40 reference starts produced a signal candidate (17 cold and 18 warm strictly complete). Cold first signal ranged 4.235–6.001 seconds and warm 1.651–1.665 seconds. The post-readiness interval was tightly grouped at 1.603–1.639 seconds cold and 1.563–1.584 seconds warm, consistent with the score's +1.5-second initial note delay. Both target distributions missed the prescribed threshold, even where readiness was fast. Parent determined an additional exclusive repeat is unnecessary given the clear target misses and stable post-ready intervals. All 8 sample URLs were reused in warm contexts with no subsequent decode or offline render observations. The cold median decoded bytes was 143.188 MiB, and no actual offline rendering was recorded. Readiness and first music must continue to be compared separately during later shared preparation work.
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531836 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 0 | 5.542 | 7.41–7.484 | 8.693 | 63188 / 137802 / 155299 | — / 298392 / — | — |
+| warm-replay | 1 / 1 / 0 | 2.364 | 4.292–4.351 | 8.689 | 146056 / 147756 / 152356 | — / 297779 / — | — |
+| downloaded-cold | 1 / 1 / 0 | 1.6 | 3.478–3.541 | 8.719 | 147258 / 151389 / 150693 | 94131 / 304517 / 291629 | 5642535 |
+| downloaded-warm | 1 / 1 / 0 | 1.417 | 3.375–3.43 | 8.687 | 150612 / 150940 / 151099 | 307064 / 307366 / 302699 | 5642535 |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 76 / 0, — / 64 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing'], failure —.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 56 / 0, — / 88 / —. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / 0, 0 / 100 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 4, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / 0, 0 / 100 / 0. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+The four supported default-guest routes produced candidate PCM over 8.686 seconds after first threshold each. Their complete startup distributions remain unavailable because initial attachment did not cover the beginning, and three routes had packet timestamp discontinuities. Both replay contexts were recreated. Saved cold/replay verify the same 5,642,535-byte Opus pack, matching the published manifest payload, and connectivity flags `airplane=1`, `wifi=0`, `mobileData=0`. Connected flags were `airplane=0`, `wifi=1`, `mobileData=0`. The filtered guest log shows WebView process deaths after STOPPED events; no active renderer crash or explicit WebView LMKD kill was observed in this scoped stream. Ordered locks released and persistent AVD config hash matched before/after; the after receipt was recorded16:06:35.761 UTC. No larger-memory comparator is warranted for these four successful partial output observations.
+
+All six original-gain native PCM WAVs, including warm primers, were archived alongside compressed copies and clip indexes. Raw WAV originals are retained in the verified NAS directory as well. Optional native-artifact listening excerpt from the verified airplane-mode cold attempt is `otherness-native-downloaded-cold/attempt-1-listening/context-0-002-representative-unflagged.wav`. Listening should remain scoped to the actual captured signal and reported output route; physical-device acceptance is open.
