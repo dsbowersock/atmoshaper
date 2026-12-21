@@ -16,7 +16,7 @@ Each pinned individual generator is version `5.2.0` (collection `5.2.2`). The su
 | [`generative-fm-little-bells`](little-bells.md) | `little-bells__vsco2-glock` / `vsco2-glock` | Rendered glockenspiel | Probabilistic chord notes, a repeated interval and 8-second feedback delay; quiet gaps may be authored. |
 | [`generative-fm-no-refrain`](no-refrain.md) | `no-refrain__vsco2-piano-mf` / `vsco2-piano-mf` | Rendered piano | Prerender 5-second reverb and scheduled multi-part piano phrases. |
 | [`generative-fm-oxalis-1`](oxalis-1.md) | `oxalis-1__vsco2-piano-mf` / `vsco2-piano-mf`, `oxalis-1__vsco2-glock` / `vsco2-glock` | Both source groups | Shared Oxalis generator, fixed five notes, one initial piano attack and per-note random schedules with occasional glock attacks. |
-| `generative-fm-pinwheels` | `vsco2-piano-mf` | Source piano | Direct sampler; accelerating and decelerating note trains with random initial 2–5-second delay and one-second note offset. |
+| [`generative-fm-pinwheels`](pinwheels.md) | `vsco2-piano-mf` | Source piano | Direct sampler; accelerating and decelerating note trains with random initial 2–5-second delay and one-second note offset. |
 | `generative-fm-remembering` | `remembering__vsco2-piano-mf` / `vsco2-piano-mf` | Source piano | Prerenderable piano with randomized repeating phrases and variable note spacing. |
 | `generative-fm-return-to-form` | `return-to-form__vsco2-piano-mf` / `vsco2-piano-mf` | Source piano | Prerenderable piano, repeated timed patterns and feedback delay. |
 
