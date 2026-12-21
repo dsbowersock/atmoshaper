@@ -1595,6 +1595,27 @@ quiet/continuity classification, physical acceptance and demanding workload
 verification remain open. Forty-three station matrix blocks are complete and
 15 remain across #281, #283 and #284. #285 remains blocked; optimization has
 not begun.
+#284 resumed and recorded all exact owner WAV/hash/frame scopes, five
+favorable and the Stream of Consciousness concern. Read-only source and
+delivery trace identified `randomRide()` on each 60–100 BPM beat
+(0.60–1.00 s) choosing the `ride-brush-p` group; all 25 delivered
+recordings under that group are named `ride-brush-p-cymbal-crash-1...25`
+across four formats. Legacy massagelab PR #83/commit4a126b4c and wiki
+record deliberate Signature Sounds CC0 substitution, with no documented
+station-specific comparative listening. Original brushed sample
+redistribution rights remain unverified. Two exact owner-flagged
+clips (041 boundary and045 representative) had zero clipping, peaks
+0.064/0.068 and recurring strong adjacent-derivative attack groups
+~0.91/0.80 s and integer multiples. The 041 coordinate flag at
+3.000–3.102 s reports 256 missing/overlap and much smaller ordinary
+adjacent change. Strong attacks elsewhere and unflagged045 both
+correspond to reported concern. Source/delivery and recorded cadence
+support a plausible timbre-substitution issue; precise voice attribution
+and intended musical fidelity remain open. Archived diagnostic
+`284/stream-cymbal-diagnostic/analysis.json` SHA
+`4a03950172715693d2756c7104a6d95e258c15652b2f0bfe11614c482e490dac`.
+No media or runtime change, owner informed.
+
 
 ## 2026-12-20 — Music station performance review
 

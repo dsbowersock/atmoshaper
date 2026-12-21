@@ -161,8 +161,12 @@ The owner reviewed selected excerpts from all 57 threshold-positive station
 holds through Dell laptop speakers. Fifty-six have no reported audible
 artifact concerns. The owner subsequently noted numerous cymbal-like crashes
 in the Stream of Consciousness boundary and representative excerpts and
-asked to review their intended sound later. That musical/quality
-classification remains open. Animalia Chordata has verified absence of
+asked to review their intended sound later. The pinned score triggers a brushed ride every beat (0.60–1.00 s).
+Legacy adaptation records identify deliberate CC0 cymbal-crash replacement
+of all 25 samples in that role. The exact flagged recordings contain repeated
+strong attacks at roughly that cadence, suggesting a timbre-substitution
+concern. Original-source redistribution rights and individual event/voice
+classification remain open. Animalia Chordata has verified absence of
 output in its sustained recording and no audible music to assess. The
 subjective feedback focuses on audible artifacts, with silence disposition
 still open.
