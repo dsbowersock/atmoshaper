@@ -78,9 +78,18 @@ observed across all 32 supported native conditions including targeted repeats.
 The report retains incomplete continuous capture, native onset distributions,
 physical/device and remaining listening dispositions as open acceptance items.
 Peace preparation and Observable Streams decode demand are candidates for the
-later catalog ranking. Four other cohort branches (#277, #279, #280 and #281) are
-in progress. Thirty-six stations have individual 30-minute scheduled browser
-captures: Drone, aisatsana, At Sunrise, Day/Dream,
+later catalog ranking. The #279 piano, bells and mallets B engineering baseline
+is integrated at `006ed623` for all eight stations. The [cohort report](qa/2026-12-20-music-performance-279.md)
+records 320 reference startup attempts (289 strict short captures), eight
+scheduled half-hour holds, 88 cache/network observations and 33 default native
+attempts (20 candidate outputs, zero complete PCM startup captures). The owner
+reviewed 30 selected browser excerpts across all eight stations. Native
+listening, strict capture, complete onset and physical-device acceptance remain
+open. Substrate, Timbral Oscillations and Western Medicine are candidates for
+90-minute concurrent-workload tests because of repeat preparation costs and
+observed native failures. #277 and #281 continue sustained baselines, and #280
+awaits resumption of its remaining serialized comparisons. Thirty-six stations
+have individual 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
@@ -105,8 +114,8 @@ The observed partial-layer failure hypothesis awaits a bounded repeat.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
-Timbral Oscillations, Transmission, Uun, Western Medicine, Agua Ravine, Buttafingers and
-Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
+Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
+Buttafingers and Expand/Collapse. Western Medicine first signal took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
 812,701,916/812,701,912 bytes, including warm despite all sample memory hits.
@@ -116,8 +125,12 @@ seconds summed render duration. Western Medicine default native connected and
 verified downloaded cold/replay attempts all failed before first signal with
 60-second watchdog-consistent errors. The downloaded replay primer also had
 a directly recorded sandboxed renderer low-memory kill after the error.
-A guarded larger-memory comparison remains pending. The measured cohort branches contain their individual raw
-receipts and source/delivery inventories. Agua Ravine
+A guarded transient 4 GiB comparison also failed in connected cold, verified
+saved cold and saved replay priming, with the same watchdog-consistent timing.
+The persistent fixture config matched before and after. Yesterday observed
+output on all four native default paths, with late signal capture and service
+recreation preventing full startup certification. The measured cohort branches
+contain their individual raw receipts and source/delivery inventories. Agua Ravine
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A separately guarded

@@ -524,6 +524,34 @@ Pulse-code Modulation is next with other agents coordinating guarded
 preparation resource headroom.
 
 
+The #279 eight-station engineering baseline merged at `006ed623` after independent
+receipt review. All 320 actual reference attempts matched the source/build proof
+and recalculated p95 values, 289 strict short captures, plus 88 cache/network
+onset observations (79 strict). The eight 30-minute wall holds total 14,403.591
+seconds with incomplete strict continuity. All 64 retained format metadata
+hashes and cross-format note names matched. The 30 owner-selected original-gain
+web excerpts matched their index hashes across the eight scoped listening
+receipts. Independent SHA-256 decompression readback matched the Sevenths and
+Western Medicine sustained PCM and the Yesterday and Western Medicine saved
+native PCM samples. All 125 archive links, 204 derivative files and 51 native
+original PCM receipts with 144 indexed excerpts were accounted for.
+The 33 default native attempts retained 20 candidate outputs and no complete
+PCM startup capture. Substrate's transient 4 GiB comparison observed all four
+paths, while Western Medicine failed all three bounded 4 GiB connected or saved
+paths at 60.043/60.022/60.052 seconds, consistent with the unchanged watchdog.
+Both larger-guest config hashes matched before and after. Yesterday's default
+connected cold/replay and saved cold/replay candidate brackets were
+12.516–12.567, 7.341–7.384, 6.766–6.810 and 6.949–6.996 seconds with incomplete
+PCM attachment/coverage; the saved package verified 1,809,196 bytes with
+radios disabled. The cohort identifies Western Medicine, Substrate and Timbral
+Oscillations as demanding concurrent-workload candidates; final ranking remains
+blocked by the other cohorts. #277 and #281 continued their sustained holds
+while #279 completed the serialized measurements; #280 remains ready to resume.
+The [integrated #279 report](qa/2026-12-20-music-performance-279.md) retains
+remaining strict capture, noise/silence, native listening and physical-device
+acceptance requirements. No playback implementation or media change was made.
+
+
 ## 2026-12-20 — Music station performance review
 
 The owner approved full-catalog music station review, preservation of each
