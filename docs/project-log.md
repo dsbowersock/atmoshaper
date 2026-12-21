@@ -1415,6 +1415,21 @@ comprise 56 without reported artifact concerns and one unresolved audible
 concern. #284 received the exact follow-up to trace score/percussion/source
 and measured audio upon resumption. No cause or intended sound inferred.
 
+The owner heard the three named #278 fixed +54.1854 dB (512x) gain-adjusted
+native audition excerpts on Dell laptop speakers and reported no clear
+artifacts or audio issues other than possible slight distortion at the
+amplification, with intent uncertain. The exact combined response is
+recorded in the integrated #278 report. Three original and three adjusted
+WAV SHA-256 hashes were independently rechecked against the audition
+index. No separate per-clip attribution supplied, so possible distortion
+and physical route acceptance remain open; amplified S16 quantization
+must be distinguished from actual source/route distortion.
+Neuroplasticity exclusive five-pair repeat all ten digital onsets,
+cold p50/p95 4.047/4.124 s and warm1.339/1.399 s,5/5 and4/5 strict.
+The paired 5.201 s warm p95 and8.621 s max did not recur in five
+exclusive draws. All 3 s cold/1 s warm targets still missed; no causal
+workload effect inferred. Native now underway.
+
 
 ## 2026-12-20 — Music station performance review
 
