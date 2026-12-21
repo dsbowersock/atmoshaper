@@ -258,3 +258,45 @@ Owner listening pending for these clips. Strict frame continuity, exhaustive aud
 
 The workload note records #280 Return to Form reference activity by 10:41 UTC and #283 Awash preparation from about 10:51:30 UTC, with nonzero output confirmed after that preparation. No impact isolated.
 
+### Meditation (`generative-fm-meditation`)
+
+Campaign `meditation-hold`, profile start `2026-12-21T11:06:34.817Z`, runner `1682074b`, served build `B3hlpYW4BLc82tPPTT1b7`, proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Workload: DAKS shared baseline host; #283 Awash sustained actual output stable, #280 Return to Form final web screening completed or closing, native fixture deliberately deferred until this station signal stabilized; maintenance ended before launch; MemAvailable 16400496 KiB
+
+| 25 Mbps normal cold scheduled 30-minute hold | Observed |
+| --- | --- |
+| Outcome | `capture-incomplete` |
+| First detected signal / readiness | 4.164 / 3.033 s |
+| Scheduled wall hold / total measured signal / initial strict contiguous coverage | 1800.217 / 1806.222 / 19.049 s |
+| Missing / overlapping frame coordinates | 6,656 / 6,656 |
+| Clipping / abrupt-change windows | 0 / 0 |
+| Sample format / unique requested / memory hits | opus / 61 / 0 |
+| Sample prewarm use / batch count / preparation wait / Tone start / activation / schedule | True / 6 / 0.000 / 0.000 / 2.997 / 0.009 s |
+| Selected-station media rows / unique URLs / cache-hit rows / completed bytes / unfinished | 94 / 61 / 29 / 3,227,958 / 5 |
+| Page requests / audio requests / media cache-hit rows / transferred bytes / audio bytes / unfinished | 254 / 176 / 29 / 17,188,290 / 16,001,467 / 1 |
+| Decode count / decoded allocation bytes / summed time | 62 / 99,644,616 / 1.624 s |
+| Offline render count / render allocation bytes / summed time | 0 / 0 / 0.000 s |
+| Observed browser CPU / renderer task seconds | 2921.440 / 652.668 s |
+| Peak / retained sampled browser-process RSS bytes | 1,166,262,272 / 1,151,508,480 |
+| Peak / retained sampled JS heap bytes | 44,209,516 / 36,752,076 |
+| Browser / probe errors | 0 / 0 |
+
+Guarded PCM snapshot context 0 expected / available 639,027,200 / 639,027,200 bytes.
+Final lossless context 0: 44,100 Hz, 2 channels, 639,600,640 bytes. Original SHA-256 `d3665a9b01866b51c0967b0466c4f0ef6a03fe6f376ca9d3bd69c0b936ec0341`; decompressed SHA-256 `d3665a9b01866b51c0967b0466c4f0ef6a03fe6f376ca9d3bd69c0b936ec0341`. Index covers 146 unnormalized excerpts and candidate events {'below-threshold-window': 1703, 'capture-discontinuity': 52}.
+
+Below-threshold window starts by phase: pre-Play 2, opening 40, active post-onset 1662, post-Stop 6.
+209 active quiet groups; longest 6.603 s at 26.566 s after threshold, peak 9.9290446e-05, RMS 1.0882909e-05. The complete analysis and interval entries are in `hold-analysis.json`. Musical and technical dispositions remain open.
+
+Original-gain listening shortlist (in `generative-fm-meditation-01-cold-listening/`):
+- `context-0-001-below-threshold-window.wav` (opening music, 14.69 s)
+- `context-0-004-below-threshold-window.wav` (longest active quiet passage, 12.60 s)
+- `context-0-003-below-threshold-window+capture-discontinuity.wav` (largest coordinate candidate, 14.53 s)
+- `context-0-144-representative-unflagged.wav` (representative music, 4.47 s)
+- `context-0-145-representative-unflagged.wav` (representative music, 7.82 s)
+- `context-0-146-representative-unflagged.wav` (representative music, 12.00 s)
+
+Owner listening pending for these clips. Strict frame continuity, exhaustive audible-event disposition, installed connected/downloaded journeys and reference startup/network matrices remain open.
+
+The 209 active below-threshold groups span 168.838 s in aggregate. Each group includes nonzero PCM and the lowest group peak was 6.9361668e-05. Within those groups, 72 individual analysis windows were exact zero, comprising four repeated runs (2.337 s at 17.627, 37.639 and 57.652 s after first signal, plus 0.305 s at 79.697 s), totaling 7.314 s. The recurrence aligns approximately with the authored 20-second feedback delay and the 45–50/75–80-second sparse note streams. This supports a composition-rest/tail hypothesis; exact cause and listening disposition remain open. The raw offsets and run timings are retained in active-exact-zero-groups.json. The first exact zero run and largest coordinate candidate are in context-0-003-below-threshold-window+capture-discontinuity.wav. The longest below-threshold group in context-0-004-below-threshold-window.wav remained nonzero.
+
+Concurrent work includes #280 Return native admission 11:07:25.770, after confirmed Meditation signal, and shutdown config receipt 11:17:28.322; #283 Awash to Moment transition around 11:22; #280 Agua Ravine and then Remembering guarded 4GiB comparisons active at the 11:25 and 11:29 checkpoints. Exact profiles, host memory observations and source details are in workload-notes.md. No performance effect isolated.
+
