@@ -368,6 +368,26 @@ probe errors and zero active wholly below-threshold windows. Paired 4,480-frame
 coordinate discrepancies retain strict incompleteness. Five representative and
 flagged excerpts await listener review.
 
+The owner reported no issues in the selected Yesterday, Remembering, Return to
+Form and A Viable System clips on Dell laptop speakers, scoped to clicks, pops,
+distortion or abrupt changes. #277 recorded the A Viable System receipt in
+`be48f1f5`; the paused #279/#280 have exact clip receipts queued for resumption.
+#278 completed targeted native diagnostics for all supported station conditions.
+Its initial standard runs observed candidate emulator PCM in 28/32 conditions;
+bounded 20-second repeats established actual PCM in the four remaining
+conditions (Observable Streams connected cold/replay, Eno Machine replay,
+Peace replay), plus longer Observable saved cold. Every supported condition
+has actual output evidence across the measured attempts. Initial attachment
+and packet gaps remain open, with no complete native onset distribution.
+The Day/Dream clock-dependent five-pair repeat used a process-local timezone
+matching the original local hour, checked explicitly in Chromium. Cold p95
+1.877 s and warm p95 1.239 s; the rare 9.527 s warm observation did not recur.
+Original receipts remain intact. Separate static-gain diagnostic audition
+copies of three native PCM clips preserve original samples and hashes, with
+512x gain (+54.1854 dB) and no EQ, dynamics or resampling. Their quantization
+and modified loudness are explicitly recorded; they cannot establish physical
+device acceptance. Native listening results remain pending.
+
 
 ## 2026-12-20 — Music station performance review
 

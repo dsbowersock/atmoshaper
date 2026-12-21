@@ -85,8 +85,8 @@ active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
 The owner reported no audible clicks, pops or other artifact concerns in
-selected excerpts for twenty-three station holds, including Pinwheels, Uun, Trees
-and Western Medicine,
+selected excerpts for twenty-seven station holds, including Western Medicine,
+Yesterday, Remembering, Return to Form and A Viable System,
 listening through Dell laptop speakers. The owner clarified the subjective
 feedback was focused on audible artifacts, with silence disposition still open.
 Pinwheels produced ~21m30s of exact zero output at the end of its
