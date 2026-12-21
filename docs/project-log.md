@@ -1150,6 +1150,23 @@ catalog SHA-256 `47116c3801762eb3da2267c0f43f0f6e5c84ece17b3f15f90b2cac76a6fcbb0
 The user requested generated raw evidence cleanup only after complete
 project verification; original PCM and compact proof remain available.
 
+Paired light pilot `20261221T151105Z` completed both 20×20 reference
+matrices ~15:19 UTC and wrappers exited successfully 15:22:46.557 (Last
+Transit) and 15:25:00.193 (Drones). Drones cold p50/p95 3.100/3.345 s,
+warm 1.162/1.169 s, all 40 thresholds and strict short captures, one
+cold within 3 s, none warm within 1 s. Last Transit cold 2.159/2.475 s,
+warm 1.392/1.456 s, all 40 thresholds and 18/15 strict short captures.
+Drones reference wall 503.898 s, peer overlap503.414 s (peer reference
+484.701 s and cache18.713 s); Last Transit reference484.701 s fully
+overlapped Drones reference. The 83/69 host samples showed min available
+13,736,372/13,805,616 KiB under load, CPU busy p50/max21.71/26.49% and
+22.61/26.88%; swap occasionally had zero free. Initial admission guard
+passed; no attributable capture failure inferred. Drones normal5/1
+network screens followed peer exit and retain zero actual overlap. Last
+Transit had observed cache/screen onsets including cached1.659 s, held
+25/5/1 2.218/2.753/27.530 s, normal5/1 7.018/31.761 s. Both near-target
+matrices receive separate exclusive five-pair repeat, then native.
+
 
 ## 2026-12-20 — Music station performance review
 
