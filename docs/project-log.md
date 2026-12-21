@@ -451,6 +451,14 @@ abrupt, browser or probe errors and zero active post-onset quiet windows;
 paired 9,088-frame coordinate flags retain strict incomplete capture. The
 SHA-verified archived audio and five-excerpt shortlist await owner listening.
 
+Nakaii closed the thirty-second scheduled station hold ~06:34 UTC (`9eb22902`).
+Signal/readiness 4.455/3.324 s, activation 3.265 s, 35 decodes allocating
+166,546,680 bytes and zero offline renders. Wall 1,800.143 s, 639,278,080
+exact snapshot bytes. No clipping, abrupt, browser or probe candidates and
+zero wholly quiet active post-onset windows. Paired 3,200-frame coordinate
+flags retain strict incompleteness. SHA-verified PCM/clip index and shortlist
+are archived. Soundtrack is next, subject to available host headroom.
+
 
 ## 2026-12-20 — Music station performance review
 

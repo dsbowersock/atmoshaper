@@ -79,12 +79,12 @@ The report retains incomplete continuous capture, native onset distributions,
 physical/device and remaining listening dispositions as open acceptance items.
 Peace preparation and Observable Streams decode demand are candidates for the
 later catalog ranking. Four other cohort branches (#277, #279, #280 and #281) are
-in progress. Thirty-one stations have individual 30-minute scheduled browser
+in progress. Thirty-two stations have individual 30-minute scheduled browser
 captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels,
-Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Enough and Homage.
+Remembering, Return to Form, A Viable System, Above the Rain, Apoapsis, Enough, Homage and Nakaii.
 Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
