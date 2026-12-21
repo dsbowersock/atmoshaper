@@ -273,6 +273,14 @@ Startup results use nearest-rank p50/p95 in seconds over available digital thres
 | --- | --- | --- | --- | --- | ---: |
 | 25 Mbps cold (`reference`) | 20 / 20 / 20 | 16.318 / 17.104 | 16.13 / 16.957 | 0 / 0 / 0 | 0 |
 | 25 Mbps warm (`reference`) | 20 / 20 / 20 | 14.255 / 14.605 | 14.073 / 14.413 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached (`cache`) | 2 / 2 / 2 | 14.576 / 14.982 | 14.392 / 14.829 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold (`cache`) | 2 / 2 / 2 | 16.096 / 17.534 | 15.92 / 17.38 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cache`) | 2 / 2 / 2 | 14.137 / 14.513 | 13.951 / 14.333 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 24.651 / 24.651 | 24.487 / 24.487 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 71.543 / 71.543 | 71.365 / 71.365 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 17.3 / 17.3 | 17.114 / 17.114 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 1 / 1 | 26.711 / 26.711 | 26.558 / 26.558 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 72.789 / 72.789 | 72.615 / 72.615 | 0 / 0 / 0 | 0 |
 
 Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm; phase times can overlap. A dash means the receipt did not measure the field.
 
@@ -280,10 +288,26 @@ Median browser measurements (MiB = bytes / 1,048,576; times in ms except CPU sec
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 25 Mbps cold | 223 / 134 / 20 | 16.181 | 24 / 114.857 / 2776.2 | 16 / 69.852 / 10349.3 | 68.33 | 1234.941 / 1225.848 | 29.997 / 25.228 | 0 / 16029.1 / 72.7 |
 | 25 Mbps warm | 15 / 1 / 1 | 0 | 0 / — / — | 14 / 69.852 / 10384.8 | 47.81 | 1366.906 / 1306.59 | 30.336 / 22.287 | 0 / 14002.9 / 49.9 |
+| 25 Mbps cached | 197 / 108 / 105 | 0 | 24 / 114.857 / 2705 | 16 / 69.852 / 10221.7 | 64.61 | 1456.707 / 1455.145 | 29.733 / 20.512 | 0 / 14281.5 / 66.9 |
+| 25 Mbps cache-prime cold | 223 / 134 / 20 | 16.172 | 24 / 114.857 / 2945.5 | 16 / 69.852 / 10444.9 | 68.31 | 1188.043 / 1184.344 | 29.775 / 25.049 | 0 / 15807.9 / 69.7 |
+| 25 Mbps cache-prime warm | 15 / 1 / 1 | 0 | 0 / — / — | 14 / 69.852 / 10210.8 | 48.8 | 1355.062 / 1285.73 | 30.961 / 22.024 | 0 / 13892.7 / 46 |
+| 5 Mbps normal | 223 / 134 / 26 | 15.698 | 24 / 114.857 / 2245.5 | 16 / 69.852 / 9163 | 81.45 | 1224.023 / 1220.133 | 23.266 / 16.921 | 0 / 24391.9 / 66 |
+| 1 Mbps normal | 189 / 100 / 26 | 9.377 | 24 / 114.857 / 2575.8 | 16 / 69.852 / 8978.7 | 159.41 | 1127.168 / 1113.133 | 23.378 / 16.969 | 0 / 71279.3 / 56.9 |
+| 25 Mbps held index | 194 / 105 / 0 | 15.699 | 24 / 114.857 / 2794.8 | 16 / 69.852 / 10497.7 | 65.15 | 1212.348 / 1192.844 | 32.345 / 20.615 | 48.9 / 16963.3 / 70.3 |
+| 5 Mbps held index | 194 / 105 / 0 | 15.699 | 24 / 114.857 / 2667.3 | 16 / 69.852 / 10534.2 | 85.32 | 1219.312 / 1208.867 | 26.253 / 17.814 | 135.7 / 26280.1 / 69.5 |
+| 1 Mbps held index | 154 / 65 / 0 | 8.339 | 24 / 114.857 / 2363.1 | 16 / 69.852 / 9347.7 | 157.28 | 1129.676 / 1120.742 | 25.075 / 23.191 | 159 / 72356.7 / 69 |
 
 Preparation and capture diagnostics.
 
 - 25 Mbps cold. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 1664/1664, clipping/large-change windows 0/0.
 - 25 Mbps warm. Formats opus (20); used prewarm 20/20, held-index release 0/20 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 4736/4608, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (2); used prewarm 2/2, held-index release 0/2 (median 0 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 23; missing/overlapping frames 384/512, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.3 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1); used prewarm 1/1, held-index release 0/1 (median 0 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.1 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1); used prewarm 0/1, held-index release 1/1 (median 1 held requests); median Tone start 0.2 ms; selected sample URL requests/decoded-memory hits 23 / 0; missing/overlapping frames 128/128, clipping/large-change windows 0/0.
 
-All 20 cold and 20 warm post-threshold five-second captures completed. None met the relevant cold three-second or warm one-second startup threshold. Cold median activation was 16.029 s and warm 14.003 s. Every cold attempt performed 16 offline renders (73,245,204 allocation bytes) and every warm attempt 14 renders (73,244,688 bytes), with median summed render intervals 10.349 and 10.385 s. All warm attempts reused 23 selected sample URLs in decoded memory and performed zero new decodes; repeat offline rendering dominates the warm delay. Sampled median peak RSS was 1,294,929,920 bytes cold and 1,433,305,088 bytes warm. Although all requested active five-second capture intervals met the harness criteria, the full per-attempt observation windows include 1,664 missing/1,664 overlapping coordinate frames across the cold receipts and 4,736 missing/4,608 overlapping frames across warm receipts. The known-PCM control diagnostic and full station listening remain relevant. Cache/network screens, extended hold and installed evidence are in progress.
+All 20 cold and 20 warm post-threshold five-second captures completed. None met the relevant cold three-second or warm one-second startup threshold. Cold median activation was 16.029 s and warm 14.003 s. Every cold attempt performed 16 offline renders (73,245,204 allocation bytes) and every warm attempt 14 renders (73,244,688 bytes), with median summed render intervals 10.349 and 10.385 s. All warm attempts reused 23 selected sample URLs in decoded memory and performed zero new decodes; repeat offline rendering dominates the warm delay. Sampled median peak browser RSS was 1,294,929,920 bytes cold and 1,433,305,088 bytes warm. Both media-cached reopens (14.576 and 14.982 s) still decoded 24 times and rendered 16 times despite 105/106 page-level cache hits. Normal 5/1 Mbps starts reached threshold in 24.651/71.543 s and held-index 25/5/1 Mbps in 17.300/26.711/72.789 s. Although all requested active five-second reference intervals met the strict capture criteria, the full per-attempt observation windows include 1,664 missing/1,664 overlapping coordinate frames across cold receipts and 4,736 missing/4,608 overlaps across warm receipts. The known-PCM control diagnostic and full station listening remain relevant. The measured startup costs support considering the unpublished Freeverb rendered group, preserving the live modulated graph. Extended hold and installed evidence are in progress.
