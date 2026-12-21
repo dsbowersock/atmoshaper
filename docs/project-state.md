@@ -87,10 +87,25 @@ reviewed 30 selected browser excerpts across all eight stations. Native
 listening, strict capture, complete onset and physical-device acceptance remain
 open. Substrate, Timbral Oscillations and Western Medicine are candidates for
 90-minute concurrent-workload tests because of repeat preparation costs and
-observed native failures. #277 and #281 have recorded all their scheduled holds
-and paused with exact remaining serialized matrix and listening checklists.
-#280 continues its remaining comparisons, while #282 and #283 advance their
-independent sustained measurements. Fifty stations have individual 30-minute scheduled browser observations
+observed native failures. The #280 piano, bells and mallets A engineering
+baseline is integrated at `80661bf2` for all nine stations. The
+[cohort report](qa/music-performance-280/index.md) records 360 reference
+startup attempts (307 strictly complete short captures), nine scheduled
+half-hour holds and a separate Pinwheels recurrence, with all cache and five
+connection screens per station. All 36 default native conditions were attempted
+(20 observed output) and four larger-guest comparisons added 16 conditions
+(four observed output). All native startup captures remain incomplete.
+Independent readback verified both Pinwheels active zero-output tails
+(56,873,600 and 56,371,840 consecutive stereo frames), and both browser
+error receipts retain the invalid-note message. The owner reviewed 33
+selected current browser excerpts across all nine stations, with further
+listening, strict capture, native onset and physical-device acceptance open.
+Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
+candidates for later ranking and demanding-station testing. #277 and #281
+have recorded their scheduled holds and paused with exact remaining serialized
+matrix and listening checklists. #282 and #283 advance their independent
+sustained measurements. #285 remains blocked until the remaining cohorts
+have completed their baseline disposition. Fifty stations have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
 Substrate, Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday,
@@ -150,13 +165,16 @@ contain their individual raw receipts and source/delivery inventories. Agua Ravi
 on the guarded 2 GiB-configured API 36 emulator (launcher auto-adjusted to
 2560 MiB) reproduced guest low-memory renderer kills
 in connected and downloaded playback and during replay priming. A separately guarded
-4 GiB emulator comparison produced connected, verified saved cold and saved
-replay output without renderer kills; candidate first-output timing still took
-roughly 28–33 seconds and the PCM completeness limits remain. The original constrained guest
-profile and immutable build are preserved. Buttafingers reproduced renderer
-closure before readiness or first signal in four default and four 4 GiB native
-paths, including a verified saved package. Chromium renderer crash and process
-death receipts are retained; the underlying cause remains open. Substrate's constrained guest also
+4 GiB emulator comparison produced output on all four connected and verified
+saved conditions without an explicit renderer kill; candidate first-output
+timing still took roughly 28–37 seconds and PCM completeness limits remain.
+Connected warm priming reproduced an explicit guest renderer low-memory kill
+on the constrained profile. The original constrained guest profile and
+immutable build are preserved. Buttafingers, Remembering and Return to Form
+each reproduced renderer/target closure in all four default and four larger
+guest native paths, including verified saved packages. Chromium renderer crash
+and process-death receipts are retained and the underlying cause remains open.
+Substrate's constrained guest also
 reproduced renderer kills; its separately launched 4 GiB guest observed all four
 native paths, candidate onset still roughly 50 seconds with partial PCM and
 post-output renderer diagnostics. No shared or station optimization has begun.

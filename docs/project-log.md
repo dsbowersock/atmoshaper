@@ -838,6 +838,54 @@ WebView and incomplete initial coverage retained (`2f01a1db`). Remembering
 output despite verified saved package and larger guest; no explicit LMKD
 recorded (`fd7a6a69`). Both profile baselines remain documented.
 
+The complete #280 engineering baseline was independently verified and integrated
+at `80661bf2` for nine piano, bells and mallets stations. The
+[cohort report](qa/music-performance-280/index.md) contains per-station identity,
+package/group/format coverage, measured reference distributions, CPU/memory,
+network and sample preparation receipts, native connected and downloaded
+journeys, actual-output analysis and open dispositions. Independent verification
+recomputed nearest-rank percentiles and completion counts from all 360
+source-bound reference attempts (154/180 cold and 153/180 warm strictly
+complete). All nine half-hour observations exceeded 1,800 s after threshold
+and the separate Pinwheels repeat also exceeded 1,800 s. Every station had
+recorded media-cached, held-index 25/5/1 Mbps and normal-prewarm 5/1 screens;
+No Refrain's five-pair repeat retained its near-threshold observations.
+The nine scheduled and one repeated long hold remain strict capture-incomplete.
+
+Independent verification checked 72 public format metadata hashes, 128 archived
+directory symlinks, 33 owner-selected web listening clip hashes across all
+nine stations, 14 paired guest configuration SHA receipts and two exact
+configuration-file pairs. All 26 downloaded native condition receipts have
+verified package byte counts matching their Opus manifests, with airplane
+mode enabled and Wi-Fi/mobile data disabled. The 36 default native path
+receipts yielded 20 requested output observations. All four Agua Ravine
+4 GiB paths also observed output; the three other larger-profile station
+matrices (Buttafingers, Remembering and Return to Form) each reproduced all
+four target/renderer failures. All native initial PCM observations remained
+incomplete and replay service reuse remains unverified. The explicit Agua
+renderer low-memory-kill logs were independently checked, along with
+Remembering and Return to Form renderer/process-death logs, without assigning
+the latter failures a low-memory cause. Three representative native raw
+archives passed independent decompressed byte-count and SHA readback
+(Agua larger-guest replay, Remembering larger-guest cold and Return to Form
+larger-guest saved replay primer).
+
+Both Pinwheels raw archives were independently read in full, 640,353,280
+and 640,568,320 bytes respectively, with matching raw SHA-256. Each consecutive
+active silent tail was verified byte-for-byte zero: 56,873,600 stereo frames
+in the original and 56,371,840 in the repeat. Both receipts include the exact
+invalid-note browser error with the initial Play, Playing and final Stop
+controls only. The page-error time and precise causal ordering remain open.
+Owner listening for the supplied clips is scoped to reported audible artifacts;
+the sustained zero-output defect requires causal reproduction and correction.
+The candidate ranking handoff also retains Agua's memory failures and repeated
+offline rendering, the three stations with repeat native renderer failures,
+the costly Expand/Collapse, Oxalis 1, Remembering and Return to Form
+preparation, and Little Bells' readiness-to-signal gap. Strict continuity,
+remaining candidate listening, native onset/route, physical devices and
+90-minute concurrent workload acceptance remain open. No optimization,
+media change or issue closure has been made. #285 remains blocked.
+
 
 ## 2026-12-20 — Music station performance review
 
