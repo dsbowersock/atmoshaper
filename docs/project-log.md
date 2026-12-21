@@ -173,6 +173,44 @@ quota reset at 22:59 UTC. Retry the exact correction range after reset. Existing
 identity; all future campaigns adopt this corrected harness at their next safe
 boundary. No application playback runtime or media mutation occurred.
 
+The first three cohorts remain active. Individual browser holds now cover eight
+stations (Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Agua Ravine,
+Buttafingers), with exact captures and incomplete continuity dispositions. The
+At Sunrise, Day/Dream and Buttafingers guarded recordings had expected PCM bytes
+matching disk and zero probe errors. Day/Dream's live UTC 23:14–23:44 profile
+retains its time-dependent pitch-shift context. Agua Ravine's 20/20 cold and
+warm digital threshold observations all missed the targets (p95 46.488/39.758 s);
+warm replay still rendered 57 instrument effects with 354.58 MiB allocation.
+Substrate's 20/20 cold/warm p95 was 50.216/47.690 s, both with zero target hits;
+all cold/warm attempts rendered 73/72 offline instruments with approximately
+508.5 MB allocated. Warm source-buffer hits eliminated decode but did not eliminate
+rendering. Cohort branches hold the measured evidence, including #280 commit
+`7e6a8751`, #279 `946c11e9`, and #278 `d42bb9a3`. No rank has been frozen.
+
+At 23:34 UTC CodeRabbit completed seven-path review `ae26aebe..30713e3a` after
+its quota reset, and hosted Codex cleared that head. Trusted review coverage
+passed. The correction review identified a related issue: a same-origin
+replacement document could inherit the original proof, affecting both raw and
+timing evidence, and a Windows-only path assertion. Focused correction
+`968eb3b7` binds the capture to the verified document nonce and CDP full-document
+navigation count, rejects replacement documents and uses portable path helpers.
+All 27 measurement tests and lint passed. The real document-guarded Drone
+concurrent smoke completed 3.089 s station and 3.048 s workload captured holds,
+matched 6,128,640 expected/stored PCM bytes and had zero probe errors. Both
+Drone and White noise individually played with the moving visualizer and Clock.
+The overall capture includes a paired 128-frame anomaly outside the accepted
+hold intervals; the recorded hold evaluations are complete. Integrated at
+`9fad6631` and pushed `a854cbf9`. CodeRabbit rate-limited the bounded correction
+request at 23:57 UTC, reporting a 28-minute reset. Retry the exact head after
+the reset. The reviewer also
+noted Chromium's QA no-sandbox launch; unprivileged user namespace creation on
+DAKS returned EPERM. This host containment improvement is deferred to a
+separately provisioned measurement host; retain the documented trusted local
+preview and exact build conditions, without changing OS security settings or
+the measured reference profile. The existing Tidal Glass Clock resize test
+failed lane 4 on `30713e3a`, while code quality, lanes 1–3 and both Android jobs
+passed. A failed-lane retry is underway. No Clock runtime changes are in scope.
+
 
 ## 2026-12-14 — Clock release closeout
 
