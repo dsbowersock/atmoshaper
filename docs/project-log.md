@@ -114,6 +114,31 @@ and the exact failed/partial attempt receipts. A separately authorized 4 GiB
 comparison remains pending. At Sunrise reference, Transmission and Oxalis 1
 holds continue.
 
+At Sunrise's full station distribution recorded cold/warm p95 2.615/1.366 s,
+20/20 cold within three seconds and no warm start within one second. Day/Dream
+reference recorded cold p95 2.073 s and warm p95 1.246 s in the measured local
+UTC phase; a separate cached-sequence warm replay took 9.527 s and remains open
+for an authored timing disposition. Oxalis 1 completed its scheduled hold at
+02:01 UTC with first signal 16.913 s, readiness 10.779 s, 28 offline renders
+and exact 643,543,040-byte guarded PCM snapshot. Pair coordinate anomalies
+remain incomplete coverage (11,520 missing/overlap, zero clipping/large-delta
+flags). All 184 below-threshold windows started before active post-onset playback
+or after Stop. The `17d16616` cohort checkpoint archives the sixteenth station
+hold and indexed clips.
+
+Transmission completed the seventeenth station hold at 02:09 UTC. It used 12
+existing published rendered sample URLs, had zero offline render observations
+and first signal 2.499 s/readiness 1.366 s in the actual browser run. The hold
+lasted 1,800.008 seconds after detected onset, with exact 638,453,760-byte snapshot
+match, no recorder errors or clipping/large-change flags and paired 6,016
+render-coordinate flags. Strict coverage remains incomplete; indexed owner
+review excerpts await listening. Day/Dream full reference/screens are recorded
+at `7e1e7920` and At Sunrise at `491b4230`; Agua Ravine normal-network screens
+are recorded at `f42a57dd`. Default native Buttafingers produced a renderer crash
+and target-closed error without explicit attributed guest LMK proof in the first
+connected attempt; additional condition evidence is in progress. Keep cause
+open until documented. Observable Streams begins its sustained hold.
+
 
 ## 2026-12-20 — Music station performance review
 
