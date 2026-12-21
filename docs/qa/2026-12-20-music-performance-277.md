@@ -105,3 +105,61 @@ remain open until measured and reviewed. No publication or media changes are
 performed.
 
 ## Individual station measurements
+
+### A Viable System (`generative-fm-a-viable-system`)
+
+The December 21 25 Mbps cold hold (`a-viable-system-hold/`) used a clean
+runner `589b46c9`, the measured browser build, a fresh context and normal
+page prewarm. Other cohort campaigns overlapped as captured in `profile.json`.
+It recorded first candidate digital signal 50.928 seconds after Play,
+playing readiness 49.725 seconds and piece activation 49.692 seconds. The
++1.203 second post-ready signal delay is consistent with the authored
+initial note schedule. This is one substantial measured cold target miss.
+The first-signal screen and distributions remain separate measurements.
+
+The Opus path requested 51 unique sample URLs in five batches (maximum 12),
+zero selected decoded-memory hits and did not use sample-payload prewarm.
+The public source selection appeared in 81 network rows, 51 unique sample
+URLs, 25 cache hits and 8,672,152 transferred bytes, including six rows
+without a completion receipt. Page totals included 279 request intents,
+162 media requests, 25 media cache hits, 22,649,399 total and 21,461,980
+media transferred bytes; one request remained unfinished. 52 actual decode
+operations allocated 242,076,704 decoded bytes (8,644,742 encoded bytes,
+5,650.1 ms summed decode duration). 42 observed offline render operations
+allocated 220,525,500 bytes across 31,914.7 ms summed render duration. This
+runtime preparation despite a small encoded payload warrants repeat
+cold/warm measurement and media-preparation prioritization. The sampled
+RSS peak/retained values were 1,722,241,024/1,713,799,168 bytes, sampled JS
+heap peak/retained 55,338,672/46,534,488 bytes, observed browser CPU
+3,036.45 s and renderer task time 685.892 s over the campaign. These are
+sampled allocations and process observations, not retained decoded-byte proof.
+
+The post-onset scheduled observation lasted 1,800.176 seconds. Total measured
+signal windows covered 1,853.054 seconds. The strict capture outcome was
+`capture-incomplete` with 16.300 seconds of contiguous post-onset coverage
+and paired 12,544 missing/overlapping render-coordinate frames. No detector
+clipping, large-change candidates, browser errors or probe errors occurred.
+The peak was 0.074276. All 505 below-threshold windows began before Play
+(3), during the opening (500) or after Stop (2); no active post-onset quiet
+window was observed. The longest opening quiet interval matches the delay
+through activation, with a short post-readiness note entry. The strongest
+within-window paired flag has 256 missing and 256 overlapping frames at
+context frame 30,930,304 (adjacent sample delta 0.009940). It is retained as
+an unclassified capture coordinate anomaly. The expected and available
+raw snapshot bytes matched at 654,868,480. The final 655,585,280-byte stereo
+Float32 file was losslessly compressed to 588,885,230 bytes with decompressed
+SHA-256 equal to the original `8752636595c987e1a11da150e151af394ee69ab32aa08e759cc5ab22c2c4a9bc`.
+The archive includes the index of 82 original-gain excerpts, 100 capture
+coordinate events (93 grouped) and the opening below-threshold group. The
+candidate and representative excerpts remain open for listening. Shortlist
+in `generative-fm-a-viable-system-01-cold-listening/`:
+
+- `context-0-003-below-threshold-window-end.wav` (6.0 s, opening entry)
+- `context-0-030-capture-discontinuity.wav` (6.102 s, largest paired coordinate flag)
+- `context-0-080-representative-unflagged.wav`, `context-0-081-representative-unflagged.wav`,
+  and `context-0-082-representative-unflagged.wav` (12, 12 and 11.276 s)
+
+Disposition is significant preparation/first-signal target miss, sustained wall
+hold observed, strict frame continuity and human listening classification
+pending. 20 cold/20 warm, cached, controlled connection and native matrices
+remain open, including installed pack integrity, quality and physical routes.
