@@ -6,7 +6,17 @@ Station `generative-fm-remembering`, generator `5.2.0`. See the [cohort inventor
 
 | Campaign and condition | Observed signal / attempts | Complete captures | First signal p50 / p95 (ms) | Ready p50 / p95 (ms) | Signal ≤2s / ≤3s / ≤1s | Left censored |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `remembering-cached` / media-cached | 1/1 | 1 | 13,905.11 / 13,905.11 | 13,757.10 / 13,757.10 | 0 / 0 / 0 | 0 |
+| `remembering-cached` / cold | 1/1 | 1 | 14,811.77 / 14,811.77 | 14,643.30 / 14,643.30 | 0 / 0 / 0 | 0 |
+| `remembering-cached` / warm | 1/1 | 1 | 12,950.54 / 12,950.54 | 12,801.10 / 12,801.10 | 0 / 0 / 0 | 0 |
 | `remembering-hold` / cold | 1/1 | 0 | 15,724.21 / 15,724.21 | 15,530.80 / 15,530.80 | 0 / 0 / 0 | 0 |
+| `remembering-normal-1` / cold | 1/1 | 1 | 72,016.26 / 72,016.26 | 71,876.60 / 71,876.60 | 0 / 0 / 0 | 0 |
+| `remembering-normal-5` / cold | 1/1 | 1 | 24,929.15 / 24,929.15 | 24,791.20 / 24,791.20 | 0 / 0 / 0 | 0 |
+| `remembering-reference` / cold | 20/20 | 18 | 15,166.02 / 15,853.35 | 15,007.20 / 15,710.10 | 0 / 0 / 0 | 0 |
+| `remembering-reference` / warm | 20/20 | 16 | 13,122.37 / 13,630.75 | 12,963.40 / 13,475.70 | 0 / 0 / 0 | 0 |
+| `remembering-unprepared-1` / cold | 1/1 | 1 | 73,691.78 / 73,691.78 | 73,553.50 / 73,553.50 | 0 / 0 / 0 | 0 |
+| `remembering-unprepared-25` / cold | 1/1 | 1 | 15,176.66 / 15,176.66 | 15,023.20 / 15,023.20 | 0 / 0 / 0 | 0 |
+| `remembering-unprepared-5` / cold | 1/1 | 1 | 25,468.05 / 25,468.05 | 25,306.00 / 25,306.00 | 0 / 0 / 0 | 0 |
 
 Readiness and first signal describe separate observations. Percentiles use nearest rank over finite measurements while the attempt denominator includes all failures. Capture completeness has a separate count. All reference attempts are on the shared DAKS host.
 
@@ -16,9 +26,42 @@ The table reports p50 / p95 over available recordings. CPU seconds and peak/reta
 
 | Campaign / condition | Preparation wait / piece activation p50 (ms) | CPU seconds p50 / p95 | Peak / post-Stop RSS p50 (MiB) | Requests / media-cache hits p50 | Network / media transfer p50 (MiB) | Decode count / MiB / ms p50 | Render count / MiB / ms p50 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `remembering-cached` / media-cached | 0 / 13,709 | 63 / 63 | 1,619 / 1,614 | 217 / 128 | 0.01 / 0.00 | 24 / 114.86 / 2,773 | 15 / 63.89 / 9,725 |
+| `remembering-cached` / cold | 0 / 14,607 | 67 / 67 | 1,226 / 1,214 | 222 / 20 | 17.32 / 16.19 | 24 / 114.86 / 2,755 | 15 / 63.89 / 9,432 |
+| `remembering-cached` / warm | 0 / 12,778 | 41 / 41 | 1,362 / 1,261 | 14 / 1 | 0.00 / 0.00 | 0 / 0.00 / 0 | 13 / 63.89 / 9,441 |
 | `remembering-hold` / cold | 0 / 15,495 | 2,994 / 2,994 | 1,293 / 1,287 | 225 / 23 | 16.83 / 15.70 | 24 / 114.86 / 2,824 | 15 / 63.89 / 9,799 |
+| `remembering-normal-1` / cold | 0 / 71,839 | 162 / 162 | 1,128 / 1,118 | 188 / 25 | 10.50 / 9.38 | 24 / 114.86 / 2,721 | 15 / 63.89 / 9,418 |
+| `remembering-normal-5` / cold | 0 / 24,754 | 88 / 88 | 1,210 / 1,199 | 222 / 26 | 16.82 / 15.70 | 24 / 114.86 / 2,683 | 15 / 63.89 / 9,429 |
+| `remembering-reference` / cold | 0 / 14,972 | 65 / 68 | 1,214 / 1,210 | 222 / 20 | 17.31 / 16.19 | 24 / 114.86 / 2,758 | 15 / 63.89 / 9,634 |
+| `remembering-reference` / warm | 0 / 12,948 | 43 / 46 | 1,338 / 1,254 | 14 / 1 | 0.00 / 0.00 | 0 / 0.00 / 0 | 13 / 63.89 / 9,559 |
+| `remembering-unprepared-1` / cold | 268 / 73,237 | 169 / 169 | 1,122 / 1,118 | 159 / 0 | 10.50 / 9.38 | 24 / 114.86 / 3,057 | 15 / 63.89 / 9,815 |
+| `remembering-unprepared-25` / cold | 151 / 14,837 | 59 / 59 | 1,167 / 1,150 | 193 / 0 | 16.83 / 15.70 | 24 / 114.86 / 2,898 | 15 / 63.89 / 9,670 |
+| `remembering-unprepared-5` / cold | 57 / 25,208 | 83 / 83 | 1,171 / 1,164 | 193 / 0 | 16.83 / 15.70 | 24 / 114.86 / 2,832 | 15 / 63.89 / 9,770 |
 
+- `remembering-cached` / media-cached. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 5. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-cached` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 6. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-cached` / warm. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 23. Tone start/schedule p50 (ms) 0 / 7. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
 - `remembering-hold` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 5. Outcomes capture-incomplete: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-normal-1` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 6. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-normal-5` / cold. Actual format opus: 1; prewarm used 1/1 preparation records; index release by Play 0/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 6. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-reference` / cold. Actual format opus: 20; prewarm used 20/20 preparation records; index release by Play 0/20. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 5. Outcomes completed: 18, capture-incomplete: 2. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-reference` / warm. Actual format opus: 20; prewarm used 20/20 preparation records; index release by Play 0/20. Sample URL count/cache-hit count p50 23 / 23. Tone start/schedule p50 (ms) 0 / 3. Outcomes completed: 16, capture-incomplete: 4. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-unprepared-1` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 11. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-unprepared-25` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 5. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+- `remembering-unprepared-5` / cold. Actual format opus: 1; prewarm used 0/1 preparation records; index release by Play 1/1. Sample URL count/cache-hit count p50 23 / 0. Tone start/schedule p50 (ms) 0 / 10. Outcomes completed: 1. Proven build `B3hlpYW4BLc82tPPTT1b7`, source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`.
+
+All 40 reference attempts crossed the signal threshold and exceeded the respective startup goal. The approximate 0.159 s interval between median readiness and median signal is consistent with preparation being the dominant measured delay. Warm replay retained 23/23 in-memory sample URLs and no decode work, yet a median 13 offline renders (63.89 MiB) consumed 9.559 s aggregate render time. The independently cached media page and every held-index and normal-prewarm screen also missed the target.
+
+Cold 20 attempts: 18 completed, 2 capture-incomplete; 896 missing and 896 overlapping render frames, 0 full-scale samples and 0 large-adjacent-change candidate windows. Warm 20 attempts: 16 completed, 4 capture-incomplete; 1,920 missing and 1,920 overlapping render frames, 0 full-scale samples and 0 large-adjacent-change candidate windows.
+
+The independent media-cached page recorded 128/129 cache hits, 7361 total transferred bytes and 243 transferred media bytes; 0/23 in-memory sample URLs, 24 decode events and 15 offline renders. Signal 13.905 s, readiness 13.757 s, outcome `completed`.
+
+- `remembering-unprepared-25` observed first signal 15.177 s, readiness 15.023 s, outcome `completed`, prewarm `False`, held-index release by Play `True`.
+- `remembering-unprepared-5` observed first signal 25.468 s, readiness 25.306 s, outcome `completed`, prewarm `False`, held-index release by Play `True`.
+- `remembering-unprepared-1` observed first signal 73.692 s, readiness 73.553 s, outcome `completed`, prewarm `False`, held-index release by Play `True`.
+- `remembering-normal-5` observed first signal 24.929 s, readiness 24.791 s, outcome `completed`, prewarm `True`, held-index release by Play `False`.
+- `remembering-normal-1` observed first signal 72.016 s, readiness 71.877 s, outcome `completed`, prewarm `True`, held-index release by Play `False`.
+- Host workload receipt: DAKS shared baseline host; Didgeridoobeats and Last Transit extended browser holds active at launch; other cohort extended holds may follow; background Docker archive exports and verified off-host Clock evidence copies active since notification 08:58 UTC (disk/network I/O); serialized station reference lock excludes other short/native campaigns.
 
 ## Thirty-minute digital hold and audio candidates
 
@@ -33,4 +76,4 @@ Pending guarded API 36 emulator evidence. Native cached-media control is unavail
 
 ## Baseline disposition
 
-Open. Prioritize the observed 15.495 s activation, 15 offline render events and source-only manifest for a compatible prepared piano path in later ranking. The generator schedules repeated randomized piano phrases and buffered reverb. First detected signal followed readiness by 0.193 s, focusing this single startup miss largely on preparation. The 30-minute observed post-onset interval has strict frame-coordinate coverage gaps but zero post-onset quiet-window starts and no clipping or large-change candidates. Modern cold/warm, cache/network and verified native conditions remain pending. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
+Open. Prioritize the observed 15.495 s activation, 15 offline render events and source-only manifest for a compatible prepared piano path in later ranking. The generator schedules repeated randomized piano phrases and buffered reverb. First detected signal followed readiness by 0.193 s, focusing this single startup miss largely on preparation. The 30-minute observed post-onset interval has strict frame-coordinate coverage gaps but zero post-onset quiet-window starts and no clipping or large-change candidates. Modern cold/warm and complete cache/network screen evidence confirm preparation delay across all tested conditions. Verified native conditions remain pending. Pending human disposition of capture candidates and representative clips, remaining physical-device coverage, and selected demanding-station concurrent workload stress are recorded separately in the acceptance plan. The station runtime and media remain unmodified.
