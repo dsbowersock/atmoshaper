@@ -388,6 +388,26 @@ copies of three native PCM clips preserve original samples and hashes, with
 and modified loudness are explicitly recorded; they cannot establish physical
 device acceptance. Native listening results remain pending.
 
+The #278 treatment-room starter engineering baseline was independently reviewed
+and integrated at `d158e8c9` from cohort head `ea9ff524`. The reviewer verified
+the exact nine-station scope, 180 cold and 180 warm source-bound reference
+attempts with reported p95 values and strict completion counts of 142 and 128,
+nine half-hour wall holds with guarded snapshot sizes, and the 28 original plus
+four additional distinct native PCM condition observations. All sixteen
+saved cold/replay receipts verified their packs with airplane mode and radios
+disabled. The review independently counted 101 NAS links and 3,345 archived
+files totaling 7,335,779,599 bytes, and checked compressed and losslessly
+decoded SHA-256 against raw receipts for the Drone and Peace holds and Peace
+native warm diagnostic. The exact nine owner desktop excerpt receipts are
+retained. Strict frame-coordinate continuity and remaining flagged-region and
+silence dispositions, complete native onset and same-context warm timing,
+constrained native screens, physical-device routes, and native diagnostic
+audition listening remain open for acceptance. The baseline recommends Peace
+and Observable Streams for demanding longer sessions and catalog ranking.
+[Engineering baseline report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md).
+The merge contains cohort documentation only. #277, #279, #280 and #281
+remain in progress, and #285 remains blocked by the other baseline cohorts.
+
 
 ## 2026-12-20 — Music station performance review
 

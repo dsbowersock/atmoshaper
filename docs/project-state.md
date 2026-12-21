@@ -71,7 +71,15 @@ work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. Five cohort branches are underway (#277–#281). Twenty-eight stations have
+results. The #278 treatment-room starter engineering baseline is integrated at
+`d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)
+records 360 reference starts and nine scheduled half-hour holds, with PCM
+observed across all 32 supported native conditions including targeted repeats.
+The report retains incomplete continuous capture, native onset distributions,
+physical/device and remaining listening dispositions as open acceptance items.
+Peace preparation and Observable Streams decode demand are candidates for the
+later catalog ranking. Four other cohort branches (#277, #279, #280 and #281) are
+in progress. Twenty-eight stations have
 individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
 Eno Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash, Substrate,
