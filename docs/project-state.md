@@ -66,9 +66,9 @@ CodeRabbit rate-limited the final correction request against `a854cbf9` at
 resize QA failed on `30713e3a`; failed-lane retry is running.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Eight stations have individual
+results. #278, #279 and #280 are in progress. Nine stations have individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Sevenths, Splash, Agua Ravine, and Buttafingers. Paired render-frame discontinuities
+Sevenths, Splash, Agua Ravine, Buttafingers and Expand/Collapse. Paired render-frame discontinuities
 remain open even where listening excerpts have no reported audible problems.
 The owner reported no audible problems in the selected Drone, Agua Ravine and
 Sevenths clips. Source-bound 20 cold/20 warm distributions recorded so far are
