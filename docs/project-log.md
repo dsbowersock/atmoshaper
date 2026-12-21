@@ -1225,6 +1225,16 @@ The installed native cache-media analogue is explicitly unavailable in
 the current service path (`Cache-Control: no-store`); web media-cached
 and all four supported native connected/downloaded conditions are measured.
 
+Otherness paired cache/network screens completed (`3a385823`), fresh
+cache signal2.235 s, held25/5/1 thresholds5.063/23.881/111.043 s and
+normal5/1 23.569/109.723 s, the latter after peer exit. Warm retained all
+eight source URLs with zero decode/render. Guarded default native all four
+conditions observed partial threshold candidates (7.410–7.484,
+4.292–4.351, 3.478–3.541 and 3.375–3.430 s); incomplete initial
+attachment and recreated replay services. Persistent config hashes matched,
+fixture stopped16:06:35.761. Drones II exclusive repeat/native follows.
+Thirty-three full initial station blocks completed, remaining25.
+
 
 ## 2026-12-20 — Music station performance review
 
