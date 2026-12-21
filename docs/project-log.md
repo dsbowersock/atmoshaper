@@ -126,6 +126,33 @@ flags). All 184 below-threshold windows started before active post-onset playbac
 or after Stop. The `17d16616` cohort checkpoint archives the sixteenth station
 hold and indexed clips.
 
+Transmission completed the seventeenth station hold at 02:09 UTC. It used 12
+existing published rendered sample URLs, had zero offline render observations
+and first signal 2.499 s/readiness 1.366 s in the actual browser run. The hold
+lasted 1,800.008 seconds after detected onset, with exact 638,453,760-byte snapshot
+match, no recorder errors or clipping/large-change flags and paired 6,016
+render-coordinate flags. Strict coverage remains incomplete; indexed owner
+review excerpts await listening. Day/Dream full reference/screens are recorded
+at `7e1e7920` and At Sunrise at `491b4230`; Agua Ravine normal-network screens
+are recorded at `f42a57dd`. Default native Buttafingers produced a renderer crash
+and target-closed error without explicit attributed guest LMK proof in the first
+connected attempt; additional condition evidence is in progress. Keep cause
+open until documented. Observable Streams begins its sustained hold.
+
+By 02:24 UTC the synthetic Substrate 4 GiB comparison (actual MemTotal
+4,013,804 kB) observed connected, replay, verified saved cold and saved replay
+PCM candidate onset near 49.7–50.6 seconds. All four observed output through UI
+Stop; initial/packet continuity was incomplete and connected post-output Chromium
+renderer crash diagnostics remain open. Both saved conditions retained the
+4,147,689-byte verified pack. There were no observed isolated-renderer low-memory
+killer records in the larger-profile scoped logs, with one background service
+kill; this is not sustained stability certification. The exact fixture pre/post
+config hash matched and restored persistent 2G. Buttafingers default native
+four-path block failed with target/page closure or warm-prime blockage, renderer
+process death observed but explicit guest LMK cause not established. The cohort
+archived original receipts and keeps the cause open. Pinwheels and Observable
+Streams scheduled holds and Transmission reference remain active or queued.
+
 
 ## 2026-12-20 — Music station performance review
 

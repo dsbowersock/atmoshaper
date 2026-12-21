@@ -71,9 +71,10 @@ work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
 The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
 branch; #285 and all optimization tickets remain blocked by their baseline
-results. #278, #279 and #280 are in progress. Sixteen stations have individual
+results. #278, #279 and #280 are in progress. Seventeen stations have individual
 30-minute scheduled browser captures: Drone, aisatsana, At Sunrise, Day/Dream,
-Eno Machine, Lemniscate, Sevenths, Splash, Substrate, Timbral Oscillations, Agua Ravine,
+Eno Machine, Lemniscate, Sevenths, Splash, Substrate, Timbral Oscillations,
+Transmission, Agua Ravine,
 Buttafingers, Expand/Collapse, Little Bells, No Refrain and Oxalis 1. Paired render-frame discontinuities
 remain open even where listening excerpts have no reported audible problems. A
 December 21 known-sample calibration matched 5,289,327 consecutive observed
@@ -81,7 +82,7 @@ active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
 The owner reported no audible problems in the selected excerpts for the first
-fourteen station holds, listening through Dell laptop speakers. Lemniscate and Oxalis 1
+fourteen station holds, listening through Dell laptop speakers. Lemniscate, Oxalis 1 and Transmission
 listening are pending. Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Substrate,
 Timbral Oscillations, Agua Ravine and Buttafingers. The first three cohort branches
@@ -92,7 +93,10 @@ in connected and downloaded playback and during replay priming. A separately gua
 4 GiB emulator comparison produced connected, verified saved cold and saved
 replay output without renderer kills; candidate first-output timing still took
 roughly 28–33 seconds and the PCM completeness limits remain. The original constrained guest
-profile and immutable build are preserved. No shared or station optimization has begun.
+profile and immutable build are preserved. Substrate's constrained guest also
+reproduced renderer kills; its separately launched 4 GiB guest observed all four
+native paths, candidate onset still roughly 50 seconds with partial PCM and
+post-output renderer diagnostics. No shared or station optimization has begun.
 Physical listening/device and complete catalog acceptance remain pending.
 [Measurement QA](qa/2026-12-20-music-performance-harness.md) · [Native QA](qa/2026-12-20-music-performance-native.md)
 [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md) · [Architecture decision](decisions/0007-music-station-preparation-and-handoff.md)
