@@ -1381,6 +1381,28 @@ maximum warm8.621 s despite readiness p95 89 ms; 18/16 strict, all
 target misses. Both separate exclusive raw five-pair comparators
 authorized due borderline/variable timing, then exclusive native.
 
+The owner reported no issues in four selected current original-gain
+excerpts each from Stratospheric, Townsend and Stream of Consciousness on
+Dell laptop speakers. Scope explicitly clicks, pops, distortion and
+unusual abrupt changes. All 57 threshold-positive catalog stations now
+have actual owner listening receipts for selected excerpts. Animalia
+Chordata exact-zero failure has no music to review. Quiet/silence
+classification, unreviewed candidates, strict continuity and physical
+output acceptance remain open. #284 exact receipts queued and #283
+current Moment receipt confirmed `1843cfc4`. Separate three native
+synthetic PCM diagnostic audition clips requested at recorded static
+512x gain with amplified quantization explicitly noted.
+Zed exclusive five-pair comparison all ten strict, cold p50/p95
+4.401/4.511 s, warm0.507/0.831 s (warm5/5 ≤1 s), same broad target
+disposition as paired; median summed cold decode3.092/4.075 s
+exclusive/paired with identical bytes, no causal workload inference.
+Default native actual threshold brackets10.187–10.268,4.207–4.249,
+2.510–2.564 and2.802–2.845 s, all incomplete initial coverage and
+recreated replay. Verified saved pack7,463,229 bytes, six raw native
+streams and12 clips archived, exact fixture restored/stopped17:55:39
+(`2ca5aa35`). Thirty-eight full initial station matrix blocks complete,
+20 remain. Neuroplasticity ordinary exclusive comparator/native next.
+
 
 ## 2026-12-20 — Music station performance review
 
