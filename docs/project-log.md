@@ -1192,6 +1192,19 @@ current Drones native closure, under identical dual admission/peer
 telemetry guards and exclusive followups as warranted. Other station
 and native measurements remain exclusive.
 
+Drones completed all four guarded native paths with observed partial
+thresholds: connected cold 11.343–11.400 s, replay3.722–3.767 s, verified
+saved cold2.545–2.607 s, replay2.469–2.517 s. Readiness respective
+9.894/2.281/1.162/1.020 s. Both replay documents recreated and all initial
+PCM coverage incomplete. Exact fixture stopped/restored15:41:03.
+Thirty-two complete initial reference/native station matrix blocks remain
+verified, with 26 remaining blocks across the five unfinished cohorts.
+Animalia Chordata reference-only 30 s post-readiness signal observation is
+authorized given the separately verified 120 s and full1,800 s exact-silence
+failures. All actual 20+20 requests and explicit cutoff retained; longer
+observation if any late signal appears and ordinary network/native policies
+remain. No extrapolation from shorter failed attempts.
+
 
 ## 2026-12-20 — Music station performance review
 
