@@ -358,3 +358,53 @@ All seven cohort stations received a full-duration engineering observation. Six 
 
 All six audible stations require scoped original-gain laptop listener receipts and unresolved candidate classification; Animalia silence files are defect evidence. All seven need current-source physical-device, interruption/output-route and lifecycle testing or explicit unavailable/supported limitations, along with strict PCM timeline disposition. The reference and native attempts are sequenced by the shared measurement locks with #277 and other eligible cohorts. These initial station observations do not freeze catalog ranking or authorize runtime/media optimization. #282 engineering baseline has outstanding comparative startup and native matrices, so it remains incomplete at this checkpoint.
 
+
+### 420hz Gamma Waves for Big Brain — short web comparisons (`generative-fm-420hz-gamma-waves-for-big-brain`)
+
+Startup results use nearest-rank p50/p95 in seconds over available digital threshold observations. The attempted-start denominator and completed contiguous capture count remain explicit. Results including an incomplete capture preserve candidate onset with continuous playback certification remaining dependent on complete capture. The exact data and profile for each row are in the named local campaign directory.
+
+| Campaign (`420hz-gamma-waves-for-big-brain-` prefix) | Attempts / completed / onset observed | First digital threshold p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold (`reference`) | 20 / 20 / 20 | 7.585 / 14.971 | 6.313 / 6.482 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm (`reference`) | 20 / 20 / 20 | 1.288 / 8.786 | 0.083 / 0.093 | 16 / 16 / 0 | 0 |
+| 25 Mbps cached (`cached`) | 1 / 1 / 1 | 2.371 / 2.371 | 1.189 / 1.189 | 0 / 1 / 0 | 0 |
+| 25 Mbps cache-prime cold (`cached`) | 1 / 1 / 1 | 15.04 / 15.04 | 6.41 / 6.41 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm (`cached`) | 1 / 1 / 1 | 8.791 / 8.791 | 0.08 / 0.08 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal (`normal-5`) | 1 / 1 / 1 | 35.932 / 35.932 | 34.685 / 34.685 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal (`normal-1`) | 1 / 1 / 1 | 182.178 / 182.178 | 173.564 / 173.564 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index (`unprepared-25`) | 1 / 1 / 1 | 8.457 / 8.457 | 7.324 / 7.324 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index (`unprepared-5`) | 1 / 1 / 1 | 36.198 / 36.198 | 34.945 / 34.945 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index (`unprepared-1`) | 1 / 1 / 1 | 175.079 / 175.079 | 173.902 / 173.902 | 0 / 0 / 0 | 0 |
+
+Median browser measurements (MiB = bytes / 1,048,576, times in ms except CPU seconds). Requests and transfers are page-level, including opportunistic prewarm. Phase times can overlap. A dash indicates an unavailable measurement.
+
+| Campaign | Page requests / media requests / cache hits | Media transferred MiB | Decode count / MiB / ms | Offline render count / MiB / ms | CPU s | RSS peak / retained MiB | JS heap peak / retained MiB | Preparation wait / activation / schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 219 / 145 / 21 | 23.995 | 35 / 323.22 / 5975 | 0 / — / — | 41.68 | 1300.266 / 1288.059 | 25.653 / 21.3 | 0 / 6236.9 / 43.6 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 13.44 | 1334.035 / 1330.895 | 28.094 / 22.133 | 0 / 16.8 / 23.4 |
+| 25 Mbps cached | 182 / 108 / 105 | 0 | 35 / 323.22 / 6120.5 | 0 / — / — | 26.67 | 1922.863 / 1501.414 | 22.001 / 16.431 | 0 / 1122.1 / 41.3 |
+| 25 Mbps cache-prime cold | 219 / 145 / 21 | 23.991 | 35 / 323.22 / 6147.9 | 0 / — / — | 54.32 | 1310.504 / 1301.543 | 27.513 / 16.682 | 0 / 6332.6 / 42.3 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 0 / — / — | 27.3 | 1337.105 / 1333.082 | 30.953 / 19.921 | 0 / 16.4 / 21.3 |
+| 5 Mbps normal | 219 / 145 / 27 | 21.735 | 35 / 323.22 / 5958.9 | 0 / — / — | 91.03 | 1280.922 / 1280.922 | 21.662 / 14.851 | 0 / 34611.4 / 44.5 |
+| 1 Mbps normal | 219 / 145 / 24 | 21.735 | 35 / 323.22 / 6062.3 | 0 / — / — | 327.63 | 1296.129 / 1270.246 | 20.291 / 15.348 | 0 / 173495 / 43.4 |
+| 25 Mbps held index | 189 / 115 / 0 | 21.735 | 35 / 323.22 / 6212.2 | 0 / — / — | 43.02 | 1262.727 / 1256.895 | 25.785 / 15.816 | 81.4 / 7134 / 42.8 |
+| 5 Mbps held index | 189 / 115 / 0 | 21.735 | 35 / 323.22 / 5823.8 | 0 / — / — | 89.27 | 1240.473 / 1236.504 | 21.077 / 15.058 | 113 / 34760.7 / 44 |
+| 1 Mbps held index | 189 / 115 / 0 | 21.735 | 35 / 323.22 / 5713.1 | 0 / — / — | 312.15 | 1255.418 / 1234.816 | 20.47 / 14.876 | 192.1 / 173638.9 / 44.8 |
+
+Preparation and capture diagnostics.
+
+- 25 Mbps cold. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 2816/2816, clipping/large-change windows 0/0.
+- 25 Mbps warm. Formats opus (20), used prewarm 20/20, held-index release 0/20 (median 0 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 34 / 34. Missing/overlapping frames 1152/1280, clipping/large-change windows 0/0.
+- 25 Mbps cached. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime cold. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 25 Mbps cache-prime warm. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 34. Missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 5 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+- 1 Mbps normal. Formats opus (1), used prewarm 1/1, held-index release 0/1 (median 0 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 25 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.1 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 128/128, clipping/large-change windows 0/0.
+- 5 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.3 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 256/256, clipping/large-change windows 0/0.
+- 1 Mbps held index. Formats opus (1), used prewarm 0/1, held-index release 1/1 (median 1 held requests), median Tone start 0.2 ms. Selected sample URL requests/decoded-memory hits 34 / 0. Missing/overlapping frames 0/0, clipping/large-change windows 0/0.
+
+Every cold reference attempt recorded 35 decodes totaling 338,920,456 allocated bytes and zero offline rendering. Every warm had 34/34 decoded sample memory hits, zero decodes and zero renders. A selected-asset summary from actual network receipts retains separate page-level and station-specific transfers. Cold median 64 selected rows across 34 URLs, 21 HTTP cache rows, 12,367,558 completed transfer bytes and six unfinished rows; warm no selected network rows. The fresh media-cache replay had 27 observed rows across 24 selected URLs, 25 cache-hit rows and zero selected transfer, while 34 requested sample URLs were decoded. The five narrow connection screens all produced real onset, with held-index 25/5/1 at 8.457/36.198/175.079 s and normal 5/1 at 35.932/182.178 s. Unprepared screens confirm actual held Play release. All attempts were strictly complete for their short observed post-onset interval, even though retained whole-capture coordinate flags include an unmatched 128-frame warm overlap.
+
+The reference startup distribution was bimodal. Cold attempts 5, 10 and 14 had first signal 14.971/14.921/15.348 s, readiness 6.243/6.295/6.617 s; warm attempts 2, 14, 17 and 19 had first signal 8.798/8.786/8.678/8.677 s after readiness 85.1/82.8/89.0/82.3 ms with complete sample memory hits. Typical post-readiness time was about 1.2 s, while those candidates were about 8.6–8.8 s. The distinct five-pair bounded raw comparison `420hz-gamma-waves-for-big-brain-variable-repeat` ran immediately afterward within the same host clock period, not merged into the reference percentiles. All ten observed onsets completed. Pair 3 reproduced the longer cold/warm threshold: 14.806/8.975 s, readiness 6.183/0.085 s. In the complete windows from readiness until 102ms before first threshold, the repeat pair's cold had 84 windows with 10 exact-zero windows, max peak 8.4411353e-05 and RMS 9.6184743e-06. Warm had 86 windows with 10 exact-zero windows, max peak 9.4196956e-05 and RMS 9.1742901e-06. These measured pre-threshold waveform portions include nonzero low-level PCM and initial zero windows rather than a full exact-zero post-ready interval. The source's delayed first source attacks, wave fade and slow crossfades remain plausible factors; detailed causal attribution requires controlled evidence. Raw cold and warm receipts use one context file per pair, with the original snapshot byte counts retained, and both clip indexes were generated before removing the duplicate verified raw source. The shared final pair 3 raw SHA-256 `20734245a0750cd82ea33485fbb9c1b478a58b88eef03d680a254e530824e046` and original-gain clips remain archived. Listening and classification remain pending.
+
