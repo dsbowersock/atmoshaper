@@ -1,0 +1,34 @@
+# #298 music station optimization, frozen ranks 44–51
+
+Source candidate preparation only. The [frozen ranking](music-performance-285-ranking.json) assigns exactly these eight stations to #298, with individual original reference/hold receipts and SHA-256 identities. Preserve those original captures. Baselines below are from the frozen web build `28077e97cb7dd1c299294fdd6d8f7ea91ad25866` and original native audit. Readiness and threshold onset are separate measurements. Native figures describe threshold-qualified journeys of the original engineering audit.
+
+| Rank and station | Cold p95 onset / readiness (s) | Warm p95 onset / readiness (s) | Warm offline-render seconds / MiB | Native threshold candidates |
+| --- | ---: | ---: | ---: | ---: |
+| 44 Drones | 3.345 / 2.219 | 1.169 / .100 | 0 / 0 | 4/4 |
+| 45 Meditation | 3.652 / 2.512 | 1.160 / .086 | 0 / 0 | 4/4 |
+| 46 Uun | 3.280 / 2.160 | 1.164 / .103 | 0 / 0 | 4/4 |
+| 47 Zed | 5.370 / 5.150 | .861 / .096 | 0 / 0 | 4/4 |
+| 48 Last Transit | 2.475 / 2.315 | 1.456 / 1.298 | .918 / 16.3 | 4/4 |
+| 49 At Sunrise | 2.615 / 1.289 | 1.366 / .103 | 0 / 0 | 4/4 |
+| 50 Sevenths | 3.813 / 2.194 | 1.060 / .119 | 0 / 0 | 3/3 completed (one setup failure and retry retained) |
+| 51 No Refrain | 2.653 / 1.508 | 1.209 / .101 | 0 / 0 | 4/4 |
+
+## Supported local candidates
+
+- Last Transit is the sole measured warm offline-render workload in this cohort. The pinned 5.2.0 ESM and CJS piece request the first `idling-truck` source, render it at its natural duration via `renderBuffer` and `new Reverb(5).set({ wet: 0.5 }).toDestination().generate()`, then save the singleton `last-transit__idling-truck`. The local recipe names that exact group, source ordinal and effect, with zero additional tail. All four frozen sample indexes contain a singleton source. Independent staged renders and actual package-fallback waveform equivalence remain required. Preserve source-only packs, immediate start, volume, rate LFO .05–.25 and recurrence based on the rendered buffer duration divided by .25. The original source-only Opus pack is 423,399 bytes. A rendered variant is an optional compatible successor pending proof and separate publication authorization.
+- Zed's pinned 5.2.0 ESM and CJS select the prepared `zed__noise` collection's first buffer exclusively. The playback projection retains ordinal zero and all eight prepared pad keys; existing media indexes contain 11 ordered noise entries and continue to do so for pack verification and downloads. The manifest payload bytes associated with unused ordinals 1–10 are 34,340,316 WAV, 1,657,802 Opus, 2,383,270 AAC and 3,125,460 MP3. These are metadata-based upper bounds on playback transfer reduction, with actual transfer and decoded bytes still to measure. Preserve pad attack 5s, release 12s, fallback synth note set, and generated noise duration/slice fallback. Compare full vs projected index on both pinned distributions using the same decoded buffers and deterministic schedule, then measure actual delivery/cache/replay and verify an original all-entry saved pack.
+
+## Per-station investigations
+
+- Drones uses direct `vsco2-trumpet-sus-f` and `vsco2-trumpet-sus-mf` with independent sustaining voices, LFOs, filter motion and natural attack. The frozen paired original runs and isolated comparator appear in [#277](2026-12-20-music-performance-277.md). Measure delivery/readiness under controlled network conditions and retain natural onset; no extra render recipe.
+- Meditation uses 61 direct singing-bowl samples, 20-second feedback delay and initial low/high notes around +1s. Recurrence ranges 45–50s and 75–80s allow sparse sound and additional notes. Original #282 hold had 209 quiet groups and four exact-zero intervals around the delay periodicity. [Original #282](2026-12-20-music-performance-282.md) documents the candidates. Evaluate actual scheduled notes, positive source PCM and calibrated capture coverage before disposition, and listen at original gain. A musical-rest hypothesis remains unverified.
+- Uun uses 23 source piano notes, randomized chords/trills around +1s and authored rests. Original [#279](2026-12-20-music-performance-279.md) contains reference measurements. Remeasure established source delivery and warm reuse.
+- At Sunrise has eight existing prepared vibraphone note keys and eleven fallback source notes. Initial +1s timing, 5–20s repeats and feedback remain authored. Remeasure shared delivery and resource improvements against [#278](2026-12-20-music-baseline-278-treatment-room-starters.md). Preserve both prepared and fallback collections.
+- Sevenths uses 23 direct piano notes and arpeggio spacing .25–5s with 3–15s repeats. Retain the original setup failure and successful retry from [#279](2026-12-20-music-performance-279.md). Repeat actual capture and ordinary/saved playback.
+- No Refrain has twelve existing prepared piano notes, 23 fallback notes and multiparts beginning around +1s with feedback. [Original #280](music-performance-280/no-refrain.md) shows zero warm renders. Remeasure existing preparation and cache behavior and preserve station assets.
+
+## Validation and open acceptance
+
+Focused RED tests proved the missing Last Transit recipe and the unprojected Zed noise ordinals. GREEN tests `tests/music-performance-rank-298.test.mjs` (2/2), `tests/atmosphere-generative-fm-sample-index.test.mjs` (10/10) passed. Descriptor construction also resolved exactly one role from the archived real WAV metadata. The 64 frozen metadata documents were copied locally with original SHA-256/byte receipt readback, covering all eight stations and all four formats. No rendering or browser/native measurement has been performed for this candidate yet.
+
+Required acceptance remains open for all eight stations. Run 20 cold and 20 warm actual ordinary trials, targeted 25/5/1 Mbps and cache conditions, actual native ordinary and verified old offline pack paths, station lifetime/resource and update checks per specification. Compare Last Transit's exact fallback to locally sealed candidate media and independently generated codec PCM with timing, waveform, loudness, envelope and recurrence checks. Measure actual native current/old pack output and the local prepared candidate (including corruption rollback and successful optional update). Zed requires side-by-side pinned score/provider selection, decoded PCM and lifecycle evidence. Obtain 30-minute witnessed holds with strict coverage and legacy comparison, representative and flagged-region listening, original-gain quiet-region disposition, and device/owner listening receipts. Report ordinary network/media results independently from measured local staged routes. Preserve all original source identity and existing downloaded packs. Complete substantive Codex and CodeRabbit committed-range coverage once the measured exact source is ready. This document records source preparation, with no acceptance or publication conclusion.

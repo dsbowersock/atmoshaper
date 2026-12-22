@@ -1,0 +1,13 @@
+{
+  "last-transit": {
+    "rendered": [
+      {
+        "group": "last-transit__idling-truck",
+        "source": "idling-truck",
+        "ordinals": [0],
+        "effect": { "type": "reverb", "decay": 5, "wet": 0.5 }
+      }
+    ],
+    "direct": []
+  }
+}

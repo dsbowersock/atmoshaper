@@ -33,6 +33,20 @@ describe("Generative.fm sample-index helpers", () => {
     assert.deepEqual(selectGenerativeFmPlaybackSampleIndex("animalia-chordata", { whales: index.whales }), { whales: ["source-first"] })
   })
 
+  it("loads only Zed's selected noise ordinal and preserves every prepared pad note", () => {
+    const pad = Object.freeze({ C3: "pad-c3", G4: "pad-g4" })
+    const noise = Object.freeze(Array.from({ length: 11 }, (_, i) => `noise-${i}`))
+    const index = Object.freeze({ "zed__pad": pad, "zed__noise": noise })
+    const playable = selectGenerativeFmPlaybackSampleIndex("zed", index)
+    assert.deepEqual(playable["zed__noise"], [noise[0]])
+    assert.equal(playable["zed__pad"], pad)
+    assert.equal(index["zed__noise"], noise)
+    assert.equal(noise.length, 11)
+    assert.equal(selectGenerativeFmPlaybackSampleIndex("pinwheels", index), index)
+    assert.deepEqual(selectGenerativeFmPlaybackSampleIndex("zed", { "zed__pad": pad }), { "zed__pad": pad })
+    assert.deepEqual(selectGenerativeFmPlaybackSampleIndex("zed", {}), {})
+  })
+
   it("accepts the hosted Observable Streams source-key sample index", () => {
     const sampleIndex = assertGenerativeFmSampleIndex({
       "vsco2-piano-mf": {
