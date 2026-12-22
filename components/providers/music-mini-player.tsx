@@ -362,9 +362,9 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
               ) : null}
               {music.pendingStation ? (
                 <div className="ml-music-player-pending-station pointer-events-auto mt-1 w-full min-w-0 space-y-1" data-testid="music-pending-station">
-                  <p className="truncate text-xs" aria-live="polite">{music.pendingStation.status === "loading" ? "Up next: " : "Could not play: "}{music.pendingStation.title}</p>
+                  <p className="truncate text-xs" aria-live="polite">{music.pendingStation.phase === "restoring" ? `Returning to ${title} · ${music.pendingStation.title}` : `${music.pendingStation.status === "failed" ? "Could not play: " : music.pendingStation.phase === "sequential" ? "Switching to: " : "Up next: "}${music.pendingStation.title}`}</p>
                   {music.pendingStation.status === "loading" ? (
-                    <MusicLoadingProgress progress={music.loadingProgress} startedAt={music.loadingStartedAt} awaitingSignal={music.loadingProgress === 1} />
+                    <MusicLoadingProgress progress={music.loadingProgress} startedAt={music.loadingStartedAt} awaitingSignal={music.loadingProgress === 1 && !music.pendingStation.phase} transitioning={Boolean(music.pendingStation.phase)} />
                   ) : (
                     <p className="line-clamp-2 text-xs text-destructive">{formatAtmospherePublicError(music.pendingStation.error ?? "", "Audio playback failed.")}</p>
                   )}
@@ -372,7 +372,7 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
                     {music.pendingStation.status === "failed" ? (
                       <Button size="sm" variant="outline" aria-label={`Retry ${music.pendingStation.title}`} onClick={() => void music.retryPendingStation()}>Retry</Button>
                     ) : null}
-                    <Button size="sm" variant="ghost" onClick={music.cancelPendingStation}>
+                    <Button size="sm" variant="ghost" disabled={music.pendingStation.phase === "restoring"} onClick={music.cancelPendingStation}>
                       {music.pendingStation.status === "loading" ? "Cancel" : "Dismiss"}
                     </Button>
                   </div>

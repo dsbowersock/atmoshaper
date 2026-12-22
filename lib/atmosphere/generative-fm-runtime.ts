@@ -21,7 +21,7 @@ import {
   openGenerativeFmPrewarm,
   waitForGenerativeFmPayloadDwell,
 } from "./generative-fm-payload-prewarm.js"
-import { createGenerativeFmScheduleScope } from "./generative-fm-transport-owner.js"
+import { createGenerativeFmScheduleScope, generativeFmTransportOwner } from "./generative-fm-transport-owner.js"
 import { createStationOutput, STATION_FADE_SECONDS, waitForStationFade } from "./station-output"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
@@ -52,8 +52,6 @@ type GenerativeFmPlaybackHandle = (() => void) & {
   dispose(seconds?: number): Promise<void>
   activate?(): void
   fadeIn?(): void
-  suspend?(): Promise<void>
-  resume?(): void
   waitForSignal?(signal: AbortSignal): Promise<void>
   setVolume(nextVolume: number, seconds?: number): void
 }
@@ -117,7 +115,6 @@ type SamplePayloadPrewarmEntry = SamplePayloadPrewarmResult & { settled: boolean
 type StationOutput = ReturnType<typeof createStationOutput>
 let activeVolumeNode: StationOutput | null = null
 const volumeNodes = new Set<StationOutput>()
-const liveSchedules = new Set<ReturnType<typeof createGenerativeFmScheduleScope>>()
 let runtimeModulesPromise: Promise<GenerativeFmRuntimeModules> | null = null
 const preparedRuntimeEntries = new Map<string, PreparedRuntimeCacheEntry>()
 const samplePayloadPrewarmEntries = new Map<string, SamplePayloadPrewarmEntry>()
@@ -244,7 +241,6 @@ export async function startGenerativeFmPiece({
   let cleanupPromise: Promise<void> | null = null
   let retirementSeconds = Infinity
   let firstActivation = true
-  let ownedTransport = false
 
   function activate() {
     if (disposed || scheduleScope) return
@@ -255,16 +251,15 @@ export async function startGenerativeFmPiece({
     })
     try {
       endStage = scope.run(schedule)
-      liveSchedules.add(scope)
-      Tone.Transport.start()
+      generativeFmTransportOwner.acquire(Tone.Transport, scope, {
+        start: () => Tone.Transport.start(),
+        stop: () => Tone.Transport.stop(Tone.immediate()),
+      })
       scheduleScope = scope
-      ownedTransport = true
-      output.report("scheduled")
+      output.report("scheduled", { transportState: Tone.Transport.state })
     } catch (error) {
-      scope.clear()
-      liveSchedules.delete(scope)
+      runCleanupStep(() => generativeFmTransportOwner.release(Tone.Transport, scope))
       finishEndStage()
-      if (!transportAdvancing && !liveSchedules.size) runCleanupStep(() => Tone.Transport.stop(Tone.immediate()))
       throw error
     }
     if (!firstActivation) return
@@ -316,15 +311,13 @@ export async function startGenerativeFmPiece({
     }
   }
 
-  function endSchedule(keepTransport = false) {
+  function endSchedule() {
     const scope = scheduleScope
     if (!scope) return
     scheduleScope = null
-    scope.clear()
-    liveSchedules.delete(scope)
+    runCleanupStep(() => generativeFmTransportOwner.release(Tone.Transport, scope))
     finishEndStage()
-    if (!keepTransport && !liveSchedules.size) runCleanupStep(() => Tone.Transport.stop(Tone.immediate()))
-    output.report("unscheduled")
+    output.report("unscheduled", { transportState: Tone.Transport.state })
   }
 
   function fadeIn() {
@@ -348,7 +341,6 @@ export async function startGenerativeFmPiece({
     cleanupPromise = (async () => {
       if (seconds > 0 && scheduleScope) await waitForStationFade(seconds)
       endSchedule()
-      if (ownedTransport && !liveSchedules.size) runCleanupStep(() => Tone.Transport.stop(Tone.immediate()))
       runCleanupStep(deactivate)
       volumeNodes.delete(output)
       runCleanupStep(() => output.dispose())
@@ -364,16 +356,6 @@ export async function startGenerativeFmPiece({
   stop.activate = activate
   stop.fadeIn = fadeIn
   stop.waitForSignal = output.waitForSignal
-  stop.suspend = async () => {
-    output.fadeTo(0, STATION_FADE_SECONDS)
-    await waitForStationFade(STATION_FADE_SECONDS)
-    if (!disposed) endSchedule(true)
-  }
-  stop.resume = () => {
-    if (disposed) return
-    activate()
-    fadeIn()
-  }
   if (!deferActivation) {
     try {
       activate()

@@ -427,7 +427,7 @@ it("keeps incumbent through held preparation, canceled output wait, and failed r
   assert.deepEqual(events, ["scheduled:a", "audible:a", "scheduled:b", "retired:b"])
 })
 
-it("the constrained path ends the incumbent live schedule before candidate scheduling and restores it on failure", async () => {
+it("the constrained path fully disposes the incumbent before candidate scheduling and rebuilds it on failure", async () => {
   const activeSchedules = new Set()
   const events = []
   const station = (id) => ({ id, runtime: { adapterId: "a" } })
@@ -435,6 +435,7 @@ it("the constrained path ends the incumbent live schedule before candidate sched
     retainIncumbent: true,
     shouldOverlap: () => false,
     adapters: { a: async ({ station }) => {
+      events.push(`prepare:${station.id}`)
       const handle = () => { activeSchedules.delete(station.id); events.push(`dispose:${station.id}`) }
       handle.activate = () => {
         assert.equal(activeSchedules.size, 0)
@@ -443,9 +444,7 @@ it("the constrained path ends the incumbent live schedule before candidate sched
         if (station.id === "bad") throw new Error("schedule failed")
       }
       handle.fadeIn = () => events.push(`audible:${station.id}`)
-      handle.suspend = async () => { activeSchedules.delete(station.id); events.push(`suspend:${station.id}`) }
-      handle.resume = () => { handle.activate(); handle.fadeIn() }
-      handle.waitForSignal = async () => { assert.deepEqual([...activeSchedules], [station.id]) }
+      handle.waitForSignal = async () => { throw new Error("Exclusive handoff may not wait through an authored opening.") }
       return handle
     } },
   })
@@ -456,36 +455,45 @@ it("the constrained path ends the incumbent live schedule before candidate sched
   await controller.start(station("b"))
   assert.equal(controller.getActiveStationId(), "b")
   assert.deepEqual([...activeSchedules], ["b"])
-  assert.deepEqual(events, ["schedule:a", "audible:a", "suspend:a", "schedule:bad", "dispose:bad", "schedule:a", "audible:a", "suspend:a", "schedule:b", "audible:b", "dispose:a"])
+  assert.deepEqual(events, ["prepare:a", "schedule:a", "audible:a", "prepare:bad", "dispose:a", "schedule:bad", "dispose:bad", "prepare:a", "schedule:a", "audible:a", "prepare:b", "dispose:a", "schedule:b", "audible:b"])
   controller.stop()
   assert.equal(activeSchedules.size, 0)
 })
 
-it("Stop supersedes an inaudible candidate and does not restore a suspended incumbent", async () => {
-  let enteredWait
-  const waiting = new Promise((resolve) => { enteredWait = resolve })
-  const events = []
-  const station = (id) => ({ id, runtime: { adapterId: "a" } })
-  const controller = createAtmosphereRuntimeController({
-    retainIncumbent: true, shouldOverlap: () => false,
-    adapters: { a: async ({ station }) => {
-      const handle = () => events.push(`dispose:${station.id}`)
-      handle.activate = () => events.push(`schedule:${station.id}`)
-      handle.fadeIn = () => events.push(`audible:${station.id}`)
-      handle.suspend = async () => events.push(`suspend:${station.id}`)
-      handle.resume = () => events.push(`resume:${station.id}`)
-      handle.waitForSignal = (signal) => new Promise((resolve, reject) => {
-        enteredWait()
-        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
-      })
-      return handle
-    } },
+for (const stop of [false, true]) {
+  it(`${stop ? "Stop" : "Cancel"} during exclusive fade retires the candidate ${stop ? "without late recovery" : "and restores the incumbent"}`, async () => {
+    let enteredFade, releaseFade
+    const fading = new Promise((resolve) => { enteredFade = resolve })
+    const fadeGate = new Promise((resolve) => { releaseFade = resolve })
+    const events = []
+    let first = true
+    const station = (id) => ({ id, runtime: { adapterId: "a" } })
+    const controller = createAtmosphereRuntimeController({
+      retainIncumbent: true, shouldOverlap: () => false,
+      adapters: { a: async ({ station }) => {
+        const handle = () => events.push(`dispose:${station.id}`)
+        let disposing
+        handle.dispose = () => disposing ??= (async () => {
+          if (station.id === "a" && first) {
+            first = false
+            enteredFade()
+            await fadeGate
+          }
+          handle()
+        })()
+        handle.activate = () => events.push(`schedule:${station.id}`)
+        handle.fadeIn = () => events.push(`audible:${station.id}`)
+        return handle
+      } },
+    })
+    await controller.start(station("a"))
+    const replacement = controller.start(station("b"))
+    await fading
+    const cancellation = stop ? controller.stopAndWait() : controller.cancelPending()
+    releaseFade()
+    await cancellation
+    assert.equal((await replacement).status, "stale")
+    assert.equal(controller.getActiveStationId(), stop ? null : "a")
+    assert.deepEqual(events, ["schedule:a", "audible:a", "dispose:a", "dispose:b", ...(stop ? [] : ["schedule:a", "audible:a"])])
   })
-  await controller.start(station("a"))
-  const replacing = controller.start(station("b"))
-  await waiting
-  await controller.stopAndWait()
-  assert.equal((await replacing).status, "stale")
-  assert.equal(controller.getActiveStationId(), null)
-  assert.deepEqual(events, ["schedule:a", "audible:a", "suspend:a", "schedule:b", "dispose:a", "dispose:b"])
-})
+}

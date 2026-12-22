@@ -2,6 +2,7 @@ import { Gain } from "tone/build/esm/core/context/Gain"
 import { Meter } from "tone/build/esm/component/analysis/Meter"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
+let nextQaGraphId = 1
 const SIGNAL_RMS = 0.0001
 const SIGNAL_WAIT_MS = 120_000
 export const STATION_FADE_SECONDS = 1.2
@@ -30,16 +31,17 @@ export function createStationOutput(stationId: string, volume: number, destinati
   const qaRequest = process.env.NEXT_PUBLIC_ATMOSHAPER_BROWSER_QA === "1"
     && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
     && Reflect.get(window, "__massagelabStationOutputQa")?.enabled === true
+  const graphId = qaRequest ? nextQaGraphId++ : null
   if (qaRequest) {
     window.dispatchEvent(new CustomEvent("massagelab:atmosphere-station-output", {
-      detail: { stationId, source: source.output, output: output.output },
+      detail: { graphId, stationId, source: source.output, output: output.output },
     }))
   }
 
   const report = (phase: string, detail: Record<string, unknown> = {}) => {
     if (qaRequest) {
       window.dispatchEvent(new CustomEvent("massagelab:atmosphere-handoff", {
-        detail: { stationId, phase, ...detail, audioTime: output.context.rawContext.currentTime },
+        detail: { graphId, stationId, phase, ...detail, audioTime: output.context.rawContext.currentTime },
       }))
     }
   }
@@ -82,7 +84,7 @@ export function createStationOutput(stationId: string, volume: number, destinati
                 report("source-signal", { rms })
                 finish()
               } else if (performance.now() - startedAt >= SIGNAL_WAIT_MS) {
-                finish(new Error("The replacement did not produce music. Try again."))
+                finish(new Error("No output was observed from the prepared station. Try again."))
               } else {
                 timer = window.setTimeout(read, 20)
               }

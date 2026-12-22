@@ -1,0 +1,35 @@
+# Web music station handoffs (#288)
+
+This issue implements the approved [music station performance specification](../specs/2026-12-20-music-station-performance.md) and the [continuous handoff decision](../../decisions/0007-music-station-preparation-and-handoff.md). It relies on the integrated [#286 source delivery work](../../qa/2026-12-22-music-performance-286-web-sample-delivery.md) and the [#285 measured catalog ranking](../../qa/2026-12-22-music-performance-285-catalog.md). Engineering and measurement receipts are recorded separately.
+
+## Runtime ownership design
+
+- The ordinary global web player retains its active station, metadata, controls, media carrier and interruption session while the latest requested station prepares. Pending progress and retry belong to the candidate. Cancel and Stop invalidate pending preparation synchronously. Success records the candidate only after its scoped activation succeeds.
+- Each live graph owns its music volume and transition gain independently. The settled nonzero volume follows the existing −60 to −12 dB range. Zero is an actual mute. User adjustments use 80 ms gain ramps, explicit Stop and pause use 150 ms ramps, and station handoffs use 1.2 seconds. Previous/Next and direct station selections use the same controller. The existing mixer calls may still directly start a private graph, and the legacy pack-backed web platform retains its own adapter lifecycle.
+- Devices reporting more than 4 GiB memory and at least four logical CPU threads qualify for an overlapping schedule except when one station has high measured preparation/resource costs. The #285 ranking identifies the excluded stations by a median render allocation of at least 128 MiB or a median sampled browser RSS of at least 2 GiB. The conservative unknown/low-capability route fully retires the incumbent before scheduling the prepared replacement. These capability rules are engineering policy pending physical acceptance.
+- In overlap mode, the prepared candidate schedules at zero transition gain and its private pre-gain meter waits for a digital source observation. The incumbent stays audible while this bounded check runs. Cancellation or an unsuccessful check disposes the candidate. A successful crossfade begins both linear gain ramps in the same scheduling turn. Rapid selections wait for prior graph retirement at the activation boundary, preserving the #286 globally bounded admission while limiting concurrently scheduled graphs.
+- Exclusive mode explicitly reports the transition while the incumbent fades and deactivates. The prepared candidate schedules and starts its gain ramp promptly after full retirement, without a prolonged inaudible source observation. The new identity reflects a scheduled station, with actual first output measured independently. The gap includes any authored opening rest. If scheduling fails or the listener cancels after retirement starts, the retained incumbent identity owns recovery through its ordinary adapter and sample cache. Stop aborts recovery and every pending graph. Failure of recovery is surfaced by the global player.
+
+## Pinned scheduling contract
+
+The pinned 5.2.0 Generative.fm pieces were inspected from their installed ESM distributions. Their explicit Transport scheduling calls use `scheduleOnce` or `scheduleRepeat`; all recursive music callbacks use the same singleton. `Tone.Transport` repeat events internally call `scheduleOnce` to advance their own schedule. The stage scope captures only package event IDs, including recursively scheduled callbacks, and preserves the internal repeat event's own cleanup. Clearing one stage leaves the other stage and foreign schedules intact. The shared clock is stopped only after the last lease releases and only if the music runtime actually started that clock.
+
+| Pinned source | Initial schedule expression | Policy on advancing Transport |
+| --- | --- | --- |
+| Apoapsis | `intervalTime - minInterval` | Numeric stage-local repeat offset |
+| Observable Streams | `interval - minInterval` | Numeric stage-local repeat offset |
+| Lemniscate | `delay` (`interval - MIN_REPEAT_S`) | Numeric stage-local repeat offset |
+| Townsend | `intervalTimes[i] - shortestInterval` and `rng() * 5 + 5` | Numeric repeat and one-shot offsets |
+| Little Bells | `now()` | Audio clock, map to the candidate timeline's immediate start. A reset Transport starts at timeline zero even with an aged audio context. |
+| aisatsana and other omitted starts | `scheduleRepeat(callback, interval)` | Immediate candidate start |
+| Spring Again | `time` (undefined initially, relative recursion thereafter) | Immediate initial start, recursion retains authored relative time |
+
+For an already advancing Transport, immediate initial events receive 50 ms scheduling lead to avoid missing an already processed tick. Otherwise relative strings retain their timing. Initial numeric starts outside the reviewed stage-local patterns retain their argument. Recursive callbacks keep the original time arguments and receive the actual Tone callback time. Little Bells is the only pinned initial audio-clock numeric expression. Its authored repeat interval remains untouched. Independently scoped callback cancellation does not itself release scheduled/ringing instrument voices; terminal package deactivation and graph disposal are required for an exclusive handoff.
+
+The pinned `wrapActivate` stage end schedules its internal gain disposal at audio `now() + .1s`. This cleanup callback is driven independently at the stage terminal boundary so retiring the last musical Transport cannot strand it.
+
+## Measurement plan
+
+Use a clean Browser QA build and the existing source-bound `music:performance:web` harness. `--handoff-case` supports `success`, `failure`, `cancel`, `rapid`, `stop-pending`, `stop-fade`, and `controls`. The input pair identifies an incumbent (`--station`) and real held index target (`--handoff-target`); `rapid` takes a third station. The controls case needs the incumbent only. Use the existing raw PCM provenance guard, reported capability profile and exclusive reference lock. The `--handoff-before` option permits comparable success/control captures from the immutable #286 baseline using its exact build directory proof. `--handoff-reported-memory 4` exercises actual browser playback with a controlled reported-capability profile, separate from physical low-memory device evidence.
+
+The loopback-only guarded QA node probe separately samples the real source and post-gain output of each individual station. Samples identify graph generation and audio time; scope/ramp/disposal events report the phase. The existing AudioWorklet records aggregate output and preserves raw PCM, frame continuity flags and listening clips. A positive aggregate threshold cannot certify that the replacement emitted output. Polling branch observations do not prove contiguous sample delivery. Preserve thresholds, silence, failed assertions and exact original-gain excerpts for owner listening and physical acceptance.

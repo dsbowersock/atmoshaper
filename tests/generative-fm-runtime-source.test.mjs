@@ -30,8 +30,9 @@ test("Generative.fm returns a callable handle with private ramped volume control
 test("Generative.fm retains global volume updates and owner-aware deferred cleanup", () => {
   assert.match(source, /for \(const output of volumeNodes\) output\.setVolume\(volume\)/)
   assert.match(source, /createGenerativeFmScheduleScope\(Tone\.Transport/)
-  assert.match(source, /scope\.clear\(\)/)
-  assert.match(source, /if \(ownedTransport && !liveSchedules\.size\) runCleanupStep\(\(\) => Tone\.Transport\.stop/)
+  assert.match(source, /generativeFmTransportOwner\.acquire\(Tone\.Transport, scope,/)
+  assert.match(source, /generativeFmTransportOwner\.release\(Tone\.Transport, scope\)/)
+  assert.match(source, /stop: \(\) => Tone\.Transport\.stop/)
   assert.doesNotMatch(source, /Tone\.Transport\.cancel\(/)
   assert.match(source, /runCleanupStep\(deactivate\)/)
   assert.match(source, /output\.dispose\(\)/)

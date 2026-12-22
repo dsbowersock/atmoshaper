@@ -22,8 +22,6 @@ type ToneProofDronePlaybackHandle = (() => void) & {
   dispose(seconds?: number): Promise<void>
   activate?(): void
   fadeIn?(): void
-  suspend?(): Promise<void>
-  resume?(): void
   waitForSignal?(signal: AbortSignal): Promise<void>
   setVolume(nextVolume: number, seconds?: number): void
 }
@@ -159,16 +157,6 @@ export async function startToneProofDrone({
   stopPlayback.activate = activate
   stopPlayback.fadeIn = fadeIn
   stopPlayback.waitForSignal = output.waitForSignal
-  stopPlayback.suspend = async () => {
-    output.fadeTo(0, safeFadeSeconds)
-    await waitForStationFade(safeFadeSeconds)
-    if (!disposed) unschedule()
-  }
-  stopPlayback.resume = () => {
-    if (disposed) return
-    activate()
-    fadeIn()
-  }
   if (!deferActivation) {
     try {
       activate()

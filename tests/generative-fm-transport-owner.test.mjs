@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createGenerativeFmScheduleScope } from "../lib/atmosphere/generative-fm-transport-owner.js"
+import { createGenerativeFmScheduleScope, createGenerativeFmTransportOwner } from "../lib/atmosphere/generative-fm-transport-owner.js"
 
 function createTransport() {
   const events = new Map()
@@ -89,4 +89,51 @@ test("pinned initial schedules preserve authored numeric delays and recursive ca
   const townsend = createGenerativeFmScheduleScope(transport, { transportAdvancing: true, pieceId: "townsend" })
   const chord = townsend.run(() => transport.scheduleOnce(() => {}, 6.5))
   assert.equal(transport.events.get(chord).when, "+6.5")
+})
+
+
+test("Little Bells aged AudioContext start maps to a reset Transport timeline", () => {
+  const transport = createTransport()
+  const bell = createGenerativeFmScheduleScope(transport, { transportAdvancing: false, pieceId: "little-bells" })
+  const id = bell.run(() => transport.scheduleRepeat(() => {}, 22, 180.1))
+  assert.equal(transport.events.get(id).when, 0)
+  const a = createGenerativeFmScheduleScope(transport, { pieceId: "townsend" })
+  const chord = a.run(() => transport.scheduleOnce(() => {}, 6.5))
+  assert.equal(transport.events.get(chord).when, 6.5)
+})
+
+
+for (const preexisting of [false, true]) {
+  test(`shared clock ${preexisting ? "already advancing" : "started by music"} survives a retiring scope until its last owned lease`, () => {
+    const transport = Object.assign(createTransport(), { state: preexisting ? "started" : "stopped" })
+    const operations = { start() { transport.state = "started" }, stop() { transport.state = "stopped" } }
+    const owner = createGenerativeFmTransportOwner()
+    const foreign = preexisting ? transport.scheduleOnce(() => {}, 90) : null
+    const a = createGenerativeFmScheduleScope(transport)
+    const b = createGenerativeFmScheduleScope(transport)
+    const aId = a.run(() => transport.scheduleRepeat(() => {}, 2, 0))
+    owner.acquire(transport, a, operations)
+    const bId = b.run(() => transport.scheduleOnce(() => {}, 3))
+    owner.acquire(transport, b, operations)
+    owner.release(transport, a)
+    assert.equal(transport.state, "started")
+    assert.equal(transport.events.has(aId), false)
+    assert.equal(transport.events.has(bId), true)
+    owner.release(transport, b)
+    assert.equal(transport.state, preexisting ? "started" : "stopped")
+    assert.deepEqual([...transport.events.keys()], foreign === null ? [] : [foreign])
+  })
+}
+
+
+test("scoped scheduling restores inherited Transport methods after success and failure", () => {
+  const transport = Object.create(createTransport())
+  const before = transport.scheduleOnce
+  const scope = createGenerativeFmScheduleScope(transport)
+  scope.run(() => transport.scheduleOnce(() => {}, 1))
+  assert.equal(transport.scheduleOnce, before)
+  assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
+  assert.throws(() => scope.run(() => { throw new Error("failed") }), /failed/)
+  assert.equal(Object.hasOwn(transport, "scheduleRepeat"), false)
+  scope.clear()
 })
