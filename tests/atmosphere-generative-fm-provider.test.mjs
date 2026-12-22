@@ -230,7 +230,7 @@ describe("Generative.fm provider wrapper", () => {
 })
 
 describe("Generative.fm coordinated sample delivery", () => {
-  it("coalesces overlapping hosted source work across providers, with one bounded batch in flight", async () => {
+  it("coalesces overlapping hosted source work across providers while another URL is outstanding", async () => {
     const context = {}
     const source = "https://media.example/"
     const batches = []
@@ -248,7 +248,7 @@ describe("Generative.fm coordinated sample delivery", () => {
     await new Promise((resolve) => setImmediate(resolve))
     const b = second.request(context, [source + "b", source + "c"])
     await new Promise((resolve) => setImmediate(resolve))
-    assert.deepEqual(batches, [[source + "a"], [source + "b"]])
+    assert.deepEqual(batches, [[source + "a"], [source + "b"], [source + "c"]])
     releaseFirst()
     const [firstBuffers, secondBuffers] = await Promise.all([a, b])
     assert.deepEqual(batches, [[source + "a"], [source + "b"], [source + "c"]])
@@ -375,7 +375,7 @@ it("provider release retires all its pending requests even without a caller canc
   assert.deepEqual(requests, [["one"]])
 })
 
-it("waits for every admitted decoder after one URL fails before admitting the next request", async () => {
+it("admits unrelated work after a failure while a shared decoder remains outstanding", async () => {
   const context = {}
   const prefix = "https://media.example/"
   const started = []
@@ -402,11 +402,69 @@ it("waits for every admitted decoder after one URL fails before admitting the ne
   await new Promise((resolve) => setImmediate(resolve))
   const later = second.request(context, [prefix + "held", prefix + "next"])
   await new Promise((resolve) => setImmediate(resolve))
-  assert.deepEqual(started, [prefix + "fail", prefix + "held"])
+  assert.deepEqual(started, [prefix + "fail", prefix + "held", prefix + "next"])
   release()
   await caughtFailure
   assert.deepEqual((await later).map(({ url }) => url), [prefix + "held", prefix + "next"])
   assert.deepEqual(started, [prefix + "fail", prefix + "held", prefix + "next"])
+})
+
+it("reuses the eleven settled decoder slots while one obsolete URL is still outstanding", async () => {
+  const context = {}
+  const prefix = "https://media.example/"
+  const oldUrls = Array.from({ length: 24 }, (_, i) => prefix + "old-" + i)
+  const newUrls = Array.from({ length: 12 }, (_, i) => prefix + "new-" + i)
+  const oldController = new AbortController()
+  const newController = new AbortController()
+  const active = new Map()
+  const admissions = []
+  let peak = 0
+  const upstream = {
+    request: async (_, [url]) => {
+      admissions.push(url)
+      await new Promise((resolve) => {
+        active.set(url, resolve)
+        peak = Math.max(peak, active.size)
+      })
+      active.delete(url)
+      return [{ url }]
+    },
+  }
+  const first = createBoundedGenerativeFmWebProvider({ provider: upstream, signal: oldController.signal })
+  const next = createBoundedGenerativeFmWebProvider({ provider: upstream, signal: newController.signal })
+  const old = first.request(context, oldUrls)
+  const reason = new DOMException("Newer station selected", "AbortError")
+  const caughtOld = assert.rejects(old, (error) => error === reason)
+  let current
+  try {
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(admissions, oldUrls.slice(0, 12))
+    current = next.request(context, newUrls)
+    oldController.abort(reason)
+    await caughtOld
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(admissions.length, 12, "the vendor still owns all twelve slots")
+
+    for (const url of oldUrls.slice(1, 12)) active.get(url)()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(admissions, [...oldUrls.slice(0, 12), ...newUrls.slice(0, 11)])
+    assert.equal(active.size, 12)
+    assert.ok(active.has(oldUrls[0]), "the uncancelable obsolete decoder is still held")
+
+    active.get(newUrls[0])()
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(admissions, [...oldUrls.slice(0, 12), ...newUrls])
+    for (const url of newUrls.slice(1)) active.get(url)()
+    assert.deepEqual((await current).map(({ url }) => url), newUrls)
+    assert.ok(active.has(oldUrls[0]))
+    assert.equal(peak, 12)
+  } finally {
+    oldController.abort(reason)
+    newController.abort()
+    for (const finish of active.values()) finish()
+    await Promise.allSettled([old, current])
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 })
 
 it("retires later chunks immediately when the caller's first sample fails without canceling another caller", async () => {
@@ -426,7 +484,7 @@ it("retires later chunks immediately when the caller's first sample fails withou
   const current = second.request(context, [source + "shared", source + "wanted"])
   await assert.rejects(failing, /missing sample/)
   assert.deepEqual((await current).map(({ url }) => url), [source + "shared", source + "wanted"])
-  assert.deepEqual(started, [source + "fail", source + "shared", source + "wanted"])
+  assert.deepEqual(started, [source + "fail", source + "wanted", source + "shared"])
 })
 
 it("retires queued work of an obsolete mixer preparation using its owner predicate", async () => {

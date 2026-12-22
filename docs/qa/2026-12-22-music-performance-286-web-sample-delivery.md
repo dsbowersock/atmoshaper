@@ -71,7 +71,7 @@ below. Conditional original p50/p95 values describe the observed populations.
 New bounded observations use median and observed range. Certified target
 percentile assessment remains pending.
 
-## Implementation
+## Measured implementation
 
 - Hosted sources coalesce by literal URL and audio context. The pinned
   `@generative-music/web-provider` 3.0.0 uses fail-fast `Promise.all` for
@@ -373,6 +373,31 @@ complete. Owner listening, station-specific target certification,
 long-duration 30/90-minute stress, physical output acceptance and
 transition continuity remain open in the integrated plan. The larger
 Moment render cost remains a later ranked station optimization.
+
+## Post-measurement review corrections
+
+CodeRabbit review 6459069047 identified two sample-delivery correctness
+findings after the measured candidate. The provider now accounts for each
+admitted vendor URL independently within the global 12-URL cap. A settled
+URL frees its slot even if an obsolete sibling remains in vendor work.
+Queued records retain the live-consumer and coalescing checks. Dispatch
+groups now describe the URLs admitted in each refill, so their counts
+need not match the group counts from the earlier measurements. Center
+dwell scheduling also reports whether it armed a timer. A later notification
+for the same center can retry after a constrained connection declined the
+first schedule. Bandwidth changes alone do not start new warmup work.
+
+The added controlled decoder regression holds the original 12 URL operations,
+retires their caller with its exact abort reason, then releases eleven. It
+verifies the next station can complete while the remaining obsolete URL is
+held, and records a peak of twelve physical requests. The added timer
+regression verifies a declined 5 Mbps schedule stays idle even after
+bandwidth increases, then accepts a fresh same-center notification and
+waits the full 650 ms dwell. The focused media-delivery suite and targeted
+JavaScript type checks passed. The before and candidate performance figures
+above retain their original exact build and source identities; these review
+corrections have focused correctness evidence and await integrated
+performance acceptance.
 
 ## Evidence
 
