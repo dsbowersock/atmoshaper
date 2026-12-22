@@ -101,12 +101,39 @@ error receipts retain the invalid-note message. The owner reviewed 33
 selected current browser excerpts across all nine stations, with further
 listening, strict capture, native onset and physical-device acceptance open.
 Pinwheels, Agua Ravine, Buttafingers, Remembering and Return to Form are
-candidates for later ranking and demanding-station testing. #277 resumed
-remaining serial matrices, #281 is paused after all station holds, #282 is
-completed all seven scheduled observations and will join the serialized matrix
-queue, #283 paused with all six holds
-and exact remaining matrices; #284 completed all six independent holds and
-will join the serialized station-matrix queue. #285 remains blocked until the
+candidates for later ranking and demanding-station testing. The #277 drones,
+strings and cinematic beds A engineering baseline is integrated at `44b756a5`
+for all seven stations. The [cohort report](qa/2026-12-20-music-performance-277.md)
+records 280 reference attempts (260 detected onsets, 240 strict short captures),
+42 cache attempts, 35 connection screens, seven scheduled half-hour holds and
+28 default native journey attempts (13 candidate outputs, zero complete PCM
+startup captures). The owner reviewed 28 exact browser excerpts with no
+reported audible artifact concerns. Above the Rain reproduced the missing F5
+buffer exception. A Viable System's 4 GiB comparison still failed all three
+journeys. Documentary Films had three directly attributed default renderer
+low-memory kills and three candidate outputs on a 4 GiB guest, with low-level
+signal, incomplete coverage and a connected renderer crash after Stop. These
+are priority evidence for later ranking. Strict continuity, quiet-region
+classification, physical-device acceptance and native listening remain open.
+The #282 nature and field textures engineering baseline is integrated at
+`942a2e05` for all seven stations. The
+[cohort report](qa/2026-12-20-music-performance-282.md) records 336 base web
+attempts (250 strictly complete short captures, 38 incomplete captures with
+threshold observations and 48 no-signal failures), 40 strict exclusive
+comparators, seven full-duration observations and Animalia Chordata's separate
+120-second failed onset observation. All 28 default native journeys were
+attempted (23 candidate outputs and zero complete PCM startup captures).
+Two Animalia larger-guest paths failed and one same-profile Lullaby connected
+warm retry produced candidate output after the original replay failed.
+The owner reviewed 25 exact browser excerpts across six audible stations and
+reported no audible artifact concerns. Animalia had no music to assess.
+Animalia's reproducible output failure and memory pressure, Lullaby's repeated
+high-cost preparation and Meditation's periodic exact-zero windows feed the
+later catalog ranking. All strict sustained capture, quiet-interval
+classification, native listening and current-source physical acceptance gates
+remain open.
+#281, #283 and #284 have completed their scheduled holds and retain
+remaining serialized station matrices. #285 remains blocked until the
 remaining cohorts complete their baseline evidence dispositions. All 58 stations
 have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
@@ -123,18 +150,26 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Thirty-three complete initial reference/native station
-matrix blocks are recorded so far; 25 station matrix blocks remain in the five
-unfinished cohorts. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. Forty-nine complete initial reference/native
+station matrix blocks are recorded so far. Nine station matrix blocks
+remain in cohorts #281, #283 and #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
 physical/audio quality evidence remains required.
-The owner reported no audible clicks, pops or other artifact concerns in
-selected excerpts for twenty-seven station holds, including Western Medicine,
-Yesterday, Remembering, Return to Form and A Viable System,
-listening through Dell laptop speakers. The owner clarified the subjective
-feedback was focused on audible artifacts, with silence disposition still open.
+The owner reviewed selected excerpts from all 57 threshold-positive station
+holds through Dell laptop speakers. Fifty-six have no reported audible
+artifact concerns. The owner subsequently noted numerous cymbal-like crashes
+in the Stream of Consciousness boundary and representative excerpts and
+asked to review their intended sound later. The pinned score triggers a brushed ride every beat (0.60–1.00 s).
+Legacy adaptation records identify deliberate CC0 cymbal-crash replacement
+of all 25 samples in that role. The exact flagged recordings contain repeated
+strong attacks at roughly that cadence, suggesting a timbre-substitution
+concern. Original-source redistribution rights and individual event/voice
+classification remain open. Animalia Chordata has verified absence of
+output in its sustained recording and no audible music to assess. The
+subjective feedback focuses on audible artifacts, with silence disposition
+still open.
 Pinwheels produced ~21m30s of exact zero output at the end of its
 first scheduled hold and a browser `No available buffers for note: NaN` error.
 The exact-build repeat reproduced ~21m18s of exact zero output and the same
@@ -152,12 +187,19 @@ through the initial 120-second onset observation. All captured PCM was exact
 zero and peak sampled browser RSS was 8.152 GB. The separate 1,800-second
 post-readiness observation also yielded exact-zero PCM, independently verified
 across all 643,829,760 raw bytes. The source-supported whale
-offset/scheduling hypothesis remains open.
+offset/scheduling hypothesis remains open. Its separate exclusive reference matrix
+observed playing readiness and exact zero signal on all 20 cold and 20
+warm attempts through explicit 30-second post-readiness observations, with
+all eight additional cache/network observations silent. The constrained
+Android guest had four directly attributed isolated-renderer memory kills;
+4 GiB also failed both sampled cold paths, with a confirmed memory kill
+on the connected attempt.
 Source-bound 20 cold/20 warm distributions recorded so far are
 Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
 Streams, Peace, Trees, Sevenths, Splash, Substrate,
 Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II and Otherness. Western Medicine first signal
+Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav, Documentary Films, Animalia Chordata and
+Lullaby. Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
