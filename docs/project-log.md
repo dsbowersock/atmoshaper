@@ -705,6 +705,38 @@ import for the host-side helpers. JavaScript syntax and diff checks passed.
 No application behavior or media was changed by this test-only correction.
 The current full CI and hosted correction-range review remain required.
 
+At exact head `3eaf6e23`, hosted Codex, CodeRabbit review 6460108696 and
+trusted coverage 51060945449 completed. CodeRabbit reviewed the range
+`20d37c82..3eaf6e23`, selecting 62 files. Native CI 51057481446 passed both
+jobs, and browser CI 51057481582 passed code quality, build and offline
+browser. Lane 2 failed an interruption-preference browser assertion that
+expects the loading replacement to occupy the incumbent's identity; its
+mobile counterpart in lane 3 failed the same assertion. Lanes 1 and 4 passed.
+The reviewed test-only correction `f5c0d427` verifies the incumbent station
+continues with its preference retained through a failed pending replacement.
+Targeted lint passed; corrected browser CI remains open.
+Four verified web findings were corrected in `29d2b294` and independently
+reviewed and merged at `fc8a803b`: reschedule shortened retirement cleanup,
+refresh the activation volume for prepared/restored top-level station audio,
+make pending controls reachable in landscape rail, and sample resources
+throughout handoffs. Focused tests passed (120), with targeted lint and diff
+checks. The browser actionability and actual PCM rechecks remain open.
+The native stale Retry correction `656b196a` passed four contract test files.
+Independent review identified one additional dispatch-side identity risk on
+an Android foreground-service rejection, fixed in `8ff0e3d9` and independently
+reviewed before merge `8d5ed210`. Both boundaries validate the failed station
+and request revision; a process-owned revision sequence prevents obsolete
+UI callbacks matching a recreated service's request. New Android regression
+tests await compilation and installed confirmation. The architecture review
+also identified possible startup-watchdog exhaustion when an uncancellable
+superseded activation still holds the serial station work barrier. This remains
+explicitly open for #299; removing the barrier without cancellation would
+risk the measured resource and scheduler ownership bounds. The #291 ongoing
+measurements retain their exact separate application and fixture source.
+The draft remains open for the full specification, including the remaining
+station groups, listening evidence and final acceptance. No media publication,
+physical-device mutation or production deployment occurred.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

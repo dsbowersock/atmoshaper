@@ -111,7 +111,26 @@ export function createStationOutput(stationId: string, volume: number, destinati
   }
 }
 
-/** Wait through the actual gain ramp duration before stopping the live graph. */
+/** Keep a single retirement promise aligned with the latest gain ramp. */
 export function waitForStationFade(seconds: number) {
-  return new Promise<void>((resolve) => window.setTimeout(resolve, Math.ceil(seconds * 1000 + 20)))
+  let timer: number | undefined
+  let finish: () => void = () => undefined
+  const promise = new Promise<void>((resolve) => { finish = resolve })
+
+  function schedule(duration: number) {
+    timer = window.setTimeout(() => {
+      timer = undefined
+      finish()
+    }, Math.ceil(duration * 1000 + 20))
+  }
+  schedule(seconds)
+
+  return {
+    promise,
+    reschedule(duration: number) {
+      if (timer === undefined) return
+      window.clearTimeout(timer)
+      schedule(duration)
+    },
+  }
 }

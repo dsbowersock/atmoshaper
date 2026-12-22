@@ -433,6 +433,7 @@ type AtmosphereRuntimeModules = {
     onLoadProgress?: (progress: number) => void
     station: RuntimeAdapterPayload["station"]
     volume?: number
+    readVolume?: () => number
   }) => Promise<void | AtmosphereRuntimeCleanup>
   startToneProofDrone: (options?: {
     deferActivation?: boolean
@@ -440,6 +441,7 @@ type AtmosphereRuntimeModules = {
     detuneCents?: number
     fadeSeconds?: number
     volume?: number
+    readVolume?: () => number
     isCurrent?: () => boolean
   }) => Promise<void | AtmosphereRuntimeCleanup>
 }
@@ -783,6 +785,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               deferActivation: modules.supportsPreparedStationPlayback,
               isCurrent,
               volume: volumeRef.current,
+              readVolume: () => volumeRef.current,
             }),
             "generative-fm-piece": async ({ station, isCurrent, signal }) => modules.startGenerativeFmPiece({
               deferActivation: modules.supportsPreparedStationPlayback,
@@ -791,6 +794,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               onLoadProgress: (progress) => { if (isCurrent()) reportStationLoadProgress(station.id, progress) },
               station,
               volume: volumeRef.current,
+              readVolume: () => volumeRef.current,
             }),
           },
         })

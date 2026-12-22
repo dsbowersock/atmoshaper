@@ -5261,20 +5261,34 @@ test("Atmosphere expanded player actions expose session and saved interruption p
     await expect.poll(() => matchedZedSampleIndexUrl).toMatch(
       /\/atmosphere\/generative-fm\/zed\/sample-index(?:\.[^/?]+)?\.json(?:\?.*)?$/,
     )
-    await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first())
-      .toHaveText("Zed")
-    await expect(player).toHaveAttribute("data-playback-state", "loading")
+    const identity = player.getByTestId("music-player-toolbar-identity").locator("p").first()
+    const pending = player.getByTestId("music-pending-station")
+    await expect(identity).toHaveText("Drone")
+    await expect(pending).toContainText("Up next: Zed")
+    await expect(player).toHaveAttribute("data-playback-state", "playing")
     await expect(notice).toBeHidden()
 
     releaseZedSampleIndex()
-    await expect(player).toHaveAttribute("data-playback-state", "failed")
-    const nextStation = player.getByRole("button", { name: "Next station" })
-    await expect(nextStation).toBeEnabled()
-    await nextStation.click()
-    await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first())
-      .toHaveText("Drone")
-    await expect(player).toHaveAttribute("data-playback-state", "playing", { timeout: 30_000 })
+    await expect(pending).toContainText("Could not play: Zed")
+    await expect(pending.getByRole("button", { name: "Retry Zed" })).toBeEnabled()
+    await expect(identity).toHaveText("Drone")
+    await expect(player).toHaveAttribute("data-playback-state", "playing")
     await expect(notice).toBeHidden()
+    await expect(player.getByRole("button", { name: "Next station" })).toBeEnabled()
+    await pending.getByRole("button", { name: "Dismiss" }).click()
+    await expect(pending).toHaveCount(0)
+
+    // A failed replacement must preserve the continuing session's override,
+    // even when the saved default is to leave interrupted sessions paused.
+    await setInterruptionNoticeAudioSession(page, "interrupted")
+    await expect(player).toHaveAttribute("data-playback-state", "interrupted")
+    await setInterruptionNoticeAudioSession(page, "active")
+    await expect(player).toHaveAttribute("data-playback-state", "playing", { timeout: 30_000 })
+    await expect(identity).toHaveText("Drone")
+    await expect(notice).toBeHidden()
+    await expect.poll(() => page.evaluate(() => (
+      localStorage.getItem("massagelab-atmosphere-interruption-v1")
+    ))).toContain('"resumeAfterInterruption":false')
   } finally {
     releaseZedSampleIndex()
     await page.unroute(zedSampleIndexPattern, zedSampleIndexHandler)

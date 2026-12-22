@@ -44,6 +44,8 @@ type GenerativeFmRuntimeOptions = {
   deferActivation?: boolean
   station: GenerativeFmRuntimeStation
   volume?: number
+  /** Current top-level station volume after asynchronous preparation. */
+  readVolume?: () => number
   onLoadProgress?: (progress: number) => void
   isCurrent?: () => boolean
   signal?: AbortSignal
@@ -148,6 +150,7 @@ export async function startGenerativeFmPiece({
   station,
   signal,
   volume = 0.75,
+  readVolume,
 }: GenerativeFmRuntimeOptions): Promise<GenerativeFmPlaybackHandle> {
   if (typeof window === "undefined") {
     throw new Error("Generative.fm stations can only start in the browser.")
@@ -203,7 +206,7 @@ export async function startGenerativeFmPiece({
     provider.release()
     recordSampleCacheTiming(station.id, provider.getCacheStats(), providerRequestStats)
   }
-  const output = createStationOutput(station.id, volume, destination)
+  const output = createStationOutput(station.id, readVolume?.() ?? volume, destination)
   if (!destination) volumeNodes.add(output)
   let deactivate: () => unknown
   let schedule: () => (() => unknown) | undefined
@@ -241,6 +244,7 @@ export async function startGenerativeFmPiece({
   let disposed = false
   let cleanupPromise: Promise<void> | null = null
   let retirementSeconds = Infinity
+  let fadeWait: ReturnType<typeof waitForStationFade> | null = null
   let firstActivation = true
 
   function activate() {
@@ -317,6 +321,8 @@ export async function startGenerativeFmPiece({
 
   function fadeIn() {
     if (disposed) return
+    // The user may have changed volume while preparing a muted candidate.
+    if (readVolume) output.setVolume(readVolume(), 0)
     activeVolumeNode = output
     output.fadeTo(1, STATION_FADE_SECONDS)
   }
@@ -326,6 +332,7 @@ export async function startGenerativeFmPiece({
       if (seconds < retirementSeconds) {
         retirementSeconds = seconds
         output.fadeTo(0, seconds)
+        fadeWait?.reschedule(seconds)
       }
       return cleanupPromise
     }
@@ -334,7 +341,10 @@ export async function startGenerativeFmPiece({
     if (activeVolumeNode === output) activeVolumeNode = null
     runCleanupStep(() => output.fadeTo(0, seconds))
     cleanupPromise = (async () => {
-      if (seconds > 0 && scheduleScope) await waitForStationFade(seconds)
+      if (seconds > 0 && scheduleScope) {
+        fadeWait = waitForStationFade(seconds)
+        await fadeWait.promise
+      }
       endSchedule()
       runCleanupStep(deactivate)
       volumeNodes.delete(output)
