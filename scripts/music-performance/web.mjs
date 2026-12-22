@@ -40,6 +40,7 @@ const { values } = parseArgs({ options: {
   inventory: { type: 'boolean' },
   unprepared: { type: 'boolean' },
   headed: { type: 'boolean' },
+  'full-chromium': { type: 'boolean' },
   concurrent: { type: 'boolean' },
   switches: { type: 'string', default: '0' },
   condition: { type: 'string', default: 'all' },
@@ -113,9 +114,13 @@ const localBuildId = await readFile(join(proofDirectory, 'BUILD_ID'), 'utf8').th
 const buildProof = await readFile(join(proofDirectory, 'music-performance-build-proof.json'), 'utf8').then(JSON.parse, () => null)
 if (!localBuildId) throw Error('Build the isolated browser-QA artifact before measuring it.')
 const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim()
-const browser = await chromium.launch({ headless: !values.headed, args: ['--no-sandbox'] })
+// The default remains Playwright's historical Chromium headless shell. The
+// explicit channel selects its pinned full Chromium browser for a separate
+// measured profile after an actual headless-shell target crash.
+const browserChannel = values['full-chromium'] ? 'chromium' : null
+const browser = await chromium.launch({ headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), args: ['--no-sandbox'] })
 const metadata = {
-  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
+  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default', viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
   handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
   stagedSampleFixtureSha256: stagedFixture?.sha256 ?? null,
