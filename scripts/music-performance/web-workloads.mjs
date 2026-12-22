@@ -6,6 +6,7 @@ const toolbar = page => page.getByTestId('music-player-toolbar')
 const state = page => page.evaluate(() => ({
   at: performance.now(),
   player: document.querySelector('[data-testid="music-player-toolbar"]')?.textContent,
+  title: document.querySelector('[data-testid="music-player-toolbar-identity"] .ml-music-player-toolbar-title')?.textContent,
   playbackState: document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state'),
 }))
 
@@ -80,16 +81,22 @@ export async function startConcurrentWorkload(page, station) {
 
 /** Exercise existing user controls, preserving real switching timing and the
  * continuous mixed waveform for later inspection of handoff gaps. */
-export async function repeatSwitches(page, count) {
+export async function repeatSwitches(page, count, sampleResources = async () => {}) {
   const observations = []
   await closeNotice(page)
   for (let index = 0; index < count; index += 1) {
     const control = index % 2 === 0 ? 'Next station' : 'Previous station'
     const before = await state(page)
     await toolbar(page).getByRole('button', { name: control, exact: true }).click()
-    await expect(toolbar(page)).toHaveAttribute('data-playback-state', 'playing', { timeout: 120_000 })
+    let ready
+    await expect.poll(async () => {
+      await sampleResources()
+      ready = await state(page)
+      return ready.playbackState === 'playing' && Boolean(ready.title) && ready.title !== before.title
+    }, { timeout: 120_000 }).toBe(true)
     await delay(3000)
-    observations.push({ control, before, after: await state(page) })
+    await sampleResources()
+    observations.push({ control, before, ready, after: await state(page) })
   }
   return observations
 }

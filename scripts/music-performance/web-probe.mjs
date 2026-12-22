@@ -59,7 +59,7 @@ function registerCapture() {
 function installProbe({ threshold, raw, rawToken }, workletSource) {
   const documentId = crypto.randomUUID()
   const probe = window.__atmoPerformance = {
-    documentId, timing: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
+    documentId, timing: [], sampleDelivery: [], sampleCache: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
   const pendingWrites = new Set()
   Object.defineProperty(probe, 'snapshot', { value: async () => {
@@ -79,6 +79,12 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
   }, true)
   window.addEventListener('massagelab:atmosphere-startup-timing', event => {
     probe.timing.push({ ...event.detail, observedAt: performance.now() })
+  })
+  window.addEventListener('massagelab:atmosphere-sample-delivery', event => {
+    probe.sampleDelivery.push({ ...event.detail, observedAt: performance.now() })
+  })
+  window.addEventListener('massagelab:atmosphere-sample-cache', event => {
+    probe.sampleCache.push({ ...event.detail, observedAt: performance.now() })
   })
   let lastState = null
   const observeState = () => {

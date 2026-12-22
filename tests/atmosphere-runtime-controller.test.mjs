@@ -365,3 +365,29 @@ describe("Atmosphere runtime controller", () => {
     )
   })
 })
+
+it("aborts only the obsolete pending adapter when a newer Play or Stop is requested", async () => {
+  const signals = new Map()
+  const controller = createAtmosphereRuntimeController({
+    adapters: {
+      a: async ({ station, signal }) => {
+        signals.set(station.id, signal)
+        if (station.id === "active") return () => {}
+        await new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
+  })
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const prior = controller.start(station("old"))
+  await controller.start(station("active"))
+  assert.deepEqual(await prior, { status: "stale", requestId: 1 })
+  assert.equal(signals.get("old").aborted, true)
+  assert.equal(signals.get("active").aborted, false)
+  const pending = controller.start(station("pending"))
+  controller.stop()
+  assert.deepEqual(await pending, { status: "stale", requestId: 3 })
+  assert.equal(signals.get("pending").aborted, true)
+  assert.equal(signals.get("active").aborted, false)
+})

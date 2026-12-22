@@ -3,6 +3,7 @@
 import {
   AtmosphereStationCarouselCard,
   type AtmosphereStation,
+  type StationPrewarmRequestOptions,
 } from "@/components/atmosphere/station-carousel-card"
 import { useMusic } from "@/components/providers/music-provider"
 import { purpleGlowClassName } from "./carousel-lab-button-classes"
@@ -13,7 +14,7 @@ interface StationLabCardProps {
   detailLevel: "full" | "summary"
   prewarmStation: (
     stationId: string,
-    options?: { includeSamplePayloads?: boolean },
+    options?: StationPrewarmRequestOptions,
   ) => void
 }
 
