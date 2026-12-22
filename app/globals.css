@@ -3928,6 +3928,12 @@
       display: none;
     }
 
+    /* The pending controls extend into the usable viewport beside the rail.
+       The inset vinyl layer clips its own artwork independently. */
+    body.ml-music-player-rail .ml-music-player-toolbar[data-collapsed="true"][data-pending="true"] .ml-music-player-toolbar-surface {
+      overflow: visible;
+    }
+
     body.ml-music-player-rail .ml-music-player-toolbar[data-collapsed="true"][data-pending="true"] [data-testid="music-player-toolbar-identity"] {
       background: hsl(var(--card));
       border: 1px solid hsl(var(--border));

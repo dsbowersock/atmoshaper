@@ -16,6 +16,8 @@ type ToneProofDroneOptions = {
   /** False once a newer request owns shared audio; stale starts must stay inert. */
   isCurrent?: () => boolean
   volume?: number
+  /** Current top-level station volume after asynchronous preparation. */
+  readVolume?: () => number
 }
 
 type ToneProofDronePlaybackHandle = (() => void) & {
@@ -76,6 +78,7 @@ export async function startToneProofDrone({
   fadeSeconds = 1.2,
   isCurrent = () => true,
   volume = 0.75,
+  readVolume,
 }: ToneProofDroneOptions = {}): Promise<ToneProofDronePlaybackHandle> {
   if (typeof window === "undefined") {
     throw new Error("Tone proof stations can only start in the browser.")
@@ -91,7 +94,7 @@ export async function startToneProofDrone({
   const safeBaseFrequency = toFinitePositive(baseFrequency, 110)
   const detuneRatio = Math.pow(2, toFiniteNumber(detuneCents, 7) / 1200)
   const safeFadeSeconds = toFiniteNonNegative(fadeSeconds, 1.2)
-  const output = createStationOutput("mlab-proof-drone", volume, destination)
+  const output = createStationOutput("mlab-proof-drone", readVolume?.() ?? volume, destination)
   const filter = new Filter(620, "lowpass", -12).connect(output.source)
   const baseOscillator = new Oscillator(safeBaseFrequency, "sine").connect(filter)
   const detunedOscillator = new Oscillator(safeBaseFrequency * detuneRatio, "sine").connect(filter)
@@ -100,6 +103,7 @@ export async function startToneProofDrone({
   let scheduled = false
   let cleanupPromise: Promise<void> | null = null
   let retirementSeconds = Infinity
+  let fadeWait: ReturnType<typeof waitForStationFade> | null = null
   if (!destination) volumeNodes.add(output)
 
   function activate() {
@@ -119,6 +123,8 @@ export async function startToneProofDrone({
     output.report("unscheduled")
   }
   function fadeIn() {
+    if (disposed) return
+    if (readVolume) output.setVolume(readVolume(), 0)
     activeProofSession = {
       id: nextProofSessionId++,
       startedAt: output.output.context.rawContext.currentTime,
@@ -132,6 +138,7 @@ export async function startToneProofDrone({
       if (seconds < retirementSeconds) {
         retirementSeconds = seconds
         output.fadeTo(0, seconds)
+        fadeWait?.reschedule(seconds)
       }
       return cleanupPromise
     }
@@ -140,7 +147,10 @@ export async function startToneProofDrone({
     if (activeProofSession?.output === output.output) activeProofSession = null
     output.fadeTo(0, seconds)
     cleanupPromise = (async () => {
-      if (seconds > 0 && scheduled) await waitForStationFade(seconds)
+      if (seconds > 0 && scheduled) {
+        fadeWait = waitForStationFade(seconds)
+        await fadeWait.promise
+      }
       unschedule()
       disposeToneNode(baseOscillator)
       disposeToneNode(detunedOscillator)

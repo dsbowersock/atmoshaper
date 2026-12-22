@@ -3,6 +3,32 @@ import { expect } from '@playwright/test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { summarizeControlInterval } from './report.mjs'
 
+/** Sample resources throughout a handoff, including failed preparation.
+ * Stop the cadence and join any in-progress sample before returning a receipt. */
+export async function withHandoffResourceSampling(sampleResources, operation, intervalMs = 500) {
+  const stop = new AbortController()
+  let samplingError
+  const sampling = (async () => {
+    while (!stop.signal.aborted) {
+      await sampleResources()
+      try {
+        await delay(intervalMs, undefined, { signal: stop.signal })
+      } catch (error) {
+        if (!stop.signal.aborted) throw error
+      }
+    }
+  })().catch(error => { samplingError = error })
+  let result
+  try {
+    result = await operation()
+  } finally {
+    stop.abort()
+    await sampling
+  }
+  if (samplingError) throw samplingError
+  return result
+}
+
 /** Install before navigation. These polling analysers observe individual real
  * station graph edges without changing their connection to the destination.
  * The existing AudioWorklet continues to capture the aggregate raw PCM. */

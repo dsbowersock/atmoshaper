@@ -2874,6 +2874,45 @@ test("Previous and Next retain the session preference and route changes keep one
   }
 })
 
+test("collapsed landscape player keeps pending controls reachable beside the clipped vinyl", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "The compact player geometry is exercised once in Chromium.")
+  await page.setViewportSize({ width: 844, height: 390 })
+  let releaseIndex: () => void = () => undefined
+  const heldIndex = new Promise<void>(resolve => { releaseIndex = resolve })
+  const indexPattern = /\/atmosphere\/generative-fm\/420hz-gamma-waves-for-big-brain\/sample-index(?:\.(?:opus|aac|mp3))?\.json$/
+  await page.route(indexPattern, async route => {
+    await heldIndex
+    await route.abort("failed")
+  })
+  try {
+    await installMediaOwnershipFakes(page)
+    const player = await startProofStation(page)
+    await expect(player).toHaveAttribute("data-playback-state", "playing", { timeout: 30_000 })
+    const notice = page.getByRole("region", { name: "Interruption preference" })
+    if (await notice.isVisible()) await notice.getByRole("button", { name: "Close" }).click()
+    await player.getByRole("button", { name: "Minimize" }).click()
+    await expect(player).toHaveAttribute("data-layout", "rail")
+    await expect(player).toHaveAttribute("data-collapsed", "true")
+
+    await invokeMediaAction(page, "nexttrack")
+    const pending = player.getByTestId("music-pending-station")
+    await expect(pending).toContainText("420hz Gamma Waves for Big Brain")
+    await pending.getByRole("button", { name: "Cancel" }).click({ trial: true })
+    await expect(player.locator(".ml-station-vinyl-layer")).toHaveCSS("overflow", "hidden")
+    releaseIndex()
+    await expect(pending).toContainText("Could not play:")
+    await pending.getByRole("button", { name: "Retry 420hz Gamma Waves for Big Brain" }).click({ trial: true })
+    await pending.getByRole("button", { name: "Dismiss" }).click()
+    await expect(pending).toHaveCount(0)
+    await expect(player.locator(".ml-music-player-toolbar-surface")).toHaveCSS("overflow", "hidden")
+    await expect(player).toHaveAttribute("data-playback-state", "playing")
+    await invokeMediaAction(page, "stop")
+  } finally {
+    releaseIndex()
+    await page.unroute(indexPattern)
+  }
+})
+
 syntheticMediaTest("successful Next and Previous publish committed artwork and retain a held carrier session", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium", "Actual decoder-backed handoff fixture runs in desktop Chromium.")
   test.setTimeout(180_000)

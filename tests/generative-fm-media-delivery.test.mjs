@@ -146,7 +146,7 @@ test("mapped metadata reaches bounded playback provider requests in the same fal
  * network dependencies replaced. No Tone graph, application, server or provider
  * starts. Origin changes share the same runtime instance to exercise both caches.
  */
-function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats = true, fetchStatus = 200, sampleIndexOverride = sampleIndex } = {}) {
+function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats = true, fetchStatus = 200, sampleIndexOverride = sampleIndex, playback } = {}) {
   const requests = []
   const env = { NEXT_PUBLIC_GENERATIVE_FM_MEDIA_ORIGIN: origin }
   const fakeFetch = async (url, init) => {
@@ -162,10 +162,18 @@ function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats =
     }
     if (name === "./generative-fm-provider") return providerHelpers
     if (name === "./generative-fm-payload-prewarm.js") return payloadPrewarmer
-    if (name === "./generative-fm-piece-loader") return { loadGenerativeFmPieceModule: async () => () => {} }
-    if (name === "./generative-fm-transport-owner.js" || name === "./station-output") return {}
-    if (name === "tone") return {}
-    if (name === "@generative-music/web-provider" || name === "@generative-music/web-library") return { default: () => {} }
+    if (name === "./generative-fm-piece-loader") return {
+      loadGenerativeFmPieceModule: async () => playback?.piece ?? (() => {}),
+      prepareGenerativeFmPlayback: async ({ prepareRuntime }) => {
+        await playback?.preparation
+        const prepared = await prepareRuntime()
+        return { prepared, preparedAt: performance.now(), toneStartedAt: performance.now() }
+      },
+    }
+    if (name === "./station-output") return { createStationOutput: playback?.createOutput, STATION_FADE_SECONDS: 1.2 }
+    if (name === "./generative-fm-transport-owner.js" || name === "tone") return {}
+    if (name === "@generative-music/web-provider") return { default: () => ({ request: async () => [] }) }
+    if (name === "@generative-music/web-library") return { default: () => ({}) }
     throw new Error("Unexpected dependency: " + name)
   }
   const source = readFileSync(new URL("../lib/atmosphere/generative-fm-runtime.ts", import.meta.url), "utf8")
@@ -173,7 +181,7 @@ function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats =
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText
   runInNewContext(compiled, {
-    exports, require, process: { env }, window: {},
+    exports, require, process: { env }, window: { dispatchEvent() {} }, CustomEvent,
     document: { createElement: () => ({ canPlayType: () => formats ? "probably" : "" }) },
     fetch: fakeFetch, performance, console,
   })
@@ -184,6 +192,56 @@ function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats =
   } }
   return { runtime: exports, env, station, requests }
 }
+
+test("station preparation and deferred fade read the current top-level volume, including mute", async () => {
+  const preparation = Promise.withResolvers()
+  const pieceReady = Promise.withResolvers()
+  const allocated = Promise.withResolvers()
+  const events = []
+  let volume = 0.75
+  const { runtime, station } = loadRuntime({ playback: {
+    preparation: preparation.promise,
+    piece: async () => {
+      await pieceReady.promise
+      return [() => {}, () => {}]
+    },
+    createOutput: (_stationId, initialVolume) => {
+      events.push(["initial", initialVolume])
+      allocated.resolve()
+      return {
+        source: {},
+        setVolume: (value, seconds) => events.push(["volume", value, seconds]),
+        fadeTo: (value, seconds) => events.push(["fade", value, seconds]),
+        dispose() {},
+      }
+    },
+  } })
+  const starting = runtime.startGenerativeFmPiece({
+    station, deferActivation: true, volume, readVolume: () => volume,
+  })
+  volume = 0.25
+  preparation.resolve()
+  await allocated.promise
+  assert.deepEqual(events, [["initial", 0.25]])
+  volume = 0.5
+  pieceReady.resolve()
+  const handle = await starting
+  // This models either a prepared replacement or a restored incumbent whose
+  // mute changed after the adapter read volume but before it became audible.
+  volume = 0
+  handle.fadeIn()
+  assert.deepEqual(events, [["initial", 0.25], ["volume", 0, 0], ["fade", 1, 1.2]])
+  await handle.dispose(0)
+
+  events.length = 0
+  const mixerHandle = await runtime.startGenerativeFmPiece({
+    station, deferActivation: true, volume: 0.4, destination: {},
+  })
+  mixerHandle.setVolume(0.2)
+  mixerHandle.fadeIn()
+  assert.deepEqual(events, [["initial", 0.4], ["volume", 0.2, 0.08], ["fade", 1, 1.2]])
+  await mixerHandle.dispose(0)
+})
 
 test("actual compressed prewarm maps all requests and keeps default, opt-in and rollback caches separate", async () => {
   const { runtime, env, station, requests } = loadRuntime()
