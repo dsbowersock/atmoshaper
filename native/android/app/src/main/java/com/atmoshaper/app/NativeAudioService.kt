@@ -528,8 +528,8 @@ class NativeAudioService : Service() {
                     authorizedCommit = null
                     if (stationRequest?.revision == request) failStation(request)
                     else {
-                        resolveReselection()
-                        settleStatus()
+                        val failedReselection = resolveReselection()
+                        settleStatus(if (failedReselection) NativeAudioStatus.Failed else NativeAudioStatus.Idle)
                     }
                     return
                 }
@@ -589,10 +589,25 @@ class NativeAudioService : Service() {
         }
     }
 
-    private fun resolveReselection() {
+    /** Resolve an accepted Play against the acknowledged graph. A focus loss
+     * can interrupt the wait, but must not discard the user's newer selection
+     * or launch it while the transport remains suspended. */
+    private fun resolveReselection(): Boolean {
         val requested = reselection.resolve(activeStation?.selection)
-        if (requested != null) play(requested.id, requested.savedOnly)
-        else authorizePreparedStation()
+        if (requested == null) {
+            authorizePreparedStation()
+        } else if (status == NativeAudioStatus.Interrupted || status == NativeAudioStatus.Paused) {
+            publishReselectionFailure(requested)
+            return true
+        } else {
+            play(requested.id, requested.savedOnly)
+        }
+        return false
+    }
+
+    private fun publishReselectionFailure(selection: NativeStationSelection) {
+        NativeAudio.publishPending(NativeStationPending(selection.id, selection.savedOnly,
+            NativeAudio.allocateRequestRevision(), failed = true))
     }
 
     private fun authorizePreparedStation() {
@@ -651,13 +666,15 @@ class NativeAudioService : Service() {
     /** A queued Stop from Downloads may arrive after the graph committed.
      * It can stop that same selection, provided nothing newer owns the player. */
     private fun canStopTransition(stationId: String?, requestRevision: Int): Boolean {
+        if (reselection.hasDeferred) return false
         val pending = NativeAudio.pending.value
         val candidate = stationRequest
         if (pending?.matchesTransitionStop(stationId, requestRevision) == true &&
             candidate?.revision == requestRevision && authorizedCommit?.revision == requestRevision) return true
-        val active = activeStation
-        return pending == null && candidate == null && authorizedCommit == null && !reselection.hasDeferred &&
-            active != null && active.revision == requestRevision && active.station.id == stationId
+        // Pause can clear the pending row before an already-authorized commit
+        // acknowledges. Until then that exact revision owns the Stop authority.
+        val owner = authorizedCommit ?: activeStation
+        return pending == null && candidate == null && owner != null && owner.revision == requestRevision && owner.station.id == stationId
     }
 
     private fun stopStation() {
@@ -719,7 +736,9 @@ class NativeAudioService : Service() {
     private fun pause(nextStatus: NativeAudioStatus, failPreparation: Boolean = false) {
         when (status) {
             NativeAudioStatus.Playing, NativeAudioStatus.Interrupted, NativeAudioStatus.Paused, NativeAudioStatus.Loading -> {
-                reselection.clear()
+                // A direct Pause cancels unconfirmed Play intent. Focus loss
+                // retains deferred intent until the authorized graph replies.
+                if (!failPreparation) reselection.clear()
                 val candidate = stationRequest
                 if (candidate != null) {
                     if (failPreparation && authorizedCommit?.revision == candidate.revision) {
@@ -788,6 +807,8 @@ class NativeAudioService : Service() {
         if (nextStatus == NativeAudioStatus.Failed) {
             if (stationActive || stationRequest != null) publishStation(nextStatus)
             if (stationRequest != null) cancelPending(failed = true)
+            // A terminal document loss cannot fulfill a deferred Play.
+            reselection.resolve(null)?.let(::publishReselectionFailure)
             NativeAudio.publishLayers(layers.mapValues { (_, layer) -> layer.copy(phase = NativeMixPhase.Failed) })
         } else {
             publishStation(NativeAudioStatus.Idle)

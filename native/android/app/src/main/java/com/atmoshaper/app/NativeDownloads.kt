@@ -304,8 +304,14 @@ private fun DownloadPlayback(choice: DownloadChoice) {
     Button(
         onClick = {
             if (ambient == null) {
-                NativeAudio.send(context, if (control.stop) NativeAudio.STOP_STATION else NativeAudio.PLAY, choice.id,
-                    savedOnly = true, requestRevision = control.transitionRevision)
+                if (control.stop) {
+                    // This is a station-wide action, including during a handoff.
+                    // Only the Switching row needs its exact authorization.
+                    NativeAudio.send(context, NativeAudio.STOP_STATION,
+                        stationId = choice.id.takeIf { control.transitionRevision != null }, requestRevision = control.transitionRevision)
+                } else {
+                    NativeAudio.send(context, NativeAudio.PLAY, choice.id, savedOnly = true)
+                }
             } else {
                 NativeAudio.sendLayer(context, if (control.stop) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
             }
@@ -314,7 +320,7 @@ private fun DownloadPlayback(choice: DownloadChoice) {
         modifier = Modifier.heightIn(min = 48.dp),
     ) {
         Text(stringResource(when {
-            control.transitionRevision != null -> R.string.native_audio_stop_music
+            control.stop && ambient == null -> R.string.native_audio_stop_music
             control.stop -> R.string.native_audio_stop
             else -> R.string.native_download_play
         }))

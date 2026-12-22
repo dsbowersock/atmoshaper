@@ -367,6 +367,42 @@ The four-file native website contract suite passed.
 The new Android instrumentation is scheduled for hosted and installed execution.
 Actual focus loss during transition and physical listening remain open.
 
+### Review 6466709462 station Stop and deferred selection follow-up
+
+The saved Music dialog identifies both its ordinary station-wide action and
+its authorized-transition action as “Stop music.” The ordinary action invokes
+the existing global station Stop contract without passing a misleading row
+identity. This preserves an intentional Stop of the incumbent and pending
+replacement together, as required during a handoff. The Switching action
+retains its exact transition revision. The UI measurement runner recognizes
+this label and the former label on historical installed comparators.
+
+A queued Switching Stop remains authoritative for the exact unresolved commit
+if a direct Pause has already cleared the candidate and pending row. The
+service checks the authorized revision before the acknowledged active revision,
+and requires no newer pending, candidate or deferred selection before accepting
+this no-row case. A Stop from another revision cannot retire that graph.
+
+A focus interruption preserves the deferred Play until the actual authorized
+graph acknowledges its outcome. If the exact station and saved-only mode
+were fulfilled, the deferred choice is resolved without replay or a stale
+Retry. If a different graph survived and the player is still paused or
+interrupted, the newer selection becomes an explicit failed Retry with a fresh
+request revision and its saved-only mode intact. A document loss with no
+confirmed output likewise publishes that failed choice before revoking the
+service document. If focus returned before the acknowledgment, the existing
+reselection path can resolve the latest choice. Explicit user Pause and Stop
+continue clearing unconfirmed deferred intent.
+
+The focused instrumentation regressions deliver actual service commands and
+seeded commit acknowledgments. They cover a queued Switching Stop after Pause,
+rejection while a newer choice is deferred, actual committed or canceled
+graph outcomes after transient focus loss, a matching saved-only commitment
+without a stale Retry, and a terminal interruption with no confirmed output.
+No foreground service, focus or audio engine is started by these deterministic
+regressions. The four-file native website contract suite passed. Actual hosted
+instrumentation and installed focus/transport acceptance remain pending.
+
 The two local evidence roots are
 `/home/derrick/atmoshaper/test-results/music-performance-275/289/final-55d4b2b3/`
 and

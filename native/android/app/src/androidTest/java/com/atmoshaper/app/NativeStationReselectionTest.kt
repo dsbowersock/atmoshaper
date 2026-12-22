@@ -329,6 +329,158 @@ class NativeStationReselectionTest {
     }
 
     @Test
+    fun switchingStopSurvivesPauseBeforeCommitAckButNotNewerReselection() = withDetachedService { service, context ->
+        val stations = NativeStationCatalog.read(context).filter { it.playable }.take(2)
+        val active = stations[0]
+        val target = stations[1]
+        val activeRevision = NativeAudio.allocateRequestRevision()
+        val targetRevision = NativeAudio.allocateRequestRevision()
+        val authorized = stationRequest(targetRevision, target, false)
+        setServiceField(service, "activeStation", stationRequest(activeRevision, active, false))
+        setServiceField(service, "stationRequest", authorized)
+        setServiceField(service, "authorizedCommit", authorized)
+        NativeAudio.publish(NativeAudioStatus.Playing)
+        NativeAudio.publishStation(active.id, NativeAudioStatus.Playing)
+        NativeAudio.publishPending(NativeStationPending(target.id, false, targetRevision, transitioning = true))
+
+        val commands = mutableListOf<Intent>()
+        val sender = object : ContextWrapper(context) {
+            override fun startService(service: Intent): ComponentName? {
+                commands.add(service)
+                return service.component
+            }
+        }
+        NativeAudio.send(sender, NativeAudio.STOP_STATION, target.id, requestRevision = targetRevision)
+        val switchingStop = commands.single()
+        service.onStartCommand(Intent(NativeAudio.PAUSE), 0, 1)
+        assertEquals(NativeAudioStatus.Paused, NativeAudio.status.value)
+        assertNull(NativeAudio.pending.value)
+
+        // The newest saved-only Play supersedes the queued Switching Stop.
+        service.onStartCommand(Intent(NativeAudio.PLAY).putExtra(NativeAudio.EXTRA_STATION, target.id)
+            .putExtra("savedOnly", true), 0, 2)
+        service.onStartCommand(switchingStop, 0, 3)
+        assertEquals(NativeAudioStatus.Paused, NativeAudio.status.value)
+        assertEquals(active.id, NativeAudio.station.value.id)
+
+        // Explicit Pause clears deferred intent; the still-unacknowledged
+        // authorized revision can now accept that exact queued Stop.
+        service.onStartCommand(Intent(NativeAudio.PAUSE), 0, 4)
+        service.onStartCommand(switchingStop, 0, 5)
+        assertEquals(NativeAudioStatus.Idle, NativeAudio.status.value)
+        assertNull(NativeAudio.pending.value)
+    }
+
+    @Test
+    fun focusInterruptionPreservesDeferredPlayUntilTheExactGraphAcknowledges() = withDetachedService { service, context ->
+        val stations = NativeStationCatalog.read(context).filter { it.playable }.take(2)
+        val active = stations[0]
+        val target = stations[1]
+
+        fun seed(targetSavedOnly: Boolean, hideCandidate: Boolean = false, confirmedOutput: Boolean = true): Int {
+            val activeRevision = NativeAudio.allocateRequestRevision()
+            val targetRevision = NativeAudio.allocateRequestRevision()
+            val authorized = stationRequest(targetRevision, target, targetSavedOnly)
+            setServiceField(service, "activeStation", if (confirmedOutput) stationRequest(activeRevision, active, false) else null)
+            setServiceField(service, "stationRequest", if (hideCandidate) null else authorized)
+            setServiceField(service, "authorizedCommit", authorized)
+            NativeAudio.publish(if (confirmedOutput) NativeAudioStatus.Playing else NativeAudioStatus.Loading)
+            NativeAudio.publishStation(active.id, if (confirmedOutput) NativeAudioStatus.Playing else NativeAudioStatus.Idle)
+            NativeAudio.publishPending(if (hideCandidate) null else NativeStationPending(target.id, targetSavedOnly, targetRevision, transitioning = true))
+            service.onStartCommand(Intent(NativeAudio.PLAY).putExtra(NativeAudio.EXTRA_STATION, target.id)
+                .putExtra("savedOnly", true), 0, 1)
+            assertNull(NativeAudio.pending.value)
+            return targetRevision
+        }
+        fun interrupt() {
+            NativeAudioService::class.java.getDeclaredMethod("interruptPlayback", Boolean::class.javaPrimitiveType!!).apply {
+                isAccessible = true
+            }.invoke(service, true)
+        }
+        fun acknowledge(revision: Int, result: String = "station-committed") {
+            NativeAudioService::class.java.getDeclaredMethod("handleLayerMessage", Int::class.javaPrimitiveType!!,
+                String::class.java).apply { isAccessible = true }.invoke(service, 0, "$result:0:$revision")
+        }
+
+        val connected = seed(false)
+        interrupt()
+        assertEquals(NativeAudioStatus.Interrupted, NativeAudio.status.value)
+        acknowledge(connected)
+        assertEquals(NativeAudioStatus.Interrupted, NativeAudio.status.value)
+        assertEquals(target.id, NativeAudio.station.value.id)
+        val failed = checkNotNull(NativeAudio.pending.value)
+        assertEquals(target.id, failed.id)
+        assertTrue(failed.savedOnly && failed.failed)
+        assertTrue(failed.revision > connected)
+
+        val canceled = seed(false)
+        interrupt()
+        acknowledge(canceled, "station-canceled")
+        assertEquals(active.id, NativeAudio.station.value.id)
+        assertEquals(NativeAudioStatus.Interrupted, NativeAudio.status.value)
+        val canceledRetry = checkNotNull(NativeAudio.pending.value)
+        assertEquals(target.id, canceledRetry.id)
+        assertTrue(canceledRetry.failed && canceledRetry.savedOnly && canceledRetry.revision > canceled)
+
+        // If the exact latest saved-only selection did commit, no Retry is
+        // necessary; acknowledgment must not start a different graph.
+        // The candidate row can already be hidden by an earlier cancellation.
+        val saved = seed(true, hideCandidate = true)
+        interrupt()
+        acknowledge(saved)
+        assertEquals(target.id, NativeAudio.station.value.id)
+        assertEquals(NativeAudioStatus.Interrupted, NativeAudio.status.value)
+        assertNull(NativeAudio.pending.value)
+
+        // Without confirmed output, interruption revokes the document but
+        // leaves the deferred latest selection visible as a failed Retry.
+        val unconfirmed = seed(false, confirmedOutput = false)
+        interrupt()
+        assertEquals(NativeAudioStatus.Failed, NativeAudio.status.value)
+        val terminalFailure = checkNotNull(NativeAudio.pending.value)
+        assertEquals(target.id, terminalFailure.id)
+        assertTrue(terminalFailure.failed && terminalFailure.savedOnly && terminalFailure.revision > unconfirmed)
+    }
+
+    /** Seed only the service's actual command and acknowledgment state, without
+     * acquiring focus, starting its foreground service, or launching audio. */
+    private fun withDetachedService(test: (NativeAudioService, Context) -> Unit) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val context = instrumentation.targetContext
+            val priorPending = NativeAudio.pending.value
+            val priorStation = NativeAudio.station.value
+            val priorStatus = NativeAudio.status.value
+            val priorLayers = NativeAudio.layers.value
+            val service = NativeAudioService()
+            ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java).apply {
+                isAccessible = true
+            }.invoke(service, context)
+            val session = MediaSession(context, "Station ownership regression")
+            try {
+                setServiceField(service, "session", session)
+                NativeAudio.publishLayers(emptyMap())
+                test(service, context)
+            } finally {
+                session.release()
+                NativeAudio.publishPending(priorPending)
+                NativeAudio.publishStation(priorStation.id, priorStation.status, priorStation.title)
+                NativeAudio.publish(priorStatus)
+                NativeAudio.publishLayers(priorLayers)
+            }
+        }
+    }
+
+    private fun stationRequest(revision: Int, station: NativeStation, savedOnly: Boolean): Any =
+        NativeAudioService::class.java.declaredClasses.single { it.simpleName == "StationRequest" }
+            .getDeclaredConstructor(Int::class.javaPrimitiveType!!, NativeStation::class.java,
+                Boolean::class.javaPrimitiveType!!).apply { isAccessible = true }.newInstance(revision, station, savedOnly)
+
+    private fun setServiceField(service: NativeAudioService, name: String, value: Any?) {
+        NativeAudioService::class.java.getDeclaredField(name).apply { isAccessible = true }.set(service, value)
+    }
+
+    @Test
     fun reselectionDuringCommitFollowsTheActualIncumbentAndLatestIntent() {
         val state = NativeStationReselection()
         val a = NativeStationSelection("A", savedOnly = true)

@@ -524,7 +524,16 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
     }
     try {
       if (!report.input) throw new Error('Play input was not dispatched')
-      await adb.tap('Stop')
+      // Saved music labels its station-wide action explicitly. Historical
+      // installed comparators still expose the former Stop label.
+      let stopLabel = 'Stop'
+      if (downloaded) {
+        stopLabel = await waitFor('saved music Stop', async () => {
+          const nodes = (await adb.hierarchy()).filter(node => node.enabled !== 'false')
+          return nodes.find(node => node.text === 'Stop music')?.text ?? nodes.find(node => node.text === 'Stop')?.text
+        }, 18_000)
+      }
+      await adb.tap(stopLabel)
       await adb.visible(downloaded ? 'Play saved audio' : 'Ready to play')
       report.stopMethod = 'ui'
     } catch (error) {
