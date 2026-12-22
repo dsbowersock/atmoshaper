@@ -230,9 +230,29 @@ remain open.
 The local engineering dependencies #288, #289 and #290 now admit #291
 station-specific work. Subsequent tickets retain their approved dependency
 edges. The supported additional hosted-review corrections to #286 are locally
-integrated; #290 correction work remains in progress. Quiet-interval
-classification and sustained concurrent-feature
-acceptance remain open.
+integrated, as are the #290 corrections. Corrected installed update and
+rollback verification remains open. Hosted Codex, completed CodeRabbit review
+6460108696 (`20d37c82..3eaf6e23`) and trusted review coverage 51060945449
+passed at `3eaf6e23`. Both native Android jobs, browser build, offline browser
+and code quality passed. Browser lane 2 reported an interruption-preference
+test retaining the former replacement identity expectation; the remaining
+lanes and that regression disposition are pending.
+The subsequent #288 correction is locally integrated at `fc8a803b` after
+independent review of `3eaf6e23..29d2b294`. Shortened retirement ramps now
+shorten their cleanup wait, top-level prepared and restored outputs use
+the current volume, collapsed landscape pending controls remain reachable,
+and handoff resource sampling continues during replacement. The focused
+120 tests and lint passed. Actual browser and audio remeasurement remains open.
+The #289 correction is locally integrated at `8d5ed210` after independent
+reviews of `3eaf6e23..656b196a` and `656b196a..8ff0e3d9`. Retry now belongs
+to the matching failed station and request revision both at dispatch and
+service delivery. The four native website contract files passed. Android
+compilation and installed confirmation of the correction remain open.
+Serialized native activation retains the approved resource ownership bound;
+the possibility of a superseded activation blocking a newer selection until
+the startup watchdog expires is explicitly open for #299 verification.
+Hosted correction-range review and CI, quiet-interval classification and
+sustained concurrent-feature acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)
