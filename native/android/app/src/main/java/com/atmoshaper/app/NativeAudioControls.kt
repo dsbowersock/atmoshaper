@@ -140,7 +140,8 @@ internal fun PendingStationControls(request: NativeStationPending, title: String
     }
     OutlinedButton(
         onClick = {
-            NativeAudio.send(context, if (request.failed) NativeAudio.PLAY else NativeAudio.CANCEL_STATION, request.id, request.savedOnly)
+            NativeAudio.send(context, if (request.failed) NativeAudio.PLAY else NativeAudio.CANCEL_STATION,
+                request.id, request.savedOnly, request.revision)
         },
         enabled = !request.failed || transport != NativeAudioStatus.Interrupted,
         modifier = Modifier.heightIn(min = 48.dp),

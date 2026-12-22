@@ -39,7 +39,7 @@ internal enum class NativeAudioStatus(@get:StringRes val label: Int) {
 }
 
 internal data class NativeStationPlayback(val id: String, val status: NativeAudioStatus, val title: String? = null)
-internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val progress: Int? = null, val failed: Boolean = false)
+internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val revision: Int, val progress: Int? = null, val failed: Boolean = false)
 
 /** Main-thread publication and transport commands for Compose. The foreground
  * service alone owns the media session, focus request and audible graph. */
@@ -57,6 +57,7 @@ internal object NativeAudio {
     const val EXTRA_SOUND = "sound"
     const val EXTRA_VOLUME = "volume"
     const val EXTRA_STATION = "stationId"
+    const val EXTRA_REQUEST = "requestRevision"
     private const val EXTRA_SAVED_ONLY = "savedOnly"
 
     fun savedOnly(intent: Intent): Boolean = intent.getBooleanExtra(EXTRA_SAVED_ONLY, false)
@@ -78,9 +79,10 @@ internal object NativeAudio {
     fun publishLayers(value: Map<NativeMixSound, NativeMixLayer>) { mutableLayers.value = value }
     fun reportSavedPlayFailure(id: String) { mutableSavedPlayFailures.tryEmit(id) }
 
-    fun send(context: Context, command: String, stationId: String? = null, savedOnly: Boolean = false) {
+    fun send(context: Context, command: String, stationId: String? = null, savedOnly: Boolean = false, requestRevision: Int? = null) {
         val intent = Intent(context, NativeAudioService::class.java).setAction(command)
         if (stationId != null) intent.putExtra(EXTRA_STATION, stationId)
+        if (requestRevision != null) intent.putExtra(EXTRA_REQUEST, requestRevision)
         send(context, intent.putExtra(EXTRA_SAVED_ONLY, savedOnly))
     }
 
@@ -204,7 +206,9 @@ class NativeAudioService : Service() {
             NativeAudio.STOP -> finish(NativeAudioStatus.Idle)
             NativeAudio.STOP_STATION -> stopStation()
             NativeAudio.CANCEL_STATION -> {
-                if (intent.getStringExtra(NativeAudio.EXTRA_STATION) == NativeAudio.pending.value?.id) {
+                val pending = NativeAudio.pending.value
+                if (pending != null && intent.getStringExtra(NativeAudio.EXTRA_STATION) == pending.id &&
+                    intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1) == pending.revision) {
                     cancelPending()
                     settleStatus()
                 }
@@ -243,7 +247,7 @@ class NativeAudioService : Service() {
         cancelPending()
         val request = ++nextRequest
         stationRequest = StationRequest(request, choice, savedOnly)
-        NativeAudio.publishPending(NativeStationPending(id, savedOnly))
+        NativeAudio.publishPending(NativeStationPending(id, savedOnly, request))
         if (!stationActive) publishStation(NativeAudioStatus.Loading)
         mainThread.postDelayed({
             if (stationRequest?.revision == request && !stationPrepared) failStation(request)
@@ -483,7 +487,7 @@ class NativeAudioService : Service() {
         stationRequest = null
         stationDispatched = false
         stationPrepared = false
-        NativeAudio.publishPending(if (failed && candidate != null) NativeStationPending(candidate.station.id, candidate.savedOnly, failed = true) else null)
+        NativeAudio.publishPending(if (failed && candidate != null) NativeStationPending(candidate.station.id, candidate.savedOnly, candidate.revision, failed = true) else null)
     }
 
     private fun stopStation() {
