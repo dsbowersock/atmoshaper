@@ -184,7 +184,13 @@ async function verifySilentServiceLayer(adb) {
   try {
     const { page } = await playerPage(adb, session)
     return await waitFor('running, silent service before station Play', async () => {
-      lastProbe = await page.evaluate(() => ({ ...window.atmoNativeAudio?.outputProbe(), documentStart: performance.timeOrigin }))
+      lastProbe = await page.evaluate(() => {
+        const prior = window.atmoNativeAudio?.preparationProbe?.()
+        const documentStart = performance.timeOrigin
+        return { ...window.atmoNativeAudio?.outputProbe(), documentStart,
+          preparationBeforePlay: { documentStart, monotonicBeforePlay: performance.now(),
+            revision: prior?.revision ?? null, startedAt: prior?.startedAt ?? null } }
+      })
       if (lastProbe.state === 'running' && lastProbe.stationId === null && lastProbe.peak === 0) consecutive++
       else consecutive = 0
       // An analyser may initially return an empty buffer. Verify sustained
@@ -322,7 +328,28 @@ async function snapshotResources(adb, phase) {
     foregroundAudioService: audioServiceDump.includes('isForeground=true'), audioPlayers: players,
     androidPlayerStarted: players.some(line => /state:started/i.test(line)) }
 }
-async function measure(adb, station, options, name, { duration, downloaded, priming = false } = {}) {
+/** Bind late phase counters and resource entries to this document and Play.
+ * Guest monotonic timestamps are compared inside one document; host dispatch
+ * and collection timestamps are compared only on the host clock. */
+export function matchNativeAttemptPreparation(snapshot, { stationId, previous, input, collectedAt, readinessDocument }) {
+  const { preparation, documentStart, network } = snapshot
+  if (!input || !Number.isFinite(input.dispatchedEpochMs) || !Number.isFinite(collectedAt) || collectedAt < input.dispatchedEpochMs ||
+    !Number.isFinite(documentStart) || (readinessDocument != null && readinessDocument !== documentStart) ||
+    preparation?.stationId !== stationId || !Number.isSafeInteger(preparation.revision) || preparation.revision <= 0 ||
+    !Number.isFinite(preparation.startedAt) || preparation.startedAt < 0) return null
+  if (previous?.documentStart === documentStart) {
+    if (previous.revision != null && preparation.revision <= previous.revision) return null
+    if (previous.startedAt != null && preparation.startedAt < previous.startedAt) return null
+    if (previous.monotonicBeforePlay != null && preparation.startedAt < previous.monotonicBeforePlay) return null
+  }
+  return {
+    preparation,
+    identity: { documentStart, revision: preparation.revision, startedAt: preparation.startedAt },
+    network: network.filter(entry => entry.startTime >= preparation.startedAt),
+  }
+}
+
+async function measure(adb, station, options, name, { duration, downloaded, priming = false, previousPreparation } = {}) {
   const session = {}
   const report = { stationId: station.id, condition: options.condition, priming,
     entryPoint: downloaded ? 'Home > Music > Downloads > Play saved audio' : 'Home > Music > Search stations > Play',
@@ -376,12 +403,6 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
     await sampling
     report.resources.push(await snapshotResources(adb, 'end-of-hold'))
     if (!report.resources.some(resource => resource.androidPlayerStarted && resource.foregroundAudioService)) throw new Error('Android did not report a started player for the app')
-    report.network = await page.evaluate(() => performance.getEntriesByType('resource').flatMap(entry => {
-      const url = new URL(entry.name)
-      if (url.origin !== 'https://media.atmoshaper.com') return []
-      return [{ path: url.pathname, duration: entry.duration, browserTransferSize: entry.transferSize || null, browserEncodedBodySize: entry.encodedBodySize || null }]
-    }))
-    report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Java wire bytes and isolated generator render time are unavailable.')
     report.playbackSecondsObserved = (performance.now() - playbackStartedAt) / 1000
     report.observationCompleted = true
   } catch (error) {
@@ -389,17 +410,48 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
   } finally {
     if (page) {
       try {
-        const preparation = await page.evaluate(() => window.atmoNativeAudio?.preparationProbe?.() ?? null)
-        if (preparation?.stationId === station.id) {
+        const snapshot = await page.evaluate(() => ({
+          documentStart: performance.timeOrigin,
+          preparation: window.atmoNativeAudio?.preparationProbe?.() ?? null,
+          network: performance.getEntriesByType('resource').flatMap(entry => {
+            const url = new URL(entry.name)
+            if (url.origin !== 'https://media.atmoshaper.com') return []
+            return [{ path: url.pathname, startTime: entry.startTime, duration: entry.duration,
+              browserTransferSize: entry.transferSize || null, browserEncodedBodySize: entry.encodedBodySize || null }]
+          }),
+        }))
+        const previous = report.silentServiceBeforePlay?.preparationBeforePlay ?? previousPreparation
+        const matched = matchNativeAttemptPreparation(snapshot, {
+          stationId: station.id, previous, input: report.input, collectedAt: now(), readinessDocument: report.readiness?.documentStart,
+        })
+        if (matched) {
+          const { preparation, identity, network } = matched
           report.preparation = preparation
+          report.preparationIdentity = identity
+          report.network = network
+          report.networkScope = 'attempt-after-preparation-start'
           const phases = preparation.phases
           report.counters.localReadBytes = phases['pack-store']?.bytes ?? null
           report.counters.moduleLoadMs = phases.module?.elapsedMs ?? null
           report.counters.decodeMs = phases.decode?.elapsedMs ?? null
           report.counters.requestCount = (phases.index?.count ?? 0) + (phases.manifest?.count ?? 0) + (phases['sample-fetch']?.count ?? 0)
           report.counters.deliveredBytes = (phases.index?.bytes ?? 0) + (phases.manifest?.bytes ?? 0) + (phases['sample-fetch']?.bytes ?? 0)
+          // Decoder output, PCM copied for reuse and pristine retained cache
+          // bytes are separately measured; none is total graph allocation.
           report.counters.decodedAllocationBytes = phases.decode?.bytes ?? null
+          const cache = preparation.resources?.cache
+          report.counters.sourceReuseCopyBytes = cache ? (phases['source-cache-hit']?.bytes ?? 0) : null
+          report.counters.retainedSourcePcmBytes = cache?.retainedBytes ?? null
+          report.counters.peakRetainedSourcePcmBytes = cache?.peakBytes ?? null
+        } else if (!snapshot.preparation && !previous && !options['same-context']) {
+          report.network = snapshot.network
+          report.networkScope = 'service-document-lifetime'
+          report.limitations.push('The installed source has no preparation observer. Resource timing cannot be scoped to a Play.')
+        } else {
+          report.networkScope = 'unattributed'
+          report.limitations.push('No preparation snapshot matched this Play; prior station counters and resource entries were excluded.')
         }
+        report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Java wire bytes and isolated generator render time are unavailable.')
       } catch (error) { report.limitations.push(`Preparation probe unavailable: ${error.message}`) }
     }
     samplingAbort.abort()
@@ -537,7 +589,8 @@ async function run(options) {
           if (!prime.observationCompleted) throw new Error(`Warm replay priming failed: ${prime.failure}`)
         }
         stage = 'measurement'
-        recording = await measure(adb, station, options, name, { duration: options.duration, downloaded })
+        recording = await measure(adb, station, options, name, { duration: options.duration, downloaded,
+          previousPreparation: prime?.preparationIdentity })
       } catch (error) {
         recording = await recordFailure(options, station, name, error.message, stage)
       }

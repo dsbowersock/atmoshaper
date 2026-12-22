@@ -167,3 +167,38 @@ test("retained source PCM has bounded entries, bytes, and context lifetime", asy
   assert.equal(cache.get({ ...raw }, "other", "station-b"), undefined)
   assert.equal(cache.snapshot().retainedBytes, 0)
 })
+
+test("a failed metadata request cannot release preparation before the concurrent sibling settles", async () => {
+  const base = "https://media.atmoshaper.com/atmosphere/generative-fm/test/"
+  const heldIndex = Promise.withResolvers()
+  const queue = (await import("../lib/native-station-preparation.js")).createNativePreparationQueue(1)
+  const item = { id: "station", kind: "station", station: { runtime: {
+    hostedSampleIndexFormatUrls: { opus: base + "sample-index.opus.json" },
+    hostedManifestFormatUrls: { opus: base + "manifest.opus.json" },
+    sampleNameGroups: ["piano"],
+  } } }
+  let started = 0
+  const failure = new Error("Manifest unavailable")
+  const prepare = () => queue.run(() => prepareNativeStationSamples(item, { get: async () => undefined }, {
+    isOnline: true,
+    fetchImpl: async url => {
+      if (url.endsWith("sample-index.opus.json")) {
+        started++
+        await heldIndex.promise
+        return Response.json({ piano: { C4: base + "one.ogg" } })
+      }
+      throw failure
+    },
+  }), 0)
+  const attempts = [prepare(), prepare(), prepare()].map(value => assert.rejects(value, error => error === failure))
+  try {
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(started, 1, "failed paired requests must keep shared metadata admission until their sibling settles")
+    assert.equal(queue.snapshot().active, 1)
+  } finally {
+    heldIndex.resolve()
+    await Promise.all(attempts)
+  }
+  assert.equal(started, 3)
+  assert.equal(queue.snapshot().peakActive, 1)
+})
