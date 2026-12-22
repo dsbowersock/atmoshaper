@@ -400,8 +400,14 @@ browser test and the non-Home installed instrumentation suite. Hosted Codex
 receipt 7960277046 and CodeRabbit review 6465743973 covered the exact correction
 range `91a147f7..af768262` (11 selected paths); trusted coverage 51132101994
 passed. Two further native observations about focus interruption during a
-commit acknowledgment and stale saved-row Stop are receiving bounded source
-corrections. Actual final installed playback remains open.
+commit acknowledgment and stale saved-row Stop were corrected locally at
+`a15e62d9`, with independent source review and four focused native contract
+files passing. Focus loss preserves an authorized transition until its actual
+commit or cancellation response, reconciles exact revisions and preserves
+interruption intent. A saved-row transition offers station-wide music Stop
+with exact revision checks, including the acknowledgment-to-redraw interval.
+Current-head hosted correction coverage, installed instrumentation and actual
+focus-interruption, playback and physical acceptance remain open.
 
 The owner's December 22 listening compares the three controlled Animalia
 alternatives at original gain, finding the aligned candidate clearly audible
@@ -435,8 +441,14 @@ build `2a7c953d`, all twenty cold and twenty warm prepared attempts observed
 music, p95 0.888/0.684 s, with readiness 0.578/0.145 s. Separate recorded cold
 and warm runs each observed more than 90 seconds after first musical signal.
 The five ordinary corrected cold and warm pairs all observed music, with
-p95 10.459/8.647 s. Strict capture flags, owner listening and final installed
-acceptance remain open. The prepared Pulse-code Modulation reference block
+p95 10.459/8.647 s. The owner reported no audible issues for the corrected
+prepared warm opening, later and largest coordinate candidate excerpts
+(receipt `292/owner-2026-12-22-spring-warm.json`). Strict capture flags,
+longer workload and final installed acceptance remain open. The owner also
+preferred the original Stream of Consciousness brush sounds encoded at the
+higher quality in three same-seed, original-gain comparisons. The exact
+controlled receipt and local staging evidence are part of #292; media
+publication remains separately authorized. The prepared Pulse-code Modulation reference block
 observed all forty thresholds, with cold/warm p95 2.074/1.528 s and readiness
 0.711/0.128 s. Sixteen captures per mode met strict coverage. Its authored
 opening delay and gain envelope remain relevant to the measured warm target

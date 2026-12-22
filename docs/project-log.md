@@ -950,6 +950,27 @@ removal of the excluded binary from the net change. Two minor architecture
 observations concerning pending-row reconciliation after focus interruption
 and revision-bound saved-row Stop are assigned for focused correction.
 
+Independent review and the bounded follow-up source corrections
+`2524f82c` and `a15e62d9` addressed the native focus/commit and stale saved-row
+Stop observations. An authorized interrupted replacement receives a cancel
+request and retains its exact pending transition through the terminal
+acknowledgment. A committed graph clears only its own pending row, and a
+canceled or failed graph yields the matching retry. The saved transition
+explicitly stops station-wide music with revision validation, including a
+Stop click before Compose redraw after acknowledgment. Four native contract
+files passed. Current-head hosted reviews, installed instrumentation and
+actual focus-loss and playback testing remain open.
+The owner listened to three corrected Spring Again warm replay original-gain
+clips (opening, later passage, frame-coordinate candidate) with no issues
+reported. Exact receipt `292/owner-2026-12-22-spring-warm.json` has SHA-256
+`749ddf0d37b95f846f9bad4232875a9626d7cc032d90b361f8669b88504681a7`.
+The owner also compared three same-seed Stream of Consciousness recordings
+at original gain and preferred the higher-quality encoding of the original
+brush sound. The exact comparative receipt `292/owner-2026-12-22-stream-comparison.json`
+SHA-256 `17592f0bb9a0ba4b805d6cecfaf46b327fe8b7d1a28119686c87a2634430ed46`
+records preference. Extended playback and further artifact assessment remain
+open. Staged media remains local.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
