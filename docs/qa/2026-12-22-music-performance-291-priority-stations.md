@@ -184,3 +184,38 @@ The guarded snapshot byte counts match expected=available for every context. The
 Exact raw SHA-256, per-candidate coordinates, complete per-station and excerpt manifests: `test-results/music-performance-275/291/web-holds-summary.json`, `final-*-hold/hold-analysis.json`, and `listening/FINAL.md`. Original-gain WAV clips include opening/early/middle/late passages, longest quiet group and grouped coordinate candidates; each records the exact source PCM slice SHA-256 and byte offset. Native strict-warm exemplar full recordings are separately indexed in `listening/NATIVE.md`. The owner deferred listening and no new human classification is claimed. Physical devices, the selected concurrent Clock/visualizer/mixer stress of at least 90 minutes under integrated #299, any production media publication and actual production delivery validation remain pending.
 
 Animalia's restored normal unseeded aligned-staged output reached the threshold in 9,185 active windows, including late output, with no exact-zero group; the longest below-digital-threshold span (64.711s) had measured nonzero peak 8.2974e-5 and RMS 4.7527e-6. The sparse recurrence and owner disposition remain distinct. Pinwheels produced threshold-exceeding output in every active measured window (17,726), including the ending passage, with no exact-zero tail or recurrence error; both original sustained runs had the invalid-note exception and prolonged exact silence. Above the Rain also had threshold-exceeding signal in every active measured window (17,730), with no missing-note exception. These observations restore the previously documented failure paths in the measured runs. All three coordinate streams carry paired missing/overlap flags, so their full wall observations and guarded raw byte receipts remain capture-incomplete under the frozen strict coordinate criterion. Zero clipping/abrupt detector candidates and zero observed errors do not establish human artifact acceptance. Grouped unaltered excerpts cover all 172 coordinate candidate windows; nine strict warm native original-gain recordings also remain individually available for the owner's assessment.
+
+## Owner listening on December 22
+
+The owner used the Dell laptop 25 built-in speakers for the original-gain
+recorded comparisons. The same-RNG Animalia Chordata aligned 65-second
+candidate sounded musically natural, with no clicks or distortion heard.
+At maximum laptop volume the two controlled tail alternatives (9.3-second
+and full-length prepared tails) were inaudible. The aligned candidate was
+the only clearly audible alternative. The exact three WAV/source receipt
+hashes and the owner's own comments are retained in
+`test-results/music-performance-275/291/listening/owner-2026-12-22-animalia-comparison.json`
+(SHA-256 `d84bf4fa09d5c2611c6ea313a737e57691e172a6cbf98cecb60590795487c76b`).
+
+Both the ordinary and prepared six-second Above the Rain preflight excerpts
+sounded natural and had similar musical character. The owner reported no
+clicks, distortion or other issues. Evidence is in
+`test-results/music-performance-275/291/listening/owner-2026-12-22-above-comparison.json`
+(SHA-256 `483ff584c6c03367414a1d243c29f501bdc72199b39c7496d35387243a088cde`).
+
+The four repaired Pinwheels half-hour excerpts (opening, middle, late and
+largest frame-coordinate candidate) had no audible issues reported. Evidence
+is in `test-results/music-performance-275/291/listening/owner-2026-12-22-pinwheels-hold.json`
+(SHA-256 `bffd066ad76b1ae5e525132f8523d0ad3cd82cd237ad4c5f0eea52a8a15d612c`).
+The four repaired Animalia half-hour excerpts (middle, late, quiet and
+largest frame-coordinate candidate) had no audible defects reported. The
+owner specifically confirmed hearing no sound in the 20-second quiet clip,
+which contained very faint measured signal. Evidence is in
+`test-results/music-performance-275/291/listening/owner-2026-12-22-animalia-hold.json`
+(SHA-256 `dfb24476997a17e45660423887992faebf349da3dd727f31befc9bbf6eb426d7`).
+The quiet passage and the adaptation's original musical fidelity still
+require disposition alongside the full score evidence. These judgments
+are limited to the exact reviewed excerpts through the stated laptop
+speakers. Remaining flagged groups, native recording listening, physical
+playback, capture continuity and longer concurrent workload acceptance
+remain open.

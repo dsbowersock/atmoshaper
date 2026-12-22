@@ -397,6 +397,19 @@ that phase in Music and the saved-only dialog. Independent review and four
 native contract files passed. Android instrumentation, actual packaged-browser
 execution, installed playback and hosted correction review/CI remain open.
 
+The owner's December 22 listening compares the three controlled Animalia
+alternatives at original gain, finding the aligned candidate clearly audible
+and musically natural with no clicks or distortion. The other two were
+inaudible at maximum laptop speaker volume. Above the Rain ordinary and
+prepared preflight recordings sounded natural and musically similar without
+reported artifacts. The four repaired Pinwheels and four repaired Animalia
+half-hour excerpts had no reported defects; the owner specifically confirmed
+that the 20-second Animalia quiet excerpt was inaudible on the Dell speakers.
+The [#291 report](qa/2026-12-22-music-performance-291-priority-stations.md)
+records exact clip/receipt hashes. Remaining flagged groups, Animalia quiet
+passage and source adaptation musical disposition, native listening, physical
+and sustained workload acceptance remain open.
+
 All seven independent rank cohorts have started. Eight #292 stages and the
 #294 and #295 local candidates are sealed with readback. The remaining #293,
 #296, #298 and #297 candidates have focused source/recipe verification and
@@ -405,7 +418,19 @@ reference block, all twenty cold starts observed music (p95 1.198 s), but
 only fifteen of twenty warm starts observed any output and five entire
 90-second warm windows were exactly silent. An independent ordinary-source
 warm attempt reproduced the silence after an 8.143-second readiness event.
-Its cause remains open. The prepared Pulse-code Modulation reference block
+A minimal actual diagnostic reproduced the silent warm start: all three
+implicit initial one-shot events had fractional tick −6.821e−13, which Tone
+floored to −1. The clock delivered tick zero and later ticks, but none of the
+three events invoked. The reviewed #292 local correction `de60c90b` schedules
+only Spring Again's stopped initial immediate one-shots at exact timeline zero.
+Actual pinned ESM and CJS controls restored the three invocations, thirteen
+matching authored attacks and measured PCM. On the exact corrected application
+build `2a7c953d`, all twenty cold and twenty warm prepared attempts observed
+music, p95 0.888/0.684 s, with readiness 0.578/0.145 s. Separate recorded cold
+and warm runs each observed more than 90 seconds after first musical signal.
+The five ordinary corrected cold and warm pairs all observed music, with
+p95 10.459/8.647 s. Strict capture flags, owner listening and final installed
+acceptance remain open. The prepared Pulse-code Modulation reference block
 observed all forty thresholds, with cold/warm p95 2.074/1.528 s and readiness
 0.711/0.128 s. Sixteen captures per mode met strict coverage. Its authored
 opening delay and gain envelope remain relevant to the measured warm target

@@ -907,6 +907,37 @@ Its prepared cache screen observed three of three signals with strict coverage.
 The ordinary control block and causal Spring Again diagnosis continue prior
 to acceptance. No media publication or deployment occurred.
 
+The owner resumed listening at the Dell laptop. In the controlled three
+65-second Animalia alternatives the aligned original-gain candidate was audible,
+sounded natural and had no clicks or distortion. The 9.3-second and full-tail
+alternatives were inaudible even at maximum laptop volume. The two six-second
+ordinary/prepared Above the Rain excerpts sounded musically similar without
+reported artifacts. Four separately indexed half-hour excerpts each from
+Pinwheels and Animalia had no audible issues. The owner explicitly confirmed
+no sound heard in the isolated 20-second Animalia quiet passage, whose measured
+signal was extremely faint. Exact owner receipt hashes are in the #291 report.
+The listening scope does not resolve other clips, strict capture or physical
+playback.
+
+A minimal actual Spring Again diagnostic reproduced the warm silence after
+readiness, with all three initial undefined one-shots inserted at fractional
+tick −6.821210263296962e−13, integer −1. Clock delivered tick zero and later
+callbacks, but none of the three scheduled events invoked. The positive
+controls registered all three at tick zero and invoked them. Independent
+pinned package ESM/CJS regression reproduced the measured negative residue
+and restored the attacks and measured output with explicit zero. The narrow
+local correction `de60c90b` uses timeline zero only for Spring Again's stopped
+initial immediate one-shots, preserving recursive and advancing starts. Exact
+corrected application source `2a7c953d` produced signal in all forty prepared
+reference observations (cold/warm p95 0.888/0.684 s, readiness 0.578/0.145 s),
+three prepared cache starts, both raw 90-second representative observations,
+and all ten corrected ordinary control starts (ordinary cold/warm p95
+10.459/8.647 s). The earlier five prepared and one ordinary silent warm
+attempts remain in the evidence. Corrected coordinate capture flags, owner
+listening, installed paths and extended workload acceptance are open. The
+corrected source is independently locally reviewed and remains in its rank
+branch pending full cohort verification and hosted review.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
