@@ -671,6 +671,30 @@ its measured APK. Corrected installed verification and hosted correction
 review/CI remain open. No provider, media publication or deployment action
 occurred.
 
+The combined #286/#290 pushed exact head `20d37c82` passed hosted Codex,
+CodeRabbit and trusted review coverage 51048790994 after the free review
+quota reset. CodeRabbit review 6459069047 completed `5c4bd3a5..20d37c82`,
+37 selected paths including all 31 non-prose paths. All four browser QA lanes,
+aggregate QA, code quality, build, offline background and both native Android
+jobs passed (CI 51046505809, Android 51046505684).
+The supported review findings were grouped and independently integrated in
+#286 correction merge `ca7d6f57` (per-URL admission release and declined
+center dwell retry) and #290 correction merge `75a16184` (ordinary Save,
+immutable suffix admission, cancel/decode ownership, legacy content-aware
+CAS, independent fixture restoration). The correction source and new
+integration handoff source require their exact next hosted review and CI.
+The original measured app evidence is preserved under its original source
+identities; corrected integrated installed playback and remaining quality
+acceptance will be measured on the corrected source.
+
+Current handoff/correction head `c4dc2f10` failed hosted code quality on
+`station-carousel.tsx` at its accepted-dwell assignment (`react-hooks/immutability`).
+The bounded correction replaces the ref value only when the timer actually
+arms, preserving a retryable declined dwell without mutating the held lease
+object. The exact targeted ESLint file passed. Current application review and
+CI will run on the corrected head; the previous measured #286/#288 source
+identities remain recorded. No new audio behavior or publication was introduced.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
