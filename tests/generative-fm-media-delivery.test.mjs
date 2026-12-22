@@ -338,6 +338,27 @@ test("center dwell admits a sustained reliable selection and retires quick passe
   assert.deepEqual(starts, ["sustained selection"])
 })
 
+test("a declined centered dwell can be scheduled on a later reliable notification for the same center", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const signal = new AbortController().signal
+  let downlink = 5
+  let admitted = 0
+  const options = {
+    signal,
+    canWarm: () => payloadPrewarmer.canWarmCenteredGenerativeFmPayloads({ downlink }),
+    prepare: () => { admitted += 1 },
+  }
+  assert.equal(payloadPrewarmer.scheduleCenteredGenerativeFmPrewarm(options), false)
+  downlink = 10
+  t.mock.timers.tick(650)
+  assert.equal(admitted, 0, "a change in bandwidth alone must not start payload warmup")
+  assert.equal(payloadPrewarmer.scheduleCenteredGenerativeFmPrewarm(options), true)
+  t.mock.timers.tick(649)
+  assert.equal(admitted, 0)
+  t.mock.timers.tick(1)
+  assert.equal(admitted, 1)
+})
+
 test("a pointer that reaches Play immediately cannot dispatch optional payload work", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] })
   const controller = new AbortController()
