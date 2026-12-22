@@ -1,5 +1,18 @@
 # AtmoShaper Project Log
 
+## 2026-12-22 — Continued catalog measurement and listening evidence
+
+Eyes Closed ordinary exclusive five-pair raw comparator at the boundary
+of December 21/22 observed all ten thresholds, cold p50/p95 6.032/81.130 s,
+readiness4.736/4.986 s; warm1.177/1.185 s, ready.079/.084 s. Five cold and
+three warm strict short captures. The extreme cold delay independently
+recurred; the paired warm delay did not recur in five exclusive draws.
+All original paired/independent attempts, source timing hypotheses and
+26 exact-gain clip indexes retained. Default native started just after
+23:59:40, with actual long opening/late attachment outcomes to follow.
+The initial full catalog remains 47 complete matrix blocks, 11 remaining
+across the three unfinished cohorts. #285 and optimization still blocked.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
