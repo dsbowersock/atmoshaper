@@ -157,9 +157,34 @@ listening remains pending for five original-gain excerpts and their five fixed
 Codex, CodeRabbit and CI on the new source remain open. No production catalog
 successor is activated.
 
-The engineering frontier is #288 web handoffs and #289 Android handoffs; both
-remain required before #291 station-specific work. The later tickets retain
-their approved blocking edges. Quiet-interval classification and sustained
+The #289 Android handoff engineering work is locally integrated at
+`837a0e85`; see the [native handoff report](qa/2026-12-22-music-performance-289-native-handoffs.md).
+The independently reviewed, installed application source `55d4b2b3` separates
+pending preparation from active transport and retains the incumbent through
+failed, canceled and superseded replacement preparation. Actual connected
+and saved airplane-mode journeys completed on the constrained synthetic guest.
+The candidate's held replacement interval retained PCM signal in all twelve
+quarter-second regions; the archived comparator held exact zero for about
+2.5 seconds after its initial transient. The archived A and C selections
+reused saved packs on the corrected connected comparison, while held B was a
+network metadata request in both runs. In 574 connected probes the maximum
+observed schedule count was one and activated graph count was two. All thirteen
+post-Stop probes had null station identity and zero mixer peak. Existing two
+saved pack revisions and byte counts matched before and after both APK journeys,
+and replacements stayed in the same service document. The independent installed
+HTTP ownership and reselection fixtures passed. Both fresh external claimant
+attempts reached Playing but failed to locate the helper UID before a focus
+claim. Display-asleep playback was observed in the synthetic fixture; the
+synthetic call did not verify app interruption or recovery. Capture packet gaps,
+exact Stop/fade timing, hidden outgoing voice and graph demand, physical transport
+cancellation under connected use, physical devices/routes/calls, independent
+focus, human listening and strict sustained continuity remain open. Both fixture
+restorations passed. Hosted Codex, CodeRabbit and CI coverage on the integrated
+source remain required.
+
+The engineering frontier is #288 web handoffs, the remaining locally unmet
+engineering dependency before #291 station-specific work. The later tickets
+retain their approved blocking edges. Quiet-interval classification and sustained
 concurrent-feature acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
