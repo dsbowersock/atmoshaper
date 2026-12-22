@@ -146,13 +146,13 @@ test("mapped metadata reaches bounded playback provider requests in the same fal
  * network dependencies replaced. No Tone graph, application, server or provider
  * starts. Origin changes share the same runtime instance to exercise both caches.
  */
-function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats = true, fetchStatus = 200 } = {}) {
+function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats = true, fetchStatus = 200, sampleIndexOverride = sampleIndex } = {}) {
   const requests = []
   const env = { NEXT_PUBLIC_GENERATIVE_FM_MEDIA_ORIGIN: origin }
   const fakeFetch = async (url, init) => {
     requests.push({ url, init })
     return { ok: fetchStatus === 200, status: fetchStatus,
-      json: async () => structuredClone(sampleIndex), arrayBuffer: async () => new ArrayBuffer(0) }
+      json: async () => structuredClone(sampleIndexOverride), arrayBuffer: async () => new ArrayBuffer(0) }
   }
   const exports = {}
   const require = (name) => {
@@ -232,6 +232,7 @@ test("payload policy leaves capped and data-saving connections metadata-only", a
   for (const connection of [
     { saveData: true }, { effectiveType: "3g" }, { effectiveType: "2g" },
     { effectiveType: "slow-2g" }, { effectiveType: "4g", downlink: 1 },
+    { effectiveType: "4g", downlink: 5 },
   ]) assert.equal(canWarmGenerativeFmPayloads(connection), false)
 })
 
@@ -299,4 +300,60 @@ test("hover prewarm stops downloading a payload above its opportunistic byte lim
   assert.equal(cancellations, 1)
   assert.deepEqual(await warmup.warm(["sample"]), { sampleUrlCount: 1, failedUrlCount: 0 })
   assert.equal(calls, 2)
+})
+
+test("center dwell admits a sustained reliable selection and retires quick passes, Play, slow and data-saving intent", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { canWarmCenteredGenerativeFmPayloads, scheduleCenteredGenerativeFmPrewarm, cancelGenerativeFmPrewarm } = payloadPrewarmer
+  const fast = { effectiveType: "4g", downlink: 10, saveData: false }
+  const starts = []
+  const schedule = (name, connection, controller = new AbortController()) => {
+    scheduleCenteredGenerativeFmPrewarm({
+      signal: controller.signal,
+      canWarm: () => canWarmCenteredGenerativeFmPayloads(connection),
+      prepare: () => starts.push(name),
+    })
+    return controller
+  }
+
+  const quick = schedule("quick pass", fast)
+  t.mock.timers.tick(649)
+  assert.deepEqual(starts, [])
+  quick.abort()
+  t.mock.timers.tick(1)
+  assert.deepEqual(starts, [])
+
+  schedule("sustained selection", fast)
+  t.mock.timers.tick(649)
+  assert.deepEqual(starts, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(starts, ["sustained selection"])
+
+  schedule("superseded by Play", fast)
+  cancelGenerativeFmPrewarm()
+  schedule("slow connection", { effectiveType: "4g", downlink: 5 })
+  schedule("data saver", { ...fast, saveData: true })
+  schedule("unreported bandwidth", {})
+  t.mock.timers.tick(650)
+  assert.deepEqual(starts, ["sustained selection"])
+})
+
+test("a pointer that reaches Play immediately cannot dispatch optional payload work", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const controller = new AbortController()
+  let admitted = false
+  const waiting = payloadPrewarmer.waitForGenerativeFmPayloadDwell(controller.signal)
+    .then(() => { admitted = true })
+  t.mock.timers.tick(249)
+  controller.abort()
+  await assert.rejects(waiting, { name: "AbortError" })
+  t.mock.timers.tick(1)
+  assert.equal(admitted, false)
+})
+
+test("a likely station warms only its first twelve unique compressed payload URLs", async () => {
+  const rendered = Array.from({ length: 15 }, (_, index) => legacy + "/samples/note-" + index + ".opus")
+  const { runtime, station, requests } = loadRuntime({ sampleIndexOverride: { ...sampleIndex, rendered } })
+  await runtime.prewarmGenerativeFmPiece({ station, includeSamplePayloads: true })
+  assert.deepEqual(requests.map(({ url }) => url), [legacy + "/index.opus.json", ...rendered.slice(0, 12)])
 })

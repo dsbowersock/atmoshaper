@@ -19,6 +19,7 @@ import {
   cancelGenerativeFmPrewarm,
   createGenerativeFmPayloadPrewarmer,
   openGenerativeFmPrewarm,
+  waitForGenerativeFmPayloadDwell,
 } from "./generative-fm-payload-prewarm.js"
 import { generativeFmTransportOwner } from "./generative-fm-transport-owner.js"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
@@ -113,7 +114,7 @@ const samplePayloadPrewarmEntries = new Map<string, SamplePayloadPrewarmEntry>()
 const GENERATIVE_FM_HANDOFF_FADE_SECONDS = 1.2
 const SAMPLE_REQUEST_PROGRESS_START = 0.34
 const SAMPLE_REQUEST_PROGRESS_SPAN = 0.34
-const SAMPLE_PAYLOAD_PREWARM_LIMIT = 8
+const SAMPLE_PAYLOAD_PREWARM_LIMIT = 12
 const MAX_PREPARED_RUNTIMES = 64
 const samplePayloadPrewarmer = createGenerativeFmPayloadPrewarmer({
   fetchImpl: (input, init) => fetch(input, init),
@@ -313,9 +314,9 @@ export async function startGenerativeFmPiece({
 }
 
 /**
- * Prepares the hosted sample-index metadata and browser runtime modules without
- * starting Tone or downloading audio sample payloads. The next playback request
- * reuses the same promise so quick hover/tap races do not duplicate work.
+ * Prepares hosted sample-index metadata and browser runtime modules without
+ * starting Tone. Optional payload preparation follows dwell and connection
+ * policy, while the next playback request can reuse the shared metadata promise.
  */
 export async function prewarmGenerativeFmPiece({
   station,
@@ -335,7 +336,11 @@ export async function prewarmGenerativeFmPiece({
     )
     signal?.throwIfAborted()
     if (includeSamplePayloads && !activeVolumeNode && canWarmGenerativeFmPayloads()) {
-      await prewarmGenerativeFmSamplePayloads(prepared, signal)
+      await waitForGenerativeFmPayloadDwell(signal)
+      signal?.throwIfAborted()
+      if (!activeVolumeNode && canWarmGenerativeFmPayloads()) {
+        await prewarmGenerativeFmSamplePayloads(prepared, signal)
+      }
     }
   } finally {
     opportunity.close()

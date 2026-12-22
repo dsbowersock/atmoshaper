@@ -513,3 +513,29 @@ it("preserves the controller's stale result when a newer Play lands during decod
   }
   assert.ok(staleCount > 0, "the timing matrix must exercise stale preparation")
 })
+
+it("releases a resolved private source while another source from that graph is still pending", async () => {
+  const context = {}
+  let finish
+  const provider = createBoundedGenerativeFmWebProvider({
+    retainUntilRelease: true,
+    provider: {
+      request: async (_, urls) => {
+        if (urls.includes("effect/held")) await new Promise((resolve) => { finish = resolve })
+        return urls.map((url) => ({ url, length: 16, numberOfChannels: 1 }))
+      },
+    },
+  })
+  const loading = provider.request(context, ["effect/ready", "effect/held"])
+  const retired = assert.rejects(loading, { name: "AbortError" })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(provider.getCacheStats().cacheEntries, 1)
+  provider.release()
+  try {
+    await retired
+    assert.equal(provider.getCacheStats().cacheEntries, 0, "an unused private source cannot become idle context retention")
+  } finally {
+    finish()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
+})
