@@ -149,9 +149,23 @@ and reported no clicks, pops, distortion or abrupt changes. Awash and Moment's
 repeated fallback render costs, Eyes Closed's large onset variability and
 Impact's exact-zero quiet passages feed the later catalog ranking. Strict
 capture, quiet intent, remaining listening and physical acceptance remain open.
-#281 and #284 have completed their scheduled holds and retain remaining
-serialized station matrices. #285 remains blocked until the remaining cohorts
-complete their baseline evidence dispositions. All 58 stations
+The #281 drones, strings and cinematic beds B engineering baseline is
+integrated at `b0968c64` for all six stations. The
+[cohort report](qa/2026-12-20-music-performance-281.md) records 306 original web
+attempts (303 observed thresholds, 270 strict short captures), 40 bounded raw
+comparators (39 observed, 37 strict), and six scheduled half-hour holds. All
+24 default native paths were attempted (12 incomplete candidate outputs,
+12 failures) alongside six unavailable native media-cache conditions. Four
+larger-guest cold comparisons produced two incomplete Pulse-code Modulation
+candidates and two Soundtrack failures. All native and sustained strict PCM
+coverage remains incomplete. The owner reported no audible artifact concerns
+in 25 selected exact browser excerpts; further listening, quiet intent,
+physical-device and 90-minute concurrent acceptance remain open. Spring
+Again's reproduced exact-zero warm output, Pulse-code Modulation's invalid
+note and Soundtrack's severe preparation costs and native failures are
+priority evidence for catalog ranking. #284 has completed its scheduled holds
+and retains four serialized station matrices. #285 remains blocked until that
+cohort completes its baseline evidence disposition. All 58 stations
 have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
@@ -167,9 +181,9 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Fifty-three complete initial reference/native
-station matrix blocks are recorded so far. Five station matrix blocks
-remain in cohorts #281 and #284. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. Fifty-four complete initial reference/native
+station matrix blocks are recorded so far. Four station matrix blocks
+remain in cohort #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
@@ -186,6 +200,13 @@ its bounded raw repeat captured music in all ten attempts. All four default
 native journeys experienced contemporaneous guest memory pressure, renderer
 death and no threshold candidate. Both bounded 4 GiB cold comparators observed
 music, with incomplete capture and peak renderer PSS over 3 million KiB.
+Soundtrack's exclusive web reference p95 was 99.184 seconds cold and 98.382
+seconds warm, with 45 warm renders allocating 744,451,016 bytes and a median
+88.213 seconds of render work despite 19 source memory hits and zero decodes.
+All four default and both scoped 4 GiB cold native attempts failed before an
+observed station threshold. Guest pressure was recorded across both profiles;
+the larger guest also reached the existing 60-second startup deadline. Exact
+failure attribution remains open.
 The owner reviewed selected excerpts from all 57 threshold-positive station
 holds through Dell laptop speakers. Fifty-six have no reported audible
 artifact concerns. The owner subsequently noted numerous cymbal-like crashes

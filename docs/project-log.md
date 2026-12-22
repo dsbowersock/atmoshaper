@@ -155,6 +155,58 @@ larger-guest replay needed for the scoped comparison. Cohort checkpoint
 `a29a68c5`; 53 complete initial station blocks, five remain. Soundtrack is the
 last #281 matrix; #284 retains four matrices.
 
+Soundtrack's exclusive reference produced all 20 cold and 20 warm thresholds
+(17 cold and 19 warm strict), cold p50/p95 98.730/99.184 s and warm
+97.807/98.382 s. Readiness p50/p95 was 97.509/97.976 and 96.588/97.165 s.
+Cold 46 and warm 45 offline renders allocated 744,451,020/744,451,016 bytes,
+with median summed render durations 87.796/88.213 s. Warm sample preparation
+had 19 source memory-hit URLs and zero decodes. Media-cache p95 97.792 s;
+held 25/5/1 Mbps candidates 98.998/103.829/130.088 s and normal 5/1 Mbps
+103.926/131.500 s. All seven exclusive web campaigns completed and archived
+at 05:24:19.579 UTC. The reference took 72 minutes and 37 seconds with no
+host OOM; sampled minimum available memory across the web campaigns was
+approximately 9.263 million KiB. No bounded web repeat was needed.
+
+All four default Soundtrack native paths failed before observed station
+threshold, both replay primers failed, and the verified downloaded pack was
+1,986,910 bytes with airplane mode enabled and Wi-Fi/data disabled. Peak
+aggregate renderer PSS 2.015–2.728 million KiB compared with guest total
+2.532 million KiB. Contemporaneous guest low-memory events and renderer deaths
+occurred on each path, at 55.972/40.234/43.717/47.797 s since Play, before the
+60-second deadline. No directly attributed LMKD target kill line was present.
+Both scoped 4 GiB connected and saved cold attempts also failed before
+readiness or threshold. Peak renderer PSS 3.605/3.622 million KiB against
+4.014 million KiB total, pressure persisted and last live probes were
+59.733/60.076 s after dispatch. Partial near-zero signed 16-bit PCM peaked at
+2 sample units. These observations support watchdog timing and memory-pressure
+hypotheses, with unique cause unresolved. The original fixture configuration
+was restored and stopped by 05:40 UTC. Soundtrack remains a high-priority
+90-minute concurrent test candidate after approved changes.
+
+The #281 six-station engineering baseline was independently verified and
+integrated at `b0968c64`. Independent merger checks reconciled every actual
+short web receipt (306 original attempts, 303 observed, 270 strict), all
+40 additional raw comparator attempts (39 observed, 37 strict), 24 default
+native paths (12 incomplete candidates, 12 failed, zero complete), six
+unavailable native media-cache conditions and four scoped larger-guest cold
+paths (two observed incomplete Pulse-code Modulation candidates and two failed
+Soundtrack starts). All six source-bound scheduled holds totaled 10,802.735
+seconds with incomplete strict PCM. The archived final audit result
+`281/final-cohort-audit/audit.json` has SHA-256
+`d972b26814f042543dbe67ff52b3c79c9f7712c4e69b2d5f1c71e4f231f14f92`, with a
+zero exit receipt and prior full independent readback of 60 distinct raw
+contexts totaling 4,432,990,032 bytes and 471 indexed WAV excerpts from 80
+receipt sources. All 102 archive pointers resolved to the dedicated archive;
+all 48 metadata hashes and six sampled exact owner clip hashes matched. All
+25 scoped owner-reviewed excerpts exist. Spring Again's exact-zero readback,
+Pulse-code Modulation's NaN receipt, native diagnostic hashes, indexed raw
+hashes and fixture restoration checks matched. Further listening, strict
+continuity, quiet intent, native and physical quality, and 90-minute
+concurrent acceptance remain open. Fifty-four initial matrix blocks are
+recorded, four remain in #284. #285 and the optimization tickets remain blocked.
+The verified archive workload was quiet at 05:42:25 UTC before #284 resumed
+its exclusive measurement slot.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
