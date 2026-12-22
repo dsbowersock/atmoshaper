@@ -249,9 +249,10 @@ export async function startGenerativeFmPiece({
 
   function activate() {
     if (disposed || scheduleScope) return
-    const transportAdvancing = Tone.Transport.state === "started"
+    const transportState = Tone.Transport.state
     const scope = createGenerativeFmScheduleScope(Tone.Transport, {
-      transportAdvancing,
+      transportAdvancing: transportState === "started",
+      transportStopped: transportState === "stopped",
       pieceId,
     })
     try {

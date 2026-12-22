@@ -221,7 +221,11 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         function startScheduling() {
           checkCurrent()
           if (!schedule || transport) throw new Error("Station scheduling is unavailable.")
-          const scope = createStationTransportScope(Tone.Transport)
+          const stationTransport = Tone.Transport
+          const scope = createStationTransportScope(stationTransport, {
+            pieceId: item.station!.runtime.pieceId,
+            transportAdvancing: stationTransport.state === "started",
+          })
           transport = scope
           try {
             unschedule = scope.run(schedule)

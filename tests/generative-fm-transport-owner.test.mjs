@@ -154,3 +154,29 @@ test("terminal stage cleanup uses a separate clock and restores inherited schedu
   assert.throws(() => runGenerativeFmEndStage(transport, () => 1, () => { throw new Error("disposal failed") }), /disposal failed/)
   assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
 })
+
+
+test("Spring Again uses exact reset tick zero only for an initial stopped immediate one-shot", () => {
+  const transport = createTransport()
+  const stopped = createGenerativeFmScheduleScope(transport, { pieceId: "spring-again", transportStopped: true })
+  let recursive
+  const first = stopped.run(() => transport.scheduleOnce(() => {
+    recursive = transport.scheduleOnce(() => {})
+  }))
+  assert.equal(transport.events.get(first).when, 0)
+  transport.invoke(first, 2)
+  assert.equal(transport.events.get(recursive).when, undefined)
+  const explicit = stopped.run(() => transport.scheduleOnce(() => {}, "+2"))
+  assert.equal(transport.events.get(explicit).when, "+2")
+  const repeat = stopped.run(() => transport.scheduleRepeat(() => {}, 4))
+  assert.equal(transport.events.get(repeat).when, undefined)
+  const paused = createGenerativeFmScheduleScope(transport, { pieceId: "spring-again" })
+  const pausedId = paused.run(() => transport.scheduleOnce(() => {}))
+  assert.equal(transport.events.get(pausedId).when, undefined)
+  const advancing = createGenerativeFmScheduleScope(transport, { pieceId: "spring-again", transportAdvancing: true })
+  const advancingId = advancing.run(() => transport.scheduleOnce(() => {}))
+  assert.equal(transport.events.get(advancingId).when, "+0.05")
+  const other = createGenerativeFmScheduleScope(transport, { pieceId: "aisatsana", transportStopped: true })
+  const otherId = other.run(() => transport.scheduleOnce(() => {}))
+  assert.equal(transport.events.get(otherId).when, undefined)
+})
