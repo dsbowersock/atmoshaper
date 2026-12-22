@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
+import { pathToFileURL } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { chromium } from 'playwright'
 import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
@@ -83,6 +84,36 @@ async function waitFor(label, read, timeout = 60_000) {
   throw new Error(`Missing ${label}`, { cause: error })
 }
 
+/** Run restoration steps in order even if an earlier host operation fails. */
+async function attemptSteps(steps) {
+  const results = [], errors = []
+  for (const [step, run] of steps) {
+    try { await run(); results.push({ step, completed: true }) }
+    catch (error) {
+      errors.push(error)
+      results.push({ step, completed: false, error: describeError(error) })
+    }
+  }
+  return { results, errors }
+}
+
+function describeError(error) {
+  return { message: error instanceof Error ? error.message : String(error),
+    ...(error instanceof AggregateError && { errors: error.errors.map(describeError) }) }
+}
+
+/** Persist cleanup status even after a failed journey or restoration action.
+ * Both failures propagate so callers cannot mistake a partial cleanup for success. */
+export async function finishFixture(receipt, steps, persist, journeyError) {
+  const { results, errors } = await attemptSteps(steps)
+  receipt.cleanup = results
+  if (journeyError) receipt.error = describeError(journeyError)
+  if (journeyError || errors.length) receipt.completed = false
+  try { await persist(receipt) } catch (error) { errors.push(error) }
+  if (errors.length) throw new AggregateError(journeyError ? [journeyError, ...errors] : errors, 'Fixture restoration failed')
+  if (journeyError) throw journeyError
+}
+
 function adbCommands(filename) {
   const local = async (...args) => (await exec(filename, ['-H', '127.0.0.1', '-P', '5037', ...args], {
     timeout: 45_000, maxBuffer: 8 * 1024 * 1024,
@@ -100,14 +131,17 @@ function adbCommands(filename) {
   const connectivity = async () => Object.fromEntries(await Promise.all(['airplane_mode_on', 'wifi_on', 'mobile_data']
     .map(async key => [key, await shell('settings', 'get', 'global', key)])))
   async function setConnectivity(airplane, wifi, data) {
-    await shell('cmd', 'connectivity', 'airplane-mode', airplane === '1' ? 'enable' : 'disable')
-    await shell('svc', 'wifi', wifi === '1' ? 'enable' : 'disable')
-    await shell('svc', 'data', data === '1' ? 'enable' : 'disable')
     const expected = { airplane_mode_on: airplane, wifi_on: wifi, mobile_data: data }
-    await waitFor('fixture connectivity restoration', async () => {
-      assert.deepEqual(await connectivity(), expected)
-      return true
-    })
+    const { errors } = await attemptSteps([
+      ['airplane mode', () => shell('cmd', 'connectivity', 'airplane-mode', airplane === '1' ? 'enable' : 'disable')],
+      ['Wi-Fi', () => shell('svc', 'wifi', wifi === '1' ? 'enable' : 'disable')],
+      ['mobile data', () => shell('svc', 'data', data === '1' ? 'enable' : 'disable')],
+      ['verify radio settings', () => waitFor('fixture connectivity restoration', async () => {
+        assert.deepEqual(await connectivity(), expected)
+        return true
+      })],
+    ])
+    if (errors.length) throw new AggregateError(errors, 'Could not restore every fixture radio setting')
   }
   return { local, run, shell, tap, visible, connectivity, setConnectivity }
 }
@@ -230,9 +264,12 @@ async function exercise(options) {
     await writeFile(options.receipt, JSON.stringify(receipt, null, 2))
   }
   async function disconnect() {
-    await browser?.close().catch(() => undefined); browser = undefined
-    if (port) await adb.run('forward', '--remove', `tcp:${port}`); port = undefined
+    const { errors } = await attemptSteps([
+      ['close browser', async () => { await browser?.close(); browser = undefined }],
+      ['remove port forwarding', async () => { if (port) await adb.run('forward', '--remove', `tcp:${port}`); port = undefined }],
+    ])
     page = undefined
+    if (errors.length) throw new AggregateError(errors, 'Could not disconnect the fixture debugger')
   }
   async function open(offline = false) {
     await disconnect()
@@ -256,6 +293,7 @@ async function exercise(options) {
   const respond = mode => installResponses(page, payloads, fixture.reference, mode)
   const visible = adb.visible
   const update = async (mode, button = 'Retry update') => { await respond(mode); await adb.tap(button) }
+  let journeyError
   try {
     await open(options.mode !== 'seed')
     if (options.mode === 'seed') {
@@ -354,21 +392,26 @@ async function exercise(options) {
       await note('Only the test-created, checksum-matched station row was removed')
     } else throw new Error('Unknown fixture mode')
     receipt.completed = true
+  } catch (error) {
+    journeyError = error
   } finally {
-    await disconnect()
-    await adb.shell('am', 'force-stop', pkg)
-    await adb.setConnectivity(initial.airplane_mode_on, initial.wifi_on, initial.mobile_data)
-    await writeFile(options.receipt, JSON.stringify(receipt, null, 2))
+    await finishFixture(receipt, [
+      ['disconnect', disconnect],
+      ['force-stop', () => adb.shell('am', 'force-stop', pkg)],
+      ['restore radio settings', () => adb.setConnectivity(initial.airplane_mode_on, initial.wifi_on, initial.mobile_data)],
+    ], value => writeFile(options.receipt, JSON.stringify(value, null, 2)), journeyError)
   }
 }
 
-const { values: options } = parseArgs({ options: {
-  mode: { type: 'string' }, fixture: { type: 'string' }, adb: { type: 'string' }, apk: { type: 'string' }, proof: { type: 'string' }, receipt: { type: 'string' }, 'seed-receipt': { type: 'string' },
-} })
-if (!options.fixture) throw new Error('An explicit local fixture directory is required')
-if (options.mode === 'stage') await stage(options.fixture)
-else {
-  if (!['seed', 'exercise', 'failure-only', 'commit-only', 'rollback', 'cleanup'].includes(options.mode) || !options.adb || !options.apk || !options.proof || !options.receipt ||
-      (options.mode !== 'seed' && !options['seed-receipt'])) throw new Error('An explicit installed-fixture phase, ADB, APK, build proof, ownership receipt and new receipt are required')
-  await exercise(options)
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { values: options } = parseArgs({ options: {
+    mode: { type: 'string' }, fixture: { type: 'string' }, adb: { type: 'string' }, apk: { type: 'string' }, proof: { type: 'string' }, receipt: { type: 'string' }, 'seed-receipt': { type: 'string' },
+  } })
+  if (!options.fixture) throw new Error('An explicit local fixture directory is required')
+  if (options.mode === 'stage') await stage(options.fixture)
+  else {
+    if (!['seed', 'exercise', 'failure-only', 'commit-only', 'rollback', 'cleanup'].includes(options.mode) || !options.adb || !options.apk || !options.proof || !options.receipt ||
+        (options.mode !== 'seed' && !options['seed-receipt'])) throw new Error('An explicit installed-fixture phase, ADB, APK, build proof, ownership receipt and new receipt are required')
+    await exercise(options)
+  }
 }
