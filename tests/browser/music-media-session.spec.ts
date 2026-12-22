@@ -2810,8 +2810,10 @@ test("Previous and Next retain the session preference and route changes keep one
   const sampleIndexGate = new Promise<void>((resolve) => {
     releaseSampleIndex = () => resolve()
   })
-  const sampleIndexPattern = "**/atmosphere/generative-fm/420hz-gamma-waves-for-big-brain/sample-index.json"
+  const sampleIndexPattern = /\/atmosphere\/generative-fm\/420hz-gamma-waves-for-big-brain\/sample-index(?:\.(?:opus|aac|mp3))?\.json$/
+  let heldRequests = 0
   const sampleIndexHandler = async (route: Route) => {
+    heldRequests += 1
     await sampleIndexGate
     await route.abort("aborted")
   }
@@ -2833,6 +2835,7 @@ test("Previous and Next retain the session preference and route changes keep one
 
     await invokeMediaAction(page, "nexttrack")
     await expect(player.getByTestId("music-pending-station")).toContainText("420hz Gamma Waves for Big Brain")
+    await expect.poll(() => heldRequests).toBeGreaterThan(0)
     await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first()).toHaveText("Drone")
     await expect(player.getByTestId("station-vinyl")).toHaveAttribute("data-artwork-station-id", "mlab-proof-drone")
     expect((await readProbe(page)).mediaSession.metadata?.title).toBe("Drone")
