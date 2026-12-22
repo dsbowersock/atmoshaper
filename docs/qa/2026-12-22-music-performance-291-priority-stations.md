@@ -6,7 +6,7 @@ The frozen #285 ranking selects Animalia Chordata, Pinwheels and Above the Rain.
 
 | Station | Original evidence | Corrected behavior |
 | --- | --- | --- |
-| Animalia Chordata | A 30-minute hold yielded exact zero in all 17,897 measured signal windows. The original readiness was 16.058s in that run; 103 offline renders allocated 727,837,604 bytes. Native runs failed before readiness, including attributed LMKs. | The pinned RNG expression always selects ordinal zero for any `[0,1)` value. Playback projects only that ordinal from the original groups, while all existing index/pack entries are retained. Short source-only substitution below the authored offset is aligned to that offset before the unchanged 30-second Reverb, with a 12.3-second render. Sources above 3 seconds and below 9 retain their waveform timing with a 9.3-second render; longer originals retain their actual length. Existing prepared groups remain valid where they can supply the authored offset and positive recurrence. |
+| Animalia Chordata | A 30-minute hold yielded exact zero in all 17,897 measured signal windows. The original readiness was 16.058s in that run; 103 offline renders allocated 727,837,604 bytes. Native runs failed before readiness, including attributed LMKs. | The pinned RNG expression always selects ordinal zero for any `[0,1)` value. Playback projects only that ordinal from the original groups, while all existing index/pack entries are retained. Short source-only substitution at or below the authored offset is aligned to that offset before the unchanged 30-second Reverb, with a 12.3-second render. Sources above 3 seconds and below 9 retain their waveform timing with a 9.3-second render; longer originals retain their actual length. Existing prepared groups remain valid where they can supply the authored offset and positive recurrence. |
 | Pinwheels | Repeated holds raised `No available buffers for note: NaN`, followed by prolonged exact silence. The original 20 cold/warm attempts had p50 first signal 7.399/4.591s and p95 8.018/5.746s. | Both distributions of the pinned 5.2.0 package copy the octave pool before successor selection pops values. Source media and score probabilities are unchanged. |
 | Above the Rain | A 30-minute hold raised `ToneAudioBuffers has no buffer named: F5`; diagnostic repeat had 302.222s without readiness or output. Cold/warm reference observed 11/20 and 9/20 threshold arrivals. Observed p50 first signal 8.135/6.329s and p95 8.480/6.536s. | Both 5.2.0 distributions use the existing sampled-buffer prerender for all seven chorus keys. F5 and A5 retain their authored labels and relative semitone transposition from the closest available licensed replacement recordings; trumpet, recurrence, and processing rules remain intact. |
 
@@ -34,7 +34,7 @@ Sealed Opus pack sizes: original 100,550 bytes, full-tail reference 2,401,021 by
 
 Actual source-derived stage contains all seven chorus and three trumpet notes. The five previously present chorus notes C5, D5, E5, G5 and C6 each reproduced the original exact-note master's identical SHA-256 at the same seed. F5 selects the existing E5 source ambience at rate 1.05946309436 (+1 semitone), duration 1.6994331s; A5 uses G5 rate 1.12246204831 (+2 semitones), duration 5.2306122s. The source ambience labels are the approved local adaptation; relative interval rendering does not establish original absolute choir tuning. Trumpet source derivation selects the exact C3/G3 and nearest D#3 for E3. All existing reverb, sampler and note role options are retained. Actual Opus decoded correlations across ten roles range .98969–.99982 at zero lag; PCM frame counts match. AAC varied by up to 26 frames; no clipping or nonfinite samples in any compared decode. The full optimized Opus pack verifies at 1,003,606 bytes (legacy 2,435,019).
 
-Pinwheels requires no media transformation because measured failure arises from the shared octave array. Its twenty-three original piano recordings and delivery identities are preserved.
+Pinwheels requires no media transformation because measured failure arises from the shared octave array. Its twenty-three original piano recordings and delivery identities are preserved; actual connected and offline native playback retained its unchanged 3,656,505-byte verified legacy Opus pack, revision `7a2c8af6024985cc00ae60a23c1b3c60c0f7b90d329ab854cf37686957c991f5`.
 
 ## Build and stage evidence identity
 
@@ -76,3 +76,111 @@ The guarded emulator stopped after initial campaign 13:06:48 UTC and bounded ret
 ## Final source-bound web candidate — controlled live source
 
 Normal `624d60085ba59132b41779701ad22cf17dc4c5ea` browser build `YaQIthv7_0OyX7-gaOhAS` passed 157-page build and TypeScript. The original DAKS preview remained preserved; separate audit port 3015 served this exact build. On the ordinary published Animalia source at controlled score RNG 0.5, the aligned runtime fallback produced observed readiness 3.047s, first threshold 4.927s, peak .024816 and periodic peaks at context 13.990/52.999s (39.009s interval). Compare the controlled staged aligned peak .025633, acknowledging differently randomized pinned Reverb and Opus source/sidecar delivery instead of claiming bitwise live output equivalence. The 80.119s observed raw hold had one 128-frame missing/overlap pair, contiguous strict coverage 25.024s, and no browser/probe errors. Seven offline render operations replaced the original 103; sampled total browser RSS peaked 1.408GB versus the original approximately 8.1GB. The provider requested the source ordinal across both groups, coalesced the duplicate into one unique dispatched sample, and retained 195,952 decoded source bytes. This restored real output and substantially reduced preparation/resource cost, but the ordinary source onset target remains unmet in this run. Exact source, PCM and resource receipt: `test-results/music-performance-275/291/final-animalia-controlled-source`.
+
+## Final browser reference distributions
+
+All final distributions use exact normal source `624d60085ba59132b41779701ad22cf17dc4c5ea`, build `YaQIthv7_0OyX7-gaOhAS`, actual `/music` and Chromium with a 25 Mbps/30 ms profile and exclusive browser admission. The original results include separately documented concurrent workloads, so observed resource/timing changes include possible workload effects. Local prepared variants use SHA-256 checked station-only route fulfilment on the same app, with actual encoded bytes, decode and score. The fixture bypasses live CDN and HTTP caching; its observed delivery time/bytes do not establish real shaped media transport. Table values are nearest-rank p50/p95 seconds across finite observations. Strict continuous capture counts remain separate from available onset; readiness failure remains unavailable.
+
+| Station / path | Condition | Signal observations | Strict complete | Onset p50 / p95 (s) | Ready p50 / p95 (s) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Animalia original | cold | 0/20 | 0 | — | 12.577 / 12.832 |
+| Animalia ordinary | cold | 20/20 | 19 | 4.878 / 4.934 | 3.004 / 3.055 |
+| Animalia local prepared | cold | 20/20 | 18 | 2.062 / 2.082 | 0.190 / 0.228 |
+| Animalia original | warm | 0/20 | 0 | — | 12.264 / 12.830 |
+| Animalia ordinary | warm | 20/20 | 19 | 4.768 / 4.813 | 2.893 / 2.939 |
+| Animalia local prepared | warm | 20/20 | 19 | 1.900 / 1.909 | 0.120 / 0.126 |
+| Pinwheels original | cold | 20/20 | 16 | 7.399 / 8.018 | 1.995 / 2.188 |
+| Pinwheels ordinary | cold | 20/20 | 17 | 5.415 / 6.434 | 0.636 / 0.761 |
+| Pinwheels original | warm | 20/20 | 16 | 4.591 / 5.746 | .090 / .114 |
+| Pinwheels ordinary | warm | 20/20 | 18 | 4.342 / 6.076 | 0.075 / 0.078 |
+| Above the Rain original | cold | 11/20 | 11 | 8.135 / 8.480 | 7.029 / 7.250 |
+| Above the Rain ordinary | cold | 20/20 | 20 | 7.053 / 7.192 | 5.854 / 6.020 |
+| Above the Rain local prepared | cold | 20/20 | 19 | 1.452 / 1.483 | 0.191 / 0.208 |
+| Above the Rain original | warm | 9/20 | 8 | 6.329 / 6.536 | 5.040 / 5.254 |
+| Above the Rain ordinary | warm | 20/20 | 19 | 6.572 / 6.660 | 5.300 / 5.392 |
+| Above the Rain local prepared | warm | 20/20 | 13 | 1.306 / 1.317 | 0.121 / 0.147 |
+
+| Station / path | Condition | Peak / retained RSS (MiB) | Decode count / MiB / ms | Offline render count / MiB / ms | CPU (s) | Page audio transfer (MiB) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Animalia original | cold | 7766.656 / 931.270 | 17 / 3.573 / 71.6 | 103 / 694.12 / 6054.8 | 92.32 | 12.260 |
+| Animalia ordinary | cold | 1342.76 / 1293.35 | 2 / 0.19 / 2.8 | 7 / 48.67 / 2348.0 | 35.00 | 0.10 |
+| Animalia local prepared | cold | 886.79 / 858.84 | 3 / 8.28 / 170.2 | 0 / 0.00 / 0.0 | 29.23 | 0.37 |
+| Animalia original | warm | 7725.902 / 1725.980 | 0 / — / — | 102 / 694.12 / 6095.1 | 78.96 | 0 |
+| Animalia ordinary | warm | 1748.29 / 1731.54 | 0 / 0.00 / 0.0 | 6 / 48.67 / 2308.2 | 21.07 | 0.00 |
+| Animalia local prepared | warm | 878.76 / 863.49 | 0 / 0.00 / 0.0 | 0 / 0.00 / 0.0 | 14.29 | 0.09 |
+| Pinwheels original | cold | 1078 / 1048 | 24 / 114.86 / 2804 | 0 / 0 / 0 | 42 | 16.19 |
+| Pinwheels ordinary | cold | 1056.14 / 1018.04 | 24 / 114.86 / 2089.0 | 0 / 0.00 / 0.0 | 36.63 | 3.62 |
+| Pinwheels original | warm | 1061 / 1051 | 0 / 0 / 0 | 0 / 0 / 0 | 17 | 0 |
+| Pinwheels ordinary | warm | 1033.69 / 1024.13 | 0 / 0.00 / 0.0 | 0 / 0.00 / 0.0 | 17.99 | 0.00 |
+| Above the Rain original | cold | 1862.113 / 1788.723 | 16 / 57.265 / 1083.7 | 25 / 103.213 / 4108.9 | 44.58 | 14.547 |
+| Above the Rain ordinary | cold | 2128.29 / 2039.99 | 16 / 57.26 / 1016.2 | 31 / 125.75 / 4142.5 | 40.31 | 2.43 |
+| Above the Rain local prepared | cold | 915.19 / 879.75 | 11 / 24.74 / 363.8 | 0 / 0.00 / 0.0 | 26.98 | 2.01 |
+| Above the Rain original | warm | 2757.520 / 1839.879 | 0 / — / — | 24 / 103.213 / 4021.1 | 26.82 | 0 |
+| Above the Rain ordinary | warm | 3203.39 / 2074.70 | 0 / 0.00 / 0.0 | 30 / 125.75 / 4081.8 | 25.77 | 0.00 |
+| Above the Rain local prepared | warm | 894.45 / 881.67 | 0 / 0.00 / 0.0 | 0 / 0.00 / 0.0 | 11.86 | 0.09 |
+
+Resource values are nearest-rank p50 (original reports use their archived median convention); RSS across browser processes may count shared pages. Page audio includes opportunistic media outside the selected station, whereas local fulfilled body bytes and selected media network rows are separately recorded below. Decode/render allocation totals include the tiny actual probe control.
+
+| Station / path | Condition | Selected URL rows / unique path count | Selected transferred bytes | Local fulfilled rows / bytes | Runtime dispatched unique / retained source PCM bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Animalia ordinary | cold | 3 / 2 | 5992 | 0 / 0 | 1 / 195952 |
+| Animalia local prepared | cold | 5 / 3 | 282785 | 5 / 282074 | 2 / 8678880 |
+| Animalia ordinary | warm | 0 / 0 | 0 | 0 / 0 | 0 / 195952 |
+| Animalia local prepared | warm | 0 / 0 | 0 | 0 / 0 | 0 / 8678880 |
+| Pinwheels ordinary | cold | 36 / 24 | 3669003 | 0 / 0 | 23 / 120436768 |
+| Pinwheels ordinary | warm | 0 / 0 | 0 | 0 / 0 | 0 / 120436768 |
+| Above the Rain ordinary | cold | 28 / 16 | 2443446 | 0 / 0 | 15 / 60046680 |
+| Above the Rain local prepared | cold | 21 / 11 | 2012145 | 21 / 2009172 | 10 / 25943336 |
+| Above the Rain ordinary | warm | 0 / 0 | 0 | 0 / 0 | 0 / 60046680 |
+| Above the Rain local prepared | warm | 0 / 0 | 0 | 0 / 0 | 0 / 25943336 |
+
+The following ordinary public media screens retain the first-signal and readiness outcomes across constrained transport, no prewarm and media-cache replay. Values represent single actual attempts. All named raw reports and the reference summary retain page-level bytes/phase timings and peak/retained JS heap and process memory.
+
+| Station | Source condition | First threshold / ready (s) | Outcome |
+| --- | --- | ---: | --- |
+| Animalia | 25 Mbps media cached | 4.813 / 2.942 | completed |
+| Animalia | 25 Mbps held index | 5.007 / 3.134 | completed |
+| Animalia | 5 Mbps normal | 5.018 / 3.131 | completed |
+| Animalia | 1 Mbps normal | 5.175 / 3.301 | completed |
+| Pinwheels | 25 Mbps media cached | 5.775 / 0.300 | completed |
+| Pinwheels | 25 Mbps held index | 7.308 / 1.385 | completed |
+| Pinwheels | 5 Mbps normal | 11.314 / 6.350 | completed |
+| Pinwheels | 1 Mbps normal | 34.630 / 30.775 | completed |
+| Above the Rain | 25 Mbps media cached | 6.943 / 5.659 | capture-incomplete |
+| Above the Rain | 25 Mbps held index | 7.715 / 6.453 | completed |
+| Above the Rain | 5 Mbps normal | 9.738 / 9.567 | completed |
+| Above the Rain | 1 Mbps normal | 27.261 / 26.001 | completed |
+
+Exact per-run measured values, fixture hash, candidate source and configuration are retained in `test-results/music-performance-275/291/web-reference-summary.json` and each named `final-*` campaign. The original network screens and full distributions are in the linked station baseline reports above.
+
+Across all 200 final reference startups, every attempt provided readiness and actual detected audio, with 181 strict captures. The ordinary published-source paths miss the 2-second cold and 1-second warm targets, with zero starts within 3 seconds in the 60 cold ordinary attempts. The local aligned Animalia stage reaches the threshold within 3 seconds in all 20 cold starts but its 2.062-second median and all warm first thresholds miss the tighter targets. Locally prepared Above the Rain meets the 2-second threshold in all 20 cold starts and the 3-second cold percentile requirement. Seven warm starts reach 1 second and the warm p95 remains 1.317 seconds, so warm latency still misses. Pinwheels' continued ~4–6-second onset after subsecond readiness corresponds to the separate opening-interval assessment. Opening-rest interpretation and audible quality remain owner-listening tasks. Above the Rain's ordinary corrective fallback renders two additional authored notes and uses more allocation/RSS than the original partly failing path, and both still take several seconds to prepare; the local prepared alternative removes this render work but requires a separate media publication decision before it can be consumed from the provider. The actual verified local media route does not make publication or a live network claim.
+
+## Final full-length actual web playback
+
+These 30-minute real station output holds use independent Chromium processes on the normal app source and build recorded above with 25 Mbps/30ms configuration. The Animalia and Above variants use their exact immutable local staged bytes; Pinwheels uses unchanged published source media. The holds are staggered by 15 seconds on the same DAKS host with no native or short-reference workload. The first sandbox launches failed at Git subprocess provenance before browser or Play; all three preserved setup logs in `hold-sandbox-setup-failure`. The corrected invocation used the same runner/source/profile outside sandbox.
+
+| Station | Wall observation after threshold (s) | Strict contiguous hold (s) / outcome | First threshold / ready (s) | Missing / overlap frames | Guarded snapshot / final raw bytes | Peak |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Animalia local prepared | 1800.770 | 49.226 / capture-incomplete | 2.073 / 0.196 | 1536 / 1536 | 638,346,240 / 638,955,520 | 0.03839334 |
+| Pinwheels ordinary | 1800.602 | 41.334 / capture-incomplete | 5.220 / 0.743 | 15360 / 15360 | 639,385,600 / 639,923,200 | 0.07269666 |
+| Above the Rain local prepared | 1800.945 | 8.873 / capture-incomplete | 0.491 / 0.240 | 5120 / 5120 | 637,772,800 / 638,274,560 | 0.03889795 |
+
+| Station | Active signal windows / active total | Longest below-threshold group / exact-zero group (s) | Last active signal window after onset (s) | Clipping / abrupt / coordinate candidate windows | Browser / probe errors |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Animalia local prepared | 9185/17729 | 64.711 / 0.000 | 1800.997 | 0 / 0 / 12 | 0 / 0 |
+| Pinwheels ordinary | 17726/17726 | 0.000 / 0.000 | 1800.724 | 0 / 0 / 120 | 0 / 0 |
+| Above the Rain local prepared | 17730/17730 | 0.000 / 0.000 | 1801.076 | 0 / 0 / 40 | 0 / 0 |
+
+| Station | Peak / retained sampled process RSS (MiB) | CPU seconds | Decode count / MiB | Offline render count / MiB | Selected network rows / URLs / transferred bytes | Local fixture body bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Animalia local prepared | 991.87 / 991.87 | 2945.69 | 3 / 8.28 | 0 / 0.00 | 5 / 3 / 282,785 | 282,074 |
+| Pinwheels ordinary | 1153.04 / 1127.41 | 2926.50 | 24 / 114.86 | 0 / 0.00 | 36 / 24 / 3,669,102 | 0 |
+| Above the Rain local prepared | 1007.41 / 1002.44 | 2921.04 | 11 / 24.74 | 0 / 0.00 | 21 / 11 / 2,012,145 | 2,009,172 |
+
+Guarded host telemetry from 2026-12-22T14:10:45Z to 2026-12-22T14:41:16Z (62 snapshots) recorded MemAvailable minimum 7.675 GiB; start 10.193 GiB. Swap was already occupied before admission. Sampled swap-in/out deltas 5270/15068 pages, OOM counter delta 0. Actual start/end receipts and memory PSI/load history are preserved in `web-holds-status.tsv` and `web-holds-host.tsv`.
+
+The guarded snapshot byte counts match expected=available for every context. The final file retains the additional post-Stop frames and SHA-256 covers that entire file; excerpts use guarded snapshot bounds. Full signal/window records retain every gap/overlap, clipping and abrupt-change candidate, and every below-threshold and exact-zero group with original raw offsets. Frame-coordinate strictness is preserved independently from available PCM and elapsed recording. Candidate quiet intervals and coordinate flags require audible classification; automated peak and threshold observations cannot establish musical silence, absence of clicks, or full fidelity. The Animalia score uses source duration/rate−15–30 seconds, with expected approximately 11–108-second recurrence range for the aligned 12.3-second prepared source, additionally supporting intentional sparse textures as a possible explanation to verify by listening. The initial original recording was completely silent. The restored source is the retained licensed one-shot adaptation; original whale fidelity cannot be measured from it. The unchanged Pinwheels source and corrected score recurrence and the Above chorus exact and interpolated note derivations are evaluated in the separate causal tests above.
+
+Exact raw SHA-256, per-candidate coordinates, complete per-station and excerpt manifests: `test-results/music-performance-275/291/web-holds-summary.json`, `final-*-hold/hold-analysis.json`, and `listening/FINAL.md`. Original-gain WAV clips include opening/early/middle/late passages, longest quiet group and grouped coordinate candidates; each records the exact source PCM slice SHA-256 and byte offset. Native strict-warm exemplar full recordings are separately indexed in `listening/NATIVE.md`. The owner deferred listening and no new human classification is claimed. Physical devices, the selected concurrent Clock/visualizer/mixer stress of at least 90 minutes under integrated #299, any production media publication and actual production delivery validation remain pending.
+
+Animalia's restored normal unseeded aligned-staged output reached the threshold in 9,185 active windows, including late output, with no exact-zero group; the longest below-digital-threshold span (64.711s) had measured nonzero peak 8.2974e-5 and RMS 4.7527e-6. The sparse recurrence and owner disposition remain distinct. Pinwheels produced threshold-exceeding output in every active measured window (17,726), including the ending passage, with no exact-zero tail or recurrence error; both original sustained runs had the invalid-note exception and prolonged exact silence. Above the Rain also had threshold-exceeding signal in every active measured window (17,730), with no missing-note exception. These observations restore the previously documented failure paths in the measured runs. All three coordinate streams carry paired missing/overlap flags, so their full wall observations and guarded raw byte receipts remain capture-incomplete under the frozen strict coordinate criterion. Zero clipping/abrupt detector candidates and zero observed errors do not establish human artifact acceptance. Grouped unaltered excerpts cover all 172 coordinate candidate windows; nine strict warm native original-gain recordings also remain individually available for the owner's assessment.
