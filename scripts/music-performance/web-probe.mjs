@@ -1,14 +1,26 @@
 import { createSignalWindow, readSignalFrames } from './signal.mjs'
+import { captureWitnessConfig, connectCaptureWitness, createCaptureWitnessState, createCaptureWitnessWindow, readCaptureWitnessFrames, completeCaptureWitnessWindow } from './capture-witness.mjs'
+import { locateCaptureWitnessInterval } from './capture-witness-report.mjs'
 
 /** A silent parallel monitor samples the exact graph sent to WebAudio's device
  * destination. The production connection remains intact. No media replacement,
  * fake AudioContext, carrier interception, or forced activation is involved. */
-export function buildWebProbe({ threshold = 0.0001, raw = false, rawToken = null } = {}) {
-  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken })}, ${JSON.stringify(`
+export function buildWebProbe({ threshold = 0.0001, raw = false, rawToken = null, witness = false } = {}) {
+  if (witness && !raw) throw Error('Capture witness requires raw PCM recording.')
+  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken, witness: witness ? captureWitnessConfig : null })}, ${JSON.stringify(buildCaptureWorkletSource(witness))}, ${witness ? `(${connectCaptureWitness.toString()}), (${locateCaptureWitnessInterval.toString()})` : 'null, null'})`
+}
+
+/** Serialize the actual monitor processor for the isolated audio render scope. */
+export function buildCaptureWorkletSource(witness = false) {
+  return `
     ${createSignalWindow.toString()}
     ${readSignalFrames.toString()}
+    ${witness ? `${createCaptureWitnessState.toString()}
+    ${createCaptureWitnessWindow.toString()}
+    ${readCaptureWitnessFrames.toString()}
+    ${completeCaptureWitnessWindow.toString()}` : ''}
     (${registerCapture.toString()})()
-  `)})`
+  `
 }
 
 function registerCapture() {
@@ -20,12 +32,27 @@ function registerCapture() {
       this.window = null
       this.previous = []
       this.pcm = []
+      this.witness = options.processorOptions.witness ? createCaptureWitnessState(options.processorOptions.witness) : null
     }
-    process(inputs) {
+    process(inputs, outputs) {
       const channels = inputs[0]
-      if (!channels?.length) return true
-      this.window ??= createSignalWindow(globalThis.currentFrame, this.previous)
+      if (this.witness) {
+        // Neither marker channel may ever contribute to monitor output.
+        for (const output of outputs) for (const channel of output) channel.fill(0)
+        if (!channels?.length && this.witness.frameOffset === 0) {
+          readCaptureWitnessFrames(this.witness, null, inputs[1], outputs[0]?.[0]?.length ?? 0)
+        } else if (channels?.length !== 2 || !channels[0]?.length || channels[1].length !== channels[0].length) this.witness.signalFaultQuanta += 1
+      }
+      if (!channels?.length || (this.witness && !channels[0]?.length)) return true
+      if (!this.window) {
+        this.window = createSignalWindow(globalThis.currentFrame, this.previous)
+        if (this.witness) {
+          this.window.firstAudibleOffset = null
+          this.witnessWindow = createCaptureWitnessWindow(this.witness)
+        }
+      }
       readSignalFrames(this.window, channels, globalThis.currentFrame, this.threshold)
+      if (this.witness) readCaptureWitnessFrames(this.witness, this.witnessWindow, inputs[1], channels[0].length)
       if (this.raw) {
         const stereo = new Float32Array(channels[0].length * 2)
         for (let i = 0; i < channels[0].length; i += 1) {
@@ -44,6 +71,7 @@ function registerCapture() {
             offset += chunk.length
           }
         }
+        if (this.witness) reading.witness = completeCaptureWitnessWindow(this.witness, this.witnessWindow)
         this.port.postMessage({ ...reading, sampleRate: globalThis.sampleRate, pcm }, pcm ? [pcm.buffer] : [])
         this.previous = previous
         this.window = null
@@ -56,7 +84,7 @@ function registerCapture() {
   globalThis.registerProcessor('atmo-performance-monitor', CaptureProcessor)
 }
 
-function installProbe({ threshold, raw, rawToken }, workletSource) {
+function installProbe({ threshold, raw, rawToken, witness }, workletSource, connectWitness, locateWitnessInterval) {
   const documentId = crypto.randomUUID()
   const probe = window.__atmoPerformance = {
     documentId, timing: [], sampleDelivery: [], sampleCache: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
@@ -70,6 +98,7 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
     value.errors = [...probe.errors]
     return value
   } })
+  if (witness) Object.defineProperty(probe, 'witnessedInterval', { value: (signal, holdSeconds) => locateWitnessInterval(probe.windows, signal, holdSeconds) })
   document.addEventListener('click', event => {
     const button = event.target instanceof Element && event.target.closest('button')
     const label = button && (button.getAttribute('aria-label') || button.textContent || '').trim()
@@ -112,7 +141,8 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
     const url = URL.createObjectURL(new Blob([workletSource], { type: 'text/javascript' }))
     context.audioWorklet.addModule(url).then(() => {
       const monitor = new AudioWorkletNode(context, 'atmo-performance-monitor', {
-        processorOptions: { threshold, raw }, outputChannelCount: [2],
+        processorOptions: { threshold, raw, witness }, outputChannelCount: [2],
+        ...(witness ? { numberOfInputs: 2, channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete' } : {}),
       })
       monitor.port.onmessage = ({ data }) => {
         const { pcm, ...reading } = data
@@ -127,6 +157,7 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
           receivedAt: performance.now(),
         }
         record.capturedFrames += reading.frames
+        if (witness) record.witness.packetCount += 1
         probe.windows.push(result)
         if (pcm && window.__atmoWritePCM) {
           const bytes = new Uint8Array(pcm.buffer)
@@ -138,6 +169,7 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
       }
       monitor.onprocessorerror = () => probe.errors.push('AudioWorklet processor error')
       Reflect.apply(originalConnect, input, [monitor])
+      if (witness) record.witness = { ...witness, ...connectWitness(context, monitor, originalConnect, witness), packetCount: 0 }
       Reflect.apply(originalConnect, monitor, [context.destination])
       record.attachedAt = performance.now()
     }).catch(error => probe.errors.push(`AudioWorklet: ${error}`)).finally(() => URL.revokeObjectURL(url))

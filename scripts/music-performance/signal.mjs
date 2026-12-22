@@ -30,6 +30,7 @@ export function readSignalFrames(window, channels, startFrame, threshold) {
       window.previous[c] = value
     }
     if (audible) {
+      if (window.firstAudibleOffset === null && window.firstAudibleFrame === null) window.firstAudibleOffset = window.frames + i
       window.firstAudibleFrame ??= startFrame + i
       window.aboveThresholdFrames += 1
     }
