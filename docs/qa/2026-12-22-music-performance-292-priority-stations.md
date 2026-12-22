@@ -4,18 +4,18 @@ Status: score regression engineering, eight current-source preparation fixtures,
 
 ## Assigned frozen baseline and preparation choices
 
-All eight entries below are native-capable and assigned to #292 in the [frozen catalog manifest](music-performance-285-ranking.json), baseline source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The existing unoptimized baseline remains the before comparison. Times are p95 first-audible and readiness in seconds; source-only failures stay in the original denominators. Warm render times are original medians, and the reported native peak PSS is scoped to measured synthetic-guest processes.
+All eight entries below are native-capable and assigned to #292 in the [frozen catalog manifest](music-performance-285-ranking.json), baseline source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. The existing unoptimized baseline remains the before comparison. Signal onset times are p95 conditional on observed signals, in seconds; the original observed/attempted counts retain all failures. Readiness p95 is reported separately. Warm render times are original medians, and the reported native peak PSS is scoped to measured synthetic-guest processes.
 
-| Rank | Stable station ID | Cold onset / ready | Warm onset / ready | Warm render sec / MiB | Native peak PSS MiB |
-| ---: | --- | ---: | ---: | ---: | ---: |
-| 4 | generative-fm-spring-again | 12.508 / 11.946 | 8.747 / 8.106 | 6.884 / 60.2 | 418.1 |
-| 5 | generative-fm-pulse-code-modulation | 42.991 / 41.581 | 38.238 / 36.906 | 31.076 / 490.7 | 2203.9 |
-| 6 | generative-fm-stream-of-consciousness | 54.749 / 53.625 | 51.752 / 50.614 | 42.266 / 736.2 | 1808.2 |
-| 7 | generative-fm-stratospheric | 40.374 / 39.236 | 48.785 / 36.765 | 30.592 / 554.1 | 2487.6 |
-| 8 | generative-fm-soundtrack | 99.184 / 97.976 | 98.382 / 97.165 | 88.213 / 710.0 | 2663.8 |
-| 9 | generative-fm-western-medicine | 100.419 / 99.955 | 96.478 / 95.342 | 82.085 / 775.1 | 2548.0 |
-| 10 | generative-fm-substrate | 50.216 / 49.055 | 47.690 / 46.492 | 39.294 / 484.9 | 2779.9 |
-| 11 | generative-fm-a-viable-system | 47.601 / 46.399 | 43.042 / 41.847 | 26.849 / 210.3 | 500.4 |
+| Rank | Stable station ID | Cold observed/attempted | Cold onset / ready | Warm observed/attempted | Warm onset / ready | Warm render sec / MiB | Native peak PSS MiB |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | generative-fm-spring-again | 20/20 | 12.508 / 11.946 | 18/20 | 8.747 / 8.106 | 6.884 / 60.2 | 418.1 |
+| 5 | generative-fm-pulse-code-modulation | 19/20 | 42.991 / 41.581 | 20/20 | 38.238 / 36.906 | 31.076 / 490.7 | 2203.9 |
+| 6 | generative-fm-stream-of-consciousness | 20/20 | 54.749 / 53.625 | 20/20 | 51.752 / 50.614 | 42.266 / 736.2 | 1808.2 |
+| 7 | generative-fm-stratospheric | 20/20 | 40.374 / 39.236 | 20/20 | 48.785 / 36.765 | 30.592 / 554.1 | 2487.6 |
+| 8 | generative-fm-soundtrack | 20/20 | 99.184 / 97.976 | 20/20 | 98.382 / 97.165 | 88.213 / 710.0 | 2663.8 |
+| 9 | generative-fm-western-medicine | 20/20 | 100.419 / 99.955 | 20/20 | 96.478 / 95.342 | 82.085 / 775.1 | 2548.0 |
+| 10 | generative-fm-substrate | 20/20 | 50.216 / 49.055 | 20/20 | 47.690 / 46.492 | 39.294 / 484.9 | 2779.9 |
+| 11 | generative-fm-a-viable-system | 20/20 | 47.601 / 46.399 | 20/20 | 43.042 / 41.847 | 26.849 / 210.3 | 500.4 |
 
 The exact pinned 5.2.0 package preparation recipe is [priority-rank-292.json](../../scripts/music-performance/priority-rank-292.json). It preserves nearest-source transposition, exact authored output keys and ordered arrays, all direct instrument choices, source-side effect settings and additional render length. The local stage requires its verified source manifest, actual Float32 master and codec comparison, exact immutable successor reference, old pack, and real application playback before adoption.
 

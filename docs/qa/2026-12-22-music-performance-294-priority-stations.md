@@ -21,7 +21,7 @@ The rank-specific recipe binds 155 individual prepared instrument roles to these
 
 ## Candidate measurements
 
-The per-station actual render, source schedule trace, local candidate playback, native/offline and sustained-output evidence will be recorded below as each completes. The prepared stages, exact playback measurements, listening and physical-route acceptance are still open.
+The per-station actual render, source schedule trace, local candidate playback, native/offline and sustained-output evidence will be recorded below as each completes. All eight prepared stages and local seals are complete. Per-station actual playback, listening and physical-route acceptance remain open.
 
 
 ### Documentary Films score timing

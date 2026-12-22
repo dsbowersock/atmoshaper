@@ -422,8 +422,15 @@ corrections at `e01b5946` clarify the station-wide Downloads Stop action,
 retain exact unresolved authorization Stop authority after Pause, and
 preserve deferred latest Play through focus acknowledgment or explicit Retry.
 The saved native harness recognizes both current and historical Stop labels.
-Current combined source still requires hosted review/CI, actual corrected
-focus-interruption, playback and physical acceptance.
+At combined engineering head `a6a43c5a`, hosted Codex receipt 7964844937,
+CodeRabbit review 6467693240 (`a80a8ea9..a6a43c5a`, all 69 selected paths),
+trusted coverage 51158565687 and both Android jobs 51149993686 passed.
+Browser build, offline and all four browser QA lanes also passed in
+51149994093. Code quality failed on a test variable naming lint issue and
+reported two unused bindings. The local correction `a9f021f8` passed targeted
+ESLint and Drones II's focused regression. Corrected combined-head hosted
+CI/review, actual focus-interruption, playback and physical acceptance remain
+open.
 
 The owner's December 22 listening compares the three controlled Animalia
 alternatives at original gain, finding the aligned candidate clearly audible
@@ -501,8 +508,9 @@ output (upper bounds 2.040/1.577 s); one other attempt failed before
 station Play. The warm startup targets remain missed. Exact restored pack
 readback and original fixture hashes passed. Both independently reviewed
 Spring product paths and focused ownership tests are locally integrated
-at `e46654d9`; the full pinned score regressions remain in the rank branch
-pending broader cohort integration. The owner also preferred the original Stream of Consciousness brush sounds encoded at the
+at `e46654d9`. The full pinned score regressions subsequently joined the
+combined rank source at `b1e8df46`, with their updated Stratospheric checks
+locally integrated at `89c33f64`. The owner also preferred the original Stream of Consciousness brush sounds encoded at the
 higher quality in three same-seed, original-gain comparisons. The exact
 controlled receipt and local staging evidence are part of #292; media
 publication remains separately authorized. The prepared Pulse-code Modulation reference block
