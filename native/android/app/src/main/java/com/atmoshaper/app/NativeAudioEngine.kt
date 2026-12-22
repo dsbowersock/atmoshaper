@@ -25,6 +25,9 @@ internal class NativeAudioEngine(
 ) {
     private val view = WebView(context)
     private var closed = false
+    private val mediaRequests = NativeStationMediaRequests()
+    private var pendingRequest: Int? = null
+    private var activeRequest: Int? = null
 
     init {
         val assets = WebViewAssetLoader.Builder()
@@ -49,9 +52,14 @@ internal class NativeAudioEngine(
                     ) {
                         assets.shouldInterceptRequest(uri)?.let { return it }
                     }
-                    if (!request.isForMainFrame && MainActivity.isMedia(uri)) {
+                    if (!request.isForMainFrame) {
                         try {
-                            return MainActivity.download(uri)
+                            val owned = NativeStationMediaRequest.parse(uri)
+                            if (owned != null) {
+                                mediaRequests.owner(owned.revision)?.let { return MainActivity.download(owned.uri, it) }
+                            } else if (!NativeStationMediaRequest.isStationPath(uri) && MainActivity.isMedia(uri)) {
+                                return MainActivity.download(uri)
+                            }
                         } catch (_: IOException) {
                             // Do not fall back to a WebView network request.
                         }
@@ -91,16 +99,43 @@ internal class NativeAudioEngine(
         view.loadUrl(ENTRY)
     }
 
-    fun play(id: String, token: Int, request: Int, savedOnly: Boolean) =
+    fun play(id: String, token: Int, request: Int, savedOnly: Boolean) {
+        pendingRequest?.let(mediaRequests::cancel)
+        mediaRequests.open(request)
+        pendingRequest = request
         command("play(${JSONObject.quote(id)}, $token, $request, $savedOnly)")
+    }
 
-    fun commitStation(token: Int, request: Int, sequential: Boolean) = command("commitStation($token, $request, $sequential)")
+    fun commitStation(token: Int, request: Int, sequential: Boolean) {
+        if (pendingRequest != request) return
+        activeRequest?.let(mediaRequests::cancel)
+        activeRequest = request
+        pendingRequest = null
+        command("commitStation($token, $request, $sequential)")
+    }
 
-    fun cancelStation(token: Int, request: Int) = command("cancelStation($token, $request)")
+    fun cancelStation(token: Int, request: Int) {
+        if (pendingRequest != request) return
+        mediaRequests.cancel(request)
+        pendingRequest = null
+        command("cancelStation($token, $request)")
+    }
 
-    fun stopAll(token: Int) = command("stopAll($token)")
+    fun stopAll(token: Int) {
+        revokeStationRequests()
+        command("stopAll($token)")
+    }
 
-    fun stopStation(token: Int) = command("stopStation($token)")
+    fun stopStation(token: Int) {
+        revokeStationRequests()
+        command("stopStation($token)")
+    }
+
+    private fun revokeStationRequests() {
+        mediaRequests.cancelAll()
+        activeRequest = null
+        pendingRequest = null
+    }
 
     fun setPaused(paused: Boolean, token: Int, revision: Int) = command("setPaused($paused, $token, $revision)")
 
@@ -116,6 +151,7 @@ internal class NativeAudioEngine(
     fun close() {
         if (closed) return
         closed = true
+        mediaRequests.close()
         view.destroy()
     }
 

@@ -118,8 +118,9 @@ async function gateStation(station) {
       const gate = { urls: [], seen: 0, pending: new Set() }
       window.handoffGate = gate
       window.fetch = (input, init) => {
-        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-        if (!gate.urls.includes(url)) return original(input, init)
+        const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
+        url.searchParams.delete('atmoStationRequest')
+        if (!gate.urls.includes(url.href)) return original(input, init)
         const signal = init?.signal ?? input?.signal
         gate.seen++
         return new Promise((resolve, reject) => {
@@ -195,6 +196,18 @@ async function connected() {
     await tap('Cancel preparation')
     await releaseGate()
     await holdIncumbent(first, 'retry canceled')
+
+    // Resolve the cancel control before releasing the real metadata fetch.
+    // This leaves a bounded window for actual Java interception to open.
+    await gateStation(held)
+    await selectAndPlay(held)
+    await observedGate()
+    const cancelPoint = await adb.point('Cancel preparation')
+    await releaseGate()
+    await delay(100)
+    mark('input:Cancel after releasing actual transport')
+    await adb.shell('input', 'tap', ...cancelPoint)
+    await holdIncumbent(first, 'actual network cancellation')
   } else {
     await delay(1500)
     mark('baseline post-failure', { probe: lastProbe() })
@@ -235,12 +248,45 @@ async function connected() {
   await holdIncumbent(latest, 'request held before Stop')
   await tap('Stop')
   await releaseGate()
+  // Exclude the intentionally audible bounded Stop ramp from the late-start window.
+  await delay(300)
   const beforeStop = report.probes.length
   await delay(3500)
   const afterStop = report.probes.slice(beforeStop)
   mark('station Stop retained silent mixer', { count: afterStop.length, identities: [...new Set(afterStop.map(probe => probe.stationId))],
     maxPeak: Math.max(0, ...afterStop.map(probe => probe.peak)) })
   check(afterStop.length >= 3 && afterStop.every(probe => probe.stationId === null && probe.peak === 0), 'Late signal or insufficient probes after Stop')
+
+  if (options.phase === 'candidate') {
+    await selectAndPlay(first)
+    await observeStation(first, 'incumbent before timed fade Stop')
+    await gateStation(held)
+    await selectAndPlay(held)
+    await observedGate()
+    await page.evaluate(() => {
+      const player = window.atmoNativeAudio
+      const original = player.commitStation
+      window.handoffCommit = null
+      player.commitStation = (...args) => {
+        window.handoffCommit = { monotonic: performance.now(), revision: args[1], sequential: args[2] }
+        return original.apply(player, args)
+      }
+    })
+    await releaseGate()
+    const commit = await waitFor('actual native commit', () => page.evaluate(() => window.handoffCommit && {
+      ...window.handoffCommit, observedMonotonic: performance.now(),
+    }), 65_000, 10)
+    const input = now()
+    await adb.shell('input', 'keyevent', 'KEYCODE_MEDIA_STOP')
+    const returned = now()
+    // The guest's commit-to-observation interval and host's dispatch/return
+    // interval are separate clocks. The sum is only a lower timing estimate;
+    // transport latency prevents certifying an in-fade key event from it alone.
+    mark('media session Stop near fade', { commit, input, returned, dispatchReturnMillis: returned - input })
+    await waitFor('stopped service document', () => page.isClosed(), 15_000)
+    await delay(2000)
+    mark('timed Stop document closed', { documentClosed: page.isClosed() })
+  }
 }
 async function readyPack(station, allowDownload) {
   await chooseDownload(adb, station)
@@ -257,7 +303,7 @@ async function saved() {
   await setConnectivity(adb, { airplane: '0', wifi: '1', mobileData: '0' })
   await home(adb)
   const before = {}
-  for (const station of [first, held]) {
+  for (const station of [first, latest]) {
     before[station.id] = await readyPack(station, true)
     await tap('Close')
   }
@@ -273,16 +319,16 @@ async function saved() {
   await attach()
   await observeStation(first, 'downloaded incumbent playing')
   await tap('Close')
-  assert.deepEqual(await readyPack(held, false), before[held.id])
+  assert.deepEqual(await readyPack(latest, false), before[latest.id])
   await tap('Play saved audio')
-  await observeStation(held, 'downloaded replacement playing')
-  await holdIncumbent(held, 'downloaded replacement retained')
+  await observeStation(latest, 'downloaded replacement playing')
+  await holdIncumbent(latest, 'downloaded replacement retained')
   await tap('Stop')
   await delay(1000)
   mark('saved station stopped', { documentClosed: page.isClosed() })
   await tap('Close')
   report.packsAfter = {}
-  for (const station of [first, held]) {
+  for (const station of [first, latest]) {
     report.packsAfter[station.id] = await readyPack(station, false)
     await tap('Close')
   }

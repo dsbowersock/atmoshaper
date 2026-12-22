@@ -4,7 +4,7 @@ import { getAtmoShaperProductionConcept } from "@/lib/atmoshaper/production-cata
 import { prepareNativeAmbientPack } from "@/lib/native-ambient-source"
 import { hasNativeStationPlayer } from "@/lib/native-station-catalog"
 import { prepareNativeStationSamples } from "@/lib/native-station-sample-source"
-import { createOfflineMediaStore, OfflinePackVerificationError } from "@/lib/offline-media"
+import { createOfflineMediaStore, mediaUrl, OfflinePackVerificationError } from "@/lib/offline-media"
 import { createOfflineAudioRuntime } from "./offline-audio-runtime"
 
 const regionalAmbientId = "moodist-heavy-rain"
@@ -89,6 +89,13 @@ function getRuntime() {
           signal: request.controller.signal,
           isOnline: request.savedOnly ? false : undefined,
           observe: request.observe,
+          // The native interceptor strips this locally scoped marker before
+          // opening the canonical upstream URL; source/cache keys stay intact.
+          fetchImpl(input, init) {
+            const url = new URL(mediaUrl(String(input)))
+            url.searchParams.set("atmoStationRequest", String(request.revision))
+            return fetch(url, init)
+          },
         })
       } catch (error) {
         if (!request.savedOnly) throw error
