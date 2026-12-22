@@ -43,6 +43,11 @@ address defects recorded in the original station performance audit.
   audible decay without adding gain. The old baseline
   yielded silence; this correction requires its own listening qualification.
 
+- Documentary Films schedules trombone echoes relative to their phrase, as it
+  already does for the trumpet. Absolute timestamps previously put later
+  echoes in the past on an advancing or reused audio context. Check removal
+  with `npm run music:performance:rank-294-regression` on both distributions.
+
 Remove a patch only after confirming the replacement package corrects the defect
 and passing `npm run music:performance:priority-regression` on both distributions.
 
@@ -56,6 +61,20 @@ and media unchanged. Verify the deterministic installed-package lifecycle test
 and `node scripts/music-performance/rank-297-regression.mjs` with real Tone in
 both distributions before accepting the patch. Revisit it when upgrading the
 package.
+
+## Didgeridoobeats 5.2.0
+
+The recording ordinal selected by the pinned score is independent of the index
+of a currently active audio source. The original completion handler removed the
+wrong source when those indices differed; the subsequent stage stop could retire
+an already ended voice while leaving the surviving voice outside its cleanup
+list. The ESM and CommonJS patch uses the existing computed active-source index
+for removal and leaves all authored selection, timing and envelope rules intact.
+The actual Tone score regression reproduces the original ownership failure and
+checks the surviving source is stopped with both distribution formats.
+
+Remove this patch after an upstream correction passes
+`npm run music:performance:rank-20-27-regression -- --station didgeridoobeats`.
 
 ## Tone.js 14.9.17 native audio worklet
 

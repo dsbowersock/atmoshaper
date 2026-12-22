@@ -1,0 +1,346 @@
+{
+  "agua-ravine": {
+    "rendered": [
+      {
+        "group": "agua-ravine__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "G4",
+          "E5",
+          "A4",
+          "E4",
+          "C5",
+          "C4",
+          "A3",
+          "G3",
+          "C2",
+          "C3",
+          "G2",
+          "E3",
+          "A2"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.5
+        }
+      },
+      {
+        "group": "agua-ravine__vcsl-vibraphone-soft-mallets-mp",
+        "source": "vcsl-vibraphone-soft-mallets-mp",
+        "notes": [
+          "C3",
+          "C4",
+          "C5",
+          "G3",
+          "G4",
+          "G5"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 30,
+          "wet": 0.8
+        }
+      }
+    ],
+    "direct": []
+  },
+  "documentary-films": {
+    "rendered": [
+      {
+        "group": "documentary-films__vsco2-trumpet-sus-mf",
+        "source": "vsco2-trumpet-sus-mf",
+        "notes": [
+          "C2",
+          "D2",
+          "F2",
+          "G#2",
+          "C3",
+          "D3",
+          "F3",
+          "G#3"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 45
+        }
+      },
+      {
+        "group": "documentary-films__vsco2-trombone-sus-mf",
+        "source": "vsco2-trombone-sus-mf",
+        "notes": [
+          "C1",
+          "D1",
+          "F1",
+          "G#1"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 45
+        }
+      },
+      {
+        "group": "documentary-films__vsco2-tuba-sus-mf",
+        "source": "vsco2-tuba-sus-mf",
+        "notes": [
+          "A#0"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 45
+        }
+      }
+    ],
+    "direct": []
+  },
+  "townsend": {
+    "rendered": [
+      {
+        "group": "townsend__vsco2-flute-susvib",
+        "source": "vsco2-flute-susvib",
+        "notes": [
+          "C3",
+          "C4",
+          "G3",
+          "G4"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 50
+        },
+        "additionalRenderLength": 2
+      },
+      {
+        "group": "townsend__acoustic-guitar-chords-cmaj",
+        "source": "acoustic-guitar-chords-cmaj",
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.5,
+            "dampening": 5000,
+            "wet": 0.2
+          }
+        },
+        "additionalRenderLength": 0.5
+      }
+    ],
+    "direct": []
+  },
+  "return-to-form": {
+    "rendered": [
+      {
+        "group": "return-to-form__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C2",
+          "E2",
+          "G2",
+          "B2",
+          "C3",
+          "E3",
+          "G3",
+          "B3",
+          "C4",
+          "E4",
+          "G4",
+          "B4",
+          "C5",
+          "E5",
+          "G5",
+          "B5"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.5
+          }
+        }
+      }
+    ],
+    "direct": []
+  },
+  "apoapsis": {
+    "rendered": [
+      {
+        "group": "apoapsis__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C3",
+          "E3",
+          "G3",
+          "B3",
+          "C4",
+          "E4",
+          "G4",
+          "B4",
+          "C5",
+          "E5",
+          "G5",
+          "B5"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.9,
+            "wet": 0.5
+          }
+        },
+        "additionalRenderLength": 1,
+        "reverse": true
+      },
+      {
+        "group": "apoapsis__vsco2-violins-susvib",
+        "source": "vsco2-violins-susvib",
+        "notes": [
+          "C2",
+          "E2",
+          "G2",
+          "B2",
+          "C3",
+          "E3",
+          "G3",
+          "B3",
+          "C4",
+          "E4",
+          "G4",
+          "B4"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.8,
+            "wet": 0.5
+          }
+        },
+        "additionalRenderLength": 1,
+        "bufferSourceOptions": {
+          "fadeOut": 8,
+          "curve": "linear"
+        }
+      }
+    ],
+    "direct": []
+  },
+  "moment": {
+    "rendered": [
+      {
+        "group": "moment__acoustic-guitar",
+        "source": "acoustic-guitar",
+        "notes": [
+          "C2",
+          "E2",
+          "G2",
+          "C3",
+          "E3",
+          "G3",
+          "C4",
+          "E4",
+          "G4"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 10,
+          "wet": 0.5
+        }
+      },
+      {
+        "group": "moment__alex-hum-1",
+        "source": "alex-hum-1",
+        "notes": [
+          "C2",
+          "E2",
+          "G2",
+          "C3",
+          "E3",
+          "G3",
+          "C4",
+          "E4",
+          "G4"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 10,
+          "wet": 0.5
+        }
+      },
+      {
+        "group": "moment__alex-hum-2",
+        "source": "alex-hum-1",
+        "notes": [
+          "C2",
+          "E2",
+          "G2",
+          "C3",
+          "E3",
+          "G3",
+          "C4",
+          "E4",
+          "G4"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 10,
+          "wet": 0.5
+        }
+      }
+    ],
+    "direct": []
+  },
+  "timbral-oscillations": {
+    "rendered": [
+      {
+        "group": "timbral-oscillations__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C3",
+          "E3",
+          "G3",
+          "B3",
+          "D4",
+          "F4",
+          "A4",
+          "C5",
+          "E5",
+          "G5",
+          "B5",
+          "D6",
+          "F6",
+          "A6"
+        ],
+        "effect": {
+          "type": "freeverb"
+        }
+      }
+    ],
+    "direct": []
+  },
+  "remembering": {
+    "rendered": [
+      {
+        "group": "remembering__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C3",
+          "E3",
+          "G3",
+          "C4",
+          "E4",
+          "G4",
+          "C5",
+          "E5",
+          "G5",
+          "C6",
+          "E6",
+          "G6",
+          "C7"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": 0.5,
+          "wet": 0.5
+        }
+      }
+    ],
+    "direct": []
+  }
+}

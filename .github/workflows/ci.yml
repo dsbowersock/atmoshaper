@@ -233,6 +233,10 @@ jobs:
         if: ${{ matrix.lane == '1' }}
         run: npm run music:performance:priority-regression
 
+      - name: Rank 12–19 music station score regressions
+        if: ${{ matrix.lane == '1' }}
+        run: npm run music:performance:rank-294-regression
+
       - name: Browser QA
         run: npm run test:browser
 

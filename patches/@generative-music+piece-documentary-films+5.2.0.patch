@@ -1,0 +1,22 @@
+diff --git a/node_modules/@generative-music/piece-documentary-films/dist/esm.js b/node_modules/@generative-music/piece-documentary-films/dist/esm.js
+--- a/node_modules/@generative-music/piece-documentary-films/dist/esm.js
++++ b/node_modules/@generative-music/piece-documentary-films/dist/esm.js
+@@ -205,5 +205,6 @@
+               phrase.slice(0, sliceLength).forEach(function (pc, i) {
+                 trumpet.triggerAttack("".concat(pc).concat(trumpetOct), "+".concat(1 + i * trumpetMultiplier));
+-                trombone.triggerAttack("".concat(pc).concat(tromboneOct), "".concat(1 + i * tromboneMultiplier + tromboneDelay));
++                // Schedule each echo relative to its phrase on the advancing audio clock.
++                trombone.triggerAttack("".concat(pc).concat(tromboneOct), "+".concat(1 + i * tromboneMultiplier + tromboneDelay));
+               });
+               Transport.scheduleOnce(function () {
+diff --git a/node_modules/@generative-music/piece-documentary-films/dist/cjs.js b/node_modules/@generative-music/piece-documentary-films/dist/cjs.js
+--- a/node_modules/@generative-music/piece-documentary-films/dist/cjs.js
++++ b/node_modules/@generative-music/piece-documentary-films/dist/cjs.js
+@@ -212,5 +212,6 @@
+               phrase.slice(0, sliceLength).forEach(function (pc, i) {
+                 trumpet.triggerAttack("".concat(pc).concat(trumpetOct), "+".concat(1 + i * trumpetMultiplier));
+-                trombone.triggerAttack("".concat(pc).concat(tromboneOct), "".concat(1 + i * tromboneMultiplier + tromboneDelay));
++                // Schedule each echo relative to its phrase on the advancing audio clock.
++                trombone.triggerAttack("".concat(pc).concat(tromboneOct), "+".concat(1 + i * tromboneMultiplier + tromboneDelay));
+               });
+               Tone.Transport.scheduleOnce(function () {

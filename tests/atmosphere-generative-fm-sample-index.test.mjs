@@ -47,6 +47,38 @@ describe("Generative.fm sample-index helpers", () => {
     assert.deepEqual(selectGenerativeFmPlaybackSampleIndex("zed", {}), {})
   })
 
+  it("delivers the Eyes Closed score's first glissando and all piano notes while preserving saved pack order", () => {
+    const glissandi = Object.freeze(["first-glissando.wav", "second-glissando.wav", "third-glissando.wav"])
+    const piano = Object.freeze({ C2: "piano-c2.wav", G2: "piano-g2.wav" })
+    const packIndex = Object.freeze({ "dan-tranh-gliss-ps": glissandi, "vsco2-piano-mf": piano })
+
+    const playbackIndex = selectGenerativeFmPlaybackSampleIndex("eyes-closed", packIndex)
+    assert.deepEqual(playbackIndex["dan-tranh-gliss-ps"], ["first-glissando.wav"])
+    assert.equal(playbackIndex["vsco2-piano-mf"], piano)
+    assert.equal(packIndex["dan-tranh-gliss-ps"], glissandi)
+    assert.equal(packIndex["dan-tranh-gliss-ps"].length, 3)
+    assert.equal(selectGenerativeFmPlaybackSampleIndex("pinwheels", packIndex), packIndex)
+    assert.deepEqual(selectGenerativeFmSampleWarmupUrls({
+      sampleIndex: playbackIndex,
+      sampleGroups: ["dan-tranh-gliss-ps", "vsco2-piano-mf"],
+    }), ["first-glissando.wav", "piano-c2.wav", "piano-g2.wav"])
+  })
+
+  it("delivers only the first source or prepared Lullaby textures while retaining both complete pack alternatives", () => {
+    for (const prefix of ["", "lullaby__"]) {
+      const birds = Object.freeze(["bird-first.wav", "bird-next.wav"])
+      const explosions = Object.freeze(["explosion-first.wav", "explosion-next.wav"])
+      const piano = Object.freeze({ C3: "piano-c3.wav", G3: "piano-g3.wav" })
+      const index = Object.freeze({ [prefix + "birds"]: birds, [prefix + "explosion"]: explosions, "vsco2-piano-mf": piano })
+      const playback = selectGenerativeFmPlaybackSampleIndex("lullaby", index)
+      assert.deepEqual(playback, { [prefix + "birds"]: ["bird-first.wav"], [prefix + "explosion"]: ["explosion-first.wav"], "vsco2-piano-mf": piano })
+      assert.equal(playback["vsco2-piano-mf"], piano)
+      assert.equal(index[prefix + "birds"], birds)
+      assert.equal(index[prefix + "explosion"], explosions)
+      assert.equal(selectGenerativeFmPlaybackSampleIndex("ritual", index), index)
+    }
+  })
+
   it("accepts the hosted Observable Streams source-key sample index", () => {
     const sampleIndex = assertGenerativeFmSampleIndex({
       "vsco2-piano-mf": {
