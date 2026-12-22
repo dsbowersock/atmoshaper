@@ -41,6 +41,28 @@ internal enum class NativeAudioStatus(@get:StringRes val label: Int) {
 internal data class NativeStationPlayback(val id: String, val status: NativeAudioStatus, val title: String? = null)
 internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val revision: Int, val progress: Int? = null, val failed: Boolean = false)
 
+internal data class NativeStationSelection(val id: String, val savedOnly: Boolean)
+
+/** A Play for the displayed incumbent can race with a queued acknowledgment
+ * that its successor has already begun. Preserve that exact newest intent
+ * until the document confirms which station actually owns playback. */
+internal class NativeStationReselection {
+    private var deferred: NativeStationSelection? = null
+
+    fun defer(selection: NativeStationSelection, activeId: String?, awaitingCommit: Boolean): Boolean {
+        deferred = selection.takeIf { awaitingCommit && it.id == activeId }
+        return deferred != null
+    }
+
+    fun resolve(actualId: String?): NativeStationSelection? {
+        val selection = deferred
+        deferred = null
+        return selection?.takeIf { it.id != actualId }
+    }
+
+    fun clear() { deferred = null }
+}
+
 /** Main-thread publication and transport commands for Compose. The foreground
  * service alone owns the media session, focus request and audible graph. */
 internal object NativeAudio {
@@ -137,6 +159,7 @@ class NativeAudioService : Service() {
     private var stationDispatched = false
     private var stationPrepared = false
     private var authorizedCommit: StationRequest? = null
+    private val reselection = NativeStationReselection()
     private var activeStation: StationRequest? = null
     private var closingEngine: NativeAudioEngine? = null
     private val stationActive get() = activeStation != null
@@ -230,9 +253,10 @@ class NativeAudioService : Service() {
     private fun play(stationId: String?, savedOnly: Boolean) {
         if (status == NativeAudioStatus.Interrupted) return
         val id = stationId ?: NativeAudio.station.value.id
+        val selectionDeferred = reselection.defer(NativeStationSelection(id, savedOnly), activeStation?.station?.id, authorizedCommit != null)
         if (activeStation?.station?.id == id) {
             cancelPending()
-            if (status == NativeAudioStatus.Paused) resume() else settleStatus()
+            if (!selectionDeferred && status == NativeAudioStatus.Paused) resume() else settleStatus()
             return
         }
         if (stationRequest?.station?.id == id) return
@@ -385,13 +409,13 @@ class NativeAudioService : Service() {
                         NativeAudio.publishPending(null)
                     }
                     settleStatus()
-                    authorizePreparedStation()
+                    resolveReselection()
                     return
                 }
                 "station-canceled", "station-failed" -> {
                     authorizedCommit = null
                     if (stationRequest?.revision == request) failStation(request)
-                    else authorizePreparedStation()
+                    resolveReselection()
                     return
                 }
                 "station-recovery-failed" -> {
@@ -439,6 +463,12 @@ class NativeAudioService : Service() {
                 settleStatus()
             }
         }
+    }
+
+    private fun resolveReselection() {
+        val requested = reselection.resolve(activeStation?.station?.id)
+        if (requested != null) play(requested.id, requested.savedOnly)
+        else authorizePreparedStation()
     }
 
     private fun authorizePreparedStation() {
@@ -491,6 +521,7 @@ class NativeAudioService : Service() {
     }
 
     private fun stopStation() {
+        reselection.clear()
         publishStation(NativeAudioStatus.Idle)
         val retiring = stationActive || authorizedCommit != null
         authorizedCommit = null
@@ -546,6 +577,7 @@ class NativeAudioService : Service() {
     private fun pause(nextStatus: NativeAudioStatus) {
         when (status) {
             NativeAudioStatus.Playing, NativeAudioStatus.Interrupted, NativeAudioStatus.Paused, NativeAudioStatus.Loading -> {
+                reselection.clear()
                 if (stationRequest != null) {
                     if (!stationActive) publishStation(NativeAudioStatus.Idle)
                     cancelPending()
@@ -648,6 +680,7 @@ class NativeAudioService : Service() {
     }
 
     private fun releaseEngine() {
+        reselection.clear()
         token++
         resumeOnFocusGain = false
         resumePending = false
