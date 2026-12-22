@@ -162,8 +162,34 @@ async function chooseDownload(adb, station) {
   await adb.shell('input', 'text', `'${title}'`)
   await adb.tap(`native_download_${station.id}`, 'resource-id')
 }
-async function openSelection(adb, station, downloaded) {
+async function startSilentServiceLayer(adb) {
+  await adb.tap('Atmosphere sounds and noise')
+  await adb.tap('Play White noise')
+  const bounds = await waitFor('white noise volume slider', async () =>
+    (await adb.hierarchy()).find(node => node['content-desc'] === 'White noise volume')?.bounds, 20_000)
+  const [, x, y1, , y2] = bounds.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/) ?? []
+  if (!x) throw new Error('White noise volume slider bounds are unavailable')
+  await adb.shell('input', 'tap', String(Number(x) + 2), String((Number(y1) + Number(y2)) >> 1))
+  await verifySilentServiceLayer(adb)
+  await adb.tap('Atmosphere sounds and noise')
+}
+
+/** Keep the service alive using an ordinary generated mixer layer. A running,
+ * silent mix before each timed Play is required to attribute PCM to Music. */
+async function verifySilentServiceLayer(adb) {
+  const session = {}
+  try {
+    const { page } = await playerPage(adb, session)
+    return await waitFor('running, silent service before station Play', async () => {
+      const probe = await page.evaluate(() => ({ ...window.atmoNativeAudio?.outputProbe(), documentStart: performance.timeOrigin }))
+      return probe.state === 'running' && probe.stationId === null && probe.peak === 0 ? probe : null
+    }, 12_000)
+  } finally { await disconnect(adb, session) }
+}
+
+async function openSelection(adb, station, downloaded, sameContext) {
   await home(adb)
+  if (sameContext) await startSilentServiceLayer(adb)
   if (downloaded) {
     await chooseDownload(adb, station)
     await adb.visible('Ready offline')
@@ -275,6 +301,7 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
   let capture, page, failure, sampling
   const samplingAbort = new AbortController()
   try {
+    if (options['same-context']) report.silentServiceBeforePlay = await verifySilentServiceLayer(adb)
     const point = await adb.point(downloaded ? 'Play saved audio' : 'Play')
     if (options['grpc-port']) capture = startEmulatorPcm({ port: options['grpc-port'], file: path.join(options.output, `${name}.wav`), threshold: options.threshold, authToken: options.grpcAuthToken })
     else report.limitations.push('No emulator PCM feed configured; sparse waveform probe cannot certify continuous output or exact first sound.')
@@ -430,7 +457,9 @@ async function run(options) {
   if (Object.values(initial).some(value => value !== '0' && value !== '1')) throw new Error('Cannot determine synthetic Android connectivity settings for restoration')
   const downloaded = options.condition.startsWith('downloaded-')
   const warm = options.condition.endsWith('warm') || options.condition === 'warm-replay'
+  if (options['same-context'] && !warm) throw new Error('Same-context comparison requires a warm condition')
   const summary = { runnerSourceRevision, build, device, profile: options.profile, station, condition: options.condition,
+    sameContextRequested: Boolean(options['same-context']),
     initialConnectivity: initial, runConnectivity: null, attemptsRequested: options.attempts, attempts: [], limitations: [], disposition: 'open' }
   try {
     if (options.condition === 'cached-media') {
@@ -470,7 +499,7 @@ async function run(options) {
       try {
         await adb.shell('am', 'force-stop', pkg)
         if (options.condition === 'fresh-cold' && await adb.shell('pm', 'clear', pkg) !== 'Success') throw new Error('Unable to clear the disposable fixture data')
-        await openSelection(adb, station, downloaded)
+        await openSelection(adb, station, downloaded, options['same-context'])
         if (warm) {
           stage = 'prime'
           prime = await measure(adb, station, options, `${name}-prime`, { duration: 1, downloaded, priming: true })
@@ -486,6 +515,9 @@ async function run(options) {
         readinessMs: recording.readiness?.upperBoundMillis ?? null, firstOutputSignal: recording.firstOutputSignal ?? null,
         initialAttachmentCovered: recording.signalInitialAttachmentCovered ?? null, resourceSummary: recording.resourceSummary ?? null,
         serviceSessionReused: warm && recording.observationCompleted ? Boolean(recording.readiness && prime?.readiness && recording.readiness.documentStart === prime.readiness.documentStart) : null })
+    }
+    if (options['same-context'] && summary.attempts.some(attempt => attempt.serviceSessionReused !== true)) {
+      summary.limitations.push('The requested silent mixer same-context comparison did not establish service reuse for every attempt.')
     }
     if (warm && summary.attempts.some(attempt => attempt.serviceSessionReused === false)) summary.limitations.push('Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.')
   } catch (error) {
@@ -517,7 +549,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     profile: { type: 'string' }, output: { type: 'string' }, duration: { type: 'string', default: '30' }, attempts: { type: 'string', default: '1' },
     threshold: { type: 'string', default: '0.0001' }, 'grpc-port': { type: 'string' }, 'bandwidth-mbps': { type: 'string' }, 'latency-ms': { type: 'string' }, 'grpc-registration': { type: 'string' }, 'apk-source-revision': { type: 'string' },
     apk: { type: 'string', default: path.join(root, 'output/android/AtmoShaper-preview.apk') },
-    proof: { type: 'string', default: path.join(root, 'output/android/build-proof.json') }, 'download-if-missing': { type: 'boolean' },
+    proof: { type: 'string', default: path.join(root, 'output/android/build-proof.json') },  'download-if-missing': { type: 'boolean' }, 'same-context': { type: 'boolean' },
   } })
   for (const setting of ['duration', 'attempts', 'threshold', 'grpc-port', 'bandwidth-mbps', 'latency-ms']) {
     if (values[setting] !== undefined) values[setting] = Number(values[setting])
