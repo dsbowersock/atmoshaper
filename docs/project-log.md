@@ -1079,6 +1079,41 @@ retained in the rank branch and will join the broader cohort source.
 Remaining native conditions, physical audio, strict sustained capture,
 whole-catalog workload, hosted review and owner listening remain open.
 
+The independently measured #297/#298 stage-only candidate passed actual
+pinned ESM/CJS Drones II lifecycle controls: the original six remaining
+sources leaked on retirement, while corrected initial seven and replay
+five all retired and retained their authored starts. The Zed full/projected
+score controls observed 19/9 source provider URLs and identical selected
+Float32 PCM, eight pad note selections and nine recorded attacks with the
+same recurrence. Last Transit actual original fallback and prepared
+singleton package controls produced identical selected Float32 PCM
+SHA-256 `9743214516852213de8b9afd28cfb1527d3d926c9c947137e108d7f031fbdce0`.
+Its independently verified stage and seal are retained alongside the other
+priority local fixtures. The four groups #293/#296/#297/#298 engineering
+sources and proof paths were independently combined at `333167d7`; #294/#295
+at `59e1948a`, and #292 at `b1e8df46`. Source-merge verification preserved
+all six initial Spring correction files and the additive playback index
+projection (Animalia, Gamma, Eyes Closed, Lullaby, Stream and Zed), package
+patches, recipe extensions, and source regressions. The exact Didgeridoobeats
+patch retains unified-diff blank context lines to preserve its previously
+measured bytes; the rest of the merged path whitespace checks are clean.
+Actual per-station normal/fixture startup and fidelity measurements,
+installed compatibility, selected sustained holds and the full catalog
+workload remain open. No local media was added to the PR.
+
+Exact recovery head `a80a8ea9` passed hosted full QA 51142029373, Android
+51142029542 (including the Home journey), Codex receipt 7963703146,
+CodeRabbit review 6466709462 of `af768262..a80a8ea9` (all nine selected paths),
+and trusted coverage 51144775266. Its bounded follow-up local source
+`f97ed617` and `e01b5946` explicitly label Downloads music Stop, preserve
+revision-bound Stop even if Pause clears the row before actual authorization
+acknowledgment, preserve the latest deferred Play across a focus loss
+until terminal acknowledgment or failed Retry, and recognize both current
+and historical saved Stop labels in native measurement. Independent review,
+four native contract files, fourteen native-measurement tests and syntax
+checks passed. Current combined hosted correction review/CI and actual
+focus/output acceptance remain open.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

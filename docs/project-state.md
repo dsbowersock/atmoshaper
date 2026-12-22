@@ -414,8 +414,16 @@ instrumentation suite and Codex receipt 7962554184. The legacy Home navigation
 suite failed on hosted emulator loss, including an accessibility-root gap after
 Back that was verified from the retry artifact. The focused test-only recovery
 `69614042` waits for the resumed native panel and retains existing navigation
-assertions. Exact recovery CI and review, actual focus-interruption, playback
-and physical acceptance remain open.
+assertions. Exact recovery head `a80a8ea9` passed hosted CI 51142029373,
+Android 51142029542 including Home, Codex receipt 7963703146, and CodeRabbit
+review 6466709462 of `af768262..a80a8ea9` (nine selected paths). Trusted
+coverage 51144775266 passed. Further bounded, independently reviewed local
+corrections at `e01b5946` clarify the station-wide Downloads Stop action,
+retain exact unresolved authorization Stop authority after Pause, and
+preserve deferred latest Play through focus acknowledgment or explicit Retry.
+The saved native harness recognizes both current and historical Stop labels.
+Current combined source still requires hosted review/CI, actual corrected
+focus-interruption, playback and physical acceptance.
 
 The owner's December 22 listening compares the three controlled Animalia
 alternatives at original gain, finding the aligned candidate clearly audible
@@ -446,8 +454,17 @@ existing constructor impulse without regenerating it. Four actual ESM/CJS
 activations preserve all source inputs, RNG draws and role dimensions. Ten
 roles retain byte-identical PCM and the D#4 guitar is restored. All candidate
 stages are sealed; individual codec comparisons, whole score, installed
-playback and owner listening remain open. #298 and #297 retain focused
-source/recipe or lifecycle verification and still require actual measurement. In the prepared Spring Again
+playback and owner listening remain open. Actual Drones II pinned ESM and CJS
+lifecycle controls reproduced unreleased sources, and the corrected score
+retired all seven initial and five replay voices. The Zed projection retained
+identical selected PCM and note/recurrence timing while reducing provider
+requests from 19 to 9. Last Transit's singleton prepared render and exact
+pinned reference sealed; actual fallback and prepared ESM/CJS controls had
+identical selected Float32 PCM. The seven independently developed rank branch
+engineering sources and measured stage proofs are now locally combined at
+`b1e8df46`, including the complete pinned regression scripts and projection
+union. Whole-station actual performance, old/new source and codec fidelity,
+native/physical playback and sustained workload verification remain open. In the prepared Spring Again
 reference block, all twenty cold starts observed music (p95 1.198 s), but
 only fifteen of twenty warm starts observed any output and five entire
 90-second warm windows were exactly silent. An independent ordinary-source
