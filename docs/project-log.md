@@ -711,7 +711,10 @@ trusted coverage 51060945449 completed. CodeRabbit reviewed the range
 jobs, and browser CI 51057481582 passed code quality, build and offline
 browser. Lane 2 failed an interruption-preference browser assertion that
 expects the loading replacement to occupy the incumbent's identity; its
-disposition and the other lanes remain open.
+mobile counterpart in lane 3 failed the same assertion. Lanes 1 and 4 passed.
+The reviewed test-only correction `f5c0d427` verifies the incumbent station
+continues with its preference retained through a failed pending replacement.
+Targeted lint passed; corrected browser CI remains open.
 Four verified web findings were corrected in `29d2b294` and independently
 reviewed and merged at `fc8a803b`: reschedule shortened retirement cleanup,
 refresh the activation volume for prepared/restored top-level station audio,

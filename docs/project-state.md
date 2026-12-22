@@ -234,9 +234,11 @@ integrated, as are the #290 corrections. Corrected installed update and
 rollback verification remains open. Hosted Codex, completed CodeRabbit review
 6460108696 (`20d37c82..3eaf6e23`) and trusted review coverage 51060945449
 passed at `3eaf6e23`. Both native Android jobs, browser build, offline browser
-and code quality passed. Browser lane 2 reported an interruption-preference
-test retaining the former replacement identity expectation; the remaining
-lanes and that regression disposition are pending.
+and code quality passed. Browser lanes 1 and 4 passed. Lanes 2 and 3 failed
+the same interruption-preference test retaining the former replacement
+identity expectation. The test-only correction `f5c0d427` asserts continued
+incumbent playback, pending replacement failure and session preference
+retention. Targeted lint passed and browser confirmation remains open.
 The subsequent #288 correction is locally integrated at `fc8a803b` after
 independent review of `3eaf6e23..29d2b294`. Shortened retirement ramps now
 shorten their cleanup wait, top-level prepared and restored outputs use
