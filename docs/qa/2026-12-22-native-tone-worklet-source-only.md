@@ -35,7 +35,7 @@ The same v2 APK was installed on the guarded disposable API36 fixture and exerci
 | Didgeridoobeats | 5.280s | 7.948–8.012s | 767,033 | Initial coverage missing |
 | Buttafingers | 2.998s | 8.266–8.314s | 797,589 | Initial coverage missing, timestamp discontinuity |
 
-Both actual UI observations completed without a journey failure, no CSP refusal, worklet AbortError or renderer loss, but each emitted one unsupported generated sample cache promise rejection. The sampled WebView peak PSS was 217,388 and 218,536 KiB respectively. The distinct audio-capture and generated-save failures remain open. The ordinary #291 APK was restored successfully at 15:50:28 UTC with unchanged persistent AVD config. Receipts:
+Both actual UI observations completed without a journey failure, CSP refusal, worklet AbortError or renderer loss during observed playback, but each emitted one unsupported generated sample cache promise rejection. The sampled WebView peak PSS was 217,388 and 218,536 KiB respectively. Renderer code `-1` was logged after UI Stop at 15:49:46.305 and 15:50:22.226 UTC, 1.033 and .972 seconds after the respective final captured packets, with Android ActivityManager reporting `isolated not needed`. The distinct audio-capture and generated-save failures remain open for this candidate. The ordinary #291 APK was restored successfully at 15:50:28 UTC with unchanged persistent AVD config. Receipts:
 
 - `295/native-diagnostic/candidate/didgeridoobeats-fresh-cold/attempt-1.json` SHA-256 `e035ac2d19700bddfc21696713406d239e421ab6aabadf236a5bda0608443df9`.
 - `295/native-diagnostic/candidate/buttafingers-fresh-cold/attempt-1.json` SHA-256 `95d9d4cd2b58a72a87d9308a4943c9f04c3fee91e51858a85d3287b7621416e7`.

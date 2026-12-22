@@ -836,6 +836,33 @@ the cross-format route regression. The complete failed render evidence is
 retained and corrected fixture readback and Android URI regression remain
 open.
 
+Shared native worklet source proof is integrated at `8f27f3ef`, exact
+independent-reviewed source `5a72b879..d0c175c5` and docs-only qualification
+`797b8148`. Historical and current-source native Didgeridoobeats and
+Buttafingers failed during preparation with actual Chromium CSP refusals
+and worklet AbortErrors. The original same-origin Tone patch was still
+wrapped in a runtime Blob by the pinned standardized context. The final
+correction uses a fixed generated, hash-inventoried native asset, a scoped
+Android allowlist and the existing native/backup registration and input
+normalization contract. The ordinary web Blob path remains intact.
+The second candidate actual native playback restored signal but recorded
+one generated-cache rejection per station. A focused correction accepts
+the pinned ToneAudioBuffer's native PCM only into the live graph's decoded
+map and ignores canceled/retired saves. The exact third candidate built,
+passed the real packaged CSP controls and actual ordinary web Freeverb
+test, then produced audio on both normal source-only native UI journeys
+with no playback failure or worklet/cache errors. Sampled first digital
+signal intervals were 7.623–7.671s for Didgeridoobeats and 9.693–9.751s
+for Buttafingers. The two later renderer code−1 logs occurred after UI
+Stop, approximately 1.1 seconds after the final captured packets. Legacy
+capture flags remain open. The ordinary test APK was restored and both
+measurement locks released. See the exact APK/source/receipt dispositions
+in the native worklet report, which retains the original failures and every
+candidate rather than attributing all renderer closures to the CSP barrier.
+The shared validated source is now available to the remaining station
+groups. No media publication, provider mutation or physical-device change
+occurred.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

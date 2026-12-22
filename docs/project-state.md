@@ -344,6 +344,30 @@ role path segment while retaining authored note keys and exact source media.
 The failed-stage evidence is retained and the corrected fixture requires
 actual pack readback. Focused route and metadata tests passed; the new
 Android URI regression awaits hosted verification.
+
+The shared native source-only worklet and generated-buffer correction is
+integrated at `8f27f3ef` after independent review of
+`5a72b879..d0c175c5` and a documented post-Stop log qualification. The
+[native report](qa/2026-12-22-native-tone-worklet-source-only.md) records both
+current-source failures, each candidate and actual source-only retests.
+The packaged native CSP blocked Tone's Blob worklet registration for both
+Didgeridoobeats and Buttafingers. The correction generates a fixed native
+same-origin asset from the pinned processor registry, keeps the existing
+script policy and scoped Android asset allowlist, and retains the
+standardized-audio-context native/backup registration and normalization
+behavior without its runtime Blob wrapper for this exact bundled asset.
+The native graph-local provider now accepts valid generated ToneAudioBuffer
+data and ignores late saves after retirement. The real packaged browser
+controls pass exact known PCM, module identity and registration checks,
+including the existing ordinary web Blob path.
+On the clean third candidate `c7476cd5`, the dedicated synthetic Android
+fixture observed Didgeridoobeats readiness 4.913 seconds and first digital
+signal 7.623–7.671 seconds, and Buttafingers readiness 3.234 seconds and
+signal 9.693–9.751 seconds. Both had successful UI Stop, with no observed
+playback failure, CSP rejection or unsupported generated-cache error.
+Post-Stop renderer process exits remain recorded separately; strict PCM
+coverage flags, sustained listening, old saved-pack and physical-device
+verification and current-source hosted reviews/CI remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)
