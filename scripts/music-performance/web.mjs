@@ -269,7 +269,7 @@ async function captureRun(session, station, condition, name, play) {
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
-    if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches)
+    if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if (stationHold?.complete && values.concurrent) {
       workload = await startConcurrentWorkload(page, station)
       workloadHold = await observeHold(session, workload.visualizer.at, seconds)
