@@ -25,8 +25,8 @@ export function requiredMixLayerStates(rows, titles) {
 
 /** The mixer owns ordinary playback when enabled. Add the measured station as
  * its foundation so generated music and noise actually coexist, then open the
- * visualizer and display its moving background and Clock. */
-export async function startConcurrentWorkload(page, station) {
+ * visualizer and display its selected background and Clock. */
+export async function startConcurrentWorkload(page, station, { movingBackground = false } = {}) {
   await closeNotice(page)
   await page.getByRole('group', { name: 'Station category' }).getByRole('button', { name: 'Atmosphere', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'Current Mix controls' })
@@ -62,11 +62,22 @@ export async function startConcurrentWorkload(page, station) {
   await expect(page.getByLabel('Music visualizer')).toBeVisible()
   const backgroundDialog = page.getByRole('dialog', { name: 'Background' })
   await backgroundDialog.waitFor()
-  await centerCarouselItem(page, 'static-gradient', 'Next background')
-  await backgroundDialog.getByRole('button', { name: /^(Select|Selected) In Transition background$/ }).click()
+  // Keep prior aggregate-only runs comparable. The station-output stress hold
+  // specifically requires the animated Lava Lamp renderer, not a static gradient.
+  const backgroundId = movingBackground ? 'massage-lab-moving-gradient' : 'static-gradient'
+  const backgroundAction = movingBackground ? /^(Select|Selected) Lava Lamp background$/ : /^(Select|Selected) In Transition background$/
+  await centerCarouselItem(page, backgroundId, 'Next background')
+  await backgroundDialog.getByRole('button', { name: backgroundAction }).click()
   await backgroundDialog.waitFor({ state: 'hidden' })
   const background = page.getByTestId('chimer-premium-background')
-  await expect(background).toHaveAttribute('data-background-id', 'static-gradient')
+  await expect(background).toHaveAttribute('data-background-id', backgroundId)
+  if (movingBackground) {
+    await expect(background).toHaveAttribute('data-background-motion', 'playing')
+    const renderer = background.getByTestId('background-host-moving-gradient')
+    await expect(renderer.locator('canvas')).toBeVisible()
+    await expect(renderer).toHaveAttribute('data-ml-background-motion', 'playing')
+    await expect(renderer).toHaveAttribute('data-ml-ambient-motion', 'system')
+  }
   await page.getByRole('button', { name: 'Clock', exact: true }).click()
   const clock = page.getByRole('switch', { name: /^Show clock:/ })
   if (!await clock.isChecked()) await clock.click()
@@ -74,7 +85,8 @@ export async function startConcurrentWorkload(page, station) {
   await page.getByRole('button', { name: 'Close Clock panel' }).click()
   return {
     type: 'station-in-mixer-plus-visualizer-clock', stationId: station.id, layers,
-    playingMix, visualizer: await state(page), backgroundId: 'static-gradient',
+    playingMix, visualizer: await state(page), backgroundId,
+    ...(movingBackground ? { backgroundRendererObserved: true } : {}),
     backgroundMotion: await background.getAttribute('data-background-motion'), clockVisible: true,
   }
 }

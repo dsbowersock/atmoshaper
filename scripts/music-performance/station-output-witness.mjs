@@ -118,7 +118,9 @@ export function evaluateStationOutputWitness({ stationId, workload, seconds, obs
   // A separately identified synthetic two-source calibration has no app UI or
   // mix controller. All real concurrent holds require this evidence.
   const syntheticControlOnly = concurrentUi.syntheticControlOnly === true
-  if (!syntheticControlOnly && (workload.backgroundMotion !== 'playing' || concurrentUi.latest?.backgroundMotion !== 'playing' ||
+  if (!syntheticControlOnly && (workload.backgroundId !== 'massage-lab-moving-gradient' || workload.backgroundRendererObserved !== true ||
+    workload.backgroundMotion !== 'playing' || concurrentUi.latest?.backgroundId !== workload.backgroundId || concurrentUi.latest?.backgroundMotion !== 'playing' ||
+    concurrentUi.latest?.movingBackgroundActive !== true ||
     !concurrentUi.latest?.clockVisible || !concurrentUi.latest?.visualizerVisible || !concurrentUi.latest?.clockText ||
     !Number.isSafeInteger(concurrentUi.clockChanges) || concurrentUi.clockChanges <= 0)) return fail('clock-or-moving-background-unobserved')
   const mixProof = syntheticControlOnly ? { outcome: 'synthetic-control-only' } : evaluateConcurrentMixStates(stationOutput?.mixStates, stationId, startAt, observedEndAt)

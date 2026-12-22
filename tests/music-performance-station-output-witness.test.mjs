@@ -40,9 +40,9 @@ function input(audible = true) {
     { id: 'music', kind: 'station', sourceId: 'chosen', volume: .7, muted: false, status: 'playing' },
     { id: 'mask', kind: 'noise', sourceId: 'white-noise', volume: .7, muted: false, status: 'playing' },
   ] }]
-  return { stationId: 'chosen', workload: { visualizer: { at: 500 }, backgroundMotion: 'playing' }, seconds: 2,
+  return { stationId: 'chosen', workload: { visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds: 2,
     observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1,
-      latest: { clockText: '12:02', clockVisible: true, visualizerVisible: true, backgroundMotion: 'playing' } }, aggregate, stationOutput }
+      latest: { clockText: '12:02', clockVisible: true, visualizerVisible: true, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', movingBackgroundActive: true } }, aggregate, stationOutput }
 }
 
 test('a genuine station and aggregate must overlap for the full requested interval', () => {
@@ -141,9 +141,20 @@ test('real workload needs moving background and Clock change; named synthetic co
   data.concurrentUi.clockChanges = 1
   data.workload.backgroundMotion = 'paused'
   assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
-  data.concurrentUi = { samples: 1, firstFailureAt: null, syntheticControlOnly: true }
-  data.stationOutput.mixStates = []
-  assert.equal(evaluateStationOutputWitness(data).mixProof.outcome, 'synthetic-control-only')
+  data.workload.backgroundMotion = 'playing'
+  data.workload.backgroundId = 'static-gradient'
+  data.concurrentUi.latest.backgroundId = 'static-gradient'
+  assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
+  data.workload.backgroundId = 'massage-lab-moving-gradient'
+  data.concurrentUi.latest.backgroundId = 'massage-lab-moving-gradient'
+  data.concurrentUi.latest.movingBackgroundActive = false
+  assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
+  const { observedEndAt: observationEndAt, aggregate, stationOutput, stationId, seconds } = data
+  stationOutput.mixStates = []
+  const control = evaluateStationOutputWitness({ stationId, seconds, workload: { visualizer: { at: 500 } },
+    observedEndAt: observationEndAt, concurrentUi: { samples: 1, firstFailureAt: null, syntheticControlOnly: true }, aggregate, stationOutput })
+  assert.equal(control.outcome, 'station-output-witnessed-contiguous')
+  assert.equal(control.mixProof.outcome, 'synthetic-control-only')
 })
 
 test('lost graph identity, retirement, marker, raw frames and concurrent workload fail independently', () => {

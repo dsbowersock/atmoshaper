@@ -238,7 +238,7 @@ async function measure(name) {
     const stationInput = { ...branch, rawEvidence: [station.raw], firstSignal: branch.windows.find(row => row.firstAudibleFrame !== null) ?? null }
     const readinessAt = control.readinessAt
     const aggregateProof = evaluateWitnessedCapture({ ...aggregateInput, playAt: readinessAt, readinessAt, observationEndAt, holdSeconds: seconds })
-    const stationProof = evaluateStationOutputWitness({ stationId, seconds, workload: { visualizer: { at: readinessAt } }, observationEndAt,
+    const stationProof = evaluateStationOutputWitness({ stationId, seconds, workload: { visualizer: { at: readinessAt } }, observedEndAt: observationEndAt,
       concurrentUi: { samples: 1, firstFailureAt: null, syntheticControlOnly: true }, aggregate: aggregateInput, stationOutput: stationInput })
     const knownAggregate = name === 'retired-branch' ? null : compareKnownPcm(aggregate.bytes, aggregateContext, probe.windows, control, 'aggregate', name === 'silent-station')
     const knownStation = name === 'retired-branch' ? null : compareKnownPcm(station.bytes, branchContext, branch.windows, control, 'station', name === 'silent-station')

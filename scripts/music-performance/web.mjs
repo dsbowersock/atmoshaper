@@ -360,9 +360,14 @@ async function observeConcurrentWitnessHold(session, workload, seconds) {
       const visualizer = document.querySelector('[aria-label="Music visualizer"]')
       const clock = document.querySelector('[data-testid="running-current-time"]')
       const background = document.querySelector('[data-testid="chimer-premium-background"]')
+      const renderer = background?.querySelector('[data-testid="background-host-moving-gradient"]')
       const visible = node => Boolean(node?.getClientRects().length && getComputedStyle(node).visibility !== 'hidden')
+      const canvas = renderer?.querySelector('canvas')
       observed.workloadUi = { visualizerVisible: visible(visualizer), clockVisible: visible(clock), clockText: clock?.textContent ?? null,
         backgroundId: background?.getAttribute('data-background-id') ?? null, backgroundMotion: background?.getAttribute('data-background-motion') ?? null,
+        movingBackgroundActive: visible(canvas) && canvas.width > 0 && canvas.height > 0 && !document.hidden &&
+          renderer.getAttribute('data-ml-background-motion') === 'playing' && renderer.getAttribute('data-ml-ambient-motion') === 'system' &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches,
         playbackState: document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state') ?? null }
       const graph = branch.contexts[0]
       if (branch.errors.length || branch.contexts.length !== 1 || !graph || graph.attachedAt === null ||
@@ -394,7 +399,7 @@ async function observeConcurrentWitnessHold(session, workload, seconds) {
     if (lastClock !== null && ui.latest.clockText !== lastClock) ui.clockChanges += 1
     lastClock = ui.latest.clockText
     if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || !ui.latest.clockText || ui.latest.backgroundId !== workload.backgroundId ||
-      ui.latest.backgroundMotion !== 'playing' || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
+      ui.latest.backgroundMotion !== 'playing' || !ui.latest.movingBackgroundActive || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
     const mix = evaluateConcurrentMixStates(result.mixStates, workload.stationId, afterAt, result.observedEndAt)
     if (result.witnessComplete || result.unavailable || result.timedOut || ui.firstFailureAt !== null ||
       mix.outcome !== 'mix-states-playing-observed' || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
@@ -450,7 +455,7 @@ async function captureRun(session, station, condition, name, play) {
     }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if ((stationHold?.complete || (captureWitness && stationHold?.witnessComplete)) && values.concurrent) {
-      workload = await startConcurrentWorkload(page, station)
+      workload = await startConcurrentWorkload(page, station, { movingBackground: stationOutputWitness })
       workloadHold = stationOutputWitness ? await observeConcurrentWitnessHold(session, workload, seconds)
         : await observeHold(session, workload.visualizer.at, seconds)
     }
