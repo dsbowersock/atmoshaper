@@ -199,3 +199,95 @@ measurement source `control-source.mjs` SHA-256
 with the generated audit evidence until catalog acceptance and owner-requested
 cleanup. The browser probe source for this control is the document-continuity
 correction `968eb3b7`.
+
+### Opt-in rendered-frame coverage witness for sustained web holds
+
+The sustained known-sample result above demonstrated a concrete Chromium
+`currentFrame` measurement discrepancy while every observed source sample
+remained exact. The original strict coordinate-based `capture`,
+`workloadCapture`, aggregate frame flags and overall `outcome` remain in the
+receipt and retain the existing predicate. Earlier station recordings keep
+those original dispositions. The additional witness is prospective and requires
+its own measured calibration before use in catalog acceptance.
+
+The optional raw probe installs two mono looping counters, at the actual
+AudioContext sample rate, with coprime periods of 65,521 and 65,519 frames and
+exact binary-fraction values `(index + 1) / 65,536`. Their common scheduled
+start is retained in the context receipt. The sources connect only to the
+second input of the silent monitor through a stereo merger. The actual
+station PCM remains the first stereo input, and the worklet explicitly writes
+zero to every output channel when the witness is enabled. The recorded PCM
+therefore contains station samples only. Approximately 512 KiB of marker
+buffers and per-frame counter checks add render work; keep this opt-in mode
+out of the standard startup reference distribution.
+
+The worklet checks both counters, including wrap and continuity across
+reporting windows. It records the first valid marker offset, any uncovered
+pre-start frames, invalid marker frames and missing or malformed station
+input. If the station input is initially inactive, the marker phase is tracked
+without assigning raw offsets to absent station frames. A later absent input
+is a fault. It emits independent packet ordinals and cumulative PCM offsets. The
+host validates the packet metadata and ordering against the existing guarded
+raw recording binding, then counts only successful appends. Capture proof
+requires the actual raw prefix associated with the received packets. The
+artifact can contain later packets appended after the snapshot; these do not
+extend the accepted interval. The report checks a real threshold-bearing
+packet, a fully witnessed requested raw-frame interval, independent wall time
+from the anchor packet's arrival, and noninterrupted context state. If the
+marker starts after the observed threshold, `excludedAfterSignalFrames`
+explicitly records the uncovered onset prefix and the full requested duration
+begins at the first valid marker. A packet arriving after the observation
+ended cannot satisfy the hold. Both counter periods must remain unambiguous
+within the measured context lifetime.
+
+The separate `witnessedCapture` and, for the concurrent workload,
+`witnessedWorkloadCapture` results use `witnessed-contiguous` or
+`witness-incomplete` with a reason and raw-frame interval. The witness can
+establish consecutive rendered frames delivered to the digital probe even
+when the coordinate flags occur. It does not identify why the coordinates
+changed or establish that station source audio has no dropouts, silence,
+clipping or other defects. Actual captured PCM, analyzer candidates, listening
+and the physical route remain required. The overall receipt outcome stays
+bound to the existing strict coordinate predicate.
+
+Before a witnessed station campaign, run the dedicated real-browser known
+PCM calibration on the same browser/host in an exclusive measurement slot.
+Use a new evidence directory. The shorter run exercises several wraps of both
+counters; the 120-second run also revisits the duration of the earlier
+sustained control.
+
+```sh
+npm run music:performance:calibrate-witness -- --seconds 8 --output test-results/music-performance-275/witness-calibration-short
+npm run music:performance:calibrate-witness -- --seconds 120 --output test-results/music-performance-275/witness-calibration-sustained
+```
+
+The control uses the same deterministic low-amplitude sample sequence as the
+earlier known-sample calibration. Fresh browser runs with the marker disabled
+and enabled must both capture every expected stereo source frame exactly,
+including clean silence before and after the source, with matching active PCM
+hashes. The receipt retains strict coordinate flags, witness outcome, original
+raw bytes, packet rows, sample comparison and sampled browser process CPU/RSS
+and renderer heap/task time. Compare the on/off resource observations and
+record any material marker overhead or scheduling changes; the fixture does
+not define an application performance target. A separate actual control
+breaks only the marker-to-monitor connection during playback. Its main PCM
+must still match exactly while witnessed coverage fails. Deterministic tests
+also exercise skipped and repeated marker frames and packets, marker reset,
+wrap, malformed input, incomplete files, late anchor coverage, interrupted
+contexts, and timestamp excursions independent of raw frame order.
+
+After successful calibration, example collection using a verified clean-source
+browser build and its existing loopback Music preview is:
+
+```sh
+npm run music:performance:web -- --origin http://127.0.0.1:3000 --station mlab-proof-drone --attempts 1 --condition cold --seconds 1800 --raw --capture-witness --output test-results/music-performance-275/drone-witness-30m
+npm run music:performance:web -- --origin http://127.0.0.1:3000 --station mlab-proof-drone --attempts 1 --condition cold --seconds 5400 --raw --capture-witness --concurrent --output test-results/music-performance-275/drone-witness-concurrent-90m
+```
+
+Use the actual verified local preview origin and build proof directory for
+the isolated campaign. The additional mode requires one cold raw attempt per
+station, supports the existing concurrent workload, and requires the clean
+source build proof. The ordinary default probe does not instantiate marker
+sources or emit witness metadata. Actual calibration and first witnessed
+station verification are pending and are required before the additional
+coverage result can be used for #299.

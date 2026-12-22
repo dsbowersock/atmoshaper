@@ -10,6 +10,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
+import { captureWitnessConfig } from './capture-witness.mjs'
+import { validateCaptureWitnessPacket, evaluateWitnessedCapture } from './capture-witness-report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
@@ -31,6 +33,7 @@ const { values } = parseArgs({ options: {
   'host-workload': { type: 'string', default: 'Host processes uncontrolled; record overlapping workloads separately.' },
   output: { type: 'string', default: 'test-results/music-performance' },
   raw: { type: 'boolean' },
+  'capture-witness': { type: 'boolean' },
   inventory: { type: 'boolean' },
   unprepared: { type: 'boolean' },
   headed: { type: 'boolean' },
@@ -47,6 +50,10 @@ const { values } = parseArgs({ options: {
 const stations = stationInventory()
 if (values.station && new Set(values.station).size !== values.station.length) {
   throw Error("Duplicate station IDs would overwrite the campaign receipts.")
+}
+const captureWitness = Boolean(values['capture-witness'])
+if (captureWitness && (!values.raw || values.condition !== 'cold' || Number(values.attempts) !== 1 || values.inventory || values['handoff-case'] || Number(values.switches))) {
+  throw Error('Capture witness requires a single cold raw hold (with optional concurrent workload).')
 }
 const output = resolve(values.output)
 await makeRunDirectory(output)
@@ -98,8 +105,10 @@ const metadata = {
   handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
   audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, setupTimeoutMs, startupTimeoutMs, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
+  ...(captureWitness ? { captureWitness: captureWitnessConfig } : {}),
   limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.'],
 }
+if (captureWitness) metadata.limitations.push('Opt-in silent marker adds render work. Witnessed capture proves concurrent PCM delivery to the probe and leaves physical output and audio artifact disposition open.')
 await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
 const browserErrors = []
 const browserCdp = await browser.newBrowserCDPSession()
@@ -128,7 +137,7 @@ async function openPage(context, name, station) {
   const rawToken = values.raw ? randomUUID() : null
   let authorizePcm
   const authorization = new Promise(resolve => { authorizePcm = resolve })
-  await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw, rawToken }) })
+  await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw, rawToken, witness: captureWitness }) })
   if (handoffCase) await page.addInitScript({ content: buildStationBranchProbe({ reportedMemoryGiB, injectLateFailureStationId: handoffCase === "late-failure" ? station.id : undefined }) })
   const handoffGate = handoffCase && handoffTarget ? await createHandoffIndexGate(page, handoffTarget) : null
   let releaseIndex
@@ -154,6 +163,7 @@ async function openPage(context, name, station) {
   }
   const pcmWrites = new Map()
   const pcmOffsets = new Map()
+  const witnessWrites = new Map()
   if (values.raw) await page.exposeBinding('__atmoWritePCM', async (source, payload) => {
     if (!verifyPcmSource(source, page, origin.origin)) throw Error('Unauthorized PCM recording source.')
     const bytes = validatePcmPayload(payload, rawToken)
@@ -164,8 +174,19 @@ async function openPage(context, name, station) {
     const { contextId, fileFrameOffset, frames } = payload
     const path = checkedPcmDestination(output, name, contextId)
     if (fileFrameOffset !== (pcmOffsets.get(contextId) ?? 0)) throw Error('PCM frame order mismatch.')
+    let witnessRecord, witnessProgress
+    if (captureWitness) {
+      witnessRecord = witnessWrites.get(contextId) ?? { progress: undefined, framesWritten: 0, packetsWritten: 0 }
+      witnessProgress = validateCaptureWitnessPacket(payload, witnessRecord.progress)
+      witnessRecord.progress = witnessProgress
+      witnessWrites.set(contextId, witnessRecord)
+    }
     pcmOffsets.set(contextId, fileFrameOffset + frames)
-    const pending = (pcmWrites.get(path) ?? Promise.resolve()).then(() => appendFile(path, bytes))
+    let pending = (pcmWrites.get(path) ?? Promise.resolve()).then(() => appendFile(path, bytes))
+    if (witnessRecord) pending = pending.then(() => {
+      witnessRecord.framesWritten = witnessProgress.frameOffset
+      witnessRecord.packetsWritten = witnessProgress.ordinal
+    })
     pcmWrites.set(path, pending)
     return pending
   })
@@ -206,6 +227,7 @@ async function openPage(context, name, station) {
     if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
     provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
     if (handoffCase && !provenance.provenSourceRevision) throw Error("Handoff recording requires a verified clean-source build proof.")
+    if (captureWitness && !provenance.provenSourceRevision) throw Error('Capture witness requires a verified clean-source build proof.')
     const documentId = await page.evaluate(() => window.__atmoPerformance?.documentId)
     documentGuard.verify(documentId, beforeNavigation)
     provenance.measuredDocumentId = documentId
@@ -226,8 +248,12 @@ async function openPage(context, name, station) {
     await Promise.allSettled([...pcmWrites.values()])
     return Promise.all(contexts.map(async context => {
       const path = checkedPcmDestination(output, name, context.id)
+      const witnessProof = captureWitness ? {
+        witnessFramesWritten: witnessWrites.get(context.id)?.framesWritten ?? 0,
+        witnessPacketsWritten: witnessWrites.get(context.id)?.packetsWritten ?? 0,
+      } : {}
       const bytes = await stat(path).then(value => value.size, () => 0)
-      return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: bytes, file: path }
+      return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: bytes, file: path, ...witnessProof }
     }))
   }, async close() {
     releaseIndex?.()
@@ -255,7 +281,7 @@ async function observeHold(session, afterAt, holdSeconds) {
   let result
   do {
     await session.sampleResources()
-    result = await page.evaluate(({ start, requiredSeconds }) => {
+    result = await page.evaluate(({ start, requiredSeconds, requireWitness }) => {
       const windows = window.__atmoPerformance.windows
       const signal = windows.find(row => row.firstAudibleFrame !== null && row.firstAudibleFrame * 1000 / row.sampleRate + row.clockOffsetMs >= start)
       const now = performance.now()
@@ -264,10 +290,13 @@ async function observeHold(session, afterAt, holdSeconds) {
       const endFrame = signal.firstAudibleFrame + Math.ceil(requiredSeconds * signal.sampleRate)
       const last = windows.findLast(row => row.contextId === signal.contextId)
       const complete = now >= firstAt + requiredSeconds * 1000 && (last.endFrame ?? last.startFrame + last.frames) >= endFrame
-      const timedOut = now > firstAt + requiredSeconds * 1000 + 5000
-      return { observedEndAt: now, signal, complete, timedOut }
-    }, { start: afterAt, requiredSeconds: holdSeconds })
-    if (result.complete || result.timedOut || (!result.signal && Date.now() >= deadline)) return result
+      const witnessedInterval = requireWitness ? window.__atmoPerformance.witnessedInterval?.(signal, requiredSeconds) : null
+      const witnessComplete = Boolean(witnessedInterval && last.witness && last.witness.frameOffset + last.frames >= witnessedInterval.endFrameOffset &&
+        now >= witnessedInterval.startReceivedAt + requiredSeconds * 1000)
+      const timedOut = now > Math.max(firstAt, witnessedInterval?.startReceivedAt ?? firstAt) + requiredSeconds * 1000 + 5000
+      return { observedEndAt: now, signal, complete, timedOut, ...(requireWitness ? { witnessComplete } : {}) }
+    }, { start: afterAt, requiredSeconds: holdSeconds, requireWitness: captureWitness })
+    if ((result.complete && (!captureWitness || result.witnessComplete)) || result.timedOut || (!result.signal && Date.now() >= deadline)) return result
     await delay(1000)
   } while (true)
 }
@@ -318,7 +347,7 @@ async function captureRun(session, station, condition, name, play) {
           third: handoffThird, gate: session.handoffGate, scenario: handoffCase, before: handoffBefore, selectStation }))
     }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
-    if (stationHold?.complete && values.concurrent) {
+    if ((stationHold?.complete || (captureWitness && stationHold?.witnessComplete)) && values.concurrent) {
       workload = await startConcurrentWorkload(page, station)
       workloadHold = await observeHold(session, workload.visualizer.at, seconds)
     }
@@ -383,6 +412,9 @@ async function captureRun(session, station, condition, name, play) {
   if (handoff && handoffPcm) handoff.pcm = handoffPcm
   const capture = evaluateCapture({ playAt, readinessAt: readinessObservedAt, firstSignal: signal, holdSeconds: stationHoldSeconds, observationEndAt: stationObservationEndedAt, windows, probeErrors, prePlaySignal })
   const workloadCapture = workload ? evaluateCapture({ playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt, windows, probeErrors }) : null
+  const witnessInput = { windows: probe.windows, contexts: probe.contexts, rawEvidence, probeErrors }
+  const witnessedCapture = captureWitness ? evaluateWitnessedCapture({ ...witnessInput, playAt, readinessAt: readinessObservedAt, firstSignal: signal, holdSeconds: stationHoldSeconds, observationEndAt: stationObservationEndedAt, prePlaySignal }) : null
+  const witnessedWorkloadCapture = captureWitness && workload ? evaluateWitnessedCapture({ ...witnessInput, playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt }) : null
   const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : handoffPcm && handoffPcm.outcome !== 'completed' ? 'handoff-capture-incomplete' : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
   const rows = requests.slice(requestStart)
   const media = rows.filter(row => row.media)
@@ -393,6 +425,7 @@ async function captureRun(session, station, condition, name, play) {
     claimedRunnerRevision: revision, ...session.provenance, userAgent: await page.evaluate(() => navigator.userAgent),
     reportedConnection: before.reportedConnection, reportedDeviceMemoryGiB: before.reportedDeviceMemoryGiB,
     signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
+    ...(captureWitness ? { witnessedCapture, witnessedWorkloadCapture } : {}),
     rawFirstThresholdMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
     firstSignalMs: playAt !== null && firstSignalAt !== null && !prePlaySignal ? firstSignalAt - playAt : null,
     prePlaySignal,
