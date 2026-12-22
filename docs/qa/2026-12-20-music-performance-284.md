@@ -275,7 +275,7 @@ The following per-station matrix remains pending at this checkpoint. A normal 20
 | Skyline | Captured, strict incomplete | Measured, exclusive reference | Four observed candidates; strict incomplete | Owner shortlist favorable |
 | Stratospheric | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable, six zero-output quiet passages require classification |
 | Stream of Consciousness | Captured, strict incomplete | Measured, exclusive reference | All four default routes failed; two larger cold comparators also failed | Cymbal timbre/fidelity concern open |
-| Townsend | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
+| Townsend | Captured, strict incomplete | Measured, exclusive reference | Four requested routes failed; replay primers failed | Owner shortlist favorable |
 
 Current-source physical hardware/browser, listening, device interruption and lifecycle acceptance, exhaustive audio candidate classification and selected demanding 90-minute concurrent use tests remain open. Parent coordinates the serialized reference/native lock queue and acceptance. The owner asked to continue measuring until available for listening later. All preparation and source risks recorded here are current-output observations or specific source hypotheses for #285 ranking and eventual verified corrections; application/runtime optimizations and media mutations have not started.
 
@@ -676,3 +676,78 @@ Default guest admitted host MemAvailable 15,486,784 KiB. All four conditions gav
 There was measurable guest memory pressure (peak WebView PSS 2,425,020–2,476,258 KiB) but the scoped low-memory renderer kills occurred after stopping, not during a failed active preparation. Specifically, the connected cold STOPPED event was 06:43:11.235 UTC and renderer pid 3683 was killed at 06:43:11.337 (oom_score_adj 900, 929,144 KiB RSS and 1,570,144 KiB swap, 640 KiB swap available). The warm primer STOPPED event at 06:43:57.175 preceded renderer pid 6331 kill at 06:43:57.240 (oom_score_adj 900, 1,077,712 KiB RSS and 1,413,140 KiB swap, 308 KiB available and 234% thrashing). Background WebView service kills (oom_score_adj 905) also appear. The observed memory pressure warrants later resource attention, while the active routes reached readiness and candidates and no larger-memory comparison is justified here. Default fixture stopped with persistent config unchanged and both locks released at 06:48:02.119 UTC.
 
 Independent `ritual-engineering-readback/readback.json` verified the seven archived web campaigns (48 threshold candidates, 36 strict), four native routes with observed candidates and incomplete PCM, saved pack/connectivity, six original native raw/compressed/decompressed WAV SHA chains and 22 individual clip hashes. The owner reported no audible artifacts in the held browser shortlist, and installed/physical listening, strict continuity and device lifecycle remain open.
+
+### Townsend — serialized reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 17 / 20 | 33.445 / 34.278 | 32.165 / 32.952 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm | 20 / 15 / 20 | 29.987 / 30.412 | 28.742 / 29.096 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached | 1 / 1 / 1 | 30.591 / 30.591 | 29.198 / 29.198 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold | 1 / 1 / 1 | 33.169 / 33.169 | 31.922 / 31.922 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 30.079 / 30.079 | 28.769 / 28.769 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index | 1 / 1 / 1 | 35.566 / 35.566 | 34.346 / 34.346 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index | 1 / 1 / 1 | 57.897 / 57.897 | 56.708 / 56.708 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 1 / 1 | 168.401 / 168.401 | 167.003 / 167.003 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 1 / 1 | 56.148 / 56.148 | 54.932 / 54.932 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 0 / 1 | 168.782 / 168.782 | 167.396 / 167.396 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 247 / 147 / 21 | 19.504 | 36 / 181.779 / 2883.3 | 39 / 309.705 / 23997.4 | 107.8 | 2916.695 / 2811.637 | 29.896 / 18.697 | 0 / 32135.7 / 6.4 |
+| 25 Mbps warm | 26 / 1 / 1 | 0 | 0 / — / — | 37 / 309.705 / 24139.7 | 84.48 | 4500.457 / 3057.973 | 34.54 / 23.395 | 0 / 28726.1 / 4.3 |
+| 25 Mbps cached | 209 / 109 / 107 | 0 | 36 / 181.779 / 3450.3 | 39 / 309.705 / 23960.2 | 98.62 | 5191.512 / 2961.152 | 29.846 / 17.545 | 0 / 29167.8 / 6.1 |
+| 25 Mbps cache-prime cold | 247 / 147 / 21 | 19.503 | 36 / 181.779 / 2837.7 | 39 / 309.705 / 23866.5 | 107.85 | 2913.59 / 2754.684 | 29.108 / 18.713 | 0 / 31893.1 / 6.6 |
+| 25 Mbps cache-prime warm | 26 / 1 / 1 | 0 | 0 / — / — | 37 / 309.705 / 24269.4 | 83.53 | 4487.395 / 3056.859 | 29.632 / 26.37 | 0 / 28755 / 4 |
+| 25 Mbps held index | 217 / 117 / 0 | 19.162 | 36 / 181.779 / 3070.1 | 39 / 309.705 / 24012.5 | 110.35 | 2902.387 / 2726.566 | 30.013 / 18.592 | 100 / 34214.7 / 6.5 |
+| 5 Mbps held index | 217 / 117 / 0 | 19.162 | 36 / 181.779 / 3162.4 | 39 / 309.705 / 23968.2 | 142.71 | 2827.832 / 2726.148 | 30.815 / 18.494 | 100.8 / 56575 / 6.7 |
+| 1 Mbps held index | 215 / 116 / 0 | 19.162 | 36 / 181.779 / 2759.4 | 39 / 309.705 / 24335 | 335.99 | 2792.531 / 2753.238 | 25.835 / 18.552 | 184.6 / 166783.7 / 6.7 |
+| 5 Mbps normal | 247 / 147 / 27 | 19.162 | 36 / 181.779 / 2976 | 39 / 309.705 / 23857 | 148.64 | 2870.887 / 2746.094 | 30.922 / 18.22 | 0 / 54900.6 / 6.2 |
+| 1 Mbps normal | 245 / 146 / 25 | 19.162 | 36 / 181.779 / 3178.2 | 39 / 309.705 / 24084.7 | 337.61 | 2826.547 / 2746.18 | 25.995 / 19.331 | 0 / 167363.8 / 6.3 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`townsend-reference`). Formats {'opus': 20}; outcomes {'completed': 17, 'capture-incomplete': 3}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 65 / 35 / 21 / 7683385 across 20 network receipts. Capture missing / overlapping 1792/1792, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`townsend-reference`). Formats {'opus': 20}; outcomes {'capture-incomplete': 5, 'completed': 15}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 35 / 35; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 3200/3200, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`townsend-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 27 / 24 / 26 / 0 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`townsend-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 65 / 35 / 21 / 7681881 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`townsend-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 35 / 35; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`townsend-unprepared-25`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 35 / 35 / 0 / 7324343 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`townsend-unprepared-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 35 / 35 / 0 / 7324320 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`townsend-unprepared-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 35 / 35 / 0 / 7324228 across 1 network receipts. Capture missing / overlapping 1408/128, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`townsend-normal-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 65 / 35 / 27 / 7324383 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`townsend-normal-1`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 35 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 65 / 35 / 25 / 7324483 across 1 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+
+Townsend's exclusive web reference started 2026-12-22 06:49:21.595 UTC with host MemAvailable 15,373,600 KiB, following the verified quiet Ritual closure. All 40 reference attempts had actual digital threshold candidates, 32 with strict coverage; all eight additional cache/network attempts had candidates, seven strictly complete. Cold candidate range 33.182–34.879 s and warm 29.696–30.548 s are stable large target misses. Cold median 36 decode operations and 39 offline renders allocated 309.705 MiB in render output and 23.997 cumulative seconds. Warm median 35 URL memory hits eliminated decode/transfer but repeated 37 renders, allocating essentially the same 309.705 MiB with 24.140 cumulative seconds and 28.726 seconds activation. The 1 Mbps screens yielded actual candidates at 168 seconds; the 25 Mbps and cached conditions remain preparation-dominated. No additional reference repeat was warranted. All seven exclusive web campaigns were complete by 07:29:47 UTC, host MemAvailable 15,366,316 KiB.
+
+#### Installed connected/saved engineering screen
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531836 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 0 / 0 | — | —–— | — | 62917 / 138548 / — | — / 1905733 / — | — |
+| warm-replay | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+| downloaded-cold | 1 / 0 / 0 | — | —–— | — | 153674 / 156184 / 119693 | 99837 / 1447340 / 1907089 | 7304173 |
+| downloaded-warm | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | 7304173 |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 68 / —, — / 116 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 28 / 0, 0 / 100 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 3, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity', 'no-signal', 'short-hold'], failure page.evaluate: Target page, context or browser has been closed.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Warm replay priming failed: page.evaluate: Target page, context or browser has been closed.
+
+Default fixture admission host MemAvailable 15,420,988 KiB. All four requested native routes failed before meaningful playback could be established. The two cold attempts and both warm primers each peaked at 0.0000610352 (2 signed PCM16 LSBs), below the configured playback threshold, with no readiness or first-signal candidate. The two measured replay entry points remained unexercised following primer failure. Saved cold and warm verified the 7,304,173-byte Opus pack revision `b05fe3ac06525e445c8497633b2876df46b6e5470ac48afb9163a30dd6954aa3` and airplane `1`, Wi-Fi `0`, mobile data `0`. Connected cold had airplane `0`, transitional Wi-Fi `2`, mobile data `0`; connected warm had airplane `0`, Wi-Fi `1`, mobile data `0`.
+
+The connected cold log showed BUFFERING at 07:30:32.190, ERROR at 07:31:32.205 and renderer death at 07:31:32.330. The connected warm primer reproduced BUFFERING at 07:33:19.465, ERROR at 07:34:19.520 and renderer death at 07:34:19.651. Both sequences are consistent with the unchanged 60-second watchdog and renderer lifecycle. There were background WebView service memory kills (oom_score_adj 905). The scoped stream showed no active sandbox renderer LMKD for Townsend. The saved paths closed their target without a separately observed ERROR transition or direct active renderer kill in the scoped log; their precise failure cause remains open. The cold WebView sampled PSS peaks were 1,905,733 and 1,447,340 KiB respectively. With no directly attributed active-memory failure, parent agreed an additional larger-memory comparator was unwarranted. The default fixture released both locks and restored its persistent config at 07:38:38.945 UTC.
+
+Independent `townsend-engineering-readback/readback.json` verified seven archived web campaigns (48 threshold candidates, 39 strict), the four failed native requests, both saved pack/connectivity receipts, all four original native raw/compressed/decompressed WAV SHA chains and ten clip hashes. The held browser owner listening shortlist remains favorable; native failure disposition, strict continuity, physical-device acceptance and lifecycle remain open.
