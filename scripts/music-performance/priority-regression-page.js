@@ -134,7 +134,8 @@ window.animaliaRegression = async (distribution, mode = "source") => {
   const index = { whales: ['source-first', 'source-other'] }
   if (mode === 'pair' || mode === 'partial' || mode.startsWith('invalid')) index[dryName] = ['dry-first', 'dry-other']
   if (mode === 'pair' || mode.startsWith('invalid')) index[wetName] = ['wet-first', 'wet-other']
-  if (mode === 'invalidMissing') delete index.whales
+  if (mode.startsWith('empty')) { index[dryName] = []; index[wetName] = [] }
+  if (mode === 'invalidMissing' || mode === 'emptyMissing') delete index.whales
   const library = createWebLibrary({ sampleIndex: selectGenerativeFmPlaybackSampleIndex('animalia-chordata', index), provider: {
     request: async (_context, urls) => {
       requests.push(...urls)
@@ -163,7 +164,7 @@ window.animaliaRegression = async (distribution, mode = "source") => {
     scheduled[1]()
     return { starts: [...starts], delays: [...delays], requests }
   } catch (error) {
-    if (mode === 'invalidMissing') return { error: error.message, requests }
+    if (mode === 'invalidMissing' || mode === 'emptyMissing') return { error: error.message, requests }
     throw error
   } finally {
     end?.()

@@ -10,14 +10,14 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +import { wrapActivate, renderBuffer, createBuffer } from '@generative-music/utilities';
 
  var sampleNames = [
-@@ -107,4 +107,60 @@
+@@ -107,4 +107,61 @@
  };
 
 +// The authored Math.round(rng() * 0.5) selects only ordinal zero for
 +// the supported [0, 1) RNG. Keep every recording in the media manifest, but
 +// avoid generating unused 30-second impulses on constrained devices.
 +var prepareWhaleBuffer = async function (samples, getSource, name, wet) {
-+  if (samples[name]) {
++  if (samples[name] && samples[name][0]) {
 +    var ready = await createBuffer(samples[name][0]);
 +    if (ready.duration >= 9) return [ready];
 +    ready.dispose();
@@ -27,7 +27,8 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +  // authored maximum playback rate and overlap. In the actual substitution
 +  // recordings the existing 30s Reverb signal has decayed well before 9s.
 +  // Use 9.3s for short sources, retaining that decay and bounding the added
-+  // silence while guaranteeing a positive one-second recurrence.
++  // silence while guaranteeing approximately one second at the fastest
++  // recurrence after a possible single-frame codec roundoff.
 +  var source = await createBuffer(await getSource());
 +  try {
 +    return [await renderBuffer({
@@ -71,14 +72,14 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +
  var activate =
  /*#__PURE__*/
-@@ -113,5 +169,5 @@
+@@ -113,5 +170,5 @@
    /*#__PURE__*/
    _regeneratorRuntime.mark(function _callee(_ref) {
 -    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 +    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 
      return _regeneratorRuntime.wrap(function _callee$(_context) {
-@@ -125,68 +181,14 @@
+@@ -125,68 +182,14 @@
            case 3:
              samples = _context.sent;
 +            _context.next = 23;
@@ -156,14 +157,14 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
 --- a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
 +++ b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
-@@ -115,4 +115,60 @@
+@@ -115,4 +115,61 @@
  };
 
 +// The authored Math.round(rng() * 0.5) selects only ordinal zero for
 +// the supported [0, 1) RNG. Keep every recording in the media manifest, but
 +// avoid generating unused 30-second impulses on constrained devices.
 +var prepareWhaleBuffer = async function (samples, getSource, name, wet) {
-+  if (samples[name]) {
++  if (samples[name] && samples[name][0]) {
 +    var ready = await utilities.createBuffer(samples[name][0]);
 +    if (ready.duration >= 9) return [ready];
 +    ready.dispose();
@@ -173,7 +174,8 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +  // authored maximum playback rate and overlap. In the actual substitution
 +  // recordings the existing 30s Reverb signal has decayed well before 9s.
 +  // Use 9.3s for short sources, retaining that decay and bounding the added
-+  // silence while guaranteeing a positive one-second recurrence.
++  // silence while guaranteeing approximately one second at the fastest
++  // recurrence after a possible single-frame codec roundoff.
 +  var source = await utilities.createBuffer(await getSource());
 +  try {
 +    return [await utilities.renderBuffer({
@@ -217,14 +219,14 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +
  var activate =
  /*#__PURE__*/
-@@ -121,5 +177,5 @@
+@@ -121,5 +178,5 @@
    /*#__PURE__*/
    _regeneratorRuntime__default['default'].mark(function _callee(_ref) {
 -    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 +    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 
      return _regeneratorRuntime__default['default'].wrap(function _callee$(_context) {
-@@ -133,68 +189,14 @@
+@@ -133,68 +190,14 @@
            case 3:
              samples = _context.sent;
 +            _context.next = 23;

@@ -28,7 +28,7 @@ address defects recorded in the original station performance audit.
   recording remains in the media manifest and verified packs. The short
   underwater substitution needs the existing 30-second Reverb response beyond
   the three-second playback offset and a positive recurrence. A 9.3-second
-  render preserves the measured audible decay and gives at least one second
+  render preserves the measured audible decay and gives approximately one second
   between recurrences at the score’s upper rate and overlap bounds. Longer
   source buffers retain the original render duration. The old baseline
   yielded silence; this correction requires its own listening qualification.
