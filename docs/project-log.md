@@ -1027,6 +1027,19 @@ comparison, native and extended workload acceptance remain open. The stage
 fixture remains local. The exclusive stage slot completed and released at
 18:40:33 UTC, allowing the native Spring causal diagnostic to resume.
 
+The hosted native correction `9eb9a34b` had a successful Codex receipt
+7962554184 and successful non-Home Android installed instrumentation in
+run 51134107299. The legacy Home journey failed during the emulator console
+loss and again on the bounded unchanged retry (job 157924629930). Retry
+artifact 17581960681 locates the failure after Back from the legacy WebView:
+the native Home task resumed, but UiAutomator reported no active window
+root and the negative WebView-gone wait passed before the native root
+became available. The immediate scrollable lookup then failed. Both runs
+recorded emulator loss or offline state. The targeted test-only correction
+`69614042` waits for the positive native control after Back and bounds the
+app-package scrollable lookup, retaining the same real UI swipes, Downloads
+and final Home assertions. The exact hosted recovery test remains pending.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

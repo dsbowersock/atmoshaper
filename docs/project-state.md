@@ -406,8 +406,13 @@ files passing. Focus loss preserves an authorized transition until its actual
 commit or cancellation response, reconciles exact revisions and preserves
 interruption intent. A saved-row transition offers station-wide music Stop
 with exact revision checks, including the acknowledgment-to-redraw interval.
-Current-head hosted correction coverage, installed instrumentation and actual
-focus-interruption, playback and physical acceptance remain open.
+The current `9eb9a34b` correction has passed the hosted installed non-Home
+instrumentation suite and Codex receipt 7962554184. The legacy Home navigation
+suite failed on hosted emulator loss, including an accessibility-root gap after
+Back that was verified from the retry artifact. The focused test-only recovery
+`69614042` waits for the resumed native panel and retains existing navigation
+assertions. Exact recovery CI and review, actual focus-interruption, playback
+and physical acceptance remain open.
 
 The owner's December 22 listening compares the three controlled Animalia
 alternatives at original gain, finding the aligned candidate clearly audible
