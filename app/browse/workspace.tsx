@@ -355,6 +355,7 @@ function AtmosphereStationGridCard({
 }) {
   const hoverPrewarm = useStationHoverPrewarm(station.id, prewarmStation)
   const isActive = music.activeStationId === station.id
+  const isPending = music.pendingStation?.id === station.id && music.pendingStation.status === "loading"
   const isFavorite = music.favorites.includes(station.id)
   const attributionText = stationAttributionText(station)
   const attributionHref = station.attribution.notice ? "" : station.attribution.sourceUrl
@@ -396,13 +397,14 @@ function AtmosphereStationGridCard({
           <Button
             disabled={!station.enabled || music.playbackState === "loading"}
             onClick={() => {
+              if (isPending) { music.cancelPendingStation(); return }
               void music.playStation(station.id)
             }}
             onFocus={() => prewarmStation(station.id)}
             onPointerDown={() => prewarmStation(station.id)}
           >
             <Play aria-hidden="true" />
-            {isActive ? "Restart station" : "Play station"}
+            {isPending ? "Cancel station" : isActive ? "Restart station" : "Play station"}
           </Button>
           {isActive ? (
             <Button variant="outline" onClick={() => void music.stopCurrent()}>
@@ -415,10 +417,11 @@ function AtmosphereStationGridCard({
             {isFavorite ? "Favorited" : "Favorite"}
           </Button>
         </div>
-        {isActive && music.playbackState === "loading" ? (
+        {(isPending || (isActive && music.playbackState === "loading")) ? (
           <MusicLoadingProgress
             progress={music.loadingProgress}
             startedAt={music.loadingStartedAt}
+            awaitingSignal={isPending && music.loadingProgress === 1}
           />
         ) : null}
       </AppSurface>

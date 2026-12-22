@@ -26,3 +26,6 @@ export const startGenerativeFmPiece: typeof webStart = async ({ station, destina
 }
 export const prewarmGenerativeFmPiece: typeof webPrewarm = async () => {}
 export function setGenerativeFmPieceVolume(value: number) { active?.volume(value) }
+
+/** Pack-backed legacy web playback owns its own transport lifecycle. */
+export const supportsPreparedStationPlayback = false

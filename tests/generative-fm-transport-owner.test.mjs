@@ -1,94 +1,156 @@
 import assert from "node:assert/strict"
-import { describe, it } from "node:test"
+import { test } from "node:test"
+import { createGenerativeFmScheduleScope, createGenerativeFmTransportOwner, runGenerativeFmEndStage } from "../lib/atmosphere/generative-fm-transport-owner.js"
 
-import { createGenerativeFmTransportOwner } from "../lib/atmosphere/generative-fm-transport-owner.js"
-
-function createFakeTransport() {
-  const callbacks = new Set()
-  let startAttempt = 0
-
+function createTransport() {
+  const events = new Map()
+  let nextId = 0
   return {
-    callbacks,
-    cancel() {
-      callbacks.clear()
-    },
-    schedule(label, { fail = false } = {}) {
-      return () => {
-        callbacks.add(label)
-        if (fail) throw new Error(`${label} schedule failed`)
-        return () => callbacks.delete(label)
-      }
-    },
-    start({ failAttempt } = {}) {
-      startAttempt += 1
-      if (startAttempt === failAttempt) throw new Error("transport start failed")
+    events,
+    scheduleOnce(callback, when) { events.set(++nextId, { callback, when, once: true }); return nextId },
+    scheduleRepeat(callback, interval, when) { events.set(++nextId, { callback, interval, when }); return nextId },
+    clear(id) { events.delete(id) },
+    invoke(id, time) {
+      const event = events.get(id)
+      if (!event) return
+      event.callback(time)
+      if (event.once) events.delete(id)
     },
   }
 }
 
-describe("Generative.fm shared Transport ownership", () => {
-  it("restores the incumbent schedule when a replacement schedule fails after cancellation", () => {
-    const transport = createFakeTransport()
+test("retiring one scoped piece removes its recurring and recursive schedules only", () => {
+  const transport = createTransport()
+  const a = createGenerativeFmScheduleScope(transport)
+  const b = createGenerativeFmScheduleScope(transport)
+  const fired = []
+  const foreign = transport.scheduleOnce(() => fired.push("foreign"), "+4")
+  const aId = a.run(() => transport.scheduleRepeat((time) => {
+    fired.push(time)
+    transport.scheduleOnce(() => fired.push("A recursive"), "+2")
+  }, 2, "+1"))
+  const bId = b.run(() => transport.scheduleOnce(() => fired.push("B"), "+3"))
+  transport.invoke(aId, 1.25)
+  assert.equal(transport.events.size, 4)
+  assert.equal(transport.events.get(aId).when, "+1")
+  assert.equal(transport.events.get(aId).interval, 2)
+  a.clear()
+  assert.deepEqual([...transport.events.keys()], [foreign, bId])
+  transport.invoke(bId, 3.25)
+  transport.invoke(foreign, 4.25)
+  assert.deepEqual(fired, [1.25, "B", "foreign"])
+})
+
+test("a failed schedule retires partially allocated events without touching the incumbent", () => {
+  const transport = createTransport()
+  const a = createGenerativeFmScheduleScope(transport)
+  const b = createGenerativeFmScheduleScope(transport)
+  const id = a.run(() => transport.scheduleOnce(() => {}, "+1"))
+  assert.throws(() => b.run(() => {
+    transport.scheduleOnce(() => {}, "+2")
+    throw new Error("failed")
+  }), /failed/)
+  b.clear()
+  assert.deepEqual([...transport.events.keys()], [id])
+})
+
+test("new stage numeric offsets remain relative to its own start while the transport advances", () => {
+  const transport = createTransport()
+  const a = createGenerativeFmScheduleScope(transport)
+  const id = a.run(() => transport.scheduleOnce(() => {}, 5))
+  assert.equal(transport.events.get(id).when, 5)
+  const b = createGenerativeFmScheduleScope(transport, { transportAdvancing: true, pieceId: "townsend" })
+  const bId = b.run(() => transport.scheduleRepeat(() => {}, 10, 2))
+  assert.equal(transport.events.get(bId).when, "+2")
+  const bell = createGenerativeFmScheduleScope(transport, { transportAdvancing: true, pieceId: "little-bells" })
+  const bellId = bell.run(() => transport.scheduleRepeat(() => {}, 10, 400))
+  assert.equal(transport.events.get(bellId).when, "+0.05")
+})
+
+test("pinned initial schedules preserve authored numeric delays and recursive callback time arguments", () => {
+  const transport = createTransport()
+  for (const pieceId of ["apoapsis", "observable-streams", "lemniscate", "townsend"]) {
+    const scope = createGenerativeFmScheduleScope(transport, { transportAdvancing: true, pieceId })
+    const first = scope.run(() => transport.scheduleRepeat(() => {}, 9, 3.75))
+    assert.equal(transport.events.get(first).when, "+3.75", pieceId)
+    scope.clear()
+  }
+  const scope = createGenerativeFmScheduleScope(transport, { transportAdvancing: true, pieceId: "aisatsana" })
+  let second
+  const first = scope.run(() => transport.scheduleRepeat((time) => {
+    assert.equal(time, 42.5)
+    second = transport.scheduleOnce(() => {}, "+0.01")
+  }, 12))
+  assert.equal(transport.events.get(first).when, "+0.05")
+  transport.invoke(first, 42.5)
+  assert.equal(transport.events.get(second).when, "+0.01")
+  const unrecognizedAbsolute = scope.run(() => transport.scheduleOnce(() => {}, 150))
+  assert.equal(transport.events.get(unrecognizedAbsolute).when, 150)
+  const townsend = createGenerativeFmScheduleScope(transport, { transportAdvancing: true, pieceId: "townsend" })
+  const chord = townsend.run(() => transport.scheduleOnce(() => {}, 6.5))
+  assert.equal(transport.events.get(chord).when, "+6.5")
+})
+
+
+test("Little Bells aged AudioContext start maps to a reset Transport timeline", () => {
+  const transport = createTransport()
+  const bell = createGenerativeFmScheduleScope(transport, { transportAdvancing: false, pieceId: "little-bells" })
+  const id = bell.run(() => transport.scheduleRepeat(() => {}, 22, 180.1))
+  assert.equal(transport.events.get(id).when, 0)
+  const a = createGenerativeFmScheduleScope(transport, { pieceId: "townsend" })
+  const chord = a.run(() => transport.scheduleOnce(() => {}, 6.5))
+  assert.equal(transport.events.get(chord).when, 6.5)
+})
+
+
+for (const preexisting of [false, true]) {
+  test(`shared clock ${preexisting ? "already advancing" : "started by music"} survives a retiring scope until its last owned lease`, () => {
+    const transport = Object.assign(createTransport(), { state: preexisting ? "started" : "stopped" })
+    const operations = { start() { transport.state = "started" }, stop() { transport.state = "stopped" } }
     const owner = createGenerativeFmTransportOwner()
-    const incumbent = owner.replace({
-      cancel: () => transport.cancel(),
-      schedule: transport.schedule("incumbent"),
-      start: () => transport.start(),
-    })
-
-    assert.throws(() => owner.replace({
-      cancel: () => transport.cancel(),
-      schedule: transport.schedule("candidate", { fail: true }),
-      start: () => transport.start(),
-    }), /candidate schedule failed/)
-
-    assert.equal(owner.isOwner(incumbent), true)
-    assert.deepEqual([...transport.callbacks], ["incumbent"])
+    const foreign = preexisting ? transport.scheduleOnce(() => {}, 90) : null
+    const a = createGenerativeFmScheduleScope(transport)
+    const b = createGenerativeFmScheduleScope(transport)
+    const aId = a.run(() => transport.scheduleRepeat(() => {}, 2, 0))
+    owner.acquire(transport, a, operations)
+    const bId = b.run(() => transport.scheduleOnce(() => {}, 3))
+    owner.acquire(transport, b, operations)
+    owner.release(transport, a)
+    assert.equal(transport.state, "started")
+    assert.equal(transport.events.has(aId), false)
+    assert.equal(transport.events.has(bId), true)
+    owner.release(transport, b)
+    assert.equal(transport.state, preexisting ? "started" : "stopped")
+    assert.deepEqual([...transport.events.keys()], foreign === null ? [] : [foreign])
   })
+}
 
-  it("restores the incumbent schedule and ownership when replacement Transport.start fails", () => {
-    const transport = createFakeTransport()
-    const owner = createGenerativeFmTransportOwner()
-    const incumbent = owner.replace({
-      cancel: () => transport.cancel(),
-      schedule: transport.schedule("incumbent"),
-      start: () => transport.start(),
-    })
 
-    assert.throws(() => owner.replace({
-      cancel: () => transport.cancel(),
-      schedule: transport.schedule("candidate"),
-      start: () => transport.start({ failAttempt: 2 }),
-    }), /transport start failed/)
+test("scoped scheduling restores inherited Transport methods after success and failure", () => {
+  const transport = Object.create(createTransport())
+  const before = transport.scheduleOnce
+  const scope = createGenerativeFmScheduleScope(transport)
+  scope.run(() => transport.scheduleOnce(() => {}, 1))
+  assert.equal(transport.scheduleOnce, before)
+  assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
+  assert.throws(() => scope.run(() => { throw new Error("failed") }), /failed/)
+  assert.equal(Object.hasOwn(transport, "scheduleRepeat"), false)
+  scope.clear()
+})
 
-    assert.equal(owner.isOwner(incumbent), true)
-    assert.deepEqual([...transport.callbacks], ["incumbent"])
+
+test("terminal stage cleanup uses a separate clock and restores inherited scheduleOnce exactly", () => {
+  const transport = Object.create(createTransport())
+  const schedule = transport.scheduleOnce
+  const callbacks = []
+  runGenerativeFmEndStage(transport, (callback, time) => { callbacks.push({ callback, time }); return 12 }, () => {
+    assert.equal(transport.scheduleOnce(() => {}, 123.1), 12)
   })
-
-  it("does not let an obsolete replacement restore over a newer owner", () => {
-    const transport = createFakeTransport()
-    const owner = createGenerativeFmTransportOwner()
-    owner.replace({
-      cancel: () => transport.cancel(),
-      schedule: transport.schedule("incumbent"),
-      start: () => transport.start(),
-    })
-    let newerOwner
-
-    assert.throws(() => owner.replace({
-      cancel: () => transport.cancel(),
-      schedule() {
-        newerOwner = owner.replace({
-          cancel: () => transport.cancel(),
-          schedule: transport.schedule("newer"),
-          start: () => transport.start(),
-        })
-        return () => transport.callbacks.delete("obsolete")
-      },
-      start: () => transport.start(),
-    }), /superseded/)
-
-    assert.equal(owner.isOwner(newerOwner), true)
-    assert.deepEqual([...transport.callbacks], ["newer"])
-  })
+  assert.equal(callbacks.length, 1)
+  assert.equal(callbacks[0].time, 123.1)
+  assert.equal(transport.events.size, 0)
+  assert.equal(transport.scheduleOnce, schedule)
+  assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
+  assert.throws(() => runGenerativeFmEndStage(transport, () => 1, () => { throw new Error("disposal failed") }), /disposal failed/)
+  assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
 })

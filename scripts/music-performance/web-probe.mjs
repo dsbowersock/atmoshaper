@@ -101,7 +101,9 @@ function installProbe({ threshold, raw, rawToken }, workletSource) {
   const mirrored = new WeakMap()
   function ensureMonitor(context) {
     if (monitors.has(context)) return monitors.get(context)
-    const record = { id: probe.contexts.length, sampleRate: context.sampleRate, createdAt: performance.now(), attachedAt: null, firstCapturedFrame: null, capturedFrames: 0 }
+    const record = { id: probe.contexts.length, sampleRate: context.sampleRate, createdAt: performance.now(), attachedAt: null, firstCapturedFrame: null, capturedFrames: 0,
+      stateChanges: [{ state: context.state, at: performance.now() }] }
+    context.addEventListener('statechange', () => record.stateChanges.push({ state: context.state, at: performance.now() }))
     probe.contexts.push(record)
     const input = context.createGain()
     input.channelCount = 2

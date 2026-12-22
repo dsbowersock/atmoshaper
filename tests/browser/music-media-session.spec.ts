@@ -2,10 +2,7 @@ import { expect, test, type APIResponse, type Locator, type Page, type Route } f
 import { createHash } from "node:crypto"
 import { readdir, readFile } from "node:fs/promises"
 import sharp from "sharp"
-import {
-  renderAtmosphereStationArtworkSvg,
-  resolveAtmosphereStationArtworkInput,
-} from "../../lib/atmosphere/station-artwork.ts"
+import { renderAtmosphereStationArtworkSvg, resolveAtmosphereStationArtworkInput } from "../../lib/atmosphere/station-artwork.ts"
 import {
   getAtmosphereStationById,
   getVisibleAtmosphereStations,
@@ -2813,8 +2810,10 @@ test("Previous and Next retain the session preference and route changes keep one
   const sampleIndexGate = new Promise<void>((resolve) => {
     releaseSampleIndex = () => resolve()
   })
-  const sampleIndexPattern = "**/atmosphere/generative-fm/420hz-gamma-waves-for-big-brain/sample-index.json"
+  const sampleIndexPattern = /\/atmosphere\/generative-fm\/420hz-gamma-waves-for-big-brain\/sample-index(?:\.(?:opus|aac|mp3))?\.json$/
+  let heldRequests = 0
   const sampleIndexHandler = async (route: Route) => {
+    heldRequests += 1
     await sampleIndexGate
     await route.abort("aborted")
   }
@@ -2832,51 +2831,17 @@ test("Previous and Next retain the session preference and route changes keep one
     await notice.getByRole("button", { name: "Close" }).click()
 
     const proofCardArtwork = page.locator("#station-mlab-proof-drone [data-carousel-artwork]")
-    const nextArtworkHash = await canonicalArtworkHash(
-      page,
-      "generative-fm-420hz-gamma-waves-for-big-brain",
-    )
     const proofArtworkHash = await artworkSvgHash(proofCardArtwork)
 
     await invokeMediaAction(page, "nexttrack")
-    await expect.poll(async () => ({
-      title: await player.getByTestId("music-player-toolbar-identity").locator("p").first().textContent(),
-      vinylStationId: await player.getByTestId("station-vinyl").getAttribute("data-artwork-station-id"),
-      metadata: (await readProbe(page)).mediaSession.metadata,
-    })).toMatchObject({
-      title: "420hz Gamma Waves for Big Brain",
-      vinylStationId: "generative-fm-420hz-gamma-waves-for-big-brain",
-      metadata: {
-        title: "420hz Gamma Waves for Big Brain",
-        artwork: [
-          {
-            sizes: "512x512",
-            src: "/api/atmosphere/stations/generative-fm-420hz-gamma-waves-for-big-brain/artwork?size=512&v=2026-08-17-1",
-            type: "image/png",
-          },
-        ],
-      },
-    })
-    expect(await artworkSvgHash(player.getByTestId("station-vinyl"))).toBe(nextArtworkHash)
+    await expect(player.getByTestId("music-pending-station")).toContainText("420hz Gamma Waves for Big Brain")
+    await expect.poll(() => heldRequests).toBeGreaterThan(0)
+    await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first()).toHaveText("Drone")
+    await expect(player.getByTestId("station-vinyl")).toHaveAttribute("data-artwork-station-id", "mlab-proof-drone")
+    expect((await readProbe(page)).mediaSession.metadata?.title).toBe("Drone")
+    await expect(player).toHaveAttribute("data-playback-state", "playing")
     await invokeMediaAction(page, "previoustrack")
-    await expect.poll(async () => ({
-      title: await player.getByTestId("music-player-toolbar-identity").locator("p").first().textContent(),
-      vinylStationId: await player.getByTestId("station-vinyl").getAttribute("data-artwork-station-id"),
-      metadata: (await readProbe(page)).mediaSession.metadata,
-    })).toMatchObject({
-      title: "Drone",
-      vinylStationId: "mlab-proof-drone",
-      metadata: {
-        title: "Drone",
-        artwork: [
-          {
-            sizes: "512x512",
-            src: "/api/atmosphere/stations/mlab-proof-drone/artwork?size=512&v=2026-08-17-1",
-            type: "image/png",
-          },
-        ],
-      },
-    })
+    await expect(player.getByTestId("music-pending-station")).toHaveCount(0)
     expect(await artworkSvgHash(player.getByTestId("station-vinyl"))).toBe(proofArtworkHash)
     releaseSampleIndex()
     await expect(player).toHaveAttribute("data-playback-state", "playing", { timeout: 30_000 })
@@ -2906,6 +2871,54 @@ test("Previous and Next retain the session preference and route changes keep one
   } finally {
     releaseSampleIndex()
     await page.unroute(sampleIndexPattern, sampleIndexHandler)
+  }
+})
+
+syntheticMediaTest("successful Next and Previous publish committed artwork and retain a held carrier session", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium", "Actual decoder-backed handoff fixture runs in desktop Chromium.")
+  test.setTimeout(180_000)
+  await installSyntheticGenerativeMedia(page, {
+    baseURL: testInfo.project.use.baseURL,
+    pieceIds: ["420hz-gamma-waves-for-big-brain"],
+  })
+  await installMediaOwnershipFakes(page, { holdCarrierPlay: true, resumeAfterInterruption: true })
+  try {
+    const player = await startProofStation(page)
+    await expect.poll(async () => (await readProbe(page)).audioContext.generatorGeneration).toBeGreaterThan(0)
+    await page.waitForTimeout(250)
+    await expect(player).toHaveAttribute("data-playback-state", "loading")
+    const vinyl = player.getByTestId("station-vinyl")
+    const droneArtwork = await artworkSvgHash(vinyl)
+    const gammaId = "generative-fm-420hz-gamma-waves-for-big-brain"
+    const gammaArtwork = await canonicalArtworkHash(page, gammaId)
+    await invokeMediaAction(page, "nexttrack")
+    await expect(player.getByTestId("music-pending-station")).toContainText("420hz Gamma Waves for Big Brain")
+    await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first()).toHaveText("Drone")
+    expect((await readProbe(page)).mediaSession.metadata?.title).toBe("Drone")
+    await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first())
+      .toHaveText("420hz Gamma Waves for Big Brain", { timeout: 120_000 })
+    await expect(vinyl).toHaveAttribute("data-artwork-station-id", gammaId)
+    expect(await artworkSvgHash(vinyl)).toBe(gammaArtwork)
+    expect((await readProbe(page)).mediaSession.metadata).toMatchObject({
+      title: "420hz Gamma Waves for Big Brain",
+      artwork: [{ sizes: "512x512", src: `/api/atmosphere/stations/${gammaId}/artwork?size=512&v=2026-08-17-1`, type: "image/png" }],
+    })
+    await releaseHeldCarrierPlay(page)
+    const notice = page.getByRole("region", { name: "Interruption preference" })
+    await expect(notice).toBeVisible()
+    await notice.getByRole("button", { name: "Close" }).click()
+    await invokeMediaAction(page, "previoustrack")
+    await expect(player.getByTestId("music-player-toolbar-identity").locator("p").first()).toHaveText("Drone", { timeout: 30_000 })
+    await expect(vinyl).toHaveAttribute("data-artwork-station-id", "mlab-proof-drone")
+    expect(await artworkSvgHash(vinyl)).toBe(droneArtwork)
+    expect((await readProbe(page)).mediaSession.metadata).toMatchObject({
+      title: "Drone",
+      artwork: [{ sizes: "512x512", src: "/api/atmosphere/stations/mlab-proof-drone/artwork?size=512&v=2026-08-17-1", type: "image/png" }],
+    })
+    expect((await readProbe(page)).audio.playCalls).toBe(1)
+    await invokeMediaAction(page, "stop")
+  } finally {
+    await releaseHeldCarrierPlay(page)
   }
 })
 
