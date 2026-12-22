@@ -1,5 +1,7 @@
 "use client"
 
+import type { StationPrewarmRequestOptions } from "@/components/atmosphere/station-carousel-card"
+import { linkGenerativeFmPrewarmSignals } from "@/lib/atmosphere/generative-fm-payload-prewarm"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useMusic } from "@/components/providers/music-provider"
 import {
@@ -53,12 +55,16 @@ export function StationLabSurface(props: StationLabSurfaceProps) {
 
   const prewarmStation = useCallback((
     stationId: string,
-    options: { includeSamplePayloads?: boolean } = {},
+    options: StationPrewarmRequestOptions = {},
   ) => {
     prewarmAbortRef.current?.abort()
     const controller = new AbortController()
     prewarmAbortRef.current = controller
-    void music.prewarmStation(stationId, { ...options, signal: controller.signal })
+    const linked = linkGenerativeFmPrewarmSignals(controller.signal, options.signal)
+    void music.prewarmStation(stationId, {
+      includeSamplePayloads: options.includeSamplePayloads,
+      signal: linked.signal,
+    }).then(linked.close, linked.close)
   }, [music])
 
   useEffect(() => () => {

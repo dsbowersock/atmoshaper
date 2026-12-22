@@ -4,6 +4,7 @@ import test from "node:test"
 import { runInNewContext } from "node:vm"
 import ts from "typescript"
 import * as sampleIndexHelpers from "../lib/atmosphere/generative-fm-sample-index.js"
+import * as payloadPrewarmer from "../lib/atmosphere/generative-fm-payload-prewarm.js"
 import * as providerHelpers from "../lib/atmosphere/generative-fm-provider.js"
 
 const legacy = "https://media.massagelab.app"
@@ -131,12 +132,13 @@ test("mapped metadata reaches bounded playback provider requests in the same fal
   const context = {}
   const buffers = await provider.request(context, urls)
   assert.deepEqual(batches, [
-    [branded + "/samples/C%234.opus?version=one#segment", branded + "/samples/E4.opus"],
+    [branded + "/samples/C%234.opus?version=one#segment"],
+    [branded + "/samples/E4.opus"],
     [branded + "/samples/pad-G3.opus"],
   ])
   assert.deepEqual(buffers.map((buffer) => buffer.url), urls)
   await provider.request(context, urls)
-  assert.equal(batches.length, 2)
+  assert.equal(batches.length, 3)
 })
 
 /**
@@ -144,13 +146,13 @@ test("mapped metadata reaches bounded playback provider requests in the same fal
  * network dependencies replaced. No Tone graph, application, server or provider
  * starts. Origin changes share the same runtime instance to exercise both caches.
  */
-function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats = true, fetchStatus = 200 } = {}) {
+function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats = true, fetchStatus = 200, sampleIndexOverride = sampleIndex } = {}) {
   const requests = []
   const env = { NEXT_PUBLIC_GENERATIVE_FM_MEDIA_ORIGIN: origin }
   const fakeFetch = async (url, init) => {
     requests.push({ url, init })
     return { ok: fetchStatus === 200, status: fetchStatus,
-      json: async () => structuredClone(sampleIndex), arrayBuffer: async () => new ArrayBuffer(0) }
+      json: async () => structuredClone(sampleIndexOverride), arrayBuffer: async () => new ArrayBuffer(0) }
   }
   const exports = {}
   const require = (name) => {
@@ -159,6 +161,7 @@ function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats =
       fetchGenerativeFmSampleIndex: (args) => fetchGenerativeFmSampleIndex({ ...args, fetchImpl: fakeFetch }),
     }
     if (name === "./generative-fm-provider") return providerHelpers
+    if (name === "./generative-fm-payload-prewarm.js") return payloadPrewarmer
     if (name === "./generative-fm-piece-loader") return { loadGenerativeFmPieceModule: async () => () => {} }
     if (name === "./generative-fm-transport-owner.js") return { generativeFmTransportOwner: {} }
     if (name === "tone") return {}
@@ -221,4 +224,156 @@ test("actual WAV fallback remains metadata-only and invalid configuration has ze
   const invalid = loadRuntime({ origin: "https://unexpected.example" })
   await assert.rejects(invalid.runtime.prewarmGenerativeFmPiece({ station: invalid.station }), /media origin/)
   assert.equal(invalid.requests.length, 0)
+})
+
+test("payload policy leaves capped and data-saving connections metadata-only", async () => {
+  const { canWarmGenerativeFmPayloads } = await import("../lib/atmosphere/generative-fm-payload-prewarm.js")
+  assert.equal(canWarmGenerativeFmPayloads({ effectiveType: "4g", downlink: 10 }), true)
+  for (const connection of [
+    { saveData: true }, { effectiveType: "3g" }, { effectiveType: "2g" },
+    { effectiveType: "slow-2g" }, { effectiveType: "4g", downlink: 1 },
+    { effectiveType: "4g", downlink: 5 },
+  ]) assert.equal(canWarmGenerativeFmPayloads(connection), false)
+})
+
+test("hover payload work globally coalesces, retires lost interest, and aborts for Play", async () => {
+  const {
+    createGenerativeFmPayloadPrewarmer,
+    cancelGenerativeFmPrewarm,
+    openGenerativeFmPrewarm,
+  } = await import("../lib/atmosphere/generative-fm-payload-prewarm.js")
+  const started = []
+  const aborted = []
+  const releases = new Map()
+  const warmer = createGenerativeFmPayloadPrewarmer({
+    canWarm: () => true,
+    fetchImpl: (url, { signal }) => {
+      started.push(url)
+      return new Promise((resolve, reject) => {
+        releases.set(url, () => resolve({ ok: true, arrayBuffer: async () => new ArrayBuffer(1) }))
+        signal.addEventListener("abort", () => {
+          aborted.push(url)
+          reject(signal.reason)
+        }, { once: true })
+      })
+    },
+  })
+  const old = new AbortController()
+  const prior = warmer.warm(["shared", "old-active", "obsolete"], old.signal)
+  const opportunity = openGenerativeFmPrewarm()
+  const current = warmer.warm(["shared", "wanted"], opportunity.signal)
+  assert.deepEqual(started, ["shared", "old-active"])
+  old.abort()
+  await assert.rejects(prior, { name: "AbortError" })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(started, ["shared", "old-active", "wanted"])
+  assert.deepEqual(aborted, ["old-active"])
+  releases.get("shared")()
+  await new Promise((resolve) => setImmediate(resolve))
+  cancelGenerativeFmPrewarm()
+  await assert.rejects(current, { name: "AbortError" })
+  assert.ok(aborted.includes("wanted"))
+  assert.ok(!started.includes("obsolete"))
+  opportunity.close()
+})
+
+test("hover prewarm stops downloading a payload above its opportunistic byte limit and retries failures", async () => {
+  const { createGenerativeFmPayloadPrewarmer } = payloadPrewarmer
+  let calls = 0
+  let cancellations = 0
+  const warmup = createGenerativeFmPayloadPrewarmer({
+    canWarm: () => true,
+    fetchImpl: async () => {
+      calls += 1
+      if (calls === 1) {
+        return {
+          ok: true,
+          headers: { get: () => String(3 * 1024 * 1024) },
+          body: { cancel: async () => { cancellations += 1 } },
+          arrayBuffer: async () => { throw new Error("must not buffer oversized media") },
+        }
+      }
+      return { ok: true, arrayBuffer: async () => new ArrayBuffer(1) }
+    },
+  })
+  assert.deepEqual(await warmup.warm(["sample"]), { sampleUrlCount: 1, failedUrlCount: 1 })
+  assert.equal(cancellations, 1)
+  assert.deepEqual(await warmup.warm(["sample"]), { sampleUrlCount: 1, failedUrlCount: 0 })
+  assert.equal(calls, 2)
+})
+
+test("center dwell admits a sustained reliable selection and retires quick passes, Play, slow and data-saving intent", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const { canWarmCenteredGenerativeFmPayloads, scheduleCenteredGenerativeFmPrewarm, cancelGenerativeFmPrewarm } = payloadPrewarmer
+  const fast = { effectiveType: "4g", downlink: 10, saveData: false }
+  const starts = []
+  const schedule = (name, connection, controller = new AbortController()) => {
+    scheduleCenteredGenerativeFmPrewarm({
+      signal: controller.signal,
+      canWarm: () => canWarmCenteredGenerativeFmPayloads(connection),
+      prepare: () => starts.push(name),
+    })
+    return controller
+  }
+
+  const quick = schedule("quick pass", fast)
+  t.mock.timers.tick(649)
+  assert.deepEqual(starts, [])
+  quick.abort()
+  t.mock.timers.tick(1)
+  assert.deepEqual(starts, [])
+
+  schedule("sustained selection", fast)
+  t.mock.timers.tick(649)
+  assert.deepEqual(starts, [])
+  t.mock.timers.tick(1)
+  assert.deepEqual(starts, ["sustained selection"])
+
+  schedule("superseded by Play", fast)
+  cancelGenerativeFmPrewarm()
+  schedule("slow connection", { effectiveType: "4g", downlink: 5 })
+  schedule("data saver", { ...fast, saveData: true })
+  schedule("unreported bandwidth", {})
+  t.mock.timers.tick(650)
+  assert.deepEqual(starts, ["sustained selection"])
+})
+
+test("a pointer that reaches Play immediately cannot dispatch optional payload work", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const controller = new AbortController()
+  let admitted = false
+  const waiting = payloadPrewarmer.waitForGenerativeFmPayloadDwell(controller.signal)
+    .then(() => { admitted = true })
+  t.mock.timers.tick(249)
+  controller.abort()
+  await assert.rejects(waiting, { name: "AbortError" })
+  t.mock.timers.tick(1)
+  assert.equal(admitted, false)
+})
+
+test("a likely station warms only its first twelve unique compressed payload URLs", async () => {
+  const rendered = Array.from({ length: 15 }, (_, index) => legacy + "/samples/note-" + index + ".opus")
+  const { runtime, station, requests } = loadRuntime({ sampleIndexOverride: { ...sampleIndex, rendered } })
+  await runtime.prewarmGenerativeFmPiece({ station, includeSamplePayloads: true })
+  assert.deepEqual(requests.map(({ url }) => url), [legacy + "/index.opus.json", ...rendered.slice(0, 12)])
+})
+
+test("leaving the pointer interest cancels its dwell without canceling a sustained independent center", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const station = new AbortController()
+  const hover = new AbortController()
+  const linked = payloadPrewarmer.linkGenerativeFmPrewarmSignals(station.signal, hover.signal)
+  const admitted = []
+  payloadPrewarmer.scheduleCenteredGenerativeFmPrewarm({
+    signal: station.signal, canWarm: () => true, prepare: () => admitted.push("center"),
+  })
+  const pointerDwell = payloadPrewarmer.waitForGenerativeFmPayloadDwell(linked.signal)
+    .then(() => admitted.push("hover"))
+  t.mock.timers.tick(200)
+  hover.abort()
+  await assert.rejects(pointerDwell, { name: "AbortError" })
+  assert.equal(station.signal.aborted, false)
+  linked.close()
+  t.mock.timers.tick(450)
+  assert.deepEqual(admitted, ["center"])
 })

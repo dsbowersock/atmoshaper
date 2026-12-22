@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { createAtmosphereRuntimeController } from "../lib/atmosphere/runtime-controller.js"
 import {
   createBoundedGenerativeFmWebProvider,
   createGenerativeFmProviderRequestStats,
@@ -135,7 +136,7 @@ describe("Generative.fm provider wrapper", () => {
 
     const buffers = await provider.request({}, ["a.opus", "b.opus", "c.opus", "b.opus"])
 
-    assert.deepEqual(requests, [["a.opus", "b.opus"], ["c.opus"]])
+    assert.deepEqual(requests, [["a.opus"], ["b.opus"], ["c.opus"]])
     assert.deepEqual(buffers, [
       fakeBuffers.get("a.opus"),
       fakeBuffers.get("b.opus"),
@@ -226,4 +227,315 @@ describe("Generative.fm provider wrapper", () => {
       /Provider returned an invalid buffer at index 0 for invalid\.opus/,
     )
   })
+})
+
+describe("Generative.fm coordinated sample delivery", () => {
+  it("coalesces overlapping hosted source work across providers, with one bounded batch in flight", async () => {
+    const context = {}
+    const source = "https://media.example/"
+    const batches = []
+    let releaseFirst
+    const upstream = {
+      request: async (_, urls) => {
+        batches.push(urls)
+        if (batches.length === 1) await new Promise((resolve) => { releaseFirst = resolve })
+        return urls.map((url) => ({ url, length: 1024, numberOfChannels: 1 }))
+      },
+    }
+    const first = createBoundedGenerativeFmWebProvider({ provider: upstream, maxBatchSize: 2 })
+    const second = createBoundedGenerativeFmWebProvider({ provider: upstream, maxBatchSize: 2 })
+    const a = first.request(context, [source + "a", source + "b"])
+    await new Promise((resolve) => setImmediate(resolve))
+    const b = second.request(context, [source + "b", source + "c"])
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.deepEqual(batches, [[source + "a"], [source + "b"]])
+    releaseFirst()
+    const [firstBuffers, secondBuffers] = await Promise.all([a, b])
+    assert.deepEqual(batches, [[source + "a"], [source + "b"], [source + "c"]])
+    assert.strictEqual(secondBuffers[0], firstBuffers[1])
+  })
+})
+
+it("retires unneeded queued work after cancellation while a shared live consumer succeeds", async () => {
+  const context = {}
+  const batches = []
+  let releaseFirst
+  const canceled = new AbortController()
+  const upstream = {
+    request: async (_, urls) => {
+      batches.push(urls)
+      if (batches.length === 1) await new Promise((resolve) => { releaseFirst = resolve })
+      return urls.map((url) => ({ url, length: 8, numberOfChannels: 1 }))
+    },
+  }
+  const first = createBoundedGenerativeFmWebProvider({ provider: upstream, maxBatchSize: 1, signal: canceled.signal })
+  const second = createBoundedGenerativeFmWebProvider({ provider: upstream })
+  const prefix = "https://media.example/"
+  const stale = first.request(context, [prefix + "shared", prefix + "obsolete"])
+  await new Promise((resolve) => setImmediate(resolve))
+  const current = second.request(context, [prefix + "shared", prefix + "wanted"])
+  canceled.abort()
+  await assert.rejects(stale, { name: "AbortError" })
+  releaseFirst()
+  assert.deepEqual((await current).map(({ url }) => url), [prefix + "shared", prefix + "wanted"])
+  assert.deepEqual(batches, [[prefix + "shared"], [prefix + "wanted"]])
+})
+
+it("retains active source buffers until release and evicts unused buffers within the decoded byte budget", async () => {
+  const context = {}
+  const prefix = "https://media.example/"
+  const fetched = []
+  const upstream = {
+    request: async (_, urls) => {
+      fetched.push(...urls)
+      return urls.map((url) => ({ url, length: 10, numberOfChannels: 1 }))
+    },
+  }
+  const options = { provider: upstream, cacheByteBudget: 64, retainUntilRelease: true }
+  const first = createBoundedGenerativeFmWebProvider(options)
+  const second = createBoundedGenerativeFmWebProvider(options)
+  const [a] = await first.request(context, [prefix + "a"])
+  await second.request(context, [prefix + "b"])
+  assert.equal(first.getCacheStats().leasedBytes, 80)
+  assert.strictEqual((await first.request(context, [prefix + "a"]))[0], a)
+  first.release()
+  assert.equal(second.getCacheStats().retainedBytes, 40)
+  const third = createBoundedGenerativeFmWebProvider(options)
+  const [newA] = await third.request(context, [prefix + "a"])
+  assert.notStrictEqual(a, newA)
+  assert.deepEqual(fetched, [prefix + "a", prefix + "b", prefix + "a"])
+  second.release()
+  third.release()
+  assert.ok(third.getCacheStats().retainedBytes <= 64)
+})
+
+it("keeps generated sample identities private and retries a shared failed URL", async () => {
+  const context = {}
+  let failed = false
+  const fetched = []
+  const provider = async (_, urls) => {
+    fetched.push(...urls)
+    if (!failed && urls.includes("https://media.example/fail")) {
+      failed = true
+      throw new Error("decode failed")
+    }
+    return urls.map((url) => ({ url }))
+  }
+  const first = createBoundedGenerativeFmWebProvider({ provider: { request: provider } })
+  const second = createBoundedGenerativeFmWebProvider({ provider: { request: provider } })
+  await assert.rejects(first.request(context, ["https://media.example/fail"]), /decode failed/)
+  assert.equal((await second.request(context, ["https://media.example/fail"]))[0].url, "https://media.example/fail")
+  const [one] = await first.request(context, ["effect/C4"])
+  const [two] = await second.request(context, ["effect/C4"])
+  assert.notStrictEqual(one, two)
+  assert.equal(fetched.filter((url) => url === "effect/C4").length, 2)
+})
+
+it("keeps mutable hosted source collections owned by each graph", async () => {
+  const context = {}
+  const url = "https://media.example/reversed.opus"
+  const immutable = "https://media.example/ordinary.opus"
+  const upstream = {
+    request: async (_, urls) => urls.map((value) => ({ url: value, frames: [1, 2] })),
+  }
+  const options = { provider: upstream, privateSourceUrls: new Set([url]), retainUntilRelease: true }
+  const first = createBoundedGenerativeFmWebProvider(options)
+  const second = createBoundedGenerativeFmWebProvider(options)
+  const [mutableA, sharedA] = await first.request(context, [url, immutable])
+  mutableA.frames.reverse()
+  const [mutableB, sharedB] = await second.request(context, [url, immutable])
+  assert.deepEqual(mutableB.frames, [1, 2])
+  assert.strictEqual(sharedA, sharedB)
+  first.release()
+  second.release()
+  assert.equal(second.getCacheStats().cacheEntries, 1)
+})
+
+it("provider release retires all its pending requests even without a caller cancellation signal", async () => {
+  const context = {}
+  let resolve
+  const requests = []
+  const provider = createBoundedGenerativeFmWebProvider({
+    maxBatchSize: 1,
+    retainUntilRelease: true,
+    provider: {
+      request: async (_, urls) => {
+        requests.push(urls)
+        await new Promise((done) => { resolve = done })
+        return urls.map((url) => ({ url }))
+      },
+    },
+  })
+  const pending = provider.request(context, ["one", "two"])
+  await new Promise((done) => setImmediate(done))
+  provider.release()
+  await assert.rejects(pending, { name: "AbortError" })
+  resolve()
+  await new Promise((done) => setImmediate(done))
+  assert.deepEqual(requests, [["one"]])
+})
+
+it("waits for every admitted decoder after one URL fails before admitting the next request", async () => {
+  const context = {}
+  const prefix = "https://media.example/"
+  const started = []
+  let release
+  const upstream = {
+    request: async (_, urls) => {
+      started.push(...urls)
+      if (urls.includes(prefix + "held")) {
+        const hold = new Promise((resolve) => { release = resolve })
+        if (urls.includes(prefix + "fail")) {
+          void hold
+          throw new Error("decode failed")
+        }
+        await hold
+      }
+      if (urls.includes(prefix + "fail")) throw new Error("decode failed")
+      return urls.map((url) => ({ url }))
+    },
+  }
+  const first = createBoundedGenerativeFmWebProvider({ provider: upstream, maxBatchSize: 2 })
+  const second = createBoundedGenerativeFmWebProvider({ provider: upstream })
+  const failing = first.request(context, [prefix + "fail", prefix + "held"])
+  const caughtFailure = assert.rejects(failing, /decode failed/)
+  await new Promise((resolve) => setImmediate(resolve))
+  const later = second.request(context, [prefix + "held", prefix + "next"])
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(started, [prefix + "fail", prefix + "held"])
+  release()
+  await caughtFailure
+  assert.deepEqual((await later).map(({ url }) => url), [prefix + "held", prefix + "next"])
+  assert.deepEqual(started, [prefix + "fail", prefix + "held", prefix + "next"])
+})
+
+it("retires later chunks immediately when the caller's first sample fails without canceling another caller", async () => {
+  const context = {}
+  const source = "https://media.example/"
+  const started = []
+  const upstream = {
+    request: async (_, urls) => {
+      started.push(...urls)
+      if (urls.includes(source + "fail")) throw new Error("missing sample")
+      return urls.map((url) => ({ url }))
+    },
+  }
+  const first = createBoundedGenerativeFmWebProvider({ provider: upstream, maxBatchSize: 1 })
+  const second = createBoundedGenerativeFmWebProvider({ provider: upstream })
+  const failing = first.request(context, ["fail", "shared", "obsolete", "obsolete2"].map((key) => source + key))
+  const current = second.request(context, [source + "shared", source + "wanted"])
+  await assert.rejects(failing, /missing sample/)
+  assert.deepEqual((await current).map(({ url }) => url), [source + "shared", source + "wanted"])
+  assert.deepEqual(started, [source + "fail", source + "shared", source + "wanted"])
+})
+
+it("retires queued work of an obsolete mixer preparation using its owner predicate", async () => {
+  const context = {}
+  let current = true
+  let finish
+  const started = []
+  const upstream = {
+    request: async (_, urls) => {
+      started.push(...urls)
+      if (urls.includes("first")) await new Promise((resolve) => { finish = resolve })
+      return urls.map((url) => ({ url }))
+    },
+  }
+  const preview = createBoundedGenerativeFmWebProvider({ provider: upstream, maxBatchSize: 1, isCurrent: () => current })
+  const playback = createBoundedGenerativeFmWebProvider({ provider: upstream })
+  const retiring = preview.request(context, ["first", "obsolete", "obsolete2"])
+  const caughtCancellation = assert.rejects(retiring, { name: "AbortError" })
+  await new Promise((resolve) => setImmediate(resolve))
+  current = false
+  const play = playback.request(context, ["intended"])
+  finish()
+  await caughtCancellation
+  await play
+  assert.deepEqual(started, ["first", "intended"])
+})
+
+it("does not dispatch any later exclusively owned URL after the first chunk fails", async () => {
+  const started = []
+  const context = {}
+  const provider = createBoundedGenerativeFmWebProvider({
+    maxBatchSize: 1,
+    provider: {
+      request: async (_, urls) => {
+        started.push(...urls)
+        throw new Error("invalid media")
+      },
+    },
+  })
+  await assert.rejects(provider.request(context, ["fail", "unused1", "unused2", "unused3", "unused4"]), /invalid media/)
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(started, ["fail"])
+})
+
+it("preserves the controller's stale result when a newer Play lands during decoder completion microtasks", async () => {
+  const station = (id) => ({ id, runtime: { adapterId: "station" } })
+  let staleCount = 0
+  for (let interveningMicrotasks = 0; interveningMicrotasks <= 12; interveningMicrotasks += 1) {
+    let complete
+    let began
+    const entered = new Promise((resolve) => { began = resolve })
+    const controller = createAtmosphereRuntimeController({
+      adapters: {
+        station: async ({ station: requested, isCurrent, signal }) => {
+          if (requested.id === "new") return
+          const provider = createBoundedGenerativeFmWebProvider({
+            provider: {
+              request: async () => {
+                began()
+                return new Promise((resolve) => { complete = resolve })
+              },
+            },
+            isCurrent,
+            signal,
+          })
+          await provider.request({}, ["https://media.example/old"])
+        },
+      },
+    })
+
+    const old = controller.start(station("old"))
+    const result = old.then(
+      (value) => ({ value }),
+      (error) => ({ error }),
+    )
+    await entered
+    complete([{ length: 16, numberOfChannels: 1 }])
+    for (let i = 0; i < interveningMicrotasks; i += 1) await Promise.resolve()
+    await controller.start(station("new"))
+    const outcome = await result
+    assert.ifError(outcome.error)
+    if (outcome.value.status === "stale") staleCount += 1
+    assert.equal(controller.getActiveStationId(), "new")
+  }
+  assert.ok(staleCount > 0, "the timing matrix must exercise stale preparation")
+})
+
+it("releases a resolved private source while another source from that graph is still pending", async () => {
+  const context = {}
+  let finish
+  const provider = createBoundedGenerativeFmWebProvider({
+    retainUntilRelease: true,
+    provider: {
+      request: async (_, urls) => {
+        if (urls.includes("effect/held")) await new Promise((resolve) => { finish = resolve })
+        return urls.map((url) => ({ url, length: 16, numberOfChannels: 1 }))
+      },
+    },
+  })
+  const loading = provider.request(context, ["effect/ready", "effect/held"])
+  const retired = assert.rejects(loading, { name: "AbortError" })
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.equal(provider.getCacheStats().cacheEntries, 1)
+  provider.release()
+  try {
+    await retired
+    assert.equal(provider.getCacheStats().cacheEntries, 0, "an unused private source cannot become idle context retention")
+  } finally {
+    finish()
+    await new Promise((resolve) => setImmediate(resolve))
+  }
 })

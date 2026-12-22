@@ -1905,6 +1905,93 @@ async function closeInterruptionNotice(page: Page) {
 test.describe("synthetic native-delivery acceptance", () => {
   test.describe.configure({ retries: 0 })
 
+  for (const connection of [
+    { label: "sustained reliable center", value: { effectiveType: "4g", downlink: 10, saveData: false }, prewarm: true },
+    { label: "5 Mbps center", value: { effectiveType: "4g", downlink: 5, saveData: false }, prewarm: false },
+    { label: "data-saving center", value: { effectiveType: "4g", downlink: 10, saveData: true }, prewarm: false },
+  ]) {
+    syntheticMediaTest(`centered station payload policy preserves explicit Play for ${connection.label}`, async ({ page }, testInfo) => {
+      test.skip(testInfo.project.name !== "desktop-chromium", "Deterministic connection policy coverage runs in Chromium.")
+      await page.addInitScript((value) => {
+        Object.defineProperty(navigator, "connection", { configurable: true, value })
+      }, connection.value)
+      const media = await installSyntheticGenerativeMedia(page, {
+        baseURL: testInfo.project.use.baseURL,
+        pieceIds: ["observable-streams"],
+      })
+      await installMediaOwnershipFakes(page)
+      const play = await openStation(page, {
+        category: "Treatment room starters",
+        id: "observable-streams-probe",
+        title: "Observable Streams",
+      })
+      await expect.poll(() => media.counters.targetIndex["observable-streams"]).toBeGreaterThan(0)
+      if (connection.prewarm) {
+        await expect.poll(() => media.counters.targetPayload["observable-streams"]).toBeGreaterThan(0)
+      } else {
+        await page.waitForTimeout(1_200)
+        expect(media.counters.targetPayload["observable-streams"]).toBe(0)
+      }
+      const before = await readProbe(page)
+      expect(before.audioContext.nativeDecodeCompleted).toBe(0)
+      expect(before.startup.timings).toHaveLength(0)
+
+      await play.click()
+      await expect(page.getByTestId("music-player-toolbar")).toHaveAttribute("data-playback-state", "playing", { timeout: 60_000 })
+      await expect.poll(() => media.counters.targetPayload["observable-streams"]).toBeGreaterThan(0)
+      await expect.poll(async () => (await readProbe(page)).startup.timings.length).toBeGreaterThan(0)
+      assertSyntheticMediaIsolation(page)
+    })
+  }
+
+  syntheticMediaTest("quick hover and touch retire optional payloads, sustained mouse hover warms them independently of center dwell", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Deterministic hover policy coverage runs in Chromium.")
+    await page.addInitScript(() => {
+      // Direct hover can warm when bandwidth information is absent. Center
+      // dwell requires a reliable reported downlink, isolating the pointer path.
+      Object.defineProperty(navigator, "connection", {
+        configurable: true, value: { effectiveType: "4g", saveData: false },
+      })
+    })
+    const media = await installSyntheticGenerativeMedia(page, {
+      baseURL: testInfo.project.use.baseURL,
+      pieceIds: ["observable-streams"],
+    })
+    await installMediaOwnershipFakes(page)
+    const play = await openStation(page, {
+      category: "Treatment room starters",
+      id: "observable-streams-probe",
+      title: "Observable Streams",
+    })
+    const card = page.locator("#station-observable-streams-probe")
+    await page.mouse.move(5, 5)
+    await card.evaluate((element) => {
+      element.dispatchEvent(new PointerEvent("pointerover", { pointerType: "mouse", bubbles: true }))
+      element.dispatchEvent(new PointerEvent("pointerout", {
+        pointerType: "mouse", bubbles: true, relatedTarget: document.body,
+      }))
+    })
+    await page.waitForTimeout(350)
+    expect(media.counters.targetPayload["observable-streams"]).toBe(0)
+    await card.evaluate((element) => {
+      element.dispatchEvent(new PointerEvent("pointerover", { pointerType: "touch", bubbles: true }))
+    })
+    await page.waitForTimeout(350)
+    expect(media.counters.targetPayload["observable-streams"]).toBe(0)
+    await card.evaluate((element) => element.dispatchEvent(new PointerEvent("pointerout", {
+      pointerType: "touch", bubbles: true, relatedTarget: document.body,
+    })))
+
+    await card.hover()
+    await expect.poll(() => media.counters.targetPayload["observable-streams"]).toBeGreaterThan(0)
+    const before = await readProbe(page)
+    expect(before.audioContext.nativeDecodeCompleted).toBe(0)
+    expect(before.startup.timings).toHaveLength(0)
+    await play.click()
+    await expect(page.getByTestId("music-player-toolbar")).toHaveAttribute("data-playback-state", "playing", { timeout: 60_000 })
+    assertSyntheticMediaIsolation(page)
+  })
+
   syntheticMediaTest("same-page held payload release reaches genuine native Music startup", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium", "Native causal acceptance runs in desktop Chromium.")
     test.setTimeout(90_000)

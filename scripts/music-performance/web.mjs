@@ -246,7 +246,17 @@ async function observeHold(session, afterAt, holdSeconds) {
 async function captureRun(session, station, condition, name, play) {
   const { page, requests, samples } = session
   session.assertDocument()
-  const before = await page.evaluate(() => ({ documentId: window.__atmoPerformance.documentId, at: performance.now(), windowCount: window.__atmoPerformance.windows.length, controlCount: window.__atmoPerformance.controls.length }))
+  const before = await page.evaluate(() => ({
+    documentId: window.__atmoPerformance.documentId,
+    at: performance.now(), windowCount: window.__atmoPerformance.windows.length,
+    controlCount: window.__atmoPerformance.controls.length,
+    reportedConnection: navigator.connection ? {
+      effectiveType: navigator.connection.effectiveType ?? null,
+      downlinkMbps: navigator.connection.downlink ?? null,
+      saveData: navigator.connection.saveData ?? null,
+    } : null,
+    reportedDeviceMemoryGiB: navigator.deviceMemory ?? null,
+  }))
   session.assertDocument(before.documentId)
   const requestStart = condition === 'warm' ? requests.length : 0
   await session.sampleResources()
@@ -269,7 +279,7 @@ async function captureRun(session, station, condition, name, play) {
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
-    if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches)
+    if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if (stationHold?.complete && values.concurrent) {
       workload = await startConcurrentWorkload(page, station)
       workloadHold = await observeHold(session, workload.visualizer.at, seconds)
@@ -314,10 +324,12 @@ async function captureRun(session, station, condition, name, play) {
   const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
   const rows = requests.slice(requestStart)
   const media = rows.filter(row => row.media)
-  const preparation = probe.timing.findLast(timing => timing.stationId === station.id && timing.observedAt >= playAt) ?? null
+  const preparationEvents = probe.timing.filter(timing => timing.observedAt >= before.at)
+  const preparation = preparationEvents.find(timing => timing.stationId === station.id && timing.observedAt >= playAt) ?? null
   const report = {
     stationId: station.id, condition, outcome, error, playAt, stoppedAt, workload, switchObservations,
     claimedRunnerRevision: revision, ...session.provenance, userAgent: await page.evaluate(() => navigator.userAgent),
+    reportedConnection: before.reportedConnection, reportedDeviceMemoryGiB: before.reportedDeviceMemoryGiB,
     signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
     rawFirstThresholdMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
     firstSignalMs: playAt !== null && firstSignalAt !== null && !prePlaySignal ? firstSignalAt - playAt : null,
@@ -325,7 +337,9 @@ async function captureRun(session, station, condition, name, play) {
     readinessMs: playAt !== null && readinessObservedAt !== null ? readinessObservedAt - playAt : null,
     controls: probe.controls.slice(before.controlCount),
     scheduledReadinessMs: playAt !== null && preparation ? preparation.observedAt - playAt : null,
-    readinessObservedAt, preparation, threshold,
+    readinessObservedAt, preparation, preparationEvents, threshold,
+    sampleDelivery: probe.sampleDelivery.filter(event => event.observedAt >= before.at),
+    sampleCache: probe.sampleCache.filter(event => event.observedAt >= before.at),
     firstSignalClockSource: signal?.clockSource ?? null,
     leftCensored,
     captureContexts: probe.contexts, captureWindowCount: windows.length,

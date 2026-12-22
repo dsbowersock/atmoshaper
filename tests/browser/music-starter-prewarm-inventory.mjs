@@ -3,7 +3,7 @@ export const STARTER_PREWARM_INVENTORY = Object.freeze([
   {
     "stationId": "observable-streams-probe",
     "pieceId": "observable-streams",
-    "payloadEligible": true,
+    "payloadEligible": false,
     "indexUrls": [
       "https://media.massagelab.app/atmosphere/observable-streams-vsco-adaptation/sample-index.json",
       "https://media.massagelab.app/atmosphere/observable-streams-vsco-adaptation/sample-index.opus.json",
@@ -18,7 +18,7 @@ export const STARTER_PREWARM_INVENTORY = Object.freeze([
   {
     "stationId": "generative-fm-aisatsana",
     "pieceId": "aisatsana",
-    "payloadEligible": true,
+    "payloadEligible": false,
     "indexUrls": [
       "https://media.massagelab.app/atmosphere/generative-fm/aisatsana/sample-index.json",
       "https://media.massagelab.app/atmosphere/generative-fm/aisatsana/sample-index.opus.json",
@@ -48,7 +48,7 @@ export const STARTER_PREWARM_INVENTORY = Object.freeze([
   {
     "stationId": "generative-fm-day-dream",
     "pieceId": "day-dream",
-    "payloadEligible": true,
+    "payloadEligible": false,
     "indexUrls": [
       "https://media.massagelab.app/atmosphere/generative-fm/day-dream/sample-index.json",
       "https://media.massagelab.app/atmosphere/generative-fm/day-dream/sample-index.opus.json",

@@ -418,6 +418,65 @@ optional optimized download updates can now start their engineering work
 alongside #286 web preparation, retaining all later dependency and acceptance
 gates.
 
+The #287 pushed checkpoint `5c4bd3a5` completed hosted Codex and
+[CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/300#pullrequestreview-6458015462)
+(`66480e9e..5c4bd3a5`, 13 selected paths including all ten nonprose).
+[Trusted review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/51036011715)
+and [both Android jobs](https://github.com/dsbowersock/atmoshaper/actions/runs/51034377951)
+passed. [Web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/51034377826)
+was still running at the 10:43 UTC check. Two supported related findings
+are assigned to #289 (retire obsolete shared preparation safely without
+prematurely releasing physical-operation permits) and #290 (restore timely
+failure for independent explicit-download metadata work while preserving
+the playback admission guarantee).
+
+The #286 web delivery engineering branch `91881d3b` was independently
+verified and locally integrated at `453ea8b3`. The source review chain
+covers `66480e9e..54b85f88`, `54b85f88..e2f3732c`,
+`e2f3732c..1d50da97`, `1d50da97..ab0ebe4a`,
+`ab0ebe4a..a427a819` and `a427a819..595ca88c`. The measured
+source and all 20 reviewed paths match the integrated source. The exact
+clean candidate build `bISnTYxbqaLCynNMngR7e` passed production build,
+typecheck, 95 media, 27 measurement and 14 controller tests, ten desktop
+Chromium fixtures and one mobile Chromium fixture. Hosted Codex,
+CodeRabbit and current integration CI on the newly integrated web
+source remain pending.
+
+The [before-and-after report](qa/2026-12-22-music-performance-286-web-sample-delivery.md)
+records 12/12 quiet matched digital thresholds (seven strict), first
+candidate 36/36 reference (28 strict) and 17/17 constrained (ten strict),
+and final candidate 24/24 reference (23 strict) and 12/12 constrained
+(seven strict). The final independent readback rehashed every campaign
+attempt receipt, checked each raw snapshot prefix length against the
+actual file and sampled full PCM-file hashes. The manifest hashes are
+`23d54189f8cbf23743e87d4e441dbd31000f164ccaf443a7aae5c6f7128cecec`
+and `b5762bf05508baa71b6501f1a813f0762464bafcd83455cf1077c0ee0ef0ff21`
+for the initial and final campaigns, respectively. All 16 low-level
+Observable Streams requested-hold peaks were recomputed from their
+original PCM coordinates, confirming musical audibility remains
+unresolved. All eight owner-pending WAV and original source-slice hashes
+matched the listening index
+`0f637555192bab661cd034b18ecdbd4098cbddfbccea05287c1e457b09b0e894`.
+
+The first variant materially reduced incidental transfers but regressed
+aisatsana cold latency. Centered dwell restored its sampled target
+(1.858–1.905 s versus initial 2.712–2.745 s and original median 1.764 s).
+The final 1 Mbps normal Moment threshold fell from 133.126 to 51.567 s;
+expensive instrument rendering remains ranked optimization work.
+The configured 5 Mbps browser estimates ranged from 4.5 to 5.1 Mbps
+on the asset-backed stations, with actual warmup differences. The final
+eight-transition actual UI session captured 16,629,760 snapshot bytes,
+with 2,048 paired missing/overlapping frame coordinates. The combined
+leased source peak was 342,172,720 bytes. Every release checkpoint
+returned below the 268,435,456-byte idle cap, final retained bytes were
+259,990,576, and final leases were zero. The session does not establish
+individual-transition music attribution or strict continuity. Exclusive
+capture activities for #286 ended at 10:41:35 UTC. The engineering
+frontier now admits #288 web handoffs alongside #289 and #290.
+Owner listening, fidelity and physical output, target distributions,
+per-transition acceptance and sustained 30/90-minute concurrent
+workloads remain open.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
