@@ -321,13 +321,14 @@ source-object identities and exact current payload hashes. Actual score
 playback, listening and separate publishing approval remain required.
 
 The exact #291 remote head `df322e31` completed CodeRabbit review 6462458227
-(`98af6951..df322e31`, 27 selected files). Android CI 51086872268 passed
+(`98af6951..df322e31`, 27 selected files), hosted Codex receipt 7956113393
+and trusted coverage 51091700978. Android CI 51086872268 passed
 both jobs after the Home emulator disappeared during the first attempt and
 the unchanged job was retried. Browser build and offline browser passed;
 code quality failed five focused native runtime fixture tests importing the
 new sample-index dependency. That test fixture now imports the actual helper,
-and the focused suite passes. Hosted Codex receipt and remaining browser
-CI are pending. Two supported architectural findings are independently
+and the focused suite passes. All four original browser QA lanes passed.
+Two supported architectural findings are independently
 corrected in merge `669d6492` from `3d91e6a9` and `2453bc84`. An explicit
 saved-only handoff now distinguishes source mode and preserves the incumbent
 while the same logical station's candidate prepares. Deferred selection,
@@ -336,6 +337,13 @@ the verified pack's matching decode-failure marker to reject a damaged
 incumbent before an optional update. Four native website contract files,
 the download regression file and targeted lint passed. Installed mode-switch
 confirmation and the new source range's hosted reviews/CI remain open.
+The actual Pulse-code Modulation preparation completed 28 roles and three
+pinned checksum controls but exposed a raw sharp-note URL fragment during
+local pack verification. The reviewed correction `b8fc5405` encodes the
+role path segment while retaining authored note keys and exact source media.
+The failed-stage evidence is retained and the corrected fixture requires
+actual pack readback. Focused route and metadata tests passed; the new
+Android URI regression awaits hosted verification.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)

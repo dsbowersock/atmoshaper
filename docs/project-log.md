@@ -825,8 +825,16 @@ the incumbent and a successful sequential same-station commit. Android
 CI 51086872268 passed both jobs after a bounded unchanged Home retry
 because the original test emulator disappeared. CI 51086872311 code quality
 failed the five native fixture import assertions before this correction;
-browser build and offline browser passed. Hosted reviews, current browser
-lanes and additional installed playback evidence remain pending.
+browser build, offline browser and all four browser QA lanes passed.
+Hosted Codex receipt 7956113393 and trusted coverage 51091700978 passed
+at exact `df322e31`; the new correction range requires its own hosted review.
+Pulse-code Modulation's actual generic stage completed its 28 roles and
+three pinned helper controls, then exposed a raw sharp-note URL fragment
+during local pack verification. Reviewed correction `b8fc5405` encodes the
+role URL segment while preserving literal authored note keys, including in
+the cross-format route regression. The complete failed render evidence is
+retained and corrected fixture readback and Android URI regression remain
+open.
 
 ## 2026-12-21 — Continued music station baseline
 
