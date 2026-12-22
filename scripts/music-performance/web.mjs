@@ -246,7 +246,17 @@ async function observeHold(session, afterAt, holdSeconds) {
 async function captureRun(session, station, condition, name, play) {
   const { page, requests, samples } = session
   session.assertDocument()
-  const before = await page.evaluate(() => ({ documentId: window.__atmoPerformance.documentId, at: performance.now(), windowCount: window.__atmoPerformance.windows.length, controlCount: window.__atmoPerformance.controls.length }))
+  const before = await page.evaluate(() => ({
+    documentId: window.__atmoPerformance.documentId,
+    at: performance.now(), windowCount: window.__atmoPerformance.windows.length,
+    controlCount: window.__atmoPerformance.controls.length,
+    reportedConnection: navigator.connection ? {
+      effectiveType: navigator.connection.effectiveType ?? null,
+      downlinkMbps: navigator.connection.downlink ?? null,
+      saveData: navigator.connection.saveData ?? null,
+    } : null,
+    reportedDeviceMemoryGiB: navigator.deviceMemory ?? null,
+  }))
   session.assertDocument(before.documentId)
   const requestStart = condition === 'warm' ? requests.length : 0
   await session.sampleResources()
@@ -319,6 +329,7 @@ async function captureRun(session, station, condition, name, play) {
   const report = {
     stationId: station.id, condition, outcome, error, playAt, stoppedAt, workload, switchObservations,
     claimedRunnerRevision: revision, ...session.provenance, userAgent: await page.evaluate(() => navigator.userAgent),
+    reportedConnection: before.reportedConnection, reportedDeviceMemoryGiB: before.reportedDeviceMemoryGiB,
     signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
     rawFirstThresholdMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
     firstSignalMs: playAt !== null && firstSignalAt !== null && !prePlaySignal ? firstSignalAt - playAt : null,
