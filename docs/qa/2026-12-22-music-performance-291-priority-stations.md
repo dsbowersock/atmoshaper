@@ -213,6 +213,11 @@ owner specifically confirmed hearing no sound in the 20-second quiet clip,
 which contained very faint measured signal. Evidence is in
 `test-results/music-performance-275/291/listening/owner-2026-12-22-animalia-hold.json`
 (SHA-256 `dfb24476997a17e45660423887992faebf349da3dd727f31befc9bbf6eb426d7`).
+Four prepared Above the Rain half-hour excerpts (opening, middle, late and
+largest frame-coordinate candidate) also had no audible issues reported.
+Evidence is in
+`test-results/music-performance-275/291/listening/owner-2026-12-22-above-hold.json`
+(SHA-256 `a88a437c48410146e3b71c60cc3db10a6845ab61ed58d5f61d8a5d1331fbc243`).
 The quiet passage and the adaptation's original musical fidelity still
 require disposition alongside the full score evidence. These judgments
 are limited to the exact reviewed excerpts through the stated laptop

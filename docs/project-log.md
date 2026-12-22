@@ -938,6 +938,18 @@ listening, installed paths and extended workload acceptance are open. The
 corrected source is independently locally reviewed and remains in its rank
 branch pending full cohort verification and hosted review.
 
+The owner reported no audible issues in the four separately indexed prepared
+Above the Rain half-hour excerpts, including the largest frame-coordinate
+candidate. Its exact receipt SHA-256 is recorded in the #291 report.
+The corrective remote head `af768262` passed full aggregate CI 51118641107,
+Android 51118640906, hosted Codex receipt 7960277046 and CodeRabbit review
+6465743973 of exact `91a147f7..af768262`. The actual packaged Chromium test
+confirmed known PCM worklet registration and source-only station playback.
+Trusted review coverage 51132101994 verified the correction range, including
+removal of the excluded binary from the net change. Two minor architecture
+observations concerning pending-row reconciliation after focus interruption
+and revision-bound saved-row Stop are assigned for focused correction.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

@@ -394,16 +394,22 @@ at the UI click before command delivery, prevents authorization for that
 revision and rejects stale requests. A ready candidate visibly enters Switching
 when the service authorizes its transition. Stop remains available during
 that phase in Music and the saved-only dialog. Independent review and four
-native contract files passed. Android instrumentation, actual packaged-browser
-execution, installed playback and hosted correction review/CI remain open.
+native contract files passed. At `af768262`, full CI 51118641107 and Android
+51118640906 passed, including the actual packaged worklet/source-only station
+browser test and the non-Home installed instrumentation suite. Hosted Codex
+receipt 7960277046 and CodeRabbit review 6465743973 covered the exact correction
+range `91a147f7..af768262` (11 selected paths); trusted coverage 51132101994
+passed. Two further native observations about focus interruption during a
+commit acknowledgment and stale saved-row Stop are receiving bounded source
+corrections. Actual final installed playback remains open.
 
 The owner's December 22 listening compares the three controlled Animalia
 alternatives at original gain, finding the aligned candidate clearly audible
 and musically natural with no clicks or distortion. The other two were
 inaudible at maximum laptop speaker volume. Above the Rain ordinary and
 prepared preflight recordings sounded natural and musically similar without
-reported artifacts. The four repaired Pinwheels and four repaired Animalia
-half-hour excerpts had no reported defects; the owner specifically confirmed
+reported artifacts. Four repaired half-hour excerpts each from Pinwheels,
+Animalia and Above the Rain had no reported defects; the owner specifically confirmed
 that the 20-second Animalia quiet excerpt was inaudible on the Dell speakers.
 The [#291 report](qa/2026-12-22-music-performance-291-priority-stations.md)
 records exact clip/receipt hashes. Remaining flagged groups, Animalia quiet
