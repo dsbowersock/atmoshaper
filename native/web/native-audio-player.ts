@@ -213,10 +213,13 @@ const player = {
     if (token === playingToken && mix.has(id)) runtime?.volume(id, volume)
   },
 
+  /** Late debugger attachment can still read the service's aggregate phases. */
+  preparationProbe() {
+    return latestPreparation ? { ...latestPreparation, resources: runtime?.preparationStats() } : null
+  },
+
   /** On-demand waveform evidence through the preview WebView debugger. This
    * taps the same gain feeding the device output and schedules no sound. */
-  preparationProbe() { return latestPreparation ?? null },
-
   outputProbe() {
     const context = Tone.getContext()
     const result = {

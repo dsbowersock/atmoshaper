@@ -167,9 +167,11 @@ async function startSilentServiceLayer(adb) {
   await adb.tap('Play White noise')
   const bounds = await waitFor('white noise volume slider', async () =>
     (await adb.hierarchy()).find(node => node['content-desc'] === 'White noise volume')?.bounds, 20_000)
-  const [, x, y1, , y2] = bounds.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/) ?? []
-  if (!x) throw new Error('White noise volume slider bounds are unavailable')
-  await adb.shell('input', 'tap', String(Number(x) + 2), String((Number(y1) + Number(y2)) >> 1))
+  const [, x1, y1, x2, y2] = bounds.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/) ?? []
+  if (!x1) throw new Error('White noise volume slider bounds are unavailable')
+  const y = String((Number(y1) + Number(y2)) >> 1)
+  await adb.shell('input', 'swipe', String((Number(x1) + Number(x2)) >> 1), y, String(Number(x1) + 2), y, '300')
+  await delay(500)
   await verifySilentServiceLayer(adb)
   await adb.tap('Atmosphere sounds and noise')
 }
@@ -178,22 +180,50 @@ async function startSilentServiceLayer(adb) {
  * silent mix before each timed Play is required to attribute PCM to Music. */
 async function verifySilentServiceLayer(adb) {
   const session = {}
+  let lastProbe, consecutive = 0
   try {
     const { page } = await playerPage(adb, session)
     return await waitFor('running, silent service before station Play', async () => {
-      const probe = await page.evaluate(() => ({ ...window.atmoNativeAudio?.outputProbe(), documentStart: performance.timeOrigin }))
-      return probe.state === 'running' && probe.stationId === null && probe.peak === 0 ? probe : null
-    }, 12_000)
+      lastProbe = await page.evaluate(() => ({ ...window.atmoNativeAudio?.outputProbe(), documentStart: performance.timeOrigin }))
+      if (lastProbe.state === 'running' && lastProbe.stationId === null && lastProbe.peak === 0) consecutive++
+      else consecutive = 0
+      // An analyser may initially return an empty buffer. Verify sustained
+      // digital silence before recording any candidate Music onset.
+      return consecutive >= 3 ? lastProbe : null
+    }, 12_000, 250)
+  } catch (error) {
+    throw new Error(`${error.message}; last output probe ${JSON.stringify(lastProbe ?? null)}`, { cause: error })
   } finally { await disconnect(adb, session) }
 }
 
-async function openSelection(adb, station, downloaded, sameContext) {
+async function inspectSavedSelection(adb, station) {
+  await chooseDownload(adb, station)
+  const status = await waitFor('settled saved selection after restart', async () => (await adb.hierarchy()).find(node =>
+    ['Ready offline', 'Not downloaded', 'Saved download is damaged. Download it again to repair it.', 'Could not read or save the download. Check device storage and try again.'].includes(node.text))?.text)
+  let metadata, metadataError
+  try { metadata = await savedPackMetadata(adb, station.id) }
+  catch (error) { metadataError = error.message }
+  return { status, metadata, metadataError }
+}
+
+async function openSelection(adb, station, downloaded, sameContext, evidence) {
   await home(adb)
-  if (sameContext) await startSilentServiceLayer(adb)
-  if (downloaded) {
-    await chooseDownload(adb, station)
-    await adb.visible('Ready offline')
-  } else await chooseStation(adb, station)
+  if (downloaded && sameContext) {
+    // Prove the ordinary post-restart saved path before starting the service
+    // layer, then distinguish unavailable storage after that layer is alive.
+    evidence.beforeMixer = await inspectSavedSelection(adb, station)
+    if (evidence.beforeMixer.status !== 'Ready offline' || !evidence.beforeMixer.metadata?.bytes) throw new Error('Saved pack unavailable after restart before starting the mixer')
+    await adb.tap('Close')
+    await startSilentServiceLayer(adb)
+    evidence.afterMixer = await inspectSavedSelection(adb, station)
+    if (evidence.afterMixer.status !== 'Ready offline' || !evidence.afterMixer.metadata?.bytes) throw new Error('Saved pack unavailable while the mixer is running')
+  } else {
+    if (sameContext) await startSilentServiceLayer(adb)
+    if (downloaded) {
+      await chooseDownload(adb, station)
+      await adb.visible('Ready offline')
+    } else await chooseStation(adb, station)
+  }
 }
 
 async function playerPage(adb, session, url = playerUrl) {
@@ -496,10 +526,11 @@ async function run(options) {
     for (let index = 0; index < options.attempts; index += 1) {
       const name = `attempt-${index + 1}`
       let prime, recording, stage = 'setup'
+      const selectionEvidence = {}
       try {
         await adb.shell('am', 'force-stop', pkg)
         if (options.condition === 'fresh-cold' && await adb.shell('pm', 'clear', pkg) !== 'Success') throw new Error('Unable to clear the disposable fixture data')
-        await openSelection(adb, station, downloaded, options['same-context'])
+        await openSelection(adb, station, downloaded, options['same-context'], selectionEvidence)
         if (warm) {
           stage = 'prime'
           prime = await measure(adb, station, options, `${name}-prime`, { duration: 1, downloaded, priming: true })
@@ -514,6 +545,7 @@ async function run(options) {
         pcmComplete: recording.signalCaptureCompleted ?? false, failure: recording.failure,
         readinessMs: recording.readiness?.upperBoundMillis ?? null, firstOutputSignal: recording.firstOutputSignal ?? null,
         initialAttachmentCovered: recording.signalInitialAttachmentCovered ?? null, resourceSummary: recording.resourceSummary ?? null,
+        ...(options['same-context'] ? { selectionEvidence } : {}),
         serviceSessionReused: warm && recording.observationCompleted ? Boolean(recording.readiness && prime?.readiness && recording.readiness.documentStart === prime.readiness.documentStart) : null })
     }
     if (options['same-context'] && summary.attempts.some(attempt => attempt.serviceSessionReused !== true)) {

@@ -6,6 +6,7 @@ import type { AtmoShaperProductionSource } from "@/lib/atmoshaper/production-cat
 import { createGeneratedAtmoShaperAdapter } from "@/lib/atmoshaper/generated-audio-runtime"
 import { mediaUrl, readVerifiedOfflinePack, type PreparationObserver } from "@/lib/offline-media"
 import { createStationTransportScope } from "@/lib/offline-station-transport"
+import { createNativePreparationQueue, createNativeDecodedSampleCache } from "@/lib/native-station-preparation"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
 type Handle = { stop(): Promise<void>; volume(value: number): void }
@@ -16,6 +17,8 @@ type StationSamples = {
   has(url: string): boolean
   read(url: string): Promise<ArrayBuffer>
   savedSample?(url: string): SavedSample | undefined
+  size?(url: string): number
+  cacheIdentity?(url: string): string | undefined
 }
 // Match the website's conservative -60..-12 dB station output policy.
 const stationGain = (value: number) => value <= 0 ? 0 : 10 ** ((-60 + Math.max(0, Math.min(1, value)) * 48) / 20)
@@ -41,7 +44,18 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
   else master.toDestination()
   let activeStation: string | null = null
   let disposed = false
+  // The live runtime bounds activity even when an earlier native request is
+  // retiring and its WebView fetch or decode cannot be interrupted yet.
+  const sourcePreparation = createNativePreparationQueue(1)
+  const samplePreparation = createNativePreparationQueue()
+  const reusableSources = createNativeDecodedSampleCache()
+  const preparing = new Map<string, AbortController>()
+  function cancelPreparation(id: string) {
+    preparing.get(id)?.abort()
+    preparing.delete(id)
+  }
   async function stop(id: string) {
+    cancelPreparation(id)
     generations.set(id, (generations.get(id) ?? 0) + 1)
     const handle = layers.get(id); layers.delete(id)
     if (activeStation === id) activeStation = null
@@ -56,6 +70,9 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       // Consume ownership synchronously before teardown/decode awaits. An older
       // start must never invalidate a newer request after its own await returns.
       const previous = layers.get(item.id); layers.delete(item.id)
+      cancelPreparation(item.id)
+      const preparation = new AbortController()
+      if (item.kind === "station") preparing.set(item.id, preparation)
       const generation = (generations.get(item.id) ?? 0) + 1
       generations.set(item.id, generation)
       const oldStation = item.kind === "station" && activeStation && activeStation !== item.id ? activeStation : null
@@ -77,7 +94,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         const finishModule = observe?.("module")
         const [pieceModule, source] = await Promise.all([
           loadGenerativeFmPieceModule(item.station!.runtime.pieceId).finally(() => finishModule?.()),
-          options.prepareStationSamples?.(item.id),
+          options.prepareStationSamples && sourcePreparation.run(() => options.prepareStationSamples!(item.id), 0, preparation.signal),
         ])
         const piece = pieceModule as (input: object) => Promise<[() => void, () => (() => void)]>
         if (!isCurrent()) return false
@@ -87,36 +104,61 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         const decoded = new Map<string, Promise<AudioBuffer>>()
         const raw = Tone.getContext().rawContext as AudioContext
         const files = new Map<string, ArrayBuffer>(pack?.files.map((file: PackFile) => [file.url, file.data]))
+        const cacheOwner = (source?.savedSample ? "saved:" : "connected:") + item.id
+        function checkCurrent() {
+          preparation.signal.throwIfAborted()
+          if (!isCurrent()) throw new Error("Playback was stopped.")
+        }
+        function cachedSource(url: string) {
+          const key = source?.cacheIdentity?.(url)
+          if (!key) return undefined
+          const buffer = reusableSources.get(raw, key, cacheOwner)
+          if (buffer) observe?.("source-cache-hit")?.(buffer.length * buffer.numberOfChannels * 4)
+          return buffer
+        }
+        function requestSample(url: string) {
+          checkCurrent()
+          const existing = decoded.get(url)
+          if (existing) {
+            observe?.("graph-sample-hit")()
+            return existing
+          }
+          // Verified saved sources have a trustworthy key before reading a
+          // sample. A connected source receives one only after its fresh hash.
+          const cached = source?.savedSample ? cachedSource(url) : undefined
+          const request = cached ? Promise.resolve(cached) : samplePreparation.run(async () => {
+            checkCurrent()
+            const data = await (source?.read(url) ?? Promise.resolve(files.get(url)))
+            checkCurrent()
+            if (!data) throw new Error("A required sample is missing. Download the station again.")
+            const retained = cachedSource(url)
+            if (retained) return retained
+            const finishDecode = observe?.("decode")
+            let buffer: AudioBuffer | undefined
+            try {
+              buffer = await raw.decodeAudioData(data.slice(0))
+              checkCurrent()
+              const key = source?.cacheIdentity?.(url)
+              if (key) reusableSources.put(raw, key, cacheOwner, buffer)
+              return buffer
+            } catch (error) {
+              const sample = source?.savedSample?.(url)
+              if (isCurrent() && !preparation.signal.aborted && sample && isDecodeFailure(error)) {
+                await options.reportSavedDecodeFailure?.(item.id, sample)
+              }
+              throw error
+            } finally {
+              finishDecode?.(buffer ? buffer.length * buffer.numberOfChannels * 4 : 0)
+            }
+          }, source?.size?.(url) ?? files.get(url)?.byteLength ?? 0, preparation.signal)
+          decoded.set(url, request)
+          void request.catch(() => { if (decoded.get(url) === request) decoded.delete(url) })
+          return request
+        }
         const provider = {
           async has(urls: string[]) { return urls.every(url => decoded.has(url) || (source?.has(url) ?? files.has(url))) },
           async request(_context: unknown, urls: string[]) {
-            const result = []
-            for (const url of urls) {
-              if (!isCurrent()) throw new Error("Playback was stopped.")
-              if (!decoded.has(url)) {
-                const bytes = source?.read(url) ?? Promise.resolve(files.get(url))
-                decoded.set(url, bytes.then(async data => {
-                  if (!isCurrent()) throw new Error("Playback was stopped.")
-                  if (!data) throw new Error("A required sample is missing. Download the station again.")
-                  const finishDecode = observe?.("decode")
-                  let buffer: AudioBuffer | undefined
-                  try {
-                    buffer = await raw.decodeAudioData(data.slice(0))
-                    return buffer
-                  } catch (error) {
-                    const sample = source?.savedSample?.(url)
-                    if (isCurrent() && sample && isDecodeFailure(error)) {
-                      await options.reportSavedDecodeFailure?.(item.id, sample)
-                    }
-                    throw error
-                  } finally {
-                    finishDecode?.(buffer ? buffer.length * buffer.numberOfChannels * 4 : 0)
-                  }
-                }))
-              } else observe?.("graph-sample-hit")()
-              result.push(await decoded.get(url)!)
-            }
-            return result
+            return Promise.all(urls.map(requestSample))
           },
           async save(entries: Array<[string, AudioBuffer | Record<string, AudioBuffer>]>) {
             for (const [url, buffer] of entries) {
@@ -130,6 +172,8 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         let deactivate: (() => void) | undefined
         let unschedule: (() => void) | undefined
         const release = () => {
+          preparation.abort()
+          if (preparing.get(item.id) === preparation) preparing.delete(item.id)
           transport.stop()
           try { unschedule?.() } finally { try { deactivate?.() } finally { output.dispose(); decoded.clear() } }
         }
@@ -201,6 +245,14 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
     },
     stop,
     volume(id: string, value: number) { layers.get(id)?.volume(value) },
-    async dispose() { disposed = true; await Promise.all([...new Set([...layers.keys(), ...generations.keys()])].map(stop)); master.dispose() },
+    preparationStats() {
+      return { samples: samplePreparation.snapshot(), cache: reusableSources.snapshot() }
+    },
+    async dispose() {
+      disposed = true
+      await Promise.all([...new Set([...layers.keys(), ...generations.keys()])].map(stop))
+      reusableSources.clear()
+      master.dispose()
+    },
   }
 }
