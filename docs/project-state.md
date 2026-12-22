@@ -167,8 +167,8 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Fifty-two complete initial reference/native
-station matrix blocks are recorded so far. Six station matrix blocks
+full post-readiness observation. Fifty-three complete initial reference/native
+station matrix blocks are recorded so far. Five station matrix blocks
 remain in cohorts #281 and #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
@@ -180,7 +180,12 @@ including an exclusive raw capture with 4,000,640 ready-to-Stop stereo frames
 context. The source starts a repeating nonempty piano phrase. All four default
 native journeys also failed to produce a threshold candidate, with closures
 around the 60-second startup watchdog and no directly attributed memory kill.
-The root cause and quality remediation remain open.
+The root cause and quality remediation remain open. Pulse-code Modulation
+recorded one cold no-signal attempt with an invalid `NaN` buffer note;
+its bounded raw repeat captured music in all ten attempts. All four default
+native journeys experienced contemporaneous guest memory pressure, renderer
+death and no threshold candidate. Both bounded 4 GiB cold comparators observed
+music, with incomplete capture and peak renderer PSS over 3 million KiB.
 The owner reviewed selected excerpts from all 57 threshold-positive station
 holds through Dell laptop speakers. Fifty-six have no reported audible
 artifact concerns. The owner subsequently noted numerous cymbal-like crashes

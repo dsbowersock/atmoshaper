@@ -127,6 +127,34 @@ archives verified and original fixture configuration restored. Cohort checkpoint
 `53fd0dad` holds the full engineering evidence. Fifty-two matrix blocks recorded,
 six remain. Pulse-code Modulation follows under the exclusive measurement lock.
 
+Pulse-code Modulation exclusive reference produced 19 cold and 20 warm
+thresholds, 18/19 strict. Cold observed p50/p95 41.403/42.991 s, warm
+38.017/38.238 s. One cold attempt reached readiness at 41.834 s and observed
+no signal over 132.812 s, with exact browser error `Error: No available buffers
+for note: NaN`. Source analysis found a possible empty filtered pitch-class set
+and empty random note selection; the precise randomized path remains unproven.
+Cold 85 and warm 84 offline renders allocated approximately 514.5 MB and took
+31.058/31.076 s median despite 43 source memory-hit URLs and zero warm decodes.
+Held 25/5/1 Mbps candidates 42.990/62.264/158.960 s and normal 5/1 selection
+62.506/157.647 s. The bounded raw five-pair repeat recorded all ten strict
+thresholds, cold p50/p95 41.423/41.606 s, warm 38.210/38.245 s; the original
+failure remained in the baseline denominator and exact diagnostic receipt.
+
+All default native Pulse journeys failed before threshold, with both replay
+primers failing, partial near-zero PCM, and a verified saved pack 7,161,893
+bytes. Contemporaneous low-memory events and guest process deaths occurred on
+all four paths; selected renderer process death at 49.869/40.197/40.599/38.442 s
+before the 60-second service deadline, peak renderer PSS 2.123–2.257 million
+KiB against guest 2.532 million KiB. No directly attributed LMKD kill line was
+recorded. A separately guarded 4 GiB guest observed connected and saved cold
+candidate output 50.810–50.882 / 45.544–45.605 s, readiness 44.788/41.978 s,
+peak renderer PSS 3.213/3.211 million KiB, post-onset 8.668/8.645 s and strict
+PCM incomplete. One saved path low-memory event survived. Original fixture
+stopped/restored 03:48:50 and all comparator archives verified. No further
+larger-guest replay needed for the scoped comparison. Cohort checkpoint
+`a29a68c5`; 53 complete initial station blocks, five remain. Soundtrack is the
+last #281 matrix; #284 retains four matrices.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
