@@ -11,6 +11,7 @@ import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
+import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
 
 const profile = {
@@ -36,6 +37,12 @@ const { values } = parseArgs({ options: {
   concurrent: { type: 'boolean' },
   switches: { type: 'string', default: '0' },
   condition: { type: 'string', default: 'all' },
+  'handoff-case': { type: 'string' },
+  'handoff-target': { type: 'string' },
+  'handoff-third': { type: 'string' },
+  'handoff-before': { type: 'boolean' },
+  'handoff-reported-memory': { type: 'string' },
+  'build-proof-directory': { type: 'string' },
 } })
 const stations = stationInventory()
 if (values.station && new Set(values.station).size !== values.station.length) {
@@ -50,6 +57,22 @@ if (values.inventory) process.exit(0)
 const origin = new URL(values.origin)
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname) || origin.protocol !== 'http:') throw Error('Use an isolated loopback Music preview.')
 const selected = values.station ? values.station.map(id => stations.find(station => station.id === id) ?? (() => { throw Error(`Unknown station ${id}`) })()) : stations
+const handoffCase = values['handoff-case']
+const handoffBefore = Boolean(values['handoff-before'])
+const handoffTarget = stations.find(station => station.id === values['handoff-target'])
+const handoffThird = stations.find(station => station.id === values['handoff-third'])
+const reportedMemoryGiB = values['handoff-reported-memory'] === undefined ? undefined : Number(values['handoff-reported-memory'])
+if (handoffCase) {
+  if (!['success', 'failure', 'late-failure', 'cancel', 'cancel-exclusive', 'rapid', 'stop-pending', 'stop-fade', 'controls'].includes(handoffCase) ||
+    selected.length !== 1 || values.condition !== 'cold' || values.attempts !== '1' || values.concurrent || Number(values.switches) || values.unprepared || !values.raw ||
+    (handoffCase !== 'controls' && (!handoffTarget || selected[0].id === handoffTarget.id)) ||
+    (handoffCase === 'rapid' && (!handoffThird || handoffThird.id === handoffTarget.id || handoffThird.id === selected[0].id)) ||
+    (handoffBefore && !['success', 'controls'].includes(handoffCase)) ||
+    (['late-failure', 'cancel-exclusive'].includes(handoffCase) && !(reportedMemoryGiB <= 4)) ||
+    (reportedMemoryGiB !== undefined && (!Number.isFinite(reportedMemoryGiB) || reportedMemoryGiB <= 0))) {
+    throw Error('Handoff scenarios require one cold raw attempt, a distinct target (except controls), and an optional third station for rapid replacement.')
+  }
+}
 const attempts = Number(values.attempts)
 const seconds = Number(values.seconds)
 const firstSignalWait = Number(values['first-signal-wait'])
@@ -64,13 +87,15 @@ if (values.unprepared && values.condition !== 'cold') throw Error('Use --conditi
 if (!Number.isInteger(attempts) || attempts < 1 || !Number.isFinite(seconds) || seconds < 1 || !Number.isFinite(firstSignalWait) || firstSignalWait < 1 || !network || !['all','cold','cold-warm'].includes(values.condition)) throw Error('Invalid benchmark profile.')
 const threshold = 0.0001
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-const localBuildId = await readFile(new URL('../../.next/BUILD_ID', import.meta.url), 'utf8').then(value => value.trim(), () => null)
-const buildProof = await readFile(new URL('../../.next/music-performance-build-proof.json', import.meta.url), 'utf8').then(JSON.parse, () => null)
+const proofDirectory = values['build-proof-directory'] ? resolve(values['build-proof-directory']) : resolve('.next')
+const localBuildId = await readFile(join(proofDirectory, 'BUILD_ID'), 'utf8').then(value => value.trim(), () => null)
+const buildProof = await readFile(join(proofDirectory, 'music-performance-build-proof.json'), 'utf8').then(JSON.parse, () => null)
 if (!localBuildId) throw Error('Build the isolated browser-QA artifact before measuring it.')
 const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim()
 const browser = await chromium.launch({ headless: !values.headed, args: ['--no-sandbox'] })
 const metadata = {
   claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
+  handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
   audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, setupTimeoutMs, startupTimeoutMs, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
   limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.'],
@@ -104,6 +129,8 @@ async function openPage(context, name, station) {
   let authorizePcm
   const authorization = new Promise(resolve => { authorizePcm = resolve })
   await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw, rawToken }) })
+  if (handoffCase) await page.addInitScript({ content: buildStationBranchProbe({ reportedMemoryGiB, injectLateFailureStationId: handoffCase === "late-failure" ? station.id : undefined }) })
+  const handoffGate = handoffCase && handoffTarget ? await createHandoffIndexGate(page, handoffTarget) : null
   let releaseIndex
   const unprepared = { enabled: Boolean(values.unprepared), heldRequests: 0, releasedByPlay: false }
   if (values.unprepared && Object.keys(station.sampleIndexes).length) {
@@ -178,6 +205,7 @@ async function openPage(context, name, station) {
     const response = await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded', timeout: setupTimeoutMs })
     if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
     provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
+    if (handoffCase && !provenance.provenSourceRevision) throw Error("Handoff recording requires a verified clean-source build proof.")
     const documentId = await page.evaluate(() => window.__atmoPerformance?.documentId)
     documentGuard.verify(documentId, beforeNavigation)
     provenance.measuredDocumentId = documentId
@@ -187,7 +215,7 @@ async function openPage(context, name, station) {
     throw error
   }
   await sampleResources()
-  return { page, requests, samples, unprepared, provenance,
+  return { page, requests, samples, unprepared, provenance, handoffGate,
     assertDocument: documentGuard.assert,
     async sampleResources() {
       documentGuard.assert()
@@ -203,6 +231,7 @@ async function openPage(context, name, station) {
     }))
   }, async close() {
     releaseIndex?.()
+    handoffGate?.release()
     await page.close()
     await Promise.allSettled([...pcmWrites.values()])
   } }
@@ -262,6 +291,9 @@ async function captureRun(session, station, condition, name, play) {
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
+  let handoff = null
+  let handoffStartAt = null
+  let handoffEndAt = null
   const stationHoldSeconds = values.concurrent ? 3 : seconds
   const player = page.getByTestId('music-player-toolbar')
   try {
@@ -279,6 +311,11 @@ async function captureRun(session, station, condition, name, play) {
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
+    if (stationHold?.signal && handoffCase) {
+      handoffStartAt = await page.evaluate(() => performance.now())
+      handoff = await exerciseHandoff({ page, incumbent: station, target: handoffTarget,
+        third: handoffThird, gate: session.handoffGate, scenario: handoffCase, before: handoffBefore, selectStation })
+    }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if (stationHold?.complete && values.concurrent) {
       workload = await startConcurrentWorkload(page, station)
@@ -290,14 +327,31 @@ async function captureRun(session, station, condition, name, play) {
   session.assertDocument()
   const stationObservationEndedAt = stationHold?.observedEndAt ?? await page.evaluate(() => performance.now())
   let stoppedAt = null
-  if (await player.getByRole('button', { name: 'Stop', exact: true }).isVisible()) {
+  if (await player.getByRole('button', { name: 'Stop', exact: true }).isVisible()
+    && await player.getByRole('button', { name: 'Stop', exact: true }).isEnabled()) {
     await player.getByRole('button', { name: 'Stop', exact: true }).click()
     stoppedAt = await page.evaluate(() => performance.now())
     await delay(1500)
   }
+  if (handoffCase) {
+    handoffEndAt = await page.evaluate(() => performance.now())
+    // Let the worklet publish the complete window covering the final boundary.
+    await delay(250)
+  }
   await session.sampleResources()
   const probe = await page.evaluate(() => window.__atmoPerformance.snapshot())
   session.assertDocument(probe.documentId)
+  if (handoffCase) {
+    const branchProbe = await page.evaluate(() => window.__atmoHandoffProbe?.snapshot() ?? null)
+    if (!branchProbe) throw Error('Station handoff probe is unavailable.')
+    const branchSummary = summarizeHandoffBranches(branchProbe, handoff, threshold)
+    if (!handoffBefore && reportedMemoryGiB !== undefined && reportedMemoryGiB <= 4) {
+      branchSummary.checks.push({ name: 'constrained reported-memory path never overlaps live schedules', passed: branchSummary.maximumLiveSchedules <= 1 })
+    }
+    if (!handoff || branchSummary.checks.some(check => !check.passed)) error ??= 'Handoff scenario or independent branch evidence incomplete.'
+    handoff = { ...handoff, branchSummary }
+    await writeFile(join(output, `${name}-handoff-branches.json`), JSON.stringify(branchProbe))
+  }
   const input = probe.controls.slice(before.controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))
   const playAt = input?.observedAt ?? null
   const windows = probe.windows.slice(before.windowCount)
@@ -319,15 +373,22 @@ async function captureRun(session, station, condition, name, play) {
   const rawEvidence = await session.rawEvidence(probe.contexts)
   const probeErrors = [...probe.errors]
   if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
+  const actualHandoffInputs = probe.controls.filter(control => handoffStartAt !== null && control.observedAt >= handoffStartAt)
+  const actualStopAt = actualHandoffInputs.find(control => /^Stop$/i.test(control.label))?.observedAt ?? stoppedAt
+  const actualPauseAt = actualHandoffInputs.find(control => /^Pause$/i.test(control.label))?.observedAt
+  const actualResumeAt = actualHandoffInputs.find(control => /^Play$/i.test(control.label))?.observedAt
+  const handoffPcm = handoffCase ? auditHandoffPcm({ windows, context: signalContext, startAt: handoffStartAt, endAt: handoffEndAt,
+    stoppedAt: actualStopAt, pausedAt: actualPauseAt, resumedAt: actualResumeAt, observations: handoff?.observations, probeErrors }) : null
+  if (handoff && handoffPcm) handoff.pcm = handoffPcm
   const capture = evaluateCapture({ playAt, readinessAt: readinessObservedAt, firstSignal: signal, holdSeconds: stationHoldSeconds, observationEndAt: stationObservationEndedAt, windows, probeErrors, prePlaySignal })
   const workloadCapture = workload ? evaluateCapture({ playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt, windows, probeErrors }) : null
-  const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
+  const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : handoffPcm && handoffPcm.outcome !== 'completed' ? 'handoff-capture-incomplete' : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
   const rows = requests.slice(requestStart)
   const media = rows.filter(row => row.media)
   const preparationEvents = probe.timing.filter(timing => timing.observedAt >= before.at)
   const preparation = preparationEvents.find(timing => timing.stationId === station.id && timing.observedAt >= playAt) ?? null
   const report = {
-    stationId: station.id, condition, outcome, error, playAt, stoppedAt, workload, switchObservations,
+    stationId: station.id, condition, outcome, error, playAt, stoppedAt, workload, switchObservations, handoff,
     claimedRunnerRevision: revision, ...session.provenance, userAgent: await page.evaluate(() => navigator.userAgent),
     reportedConnection: before.reportedConnection, reportedDeviceMemoryGiB: before.reportedDeviceMemoryGiB,
     signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
