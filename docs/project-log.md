@@ -770,6 +770,25 @@ The remaining independent station groups are now eligible for local
 engineering work, with final #299 acceptance blocked by all eight
 station-specific cohorts.
 
+The optional capture witness `b8f8825c` passed independent review and the
+eight- and 120-second real Chromium controls. Both marker-on runs confirmed
+complete independent frame-sequence and guarded-write coverage while the
+render coordinates flagged discontinuities. All six original waveform
+captures matched every expected active sample, with zero signal outside
+the scheduled control. The deliberate marker disconnects failed witnessed
+capture verification. The sustained marker-off/on recordings were identical
+at 42,864,640 bytes (5,292,000 active stereo frames), with SHA-256
+`7eebe0d7a20473c6dd2aad2481bea65b1cd65b3dd44380f8dfbdb1c70c2403dd`.
+Sampled CPU was 17.28/16.97 seconds and aggregate peak browser RSS was
+490.45/492.92 MB for the marker-off/on sustained control. All 21 evidence
+hashes verified; the manifest SHA-256 is
+`d0df82216a5ec46b1906e8ccf7021d8c46c7aacb057d99a61c66a8a1b60dfbf3`.
+The measured QA receipt `320d848f` and independently reviewed integration
+merge `97b75831` retain both the prior priority-station staging fixture
+and legacy capture disposition. Focused tests and lint passed on integration.
+No earlier recording was reclassified. Actual witnessed station holds,
+musical fidelity and hosted correction-range verification remain open.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

@@ -294,6 +294,21 @@ The local engineering integration of #291 admits the remaining independent
 rank cohorts #292, #294, #295, #293, #296, #298 and #297 under their native
 dependency edges. The final acceptance ticket #299 depends on all eight
 priority cohorts.
+
+The opt-in digital capture witness is integrated at `97b75831` after
+independent source review and actual Chromium calibration. The calibrated
+source `b8f8825c` retains every original coordinate-based outcome and adds
+an independent sequence/guarded-raw continuity disposition for sustained
+captures. Across the six short and sustained control runs, all known active
+stereo samples matched exactly and the two deliberate marker disconnections
+were rejected. The 120-second marker-off/on full recordings shared SHA-256
+`7eebe0d7a20473c6dd2aad2481bea65b1cd65b3dd44380f8dfbdb1c70c2403dd` despite
+paired coordinate anomalies. The marker-on sustained witness confirmed the
+full 120-second capture. Exact resources, raw lengths, negative controls and
+the verified evidence manifest are in the [harness report](qa/2026-12-20-music-performance-harness.md).
+Station-level witnessed holds and physical audio, fidelity, owner listening
+and legacy strict capture dispositions remain distinct acceptance evidence.
+Hosted review and CI of the new witness source remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)
