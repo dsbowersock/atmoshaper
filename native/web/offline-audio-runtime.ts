@@ -92,7 +92,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
     async play(item: { id: string; kind: string; station?: { runtime: { pieceId: string } } }, onProgress: (value: number) => void = () => {},
       initialVolume = item.kind === "station" ? 0.75 : 0.5, observe?: PreparationObserver) {
       // Called directly by a user gesture before any IndexedDB/decode awaits.
-      if (disposed) return false
+      if (disposed || (options.continuousStations && item.kind === "station" && activeStation === item.id)) return false
       const activated = options.activate ? options.activate() : Tone.start()
       // Consume ownership synchronously before teardown/decode awaits. An older
       // start must never invalidate a newer request after its own await returns.

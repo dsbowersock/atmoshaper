@@ -131,7 +131,7 @@ function clearPending() {
   if (!previous) return
   stationRequest = undefined
   previous.controller.abort()
-  const retirement = runtime?.stop(previous.id)
+  const retirement = previous.id === activeStation?.id ? undefined : runtime?.stop(previous.id)
   stationWork = Promise.allSettled([stationWork, retirement]).then(() => undefined)
 }
 
@@ -163,6 +163,10 @@ const player = {
   play(id: string, token: number, revision: number, savedOnly = false) {
     if (!ensureSession(token)) return
     clearPending()
+    if (activeStation?.id === id) {
+      report(`station-already-active:${token}:${revision}`)
+      return
+    }
     const { preparation, observe } = beginPreparation(id, revision)
     const request: StationRequest = { id, revision, preparation, controller: new AbortController(), ready: false, savedOnly, observe }
     stationRequest = request
@@ -190,7 +194,7 @@ const player = {
         if (stationRequest !== request) return
         stationRequest = undefined
         request.controller.abort()
-        await runtime?.stop(id).catch(() => undefined)
+        if (activeStation?.id !== id) await runtime?.stop(id).catch(() => undefined)
         const status = request.savedDecodeFailed || error instanceof OfflinePackVerificationError ? "station-unreadable" : "station-failed"
         report(`${status}:${token}:${revision}`)
       }

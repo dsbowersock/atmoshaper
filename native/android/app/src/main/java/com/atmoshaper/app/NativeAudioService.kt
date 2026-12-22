@@ -43,14 +43,14 @@ internal data class NativeStationPending(val id: String, val savedOnly: Boolean,
 
 internal data class NativeStationSelection(val id: String, val savedOnly: Boolean)
 
-/** A Play for the displayed incumbent can race with a queued acknowledgment
- * that its successor has already begun. Preserve that exact newest intent
- * until the document confirms which station actually owns playback. */
+/** A Play for either the incumbent or the authorized replacement can race
+ * with its queued acknowledgment. Preserve that newest intent until the
+ * document confirms which station actually owns playback. */
 internal class NativeStationReselection {
     private var deferred: NativeStationSelection? = null
 
-    fun defer(selection: NativeStationSelection, activeId: String?, awaitingCommit: Boolean): Boolean {
-        deferred = selection.takeIf { awaitingCommit && it.id == activeId }
+    fun defer(selection: NativeStationSelection, activeId: String?, authorizedId: String?): Boolean {
+        deferred = selection.takeIf { authorizedId != null && (it.id == activeId || it.id == authorizedId) }
         return deferred != null
     }
 
@@ -253,13 +253,24 @@ class NativeAudioService : Service() {
     private fun play(stationId: String?, savedOnly: Boolean) {
         if (status == NativeAudioStatus.Interrupted) return
         val id = stationId ?: NativeAudio.station.value.id
-        val selectionDeferred = reselection.defer(NativeStationSelection(id, savedOnly), activeStation?.station?.id, authorizedCommit != null)
-        if (activeStation?.station?.id == id) {
-            cancelPending()
-            if (!selectionDeferred && status == NativeAudioStatus.Paused) resume() else settleStatus()
+        if (stationRequest?.station?.id == id) {
+            // This exact preparation is already the newest selection.
+            reselection.clear()
             return
         }
-        if (stationRequest?.station?.id == id) return
+        val selectionDeferred = reselection.defer(
+            NativeStationSelection(id, savedOnly), activeStation?.station?.id, authorizedCommit?.station?.id,
+        )
+        if (selectionDeferred) {
+            cancelPending()
+            settleStatus()
+            return
+        }
+        if (activeStation?.station?.id == id) {
+            cancelPending()
+            if (status == NativeAudioStatus.Paused) resume() else settleStatus()
+            return
+        }
         val choice = runCatching { NativeStationCatalog.read(this).find { it.id == id && it.playable } }.getOrNull()
         if (choice == null) {
             if (!foreground) {
@@ -438,6 +449,15 @@ class NativeAudioService : Service() {
                     // ends and the candidate begins its own gain ramp.
                     stationPrepared = true
                     authorizePreparedStation()
+                }
+                "station-already-active" -> {
+                    // The document independently protects its audible graph
+                    // from duplicate station activation.
+                    if (activeStation?.station?.id == candidate.station.id ||
+                        authorizedCommit?.station?.id == candidate.station.id) {
+                        cancelPending()
+                        settleStatus()
+                    } else failStation(request)
                 }
                 "station-failed", "station-unreadable" -> {
                     if (parts[0] == "station-unreadable") NativeAudio.reportSavedPlayFailure(candidate.station.id)

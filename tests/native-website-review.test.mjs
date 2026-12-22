@@ -340,6 +340,9 @@ test('service handoff retains the incumbent through preparation and failure, wit
   await runtime.commitStation('current')
   const level = gains.get('current').value
   assert.ok(level > 0)
+  assert.equal(await runtime.play(station('current')), false, 'duplicate native active request cannot displace its graph')
+  assert.equal(gains.get('current').value, level)
+  assert.deepEqual(released, [])
   const pending = runtime.play(station('held'))
   await entered.promise
   assert.equal(gains.get('current').value, level)
@@ -449,6 +452,10 @@ test('the service document authorizes only matching prepared revisions and seria
  player.cancelStation(1, 2)
  player.commitStation(1, 3, true)
  await settle()
+ assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
+ player.play('C', 1, 4)
+ await settle()
+ assert.ok(messages.includes('station-already-active:1:4'))
  assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
  player.stopStation(1)
  await settle()
