@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import catalogJson from "@/data/atmoshaper/production-audio-catalog.json"
-import { createOfflineMediaStore, downloadOfflinePack, offlineAudioCatalog, OfflinePackVerificationError } from "@/lib/offline-media"
+import { createOfflineMediaStore, downloadOfflinePack, offlineAudioCatalog, OfflinePackVerificationError, optimizedOfflineMedia, readVerifiedOfflinePack } from "@/lib/offline-media"
 import styles from "./offline-core.module.css"
 import type { createOfflineAudioRuntime } from "./offline-audio-runtime"
 
@@ -13,7 +13,7 @@ const mb = (size: number) => `${(size / 1048576).toFixed(1)} MB`
  * navigating to Clock or breathing never stops music or an in-progress save. */
 export const OfflineAudio = memo(function OfflineAudio({ downloadOnly = false }: { downloadOnly?: boolean } = {}) {
   const [store] = useState(() => createOfflineMediaStore())
-  const [packs, setPacks] = useState<Array<{ id: string; bytes: number }>>([])
+  const [packs, setPacks] = useState<Array<{ id: string; bytes: number; revision: string; mediaRevision?: number; optimizedRevision?: string }>>([])
   const [section, setSection] = useState("station"), [search, setSearch] = useState("")
   const [message, setMessage] = useState("")
   const [download, setDownload] = useState<{ id: string; loaded: number; total: number } | null>(null)
@@ -36,21 +36,37 @@ export const OfflineAudio = memo(function OfflineAudio({ downloadOnly = false }:
     window.addEventListener("atmoshaper:offline-audio-error", failure)
     return () => { aliveRef.current = false; abortRef.current?.abort(); void runtimeRef.current?.dispose(); runtimeRef.current = null; window.removeEventListener("atmoshaper:offline-audio-error", failure) }
   }, [store])
-  async function save(item: (typeof catalog)[number]) {
+  async function save(item: (typeof catalog)[number], update = false) {
     if (abortRef.current) return
     const controller = new AbortController(); abortRef.current = controller
     setDownload({ id: item.id, loaded: 0, total: 0 }); setMessage("")
     // Persistent-storage requests belong to this explicit download gesture.
     void navigator.storage?.persist?.().catch(() => false)
     try {
+      const release = optimizedOfflineMedia(item)
+      // Use the same verified pack the user chose to update. A stale card or
+      // another app window cannot authorize replacing a different download.
+      const selected = packs.find(pack => pack.id === item.id)
+      if (update) {
+        const existing = await readVerifiedOfflinePack(item.id, store, { signal: controller.signal })
+        if (!release || existing.revision !== selected?.revision || existing.optimizedRevision !== selected?.optimizedRevision || release.revision <= (existing.mediaRevision ?? 0)) {
+          throw new Error("The saved download changed. Reopen Downloads and try again.")
+        }
+      }
       await downloadOfflinePack(item, store, { signal: controller.signal,
+        expected: { present: update, revision: update ? selected?.revision : undefined, optimizedRevision: update ? selected?.optimizedRevision : undefined }, optimized: !!release,
+        validateAsset: release ? file => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(file.data.slice(0)) : undefined,
         onProgress(progress: { loaded: number; total: number }) { if (aliveRef.current) setDownload({ id: item.id, ...progress }) } })
       // Cancellation ends at durable commit, before the separate metadata read.
       abortRef.current = null; setDownload(null)
       setDamaged(previous => previous.filter(id => id !== item.id))
       try { setPacks(await store.list()); setMessage(`${item.title} is ready offline.`) }
       catch { setMessage(`${item.title} was saved, but the download list could not refresh. Restart the app to refresh the list.`) }
-    } catch (error) { setMessage(controller.signal.aborted ? "Download cancelled. Saved packs are unchanged." : error instanceof Error ? error.message : "Download failed. Check storage and retry.") }
+    } catch (error) {
+      if (error instanceof OfflinePackVerificationError) setDamaged(previous => [...new Set([...previous, item.id])])
+      try { setPacks(await store.list()) } catch { /* Keep the previous display on storage failure. */ }
+      setMessage(controller.signal.aborted ? "Download cancelled. Saved packs are unchanged." : error instanceof Error ? error.message : "Download failed. Check storage and retry.")
+    }
     finally { if (abortRef.current === controller) { abortRef.current = null; setDownload(null) } }
   }
   async function getRuntime() {
@@ -106,12 +122,14 @@ export const OfflineAudio = memo(function OfflineAudio({ downloadOnly = false }:
     {(active.length > 0 || starting.length > 0) && <Button variant="glow" onClick={() => void Promise.all([...playingRef.current.keys()].map(stop))}>Stop all audio</Button>}
     <div className={styles.audioGrid}>{items.map(item => {
       const pack = packs.find(pack => pack.id === item.id), invalid = damaged.includes(item.id), ready = (Boolean(pack) && !invalid) || item.kind === "generated"
+      const updateAvailable = pack && !invalid && (optimizedOfflineMedia(item)?.revision ?? 0) > (pack.mediaRevision ?? 0)
       const playing = active.includes(item.id), loading = starting.includes(item.id)
       return <article key={item.id} className={styles.audioCard} data-offline-audio={item.id}>
         <h2>{item.title}</h2><p className={styles.hint}>{item.description}</p>
         <p className={styles.hint}>{invalid ? "Download damaged · Remove and download again" : pack ? `Ready offline · ${mb(pack.bytes)}` : item.kind === "generated" ? "Ready offline" : "Not downloaded"}</p>
         <div className={styles.actions}>{!downloadOnly && <Button variant="success" disabled={!ready} onClick={() => void (playing || loading ? stop(item.id) : play(item))}>{playing || loading ? "Stop" : "Play"} {item.title}</Button>}
-          {item.kind !== "generated" && (!pack ? <Button variant="glow" disabled={Boolean(download)} onClick={() => void save(item as (typeof catalog)[number])}>Download {item.title}</Button> : <Button variant="glow" onClick={() => void remove(item.id)}>Remove download</Button>)}</div>
+          {item.kind !== "generated" && (!pack ? <Button variant="glow" disabled={Boolean(download)} onClick={() => void save(item as (typeof catalog)[number])}>Download {item.title}</Button> : <Button variant="glow" onClick={() => void remove(item.id)}>Remove download</Button>)}
+          {updateAvailable && <Button variant="glow" disabled={Boolean(download)} onClick={() => void save(item as (typeof catalog)[number], true)}>Update download</Button>}</div>
         {playing && <label>Volume<input aria-label={`${item.title} volume`} type="range" min="0" max="1" step="0.05" value={volumes[item.id] ?? (item.kind === "station" ? 0.75 : 0.5)} onChange={event => { const value = Number(event.target.value); setVolumes(previous => ({ ...previous, [item.id]: value })); runtimeRef.current?.volume(item.id, value) }} /></label>}
         {item.attribution && <details className={styles.hint}><summary>Credits</summary>{item.attribution.artist} · {item.attribution.license}{item.attribution.sourceUrl && <p>{item.attribution.sourceUrl}</p>}</details>}
       </article>
