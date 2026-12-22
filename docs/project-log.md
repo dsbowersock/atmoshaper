@@ -24,6 +24,23 @@ No extra long diagnostic needed since actual delayed signal was captured.
 Forty-eight full initial comparison blocks, ten remain. Awash then Moment
 heavy exclusive to finalize #283.
 
+Awash exclusive reference produced thresholds in all 20 cold/20 warm attempts,
+cold p50/p95 10.618/11.664 s, warm 8.441/8.707 s and readiness p95 8.456/6.225 s.
+All 48 reference/cache/network paths reached threshold, 42 strictly complete.
+Cold and warm median offline render work was approximately 96.174 MiB and
+5.19/5.17 s, with zero warm decodes and all 11 sample memory hits. The 1 Mbps
+held and normal selection screens reached threshold at 56.834/56.694 s.
+Three of four default native paths produced candidate output, connected cold
+15.512–15.572 s, saved cold 11.973–12.030 s and saved replay 10.927–10.977 s.
+Connected replay priming closed the renderer before readiness; a bounded
+same-default retry produced candidate output 10.448–10.526 s, with incomplete
+capture and service recreation retained. The original failure remains recorded.
+No directly attributed renderer low-memory kill was observed; a larger guest
+comparison was unnecessary. Verified saved pack 2,378,182 bytes, exact fixture
+configuration restored and stopped at 00:33:10.679 UTC after the retry.
+Forty-nine full initial comparison blocks are recorded; nine remain. Moment
+starts the last #283 exclusive matrix.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
