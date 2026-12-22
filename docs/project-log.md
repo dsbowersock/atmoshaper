@@ -687,6 +687,14 @@ The original measured app evidence is preserved under its original source
 identities; corrected integrated installed playback and remaining quality
 acceptance will be measured on the corrected source.
 
+Current handoff/correction head `c4dc2f10` failed hosted code quality on
+`station-carousel.tsx` at its accepted-dwell assignment (`react-hooks/immutability`).
+The bounded correction replaces the ref value only when the timer actually
+arms, preserving a retryable declined dwell without mutating the held lease
+object. The exact targeted ESLint file passed. Current application review and
+CI will run on the corrected head; the previous measured #286/#288 source
+identities remain recorded. No new audio behavior or publication was introduced.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

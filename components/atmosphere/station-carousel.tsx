@@ -190,12 +190,13 @@ export function AtmosphereStationCarousel({
       signal: linked.signal,
     }).then(linked.close, linked.close)
     if (options.centeredDwell && !lease.centeredDwellScheduled) {
-      lease.centeredDwellScheduled = scheduleCenteredGenerativeFmPrewarm({
+      const scheduled = scheduleCenteredGenerativeFmPrewarm({
         signal,
         prepare: () => {
           void prepareMusicStation(stationId, { includeSamplePayloads: true, signal })
         },
       })
+      if (scheduled) prewarmLeaseRef.current = { ...lease, centeredDwellScheduled: true }
     }
   }, [prepareMusicStation, stopPrewarm])
 
