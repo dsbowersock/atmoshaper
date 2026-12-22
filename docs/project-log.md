@@ -651,6 +651,26 @@ repeated disposal. The #288 application source is unchanged. The measured
 integrated performance acceptance and hosted correction-range review/CI
 remain open.
 
+The bounded #290 correction `9a9f9133` was independently reviewed on the
+exact `6daf8a85..0ca5fb15` eight-path delta and integrated at `75a16184`.
+Completed CodeRabbit review 6459069047 examined
+`5c4bd3a5..20d37c82`, with 37 selected paths covering the original
+download implementation. Its five supported #290 findings are corrected:
+ordinary Save/legacy repair retain the legacy source, the explicit
+successor metadata and sample paths honor the Android JSON/Ogg transport,
+cancellation releases the caller without admitting overlapping physical
+decodes, atomic pack replacement compares a unique commit token or the
+older reader's per-file checksum identity, and fixture cleanup independently
+attempts and records every restoration stage. Independent verification
+passed 31 focused tests, a real Chromium IndexedDB regression of the same
+legacy revision with different bytes and repeated identical modern
+commits, and focused ESLint. The correction author's full TypeScript
+check passed. All correction-source blobs match the integration merge.
+The earlier byte-identical installed fixture evidence remains scoped to
+its measured APK. Corrected installed verification and hosted correction
+review/CI remain open. No provider, media publication or deployment action
+occurred.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

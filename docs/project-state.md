@@ -166,6 +166,20 @@ listening remains pending for five original-gain excerpts and their five fixed
 +48 dB listening aids. Physical-device acceptance, sustained stress, and hosted
 Codex, CodeRabbit and CI on the new source remain open. No production catalog
 successor is activated.
+The five supported CodeRabbit findings (review 6459069047) are locally
+corrected at `75a16184` after independent Codex review of the exact
+`6daf8a85..0ca5fb15` eight-path delta. Ordinary Save and legacy repair
+retain the legacy media path, and Update remains explicit. Successor URLs
+match the native JSON/Ogg transport. Cancellation releases the caller
+while physical decode retains one admission; a competing same-revision
+legacy repair or modern commit cannot be overwritten by a stale update.
+Fixture cleanup attempts and records disconnect, force-stop, radio
+restoration and receipt persistence independently. The integrated
+source passed 31 focused tests, the real Chromium IndexedDB replacement
+regression, focused lint and the correction author's full typecheck.
+The earlier installed measurements remain historical. Corrected installed
+update/rollback verification and hosted correction-range review/CI remain
+open.
 
 The #289 Android handoff engineering work is locally integrated at
 `837a0e85`; see the [native handoff report](qa/2026-12-22-music-performance-289-native-handoffs.md).
