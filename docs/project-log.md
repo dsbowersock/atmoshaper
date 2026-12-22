@@ -77,6 +77,26 @@ and physical and interruption acceptance remain open. Fifty complete initial
 reference/native station matrix blocks are recorded. Eight remain in #281
 and #284. #285 and the optimization tickets are still blocked.
 
+The exact pushed documentation head `7c1943a8` received hosted Codex review
+and AtmoShaper trusted review coverage. All four browser QA lanes, aggregate
+QA, code quality, build, offline background and both native Android jobs
+passed (CI 50942778423, Android 50942778403, review coverage 50943218826).
+The application code remains unchanged from its completed review ranges.
+
+Homage exclusive reference produced signal in all 20 cold and 20 warm
+attempts, cold p50/p95 19.080/19.410 s, warm 16.249/16.348 s, and readiness
+p95 18.272/15.196 s. All warm samples reused decoded source with 34 memory
+hits and zero decodes, but required six offline renders allocating 104,555,704
+bytes and a median 13.809 s. Held 25/5/1 Mbps candidates reached signal at
+19.404/33.920/107.809 s; normal 5/1 Mbps selections at 34.931/107.594 s.
+All four default native journeys produced candidate output, connected cold
+33.006–33.059 s, replay 21.932–21.973 s, verified saved cold 20.537–20.608 s,
+saved replay 20.029–20.100 s; strict completeness remained open. Verified
+saved pack 5,626,766 bytes, fixture configuration unchanged, no attributed
+renderer low-memory kill or playback failure. The detailed evidence is in
+cohort checkpoint `4d281af8`. Fifty-one initial matrix blocks complete, seven
+remain. Spring Again admitted at 01:46:35.119 UTC after verified archive quiet.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
