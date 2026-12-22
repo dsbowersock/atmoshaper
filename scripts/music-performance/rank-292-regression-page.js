@@ -151,6 +151,8 @@ window.westernMedicineRegression = async distribution => {
 
 import springEsm from '@generative-music/piece-spring-again/dist/esm.js'
 import springCjs from '@generative-music/piece-spring-again/dist/cjs.js'
+import stratosphericEsm from '@generative-music/piece-stratospheric/dist/esm.js'
+import stratosphericCjs from '@generative-music/piece-stratospheric/dist/cjs.js'
 import streamEsm from '@generative-music/piece-stream-of-consciousness/dist/esm.js'
 import streamCjs from '@generative-music/piece-stream-of-consciousness/dist/cjs.js'
 import { createGenerativeFmScheduleScope, generativeFmTransportOwner, runGenerativeFmEndStage } from '../../lib/atmosphere/generative-fm-transport-owner.js'
@@ -580,6 +582,90 @@ window.springNativeAdvancingRegression = async ({ distribution, mode }) => {
     transport._addEvent = add
     clock.callback = clockCallback
     Tone.Sampler.prototype.triggerAttack = attack
+    analyser.dispose()
+    destination.dispose()
+  }
+}
+
+/** The installed Stratospheric source normalizes two 11-role groups to one
+ * relative-zero initial event each. Reproduce the actual measured negative
+ * stopped residue with the pinned score and an unchanged seeded RNG. */
+window.stratosphericStoppedResidueRegression = async ({ distribution, mode }) => {
+  const piece = distribution === 'esm' ? stratosphericEsm : stratosphericCjs
+  await Tone.start()
+  const context = Tone.getContext(), transport = Tone.Transport
+  const destination = new Tone.Gain(1).toDestination()
+  const analyser = new Tone.Analyser('waveform', 1024)
+  destination.connect(analyser)
+  const sample = sineSample(context, 0.4)
+  const samples = {
+    'stratospheric__guitar-coil-spank': Array(11).fill(sample),
+    'stratospheric__guitar-dusty': Array(11).fill(sample),
+  }
+  const initial = [], invoked = [], ticks = [], starts = [], draws = []
+  let seed = 292031
+  const clock = transport._clock, callback = clock.callback, add = transport._addEvent
+  const sourceStart = AudioBufferSourceNode.prototype.start
+  let scope, end, deactivate, recording = false
+  const options = { start: () => transport.start(), stop: () => transport.stop(Tone.immediate()) }
+  try {
+    if (context.transport !== transport || transport.state !== 'stopped') throw Error('Expected stopped pinned Transport')
+    window.generativeMusic = { rng: () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const value = seed / 4294967296
+      draws.push(value)
+      return value
+    } }
+    let schedule
+    ;[deactivate, schedule] = await piece({ context, destination, onProgress: () => {}, sampleLibrary: {
+      request: async () => samples, save: () => { throw Error('Unexpected render') },
+    } })
+    transport._addEvent = function (event, timeline) {
+      if (recording) {
+        const id = event.id
+        initial.push({ id, tick: event.time, floatTick: event.floatTime })
+        const original = event.callback
+        event.callback = function (time) { invoked.push({ id, time }); return original.call(this, time) }
+      }
+      return add.call(this, event, timeline)
+    }
+    clock.callback = function (time, tick) {
+      if (ticks.length < 64) ticks.push(tick)
+      return callback.call(this, time, tick)
+    }
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      if (this.context instanceof AudioContext && this.buffer?.duration >= 0.3) starts.push({ duration: this.buffer.duration, rate: this.playbackRate.value })
+      return Reflect.apply(sourceStart, this, args)
+    }
+    const residue = (mode === 'positive-control' ? 8 : -8) * Number.EPSILON
+    scope = createGenerativeFmScheduleScope(transport, { pieceId: 'stratospheric', transportStopped: mode === 'candidate' })
+    const descriptor = Object.getOwnPropertyDescriptor(transport, 'seconds')
+    Object.defineProperty(transport, 'seconds', { configurable: true, get: () => residue })
+    try {
+      recording = true
+      end = scope.run(schedule)
+    } finally {
+      recording = false
+      if (descriptor) Object.defineProperty(transport, 'seconds', descriptor)
+      else Reflect.deleteProperty(transport, 'seconds')
+    }
+    generativeFmTransportOwner.acquire(transport, scope, options)
+    let peak = 0
+    for (let interval = 0; interval < 16; interval++) {
+      await new Promise(resolve => setTimeout(resolve, 125))
+      for (const value of analyser.getValue()) peak = Math.max(peak, Math.abs(value))
+    }
+    return { residue, initial, invoked, ticks, starts, draws, peak }
+  } finally {
+    if (scope) generativeFmTransportOwner.release(transport, scope)
+    if (end) runGenerativeFmEndStage(transport, (callback, time) => {
+      const delay = Math.max(0, Number(time) - Tone.now())
+      return window.setTimeout(() => callback(Tone.now()), delay * 1000)
+    }, end)
+    deactivate?.()
+    transport._addEvent = add
+    clock.callback = callback
+    AudioBufferSourceNode.prototype.start = sourceStart
     analyser.dispose()
     destination.dispose()
   }

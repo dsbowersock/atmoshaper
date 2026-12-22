@@ -45,6 +45,35 @@ await withToneFixture(new URL('./rank-292-regression-page.js', import.meta.url),
         control.initial.map(event => event.tick - control.previousTick))
       assert.deepEqual(candidate.attacks, control.attacks)
     } catch (error) { failures.push(`${distribution}/spring-native-advancing: ${error.message}`) }
+    const stratospheric = []
+    for (const mode of ['missed-control', 'positive-control', 'candidate']) {
+      const page = await newPage()
+      try {
+        const result = await page.evaluate(options => window.stratosphericStoppedResidueRegression(options), { distribution, mode })
+        stratospheric.push(result)
+        console.log(JSON.stringify({ distribution, station: 'stratospheric', stoppedResidueMode: mode, ...result }))
+      } finally { await page.close() }
+    }
+    try {
+      const [missed, positive, candidate] = stratospheric
+      const first = result => result.initial.filter(event => Math.abs(event.floatTick) < 1e-9)
+      assert.ok([missed, positive, candidate].every(result => result.initial.length === 22 && first(result).length === 2))
+      assert.ok(first(missed).every(event => event.tick === -1))
+      assert.equal(missed.ticks[0], 0)
+      assert.deepEqual(missed.invoked, [])
+      assert.deepEqual(missed.starts, [])
+      assert.equal(missed.peak, 0)
+      for (const result of [positive, candidate]) {
+        assert.ok(first(result).every(event => event.tick === 0))
+        assert.equal(result.ticks[0], 0)
+        assert.deepEqual(result.invoked.map(event => event.id), first(result).map(event => event.id))
+        assert.ok(result.starts.length > 0)
+        assert.ok(result.peak > 0)
+      }
+      assert.deepEqual(candidate.initial.map(event => event.tick), positive.initial.map(event => event.tick))
+      assert.deepEqual(candidate.draws, positive.draws)
+      assert.deepEqual(candidate.starts, positive.starts)
+    } catch (error) { failures.push(`${distribution}/stratospheric-stopped-residue: ${error.message}`) }
     for (const mode of ['normal', 'empty', 'singleton']) {
       const page = await newPage()
       try {

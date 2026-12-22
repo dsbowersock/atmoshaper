@@ -180,3 +180,28 @@ test("Spring Again uses exact reset tick zero only for an initial stopped immedi
   const otherId = other.run(() => transport.scheduleOnce(() => {}))
   assert.equal(transport.events.get(otherId).when, undefined)
 })
+
+test("Stratospheric uses timeline zero only for its stopped initial relative-zero one-shots", () => {
+  const transport = createTransport()
+  const stopped = createGenerativeFmScheduleScope(transport, { pieceId: "stratospheric", transportStopped: true })
+  let recursive
+  const [zero, later, repeat, explicit] = stopped.run(() => [
+    transport.scheduleOnce(() => { recursive = transport.scheduleOnce(() => {}, "+0") }, "+0"),
+    transport.scheduleOnce(() => {}, "+8.540547369048"),
+    transport.scheduleRepeat(() => {}, 5, "+0"),
+    transport.scheduleOnce(() => {}),
+  ])
+  assert.equal(transport.events.get(zero).when, 0)
+  assert.equal(transport.events.get(later).when, "+8.540547369048")
+  assert.equal(transport.events.get(repeat).when, "+0")
+  assert.equal(transport.events.get(explicit).when, undefined)
+  transport.invoke(zero, 2)
+  assert.equal(transport.events.get(recursive).when, "+0")
+
+  const paused = createGenerativeFmScheduleScope(transport, { pieceId: "stratospheric" })
+  assert.equal(transport.events.get(paused.run(() => transport.scheduleOnce(() => {}, "+0"))).when, "+0")
+  const advancing = createGenerativeFmScheduleScope(transport, { pieceId: "stratospheric", transportAdvancing: true })
+  assert.equal(transport.events.get(advancing.run(() => transport.scheduleOnce(() => {}, "+0"))).when, "+0.05")
+  const other = createGenerativeFmScheduleScope(transport, { pieceId: "soundtrack", transportStopped: true })
+  assert.equal(transport.events.get(other.run(() => transport.scheduleOnce(() => {}, "+0"))).when, "+0")
+})
