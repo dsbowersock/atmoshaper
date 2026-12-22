@@ -13,6 +13,17 @@ All original paired/independent attempts, source timing hypotheses and
 The initial full catalog remains 47 complete matrix blocks, 11 remaining
 across the three unfinished cohorts. #285 and optimization still blocked.
 
+Eyes Closed native all four actual candidate PCM paths observed, connected
+cold22.028–22.075 s/readiness20.437 s, connected replay6.656–6.713/5.072,
+verified saved cold4.089–4.146/2.427 and saved replay66.284–66.341/2.362 s.
+The measured long saved replay confirms post-ready variability on the
+installed journey; all four ≥8.66 s post-onset, strict incomplete initial
+attachment and gaps. Verified saved pack9,801,110 bytes and airplane radio
+flags, exact fixture config matched before/after, stopped00:05:38.035.
+No extra long diagnostic needed since actual delayed signal was captured.
+Forty-eight full initial comparison blocks, ten remain. Awash then Moment
+heavy exclusive to finalize #283.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
