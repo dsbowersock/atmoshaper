@@ -266,6 +266,61 @@ clip hashes independently verified. Cohort checkpoint `a2079a04`.
 Fifty-seven complete initial station blocks, one remains. Final Stratospheric
 exclusive admission at 07:40 UTC, MemAvailable 15,385,628 KiB.
 
+Stratospheric completed all 40 exclusive reference attempts with threshold
+candidates (37 strict). Cold p50/p95 39.806/40.374 seconds and warm
+37.828/48.785 seconds; readiness p95 39.236/36.765 seconds. Four warm
+attempts exhibited 6.508–13.305-second post-readiness onset delays. Warm
+preparation reused 22 sample URLs with no decodes but repeated 66 renders,
+allocating 580.968 MB and taking 30.590 seconds of summed render time.
+The eight additional cache/network attempts all reached threshold (six strict).
+Held 25/5/1 Mbps candidates 39.526/53.091/119.855 seconds; normal 5/1 Mbps
+53.922/118.922 seconds. The sparse probabilistic score may explain some opening
+and later exact-zero passages; finite rendered reverb tails warrant separate
+source/audio follow-up. The exact-zero diagnostic SHA-256
+`aac274785e688e559d2373f90485d6bdc217a4c82e7b5a6221975c5fb7624aba`
+and correlated source and excerpt evidence remain in the cohort report.
+
+All four default Stratospheric native requests failed before readiness, with
+two cold attempts and two unsuccessful replay primers. Low-amplitude partial
+PCM peaks of four signed 16-bit units do not establish observed music. Direct
+active sandbox renderer low-memory kills were recorded at 08:25:54.561,
+08:28:07.387 and 08:31:52.970 UTC with near-zero guest swap. The saved cold
+renderer also died without an explicitly matched low-memory kill. Verified
+saved pack 4,379,862 bytes and airplane connectivity. Both bounded 4 GiB
+connected and saved cold comparisons failed to establish music despite the
+unchanged watchdog. Guest MemTotal 4,013,804 KiB, renderer PSS sampled up to
+4,388,585/4,596,169 KiB. Connected and saved active renderer kills at
+08:34:21.078 and 08:37:16.835 UTC freed 1,980,176/1,962,616 KiB RSS and
+2,695,028/2,699,512 KiB swap. The larger saved cold path reported readiness
+45.862 seconds and recorded an active low-memory kill 0.224 seconds after PLAYING, before a
+music threshold; both larger routes had only two signed 16-bit PCM units peak.
+The larger profile did not eliminate directly observed guest pressure. No
+further warm comparator was needed. The unchanged persistent fixture was
+restored and stopped at 08:37:40.609, with both ordered locks released.
+
+The six-station #284 engineering baseline was independently verified and
+merged at `fedfa4b9`. Its final archived aggregate
+`284/final-engineering-audit/readback.json` SHA-256
+`748db0f5138e0bbad0f2143fb8de11199224b0f49570e1e9aa58d29eb8be7290`
+reconciles all 288 threshold-positive web attempt receipts (212 strict),
+24 default native requests (12 partial observations), four failed bounded
+larger-memory requests, zero strict native attempts, 34 native WAV chains,
+and 107 indexed native clips. Six held observations totaled 10,804.742 seconds
+with incomplete strict continuity. The repeated full independent held receipt
+agreed byte-for-byte with the original, covering 3,895,127,040 raw PCM bytes,
+468 original-gain clip hashes and 48 public sample-index/manifest receipts.
+The merger independently rechecked all 288 web receipt hashes, all 28 native
+run hashes, six source-bound held receipts, the archive pointers, 48 metadata
+hashes, all 24 owner clip SHA hashes and representative native WAV
+raw/compressed/decompressed chains. Five stations had favorable scoped
+artifact feedback; Stream of Consciousness retains the later specific cymbal
+timbre concern. Current-source physical acceptance, strict capture continuity,
+voice/quiet and native listening dispositions, interruption testing and
+90-minute concurrent-feature acceptance remain open. All 58 initial station
+matrix blocks and all eight cohort reports are now integrated, so #285 is
+available for reviewed classification and ranking. No optimization or media
+change has begun.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

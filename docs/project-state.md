@@ -69,9 +69,9 @@ concern, and an actual sandbox-enabled DAKS launch failed with “No usable sand
 The harness retains its verified trusted local preview profile; the host isolation
 work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
-The eight catalog baseline cohorts (#277–#284) are now eligible on the integration
-branch; #285 and all optimization tickets remain blocked by their baseline
-results. The #278 treatment-room starter engineering baseline is integrated at
+All eight catalog engineering baseline cohorts (#277–#284) are integrated
+on the branch. #285 is available for reviewed catalog classification and ranking.
+The optimization tickets follow the approved dependency order and frozen ranking. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)
 records 360 reference starts and nine scheduled half-hour holds, with PCM
 observed across all 32 supported native conditions including targeted repeats.
@@ -163,9 +163,23 @@ in 25 selected exact browser excerpts; further listening, quiet intent,
 physical-device and 90-minute concurrent acceptance remain open. Spring
 Again's reproduced exact-zero warm output, Pulse-code Modulation's invalid
 note and Soundtrack's severe preparation costs and native failures are
-priority evidence for catalog ranking. #284 has completed its scheduled holds
-and retains the final serialized station matrix. #285 remains blocked until that
-cohort completes its baseline evidence disposition. All 58 stations
+priority evidence for catalog ranking. The final #284 rhythm and experimental B
+engineering baseline is integrated at `fedfa4b9` for all six stations. The
+[cohort report](qa/2026-12-20-music-performance-284.md) records 288 web attempts
+with threshold candidates (212 strict short captures), six scheduled half-hour
+holds and 24 default native attempts (12 partial observations). All four bounded
+larger-guest attempts failed to establish observed music; no native attempts had
+strict PCM coverage. The final aggregate receipt `284/final-engineering-audit/readback.json`
+reconciles 34 native WAV chains, 107 native excerpt hashes and 24 exact owner
+browser excerpts. Five stations received favorable scoped artifact reports;
+Stream of Consciousness retains the owner’s later percussion timbre concern.
+The 4 GiB Stratospheric connected and saved cold comparisons both reproduced
+directly attributed active renderer memory kills. Saved readiness at 45.862 seconds
+preceded the renderer low-memory kill 0.224 seconds after PLAYING and before a music threshold.
+The original fixture was restored. Stratospheric’s sparse score and possible
+rendered reverb-tail truncation remain distinct hypotheses from capture gaps.
+Current physical-device, further listening, quiet-interval, strict continuity,
+interruption and 90-minute concurrent-feature acceptance remain open. All 58 stations
 have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
@@ -181,9 +195,8 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Fifty-seven complete initial reference/native
-station matrix blocks are recorded so far. One station matrix block
-remains in cohort #284. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. All 58 initial reference station matrix blocks
+are recorded, including the native engineering paths for 57 supported stations. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
@@ -244,12 +257,9 @@ all eight additional cache/network observations silent. The constrained
 Android guest had four directly attributed isolated-renderer memory kills;
 4 GiB also failed both sampled cold paths, with a confirmed memory kill
 on the connected attempt.
-Source-bound 20 cold/20 warm distributions recorded so far are
-Drone, aisatsana, At Sunrise, Day/Dream, Eno Machine, Lemniscate, Observable
-Streams, Peace, Trees, Sevenths, Splash, Substrate,
-Timbral Oscillations, Transmission, Uun, Western Medicine, Yesterday, Agua Ravine,
-Buttafingers, Expand/Collapse, Little Bells, No Refrain, Oxalis 1, Pinwheels, Remembering, Return to Form, A Viable System, Above the Rain, 420hz Gamma Waves for Big Brain, Beneath Waves, Drones, Last Transit, Drones II, Otherness, Meditation, Impact, Zed, Neuroplasticity, Apoapsis, Bhairav, Documentary Films, Animalia Chordata and
-Lullaby. Western Medicine first signal
+Source-bound 20 cold/20 warm reference attempts are recorded for all 58
+listed stations, retaining failed, incomplete and threshold-positive outcomes.
+Western Medicine first signal
 took 89.894 seconds in the
 sustained campaign. The 20 cold/20 warm reference first-signal p95 values
 were 100.419/96.478 seconds with 97/96 repeated offline renders allocating
