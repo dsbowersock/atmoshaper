@@ -321,6 +321,38 @@ matrix blocks and all eight cohort reports are now integrated, so #285 is
 available for reviewed classification and ranking. No optimization or media
 change has begun.
 
+The #285 measured catalog ranking was independently reviewed and integrated at
+`9614247012f56d67a734890ef14a82a21263e300` (reviewed range
+`69efdbef..7b27cd5f`). The three changed paths are the
+[catalog assessment](qa/2026-12-22-music-performance-285-catalog.md),
+[frozen manifest](qa/music-performance-285-ranking.json), and
+`tests/music-performance-ranking.test.mjs`. The dedicated test passed 1/1,
+including reconciliation against the exact live catalog and frozen groups.
+Independent readback matched all 58 reference and 58 hold receipt SHA-256
+values and recomputed the recorded nearest-rank startup and preparation
+statistics from all 2,320 raw reference receipts. It reconciled 1,130 cold and
+1,127 warm digital thresholds, 965 cold and 939 warm strict short captures,
+101 cold starts within two seconds, 245 within three, and 116 warm within one.
+All 58 holds totaled 104,430.223 observed wall seconds and 37,351,767,040
+raw snapshot bytes. Fifty-seven holds observed thresholds (Animalia had none),
+with zero strict uninterrupted captures. Recomputed 228 primary native runs
+and recorded warm-prime resource peaks matched 144 observed journeys, 147
+main-play candidates, 138 with both, and zero strict captures. Low-amplitude
+candidates do not establish audible station music. The documented score,
+severity classes and order matched all recorded ranking values; 19 stations
+have explicit 90-minute stress selection reasons.
+The manifest SHA-256 is
+`e0fa274ee375e50c25b405c4a0c2d3be7707703feeee129fbfdbea71bec7f557`.
+Frozen #291 ranks 1–3 are Animalia Chordata, Pinwheels and Above the Rain.
+The remaining groups are #292 ranks 4–11, #294 12–19, #295 20–27, #293 28–35,
+#296 36–43, #298 44–51 and #297 52–58. #286 web and #287 native shared
+preparation are now the engineering frontier, with all later dependencies
+preserved. Continuous capture, quiet-intent and remaining listening,
+current physical device, interruption and 90-minute concurrent-feature
+acceptance remain open. The integration changes documentation and a catalog
+manifest test only. No runtime or media was changed, and publication and
+deployment require separate authorization.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

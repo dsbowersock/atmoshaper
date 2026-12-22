@@ -69,9 +69,28 @@ concern, and an actual sandbox-enabled DAKS launch failed with “No usable sand
 The harness retains its verified trusted local preview profile; the host isolation
 work is a separately provisioned environment item. The integration remains draft
 for the remaining catalog requirements.
-All eight catalog engineering baseline cohorts (#277–#284) are integrated
-on the branch. #285 is available for reviewed catalog classification and ranking.
-The optimization tickets follow the approved dependency order and frozen ranking. The #278 treatment-room starter engineering baseline is integrated at
+All eight catalog engineering baseline cohorts (#277–#284) are integrated.
+The independently reviewed #285 engineering assessment is integrated at
+`96142470`, with the [catalog report](qa/2026-12-22-music-performance-285-catalog.md)
+and [frozen stable-ID manifest](qa/music-performance-285-ranking.json)
+(SHA-256 `e0fa274ee375e50c25b405c4a0c2d3be7707703feeee129fbfdbea71bec7f557`).
+The original reference reconciles 2,320 requests, 2,257 threshold observations
+and 1,904 strictly completed short captures. The normalized primary native
+matrix contains 228 requests, 144 observed journeys, 147 main-play threshold
+candidates, 138 with both, and zero strict captures. All 58 initial holds
+were at least 1,800 wall seconds, with 57 threshold observations and zero
+strict uninterrupted captures. Candidate thresholds can be too quiet to
+establish actual station music. The catalog selects 19 demanding stations for
+90-minute concurrent-feature acceptance, which remains outstanding.
+The three first-priority stations are Animalia Chordata, Pinwheels and Above
+the Rain (#291). The remaining frozen groups are #292 ranks 4–11, #294 12–19,
+#295 20–27, #293 28–35, #296 36–43, #298 44–51 and #297 52–58. #286 web
+preparation and #287 native preparation are the current engineering frontier.
+Later tickets retain their approved blocking edges. Strict capture,
+quiet-interval and remaining listening, native and physical-device acceptance,
+interruption and sustained concurrent-feature verification remain open.
+Media publication, provider writes and deployment require separate
+authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)
 records 360 reference starts and nine scheduled half-hour holds, with PCM
 observed across all 32 supported native conditions including targeted repeats.
