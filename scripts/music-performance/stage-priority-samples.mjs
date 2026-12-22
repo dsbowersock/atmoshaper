@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { withToneFixture } from './tone-fixture.mjs'
 import { compareShiftedFloatWave } from './staged-pcm-comparison.mjs'
-import { buildPriorityStageDescriptors, selectDirectStageAssets } from './priority-stage-recipe.mjs'
+import { buildPriorityStageDescriptors, comparePinnedRecipeMaster, selectDirectStageAssets } from './priority-stage-recipe.mjs'
 import { WEB_AUDIO_SIDECAR_FORMATS } from '../../lib/atmosphere/web-audio-format-pilot.js'
 import { assertGenerativeFmSampleIndex } from '../../lib/atmosphere/generative-fm-sample-index.js'
 import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
@@ -228,7 +228,12 @@ await withToneFixture(new URL('./render-sample-page.js', import.meta.url), async
       }
       if (descriptor.referenceOnly === 'pinned-single-role') {
         const rendered = results.find(row => !row.referenceOnly && row.group === descriptor.group && row.note === descriptor.note && row.ordinal === descriptor.ordinal)
-        assert.equal(master.sha256, rendered.master.sha256, 'Pinned utility reference changed the prepared PCM')
+        const prepared = await readFile(join(directory, rendered.master.file))
+        const repeated = await readFile(join(directory, master.file))
+        assert.equal(digest(prepared), rendered.master.sha256)
+        assert.equal(digest(repeated), master.sha256)
+        receipt.pinnedReferenceComparison = { preparedSha256: rendered.master.sha256, repeatedSha256: master.sha256,
+          ...comparePinnedRecipeMaster(prepared, repeated, descriptor.effect.type) }
       }
       results.push(receipt)
       await writeFile(join(directory, 'render-progress.json'), JSON.stringify({ completed: results.length, total: descriptors.length, results }, null, 2))

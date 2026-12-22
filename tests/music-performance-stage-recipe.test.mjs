@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { buildPriorityStageDescriptors, selectDirectStageAssets } from '../scripts/music-performance/priority-stage-recipe.mjs'
+import { buildPriorityStageDescriptors, comparePinnedRecipeMaster, selectDirectStageAssets } from '../scripts/music-performance/priority-stage-recipe.mjs'
 
 const piano = { C3: 'piano-c3.wav', G3: 'piano-g3.wav' }
 const strings = ['first.wav', 'second.wav', 'third.wav']
@@ -68,4 +68,27 @@ test('direct groups retain exact frozen sidecar URLs and prove role-to-source id
   })
   assert.throws(() => selectDirectStageAssets(['piano'], original, manifest, variant, { assets: variantManifest.assets.map(asset => ({ ...asset, sourceObjectKey: 'different.wav' })) }), /source identity/)
   assert.throws(() => selectDirectStageAssets(['piano'], original, manifest, { piano: { G3: variant.piano.G3, C3: variant.piano.C3 } }, variantManifest), /order/)
+})
+
+function wave(samples) {
+  const bytes = Buffer.alloc(44 + samples.length * 4)
+  bytes.write('RIFF', 0); bytes.writeUInt32LE(bytes.length - 8, 4); bytes.write('WAVEfmt ', 8)
+  bytes.writeUInt32LE(16, 16); bytes.writeUInt16LE(3, 20); bytes.writeUInt16LE(1, 22)
+  bytes.writeUInt32LE(44100, 24); bytes.writeUInt32LE(44100 * 4, 28); bytes.writeUInt16LE(4, 32); bytes.writeUInt16LE(32, 34)
+  bytes.write('data', 36); bytes.writeUInt32LE(samples.length * 4, 40)
+  samples.forEach((sample, i) => bytes.writeFloatLE(sample, 44 + 4 * i))
+  return bytes
+}
+
+test('the measured Freeverb repeat tolerance admits only tiny unshifted Float32 differences', () => {
+  const samples = [.3, .2, 0, -.1, -.2, -.1, 0, .3]
+  const original = wave(samples)
+  const repeat = wave(samples.map((sample, i) => i === 0 ? sample + 0.000001 : sample))
+  assert.ok(comparePinnedRecipeMaster(original, repeat, 'freeverb').peakError < .000002)
+  assert.throws(() => comparePinnedRecipeMaster(original, repeat, 'reverb'), /Exact Reverb/)
+  assert.throws(() => comparePinnedRecipeMaster(original, wave(samples.map(sample => sample * 1.001)), 'freeverb'), /Freeverb repeat/)
+  assert.throws(() => comparePinnedRecipeMaster(original, wave([0, ...samples.slice(0, -1)]), 'freeverb'), /Freeverb repeat/)
+  assert.throws(() => comparePinnedRecipeMaster(original, wave(samples.slice(1)), 'freeverb'), /shape/)
+  assert.throws(() => comparePinnedRecipeMaster(original, wave(samples.map(() => 0)), 'freeverb'), /energy/)
+  assert.throws(() => comparePinnedRecipeMaster(original, wave(samples.map((sample, i) => i === 0 ? NaN : sample)), 'freeverb'), /nonfinite/)
 })

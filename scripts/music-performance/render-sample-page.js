@@ -106,7 +106,7 @@ window.renderStationAsset = async descriptor => {
     const selected = descriptor.sources ? sampleNote({ note: descriptor.note, pitchShift: descriptor.pitchShift ?? 0, sampledNotes: Object.keys(descriptor.sources) }) : { sampledNote: undefined, playbackRate: 1 }
     const sourceUrl = descriptor.sources ? descriptor.sources[selected.sampledNote] : descriptor.source
     source = await createBuffer(await decode(sourceUrl, context.rawContext))
-    if (descriptor.referenceOnly !== 'pinned-single-role' || !descriptor.sources) source.reverse = descriptor.reverse ?? false
+    if (!descriptor.effect || !descriptor.sources) source.reverse = descriptor.reverse ?? false
     const sourceStats = statistics(source.get())
     // Preserve the original source waveform and authored three-second
     // playback offset by positioning the short adaptation at that ordinal
@@ -125,15 +125,13 @@ window.renderStationAsset = async descriptor => {
     const duration = sourceAligned ? (descriptor.minimumRenderDuration ?? 12.3)
       : descriptor.shortSourceTail && sourceStats.duration < 9 ? 9.3 : source.duration / selected.playbackRate + (descriptor.additionalRenderLength ?? 0)
     const extra = duration - source.duration / selected.playbackRate
-    if (descriptor.referenceOnly === 'pinned-single-role') {
+    if (descriptor.effect) {
       reference = await renderPinnedRole(descriptor, source, selected)
       rendered = reference.buffer
     } else rendered = await renderBuffer({
       buffer: source, duration,
-      bufferSourceOptions: descriptor.effect ? { ...descriptor.bufferSourceOptions, ...(descriptor.sources ? { playbackRate: selected.playbackRate } : {}) }
-        : descriptor.originalExactNote ? {} : { playbackRate: selected.playbackRate },
+      bufferSourceOptions: descriptor.originalExactNote ? {} : { playbackRate: selected.playbackRate },
       getDestination: () => {
-        if (descriptor.effect) return recipeDestination(descriptor.effect)
         const effect = new Tone.Reverb(descriptor.decay).toDestination()
         if (descriptor.wet !== undefined) effect.set({ wet: descriptor.wet })
         return effect.generate()

@@ -74,3 +74,36 @@ export function selectDirectStageAssets(groups, originalIndex, originalManifest,
   }
   return { index, assets: [...assets.values()] }
 }
+
+/** Require the same sample grid and compare every unshifted Float32 sample.
+ * Chromium 148.0.7778.96 produced exact independent same-seed Reverb
+ * renders. Its Freeverb repeat control instead measured up to 3.58e-6
+ * absolute, 9.83e-6 relative peak and 4.85e-6 relative RMS differences
+ * across real-note and reversed-array roles. The separate, bounded Freeverb
+ * tolerance allows this numerical variance while rejecting gain, shift, shape
+ * or meaningful waveform changes. Codec comparisons remain independent. */
+export function comparePinnedRecipeMaster(reference, candidate, effectType) {
+  assert.ok(reference.length > 44 && reference.length === candidate.length && (reference.length - 44) % 4 === 0 &&
+    reference.subarray(0, 44).equals(candidate.subarray(0, 44)) && reference.readUInt16LE(20) === 3 && reference.readUInt16LE(34) === 32,
+  'Pinned recipe repeat has a different Float32 shape')
+  let peak = 0, peakError = 0, power = 0, candidatePower = 0, cross = 0, errorPower = 0
+  const count = (reference.length - 44) / 4
+  for (let offset = 44; offset < reference.length; offset += 4) {
+    const a = reference.readFloatLE(offset), b = candidate.readFloatLE(offset)
+    assert.ok(Number.isFinite(a) && Number.isFinite(b), 'Pinned recipe repeat contains nonfinite samples')
+    const error = a - b
+    peak = Math.max(peak, Math.abs(a))
+    peakError = Math.max(peakError, Math.abs(error))
+    power += a * a; candidatePower += b * b; cross += a * b; errorPower += error * error
+  }
+  assert.ok(power > 0 && candidatePower > 0, 'Pinned recipe repeat has zero signal energy')
+  const metrics = { exact: peakError === 0, peakError, relativePeakError: peakError / peak, rmsError: Math.sqrt(errorPower / count),
+    relativeRmsError: Math.sqrt(errorPower / power), correlation: cross / Math.sqrt(power * candidatePower) }
+  if (effectType === 'reverb') assert.ok(metrics.exact, `Exact Reverb repeat changed PCM: ${JSON.stringify(metrics)}`)
+  else {
+    assert.equal(effectType, 'freeverb')
+    assert.ok(metrics.peakError <= 1e-5 && metrics.relativePeakError <= 3e-5 && metrics.relativeRmsError <= 2e-5 && metrics.correlation >= .9999999995,
+      `Freeverb repeat changed PCM beyond the measured numerical tolerance: ${JSON.stringify(metrics)}`)
+  }
+  return metrics
+}
