@@ -1040,6 +1040,45 @@ recorded emulator loss or offline state. The targeted test-only correction
 app-package scrollable lookup, retaining the same real UI swipes, Downloads
 and final Home assertions. The exact hosted recovery test remains pending.
 
+The owner reviewed all eight #286 shared browser delivery comparison
+excerpts. No audible issues were reported for Drone, aisatsana or Moment;
+the updated Observable Streams threshold-selection run01 clip was inaudible.
+The exact owner receipt SHA-256 is
+`e9f029edad15b1b9717283375b64b9a391ed38fba61ee8ba5486373a2b3ae70c`.
+Before cold01, after cold01 and after cold03 have identical media path sets
+and decode dimension/byte multisets. The quiet cor anglais opening and
+variable piano onset remain to be distinguished by actual score-role and
+matched RNG #296 comparison. A separate after run03 recording contains
+stronger output and remains pending owner review.
+
+Actual native Spring causal pair03 repeated same-document warm silence:
+three initial implicit events registered at fractional tick
+7813.119999999999 and integer tick 7813, which had already been processed.
+The actual clock continued at tick 7814 and beyond, with zero invocation
+of the three IDs and zero captured signal. Matched advancing positive
+control registered future tick 7847. The independently reviewed native
+correction `b1a33cd1` gives only Spring's initial implicit one-shots a
+relative 50 ms lead while the shared transport is advancing. Pinned ESM
+and CJS controls preserve the authored 13-note sequence and restore the
+three invocations and real measured PCM. The corrected final installed
+ordinary source `f881874e` produced all five verified legacy-saved warm
+replays with strict initial-contiguous PCM and same document (p95
+readiness 9.648 s and captured signal upper bound 10.698 s); the optimized
+fixture source `af4b7e50` observed strict positive same-document output in
+two of three planned attempts, with one excluded before Play during the
+silent warm prerequisite. Prepared readiness was 0.998/0.891 s and
+signal upper bound 2.040/1.577 s. No corrected real warm start went silent.
+Exact failed-update, successor rollback reader and restored 35-body
+6,061,820-byte pack verification passed. Seven original fixture hashes
+were unchanged after the isolated clone was stopped. Final native summary
+SHA-256 `2e02a0687565c8097f0786e77a19bc1a9f0e40b79c6fc7166bf97e7273cc7f2c`.
+The six exact web and native Spring scheduling and focused test paths are
+locally integrated at `e46654d9`, with both focused test files passing.
+The independently reviewed full pinned package score regression paths are
+retained in the rank branch and will join the broader cohort source.
+Remaining native conditions, physical audio, strict sustained capture,
+whole-catalog workload, hosted review and owner listening remain open.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

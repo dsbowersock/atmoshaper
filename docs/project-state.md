@@ -128,8 +128,11 @@ Eight actual alternating player transitions returned to playing with
 the new title. Cache retention returned below the idle cap after every
 release and terminal leases were zero. Per-switch audible attribution and
 strict transition continuity remain open. Sixteen low-level Observable
-Streams thresholds cannot establish musical audibility. All eight selected
-original-gain listening excerpts remain pending owner disposition.
+Streams thresholds cannot establish musical audibility. The owner reviewed all eight selected original-gain listening excerpts and
+reported no issues, but the updated Observable Streams clip was inaudible.
+That clip is from the threshold-selected quiet opening. A later separate
+updated run produced a stronger measured signal; its owner review and the
+rank #296 matched-seed role-level causal comparison remain open.
 Physical output, fidelity, target certification, 30/90-minute stress,
 and hosted Codex, CodeRabbit and CI coverage on the new web source remain open.
 The two supported CodeRabbit findings (review 6459069047) are locally
@@ -469,9 +472,20 @@ prepared connected cold, legacy saved cold, old pack after rejected replacement,
 optimized saved cold and rollback-reader saved cold. Actual native same-document
 legacy saved warm replay after a positive prime reproduced 90 seconds of
 zero internal output and a zero-valued PCM recording, despite readiness.
-Three other warm prerequisite attempts did not reach station Play. The
-native scope's exact scheduling cause is being instrumented separately.
-The owner also preferred the original Stream of Consciousness brush sounds encoded at the
+Three other warm prerequisite attempts did not reach station Play. The native causal trace confirmed all three initial one-shots were registered
+on an already executed advancing tick. The independently reviewed native
+correction gives only those initial Spring starts a relative 50 ms lead.
+Controlled pinned ESM/CJS regressions reproduced and restored the exact
+13-note authored attack sequence. In the corrected installed legacy-saved
+same-service population, all five warm starts produced complete PCM with
+no exclusions or silence (p95 upper bound 10.698 s). In the optimized
+saved population, two genuine warm starts produced complete PCM and detected
+output (upper bounds 2.040/1.577 s); one other attempt failed before
+station Play. The warm startup targets remain missed. Exact restored pack
+readback and original fixture hashes passed. Both independently reviewed
+Spring product paths and focused ownership tests are locally integrated
+at `e46654d9`; the full pinned score regressions remain in the rank branch
+pending broader cohort integration. The owner also preferred the original Stream of Consciousness brush sounds encoded at the
 higher quality in three same-seed, original-gain comparisons. The exact
 controlled receipt and local staging evidence are part of #292; media
 publication remains separately authorized. The prepared Pulse-code Modulation reference block

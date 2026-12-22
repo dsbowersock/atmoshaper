@@ -428,3 +428,24 @@ proofs, receipt source identities, and raw snapshot lengths.
 The measurement build, private dependency clone and preview are local
 development artifacts. The separately authorized media publication and
 deployment gates remain tracked by the approved project plan.
+
+## Owner listening update
+
+The owner reviewed eight original-gain 5.5-second before/after excerpts
+from the threshold-selection set on the Dell laptop 25 speakers. Drone,
+aisatsana and Moment had no reported audible problems. The updated
+Observable Streams run01 excerpt was inaudible. The exact owner and clip
+receipt `test-results/music-performance-275/286/owner-2026-12-22-final-preparation-comparisons.json`
+SHA-256 `e9f029edad15b1b9717283375b64b9a391ed38fba61ee8ba5486373a2b3ae70c`
+records the scope of that listening. A separate updated run03 captured
+stronger output (original-gain 5.5-second peak approximately 0.04992) and
+is available for owner review. In the exact before cold01, after cold01
+and after cold03 receipts, the media URL set and encoded/decoded byte and
+channel count multisets match; each has 31 decode records totaling
+192,029,752 bytes including the capability probe. The authored score has a
+quiet cor anglais branch, variable first piano-note timing and a later
+violin part. The actual run01 threshold and excerpt do not determine
+which musical instrument was audible. Observable Streams requires the
+#296 controlled same-seed, role-level actual audition and output diagnosis,
+including cold and same-service warm transport timing. No output gain or
+score change has been made in response to the quiet excerpt.
