@@ -17,10 +17,11 @@ import { Button } from "@/components/ui/button"
 import { useMusic } from "@/components/providers/music-provider"
 import { MusicLoadingProgress } from "@/components/providers/music-loading-progress"
 import {
-  canPrewarmCompressedSamplePayloads,
   isExternalUrl,
+  useStationHoverPrewarm,
   stationAttributionText,
   type AtmosphereStation,
+  type StationPrewarmRequestOptions,
 } from "@/components/atmosphere/station-carousel-card"
 import { ATMOSPHERE_PUBLIC_LABELS } from "@/lib/atmosphere/public-labels"
 import { groupAtmosphereStations } from "@/lib/atmosphere/station-groups"
@@ -74,7 +75,7 @@ export function AtmosphereWorkspace({ layout = "grid" }: { layout?: AtmosphereWo
     centeredStationId,
     atmosphereCarouselView === "stations",
   )
-  const prewarmStation = useCallback((stationId: string, options: { includeSamplePayloads?: boolean } = {}) => {
+  const prewarmStation = useCallback((stationId: string, options: StationPrewarmRequestOptions = {}) => {
     void prewarmMusicStation(stationId, options)
   }, [prewarmMusicStation])
 
@@ -316,7 +317,7 @@ function AtmosphereStationGrid({
 }: {
   group: AtmosphereStationGroup
   music: ReturnType<typeof useMusic>
-  prewarmStation: (stationId: string, options?: { includeSamplePayloads?: boolean }) => void
+  prewarmStation: (stationId: string, options?: StationPrewarmRequestOptions) => void
 }) {
   return (
     <section
@@ -349,9 +350,10 @@ function AtmosphereStationGridCard({
   station,
 }: {
   music: ReturnType<typeof useMusic>
-  prewarmStation: (stationId: string, options?: { includeSamplePayloads?: boolean }) => void
+  prewarmStation: (stationId: string, options?: StationPrewarmRequestOptions) => void
   station: AtmosphereStation
 }) {
+  const hoverPrewarm = useStationHoverPrewarm(station.id, prewarmStation)
   const isActive = music.activeStationId === station.id
   const isFavorite = music.favorites.includes(station.id)
   const attributionText = stationAttributionText(station)
@@ -361,9 +363,8 @@ function AtmosphereStationGridCard({
     <div
       id={`station-${station.id}`}
       onFocus={() => prewarmStation(station.id)}
-      onPointerEnter={() => prewarmStation(station.id, {
-        includeSamplePayloads: canPrewarmCompressedSamplePayloads(),
-      })}
+      onPointerEnter={hoverPrewarm.onPointerEnter}
+      onPointerLeave={hoverPrewarm.onPointerLeave}
     >
       <AppSurface
         title={station.title}

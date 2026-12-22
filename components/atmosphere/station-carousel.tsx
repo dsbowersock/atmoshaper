@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { StepBack, StepForward } from "lucide-react"
-import { AtmosphereStationCarouselCard } from "@/components/atmosphere/station-carousel-card"
+import { AtmosphereStationCarouselCard, type StationPrewarmRequestOptions } from "@/components/atmosphere/station-carousel-card"
 import { AtmoShaperWorkspace } from "@/components/atmoshaper/atmoshaper-workspace"
 import { AdaptiveCarouselStage } from "@/components/carousels/adaptive-carousel-stage"
 import {
@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { purpleGlowClassName } from "@/components/ui/carousel-button-classes"
 import { MetalFavoriteIcon } from "@/components/ui/metal-favorite-icon"
 import { buildAtmosphereFavoritesSpeedDialModel } from "@/lib/atmosphere/favorites-speed-dial"
-import { scheduleCenteredGenerativeFmPrewarm } from "@/lib/atmosphere/generative-fm-payload-prewarm"
+import { linkGenerativeFmPrewarmSignals, scheduleCenteredGenerativeFmPrewarm } from "@/lib/atmosphere/generative-fm-payload-prewarm"
 import { ATMOSPHERE_PUBLIC_LABELS } from "@/lib/atmosphere/public-labels"
 import { groupAtmosphereStations } from "@/lib/atmosphere/station-groups"
 import { getVisibleAtmosphereStations } from "@/lib/atmosphere/stations"
@@ -174,7 +174,7 @@ export function AtmosphereStationCarousel({
 
   const prewarmStation = useCallback((
     stationId: string,
-    options: { includeSamplePayloads?: boolean, centeredDwell?: boolean } = {},
+    options: StationPrewarmRequestOptions & { centeredDwell?: boolean } = {},
   ) => {
     let lease = prewarmLeaseRef.current
     if (!lease || lease.stationId !== stationId) {
@@ -184,7 +184,11 @@ export function AtmosphereStationCarousel({
     }
 
     const { signal } = lease.controller
-    void prepareMusicStation(stationId, { includeSamplePayloads: options.includeSamplePayloads, signal })
+    const linked = linkGenerativeFmPrewarmSignals(signal, options.signal)
+    void prepareMusicStation(stationId, {
+      includeSamplePayloads: options.includeSamplePayloads,
+      signal: linked.signal,
+    }).then(linked.close, linked.close)
     if (options.centeredDwell && !lease.centeredDwellScheduled) {
       prewarmLeaseRef.current = { ...lease, centeredDwellScheduled: true }
       scheduleCenteredGenerativeFmPrewarm({

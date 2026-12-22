@@ -30,19 +30,50 @@ import { PUBLIC_PRODUCT_IDENTITY } from "@/lib/public-product-identity"
 import { cn } from "@/lib/utils"
 
 export type AtmosphereStation = ReturnType<typeof getVisibleAtmosphereStations>[number]
+export type StationPrewarmRequestOptions = { includeSamplePayloads?: boolean, signal?: AbortSignal }
 
 export interface AtmosphereStationCarouselCardProps {
   groupId: string
   music: ReturnType<typeof useMusic>
   prewarmStation: (
     stationId: string,
-    options?: { includeSamplePayloads?: boolean },
+    options?: StationPrewarmRequestOptions,
   ) => void
   station: AtmosphereStation
   detailLevel?: "full" | "summary"
   displayMode?: "production" | "carousel"
   favoriteClassName?: string
   suppressDomId?: boolean
+}
+
+/**
+ * Pointer interest ends on departure, independently of any centered-station
+ * dwell. Touch/contact movement can still use the ordinary focus and Play path.
+ */
+export function useStationHoverPrewarm(
+  stationId: string,
+  prepare: AtmosphereStationCarouselCardProps["prewarmStation"],
+) {
+  const pointerInterest = useRef<AbortController | null>(null)
+  const stopHover = useCallback(() => {
+    pointerInterest.current?.abort()
+    pointerInterest.current = null
+  }, [])
+
+  useEffect(() => stopHover, [stationId, stopHover])
+
+  const startHover = useCallback((event: ReactPointerEvent<HTMLElement>) => {
+    stopHover()
+    if (!["mouse", "pen"].includes(event.pointerType) || event.buttons !== 0) return
+    const controller = new AbortController()
+    pointerInterest.current = controller
+    prepare(stationId, {
+      includeSamplePayloads: canPrewarmCompressedSamplePayloads(),
+      signal: controller.signal,
+    })
+  }, [stationId, prepare, stopHover])
+
+  return { onPointerEnter: startHover, onPointerLeave: stopHover }
 }
 
 type PrimaryPointerIntent = {
@@ -77,6 +108,7 @@ export function AtmosphereStationCarouselCard({
   favoriteClassName,
   suppressDomId = false,
 }: AtmosphereStationCarouselCardProps) {
+  const hoverPrewarm = useStationHoverPrewarm(station.id, prewarmStation)
   const isActive = music.activeStationId === station.id
   const isPrimaryActionActive = isActive
     && music.playbackState !== "stopped"
@@ -262,9 +294,8 @@ export function AtmosphereStationCarouselCard({
           onClickCapture={handleCardClickCapture}
           onFocus={() => prewarmStation(station.id)}
           onPointerDownCapture={handleCardPointerDownCapture}
-          onPointerEnter={() => prewarmStation(station.id, {
-            includeSamplePayloads: canPrewarmCompressedSamplePayloads(),
-          })}
+          onPointerEnter={hoverPrewarm.onPointerEnter}
+          onPointerLeave={hoverPrewarm.onPointerLeave}
           onPointerUpCapture={handleCardPointerUpCapture}
         >
           <div className="absolute inset-x-0 top-0 aspect-square bg-background p-1" data-carousel-artwork>
@@ -422,9 +453,8 @@ export function AtmosphereStationCarouselCard({
         isActive && "border-primary/80 shadow-lg shadow-primary/15",
       )}
       onFocus={() => prewarmStation(station.id)}
-      onPointerEnter={() => prewarmStation(station.id, {
-        includeSamplePayloads: canPrewarmCompressedSamplePayloads(),
-      })}
+      onPointerEnter={hoverPrewarm.onPointerEnter}
+      onPointerLeave={hoverPrewarm.onPointerLeave}
     >
       <div className="relative aspect-[4/3] rounded-[9px] bg-background p-1" data-carousel-artwork>
         <AtmosphereStationArtwork

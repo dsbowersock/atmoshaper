@@ -357,3 +357,23 @@ test("a likely station warms only its first twelve unique compressed payload URL
   await runtime.prewarmGenerativeFmPiece({ station, includeSamplePayloads: true })
   assert.deepEqual(requests.map(({ url }) => url), [legacy + "/index.opus.json", ...rendered.slice(0, 12)])
 })
+
+test("leaving the pointer interest cancels its dwell without canceling a sustained independent center", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] })
+  const station = new AbortController()
+  const hover = new AbortController()
+  const linked = payloadPrewarmer.linkGenerativeFmPrewarmSignals(station.signal, hover.signal)
+  const admitted = []
+  payloadPrewarmer.scheduleCenteredGenerativeFmPrewarm({
+    signal: station.signal, canWarm: () => true, prepare: () => admitted.push("center"),
+  })
+  const pointerDwell = payloadPrewarmer.waitForGenerativeFmPayloadDwell(linked.signal)
+    .then(() => admitted.push("hover"))
+  t.mock.timers.tick(200)
+  hover.abort()
+  await assert.rejects(pointerDwell, { name: "AbortError" })
+  assert.equal(station.signal.aborted, false)
+  linked.close()
+  t.mock.timers.tick(450)
+  assert.deepEqual(admitted, ["center"])
+})
