@@ -25,15 +25,20 @@ export function buildPriorityStageDescriptors(recipe, index, sampleGroups, sourc
 
   const descriptors = []
   for (const entry of recipe.rendered) {
-    const { group, source, notes, ordinals, reverseOrdinals, ...options } = entry
+    const { group, source, notes, keys: selectedKeys, ordinals, reverseOrdinals, ...options } = entry
     assert.ok(Object.keys(options).every(key => ['effect', 'pitchShift', 'reverse', 'additionalRenderLength', 'bufferSourceOptions'].includes(key)), 'Unknown recipe render option')
     assert.ok(['reverb', 'freeverb'].includes(options.effect?.type), 'Recipe render requires a known Tone effect')
     if (options.effect.type === 'reverb') assert.ok(Number.isFinite(options.effect.decay) && options.effect.decay > 0, 'Invalid reverb decay')
+    if (options.effect.explicitGenerate !== undefined) assert.ok(options.effect.type === 'reverb' && typeof options.effect.explicitGenerate === 'boolean', 'Invalid explicit Reverb generation option')
     if (options.additionalRenderLength !== undefined) assert.ok(Number.isFinite(options.additionalRenderLength) && options.additionalRenderLength >= 0, 'Invalid additional render length')
     if (options.pitchShift !== undefined) assert.ok(Number.isFinite(options.pitchShift), 'Invalid pitch shift')
     if (options.reverse !== undefined) assert.equal(typeof options.reverse, 'boolean', 'Invalid reverse option')
     const collection = index[source]
     const keys = ownKeys(collection)
+    if (selectedKeys !== undefined) {
+      assert.ok(notes === undefined && !Array.isArray(collection) && Array.isArray(selectedKeys) && selectedKeys.length &&
+        new Set(selectedKeys).size === selectedKeys.length && selectedKeys.every(key => keys.includes(key)), 'Invalid exact source key selection')
+    }
     if (notes !== undefined) {
       assert.ok(!Array.isArray(collection) && Array.isArray(notes) && notes.length && new Set(notes).size === notes.length && notes.every(note => typeof note === 'string' && note.length), 'Sampled render needs unique note keys and a note source collection')
       assert.equal(ordinals, undefined, 'Note render cannot specify source ordinals')
@@ -51,7 +56,10 @@ export function buildPriorityStageDescriptors(recipe, index, sampleGroups, sourc
       assert.equal(ordinals, undefined, 'Keyed render cannot specify source ordinals')
       assert.equal(reverseOrdinals, undefined, 'Keyed render cannot specify reversed source ordinals')
       assert.equal(options.pitchShift, undefined, 'Exact keyed rendering does not perform a sampled-note pitch shift')
-      for (const note of keys) descriptors.push({ group, note, source: sourcePath(collection[note]), seed: seed + descriptors.length, ...options })
+      // Match the pinned createPrerenderableBuffers keyFilter: preserve source
+      // collection order and render exact buffers without sampled-note lookup.
+      const selection = selectedKeys === undefined ? keys : keys.filter(key => selectedKeys.includes(key))
+      for (const note of selection) descriptors.push({ group, note, source: sourcePath(collection[note]), seed: seed + descriptors.length, ...options })
     }
   }
   return { descriptors, direct: recipe.direct }

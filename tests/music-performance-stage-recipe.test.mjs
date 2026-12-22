@@ -43,6 +43,41 @@ test('a keyed exact-source render does not select a nearest pitch', () => {
   assert.equal(descriptors[0].sources, undefined)
 })
 
+test('an exact keyed subset preserves source order and selects exact source buffers', () => {
+  const collection = { C3: 'c.wav', D3: 'd.wav', G3: 'g.wav' }
+  const { descriptors } = buildPriorityStageDescriptors({ rendered: [{ group: 'piece__piano', source: 'piano', keys: ['G3', 'C3'],
+    effect: { type: 'reverb', decay: 15 } }], direct: [] }, { piano: collection }, [['piece__piano', 'piano']], sourcePath, 11)
+  assert.deepEqual(descriptors, [
+    { group: 'piece__piano', note: 'C3', source: '/source/c.wav', seed: 11, effect: { type: 'reverb', decay: 15 } },
+    { group: 'piece__piano', note: 'G3', source: '/source/g.wav', seed: 12, effect: { type: 'reverb', decay: 15 } },
+  ])
+  assert.deepEqual(Object.keys(collection), ['C3', 'D3', 'G3'])
+})
+
+test('exact source keys reject invalid or mixed selections', () => {
+  const base = { group: 'piece__piano', source: 'piano', effect: { type: 'reverb', decay: 15 } }
+  const build = (entry, collection = piano) => buildPriorityStageDescriptors({ rendered: [{ ...base, ...entry }], direct: [] },
+    { piano: collection }, [['piece__piano', 'piano']], sourcePath, 11)
+  for (const keys of [[], ['C3', 'C3'], ['D3'], [5], 'C3', null]) assert.throws(() => build({ keys }), /key selection/i)
+  assert.throws(() => build({ keys: ['C3'], notes: ['C3'] }), /key selection/i)
+  assert.throws(() => build({ keys: ['C3'], ordinals: [1] }), /ordinal/i)
+  assert.throws(() => build({ keys: ['C3'], reverseOrdinals: [1] }), /ordinal/i)
+  assert.throws(() => build({ keys: ['C3'], pitchShift: -12 }), /pitch shift/i)
+  assert.throws(() => build({ keys: ['0'] }, strings), /key selection/i)
+})
+
+test('constructor-only Reverb is explicit and retains default recipe generation semantics', () => {
+  const build = effect => buildPriorityStageDescriptors({ rendered: [{ group: 'piece__piano', source: 'piano', effect }], direct: [] },
+    { piano }, [['piece__piano', 'piano']], sourcePath, 11)
+  for (const effect of [{ type: 'reverb', decay: 7 }, { type: 'reverb', decay: 7, explicitGenerate: false },
+    { type: 'reverb', decay: 7, explicitGenerate: true }, { type: 'freeverb' }]) {
+    assert.ok(build(effect).descriptors.every(role => role.effect === effect))
+  }
+  for (const effect of [{ type: 'reverb', decay: 7, explicitGenerate: 'false' }, { type: 'freeverb', explicitGenerate: false }]) {
+    assert.throws(() => build(effect), /explicit Reverb generation/)
+  }
+})
+
 test('incomplete, duplicate and invalid recipes fail before rendering', () => {
   const groups = [['piece__strings', 'strings'], 'piano']
   const base = { group: 'piece__strings', source: 'strings', effect: { type: 'freeverb' } }
