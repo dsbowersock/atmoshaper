@@ -102,11 +102,40 @@ update. Both configured 25 Mbps cellular attempts observed PCM, while all
 four 5/1 Mbps attempts failed to reach readiness or observed music. Effective
 native bandwidth limits remain unproven. The focus interruption test failed
 at the same assertion on both APKs. Owner listening, physical acceptance,
-strict sustained capture, interruption, and hosted Codex, CodeRabbit and
-current integration CI remain open for the new source.
-The engineering frontier is #286 web preparation, #289 Android handoffs
-and #290 optional optimized download updates. The later tickets retain
-their approved blocking edges. Quiet-interval classification and sustained
+strict sustained capture and interruption remain open. Hosted Codex completed
+at `5c4bd3a5`, CodeRabbit reviewed `66480e9e..5c4bd3a5` with all ten
+nonprose paths included, trusted review coverage and both Android jobs passed.
+The browser CI run remained in progress at the #286 integration checkpoint.
+Two supported native review findings are assigned to #289 (obsolete
+preparation cancellation and permit lifetime) and #290 (prompt failure of
+independent download metadata work).
+
+The #286 web preparation engineering work is locally integrated at
+`453ea8b3`; see the [web sample-delivery report](qa/2026-12-22-music-performance-286-web-sample-delivery.md).
+The measured source `595ca88c` bounds admitted provider URL groups to twelve,
+retains decoded source leases through graph cleanup, and bounds idle retention
+to 256 MiB (96 MiB on reported devices of at most 4 GiB). Optional compressed
+prewarm is limited by sustained selection, connection and data-saving state.
+The final actual browser reference and constrained campaigns observed all
+24 and 12 digital thresholds (23 and seven strict short captures respectively).
+aisatsana's final cold observations were 1.858–1.905 s, an improvement over
+the initial 2.712–2.745 s variant and still slower than the original median
+1.764 s and quiet control 1.594 s. The measured 1 Mbps paths improved
+substantially, and seven asset-backed final cold reference attempts each
+completed twelve selected warmups on a reported 10 Mbps connection.
+Configured 5 Mbps browser estimates straddled the policy threshold.
+Eight actual alternating player transitions returned to playing with
+the new title. Cache retention returned below the idle cap after every
+release and terminal leases were zero. Per-switch audible attribution and
+strict transition continuity remain open. Sixteen low-level Observable
+Streams thresholds cannot establish musical audibility. All eight selected
+original-gain listening excerpts remain pending owner disposition.
+Physical output, fidelity, target certification, 30/90-minute stress,
+and hosted Codex, CodeRabbit and CI coverage on the new web source remain open.
+
+The engineering frontier is #288 web handoffs, #289 Android handoffs and
+#290 optional optimized download updates. The later tickets retain their
+approved blocking edges. Quiet-interval classification and sustained
 concurrent-feature acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
