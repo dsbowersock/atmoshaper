@@ -67,9 +67,10 @@ function recipeDestination(effect) {
     : effect.options === undefined ? new Tone.Freeverb() : new Tone.Freeverb(effect.options)
   if (effect.wet !== undefined) node.set({ wet: effect.wet })
   node.toDestination()
-  // Awash returns the newly constructed Reverb directly. Other pinned recipes
-  // explicitly generate and await a second impulse response before rendering.
-  return effect.type === 'reverb' && effect.explicitGenerate !== false ? node.generate() : node
+  if (effect.type !== 'reverb') return node
+  // Awash uses the constructor's single impulse. Await that existing response
+  // before offline rendering; do not generate a second randomized response.
+  return effect.explicitGenerate === false ? node.ready.then(() => node) : node.generate()
 }
 
 /** Independently exercise the package helper for one authored role under the

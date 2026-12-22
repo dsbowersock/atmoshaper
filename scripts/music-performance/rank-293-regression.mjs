@@ -14,7 +14,7 @@ await withToneFixture(new URL('./rank-293-regression-page.js', import.meta.url),
           console.log(JSON.stringify({ distribution, station: 'awash', repeat, ...result }))
           assert.equal(result.generationCount, 11)
           assert.equal(result.saved.length, 11)
-          assert.ok(result.saved.every(role => role.nonFinite === 0))
+          assert.ok(result.saved.every(role => role.nonFinite === 0 && role.peak > 0.0001 && role.energy > 0))
         } finally { await page.close() }
       }
       continue

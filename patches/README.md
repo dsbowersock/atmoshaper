@@ -20,6 +20,14 @@ address defects recorded in the original station performance audit.
 - Pinwheels copies the octave pool before the two-successor branch pops values.
   Repeated successors previously exhausted the module-level array and generated
   notes without octaves.
+- Awash awaits the existing constructor-started Reverb impulse for both
+  guitar and ocean drum preparation. Tone 14.9.17 starts the impulse rendering
+  asynchronously; the original package could start offline wet rendering
+  with no convolver buffer and lose an entire note. The real 11-role pinned
+  ESM/CommonJS probe recorded the D#4 guitar at a peak below 1e-17 with
+  nonzero source PCM. Await `ready` for that same impulse and retain the
+  authored decay, wet mix, tail lengths and random generation. The exact
+  actual-source probe is `scripts/music-performance/rank-293-awash-real.mjs`.
 - Above the Rain uses the existing pitched prerender utility for the seven
   authored chorus keys. The compatible source media omits F5 and A5, so the
   original direct buffer lookup failed when the middle layer selected them.
