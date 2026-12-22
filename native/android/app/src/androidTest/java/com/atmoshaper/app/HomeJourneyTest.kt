@@ -80,6 +80,10 @@ class HomeJourneyTest {
         assertTrue("Expected previous tools to reopen the existing WebView", device.wait(Until.hasObject(webView), 10_000))
 
         device.pressBack()
+        // The WebView can disappear before the resumed native window has an
+        // accessibility root. Wait for the retained native control as well.
+        val previousTools = By.pkg(context.packageName).text("Open previous tools")
+        assertTrue("Expected Back to resume the native panel", device.wait(Until.hasObject(previousTools), 10_000))
         assertTrue("Expected Back to close previous tools", device.wait(Until.gone(webView), 10_000))
         // The native Music panel retains its scroll position across this round trip.
         scrollToText("Downloads", Direction.UP)
@@ -163,13 +167,20 @@ class HomeJourneyTest {
 
     /** Find a control from the current scroll position, including after returning from another activity. */
     private fun scrollToText(label: String, direction: Direction = Direction.DOWN): UiObject2 {
-        val selector = By.text(label)
+        val selector = By.pkg(context.packageName).text(label)
+        val scrollablePanel = By.pkg(context.packageName).scrollable(true)
         repeat(6) {
             device.findObject(selector)?.let { return it }
-            val container = checkNotNull(device.findObject(By.scrollable(true))) { "Expected a scrollable app panel" }
+            val container = checkNotNull(device.wait(Until.findObject(scrollablePanel), 10_000)) {
+                "Expected a scrollable app panel"
+            }
+            // The target may have appeared while waiting for the window.
+            device.findObject(selector)?.let { return it }
             container.scroll(direction, 0.65f)
         }
-        return waitForText(label)
+        return checkNotNull(device.wait(Until.findObject(selector), 10_000)) {
+            "Expected the installed app to show '$label'"
+        }
     }
 
     private fun waitForText(label: String): UiObject2 =
