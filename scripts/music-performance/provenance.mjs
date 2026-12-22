@@ -68,6 +68,22 @@ export function validatePcmPayload(payload, token) {
   return bytes
 }
 
+/** Bind an opt-in mixer graph to the authorized measurement and keep its
+ * independent PCM stream separate from the aggregate context namespace. */
+export function validateStationOutputGraph(payload, stationId) {
+  const { graphId, contextId, aggregateContextId, stationId: actualId, route, sampleRate } = payload ?? {}
+  if (!stationId || actualId !== stationId || route !== 'mixer-station' ||
+    !Number.isSafeInteger(graphId) || graphId <= 0 || contextId !== graphId ||
+    !Number.isSafeInteger(aggregateContextId) || aggregateContextId < 0 ||
+    !Number.isSafeInteger(sampleRate) || sampleRate <= 0) throw Error('Invalid station-output graph identity.')
+  return { graphId, contextId, aggregateContextId, stationId, route, sampleRate }
+}
+
+export function assertStationOutputPacket(payload, registered) {
+  const actual = validateStationOutputGraph({ ...payload.stationGraph, contextId: payload.contextId, sampleRate: payload.sampleRate }, registered?.stationId)
+  if (!registered || Object.keys(registered).some(key => registered[key] !== actual[key])) throw Error('Station-output PCM graph identity mismatch.')
+}
+
 /** Bind measurement to one verified main-frame document. CDP reports full
  * document navigation separately from history/hash navigation. Never reuse the
  * original build attribution after a replacement document commits. */

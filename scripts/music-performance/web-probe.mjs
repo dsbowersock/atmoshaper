@@ -1,13 +1,15 @@
 import { createSignalWindow, readSignalFrames } from './signal.mjs'
 import { captureWitnessConfig, connectCaptureWitness, createCaptureWitnessState, createCaptureWitnessWindow, readCaptureWitnessFrames, completeCaptureWitnessWindow } from './capture-witness.mjs'
 import { locateCaptureWitnessInterval } from './capture-witness-report.mjs'
+import { locateConcurrentWitnessInterval } from './station-output-witness.mjs'
 
 /** A silent parallel monitor samples the exact graph sent to WebAudio's device
  * destination. The production connection remains intact. No media replacement,
  * fake AudioContext, carrier interception, or forced activation is involved. */
-export function buildWebProbe({ threshold = 0.0001, raw = false, rawToken = null, witness = false } = {}) {
+export function buildWebProbe({ threshold = 0.0001, raw = false, rawToken = null, witness = false, stationOutputWitness = null } = {}) {
   if (witness && !raw) throw Error('Capture witness requires raw PCM recording.')
-  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken, witness: witness ? captureWitnessConfig : null })}, ${JSON.stringify(buildCaptureWorkletSource(witness))}, ${witness ? `(${connectCaptureWitness.toString()}), (${locateCaptureWitnessInterval.toString()})` : 'null, null'})`
+  if (stationOutputWitness !== null && (!witness || typeof stationOutputWitness !== 'string' || !stationOutputWitness)) throw Error('Station output witness requires one station and raw witnessed capture.')
+  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken, witness: witness ? captureWitnessConfig : null, stationOutputWitness })}, ${JSON.stringify(buildCaptureWorkletSource(witness))}, ${witness ? `(${connectCaptureWitness.toString()}), (${locateCaptureWitnessInterval.toString()})` : 'null, null'}, ${stationOutputWitness ? `(${locateConcurrentWitnessInterval.toString()})` : 'null'})`
 }
 
 /** Serialize the actual monitor processor for the isolated audio render scope. */
@@ -84,21 +86,27 @@ function registerCapture() {
   globalThis.registerProcessor('atmo-performance-monitor', CaptureProcessor)
 }
 
-function installProbe({ threshold, raw, rawToken, witness }, workletSource, connectWitness, locateWitnessInterval) {
+function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness }, workletSource, connectWitness, locateWitnessInterval, locateConcurrentInterval) {
   const documentId = crypto.randomUUID()
   const probe = window.__atmoPerformance = {
     documentId, timing: [], sampleDelivery: [], sampleCache: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
   const pendingWrites = new Set()
+  if (stationOutputWitness) {
+    probe.stationOutput = { contexts: [], windows: [], errors: [] }
+    window.__massagelabStationOutputQa = { enabled: true }
+    Object.defineProperty(probe, 'concurrentWitnessInterval', { value: locateConcurrentInterval })
+  }
   Object.defineProperty(probe, 'snapshot', { value: async () => {
     // Capture the frame counts and the corresponding pending disk writes in
     // the same browser task, so later render windows cannot overtake the proof.
     const value = structuredClone(probe)
     await Promise.allSettled([...pendingWrites])
     value.errors = [...probe.errors]
+    if (value.stationOutput) value.stationOutput.errors = [...probe.stationOutput.errors]
     return value
   } })
-  if (witness) Object.defineProperty(probe, 'witnessedInterval', { value: (signal, holdSeconds) => locateWitnessInterval(probe.windows, signal, holdSeconds) })
+  if (witness) Object.defineProperty(probe, 'witnessedInterval', { value: (signal, holdSeconds, windows = probe.windows) => locateWitnessInterval(windows, signal, holdSeconds) })
   document.addEventListener('click', event => {
     const button = event.target instanceof Element && event.target.closest('button')
     const label = button && (button.getAttribute('aria-label') || button.textContent || '').trim()
@@ -128,19 +136,34 @@ function installProbe({ threshold, raw, rawToken, witness }, workletSource, conn
   const originalDisconnect = AudioNode.prototype.disconnect
   const monitors = new WeakMap()
   const mirrored = new WeakMap()
-  function ensureMonitor(context) {
-    if (monitors.has(context)) return monitors.get(context)
-    const record = { id: probe.contexts.length, sampleRate: context.sampleRate, createdAt: performance.now(), attachedAt: null, firstCapturedFrame: null, capturedFrames: 0,
+  const worklets = new WeakMap()
+  function loadMonitor(context) {
+    if (!worklets.has(context)) {
+      const url = URL.createObjectURL(new Blob([workletSource], { type: 'text/javascript' }))
+      worklets.set(context, context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url)))
+    }
+    return worklets.get(context)
+  }
+  function contextRecord(context, id) {
+    return { id, sampleRate: context.sampleRate, createdAt: performance.now(), attachedAt: null, firstCapturedFrame: null, capturedFrames: 0,
       stateChanges: [{ state: context.state, at: performance.now() }] }
-    context.addEventListener('statechange', () => record.stateChanges.push({ state: context.state, at: performance.now() }))
-    probe.contexts.push(record)
+  }
+  // One monitor per aggregate context, plus a separately retired mixer
+  // station tap when explicitly requested. Keep their raw/witness identities
+  // and windows independent even when both share the same audio clock.
+  function createMonitor(context, record, stream, stationGraph = null) {
+    const stateChanged = () => record.stateChanges.push({ state: context.state, at: performance.now() })
+    context.addEventListener('statechange', stateChanged)
+    if (record.stateChanges.at(-1)?.state !== context.state) stateChanged()
     const input = context.createGain()
     input.channelCount = 2
     input.channelCountMode = 'explicit'
-    monitors.set(context, { input })
-    const url = URL.createObjectURL(new Blob([workletSource], { type: 'text/javascript' }))
-    context.audioWorklet.addModule(url).then(() => {
-      const monitor = new AudioWorkletNode(context, 'atmo-performance-monitor', {
+    let disposed = false
+    let monitor = null
+    let marker = null
+    const ready = loadMonitor(context).then(() => {
+      if (disposed) return
+      monitor = new AudioWorkletNode(context, 'atmo-performance-monitor', {
         processorOptions: { threshold, raw, witness }, outputChannelCount: [2],
         ...(witness ? { numberOfInputs: 2, channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete' } : {}),
       })
@@ -158,22 +181,90 @@ function installProbe({ threshold, raw, rawToken, witness }, workletSource, conn
         }
         record.capturedFrames += reading.frames
         if (witness) record.witness.packetCount += 1
-        probe.windows.push(result)
+        stream.windows.push(result)
         if (pcm && window.__atmoWritePCM) {
           const bytes = new Uint8Array(pcm.buffer)
           let binary = ''
           for (let i = 0; i < bytes.length; i += 4096) binary += String.fromCharCode(...bytes.subarray(i, i + 4096))
-          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary), token: rawToken, documentId }).catch(error => probe.errors.push(String(error))).finally(() => pendingWrites.delete(write))
+          const write = window.__atmoWritePCM({ ...result, pcm: btoa(binary), token: rawToken, documentId, ...(stationGraph ? { stationGraph } : {}) })
+            .catch(error => stream.errors.push(String(error))).finally(() => pendingWrites.delete(write))
           pendingWrites.add(write)
         }
       }
-      monitor.onprocessorerror = () => probe.errors.push('AudioWorklet processor error')
+      monitor.onprocessorerror = () => stream.errors.push('AudioWorklet processor error')
       Reflect.apply(originalConnect, input, [monitor])
-      if (witness) record.witness = { ...witness, ...connectWitness(context, monitor, originalConnect, witness), packetCount: 0 }
+      if (witness) {
+        marker = connectWitness(context, monitor, originalConnect, witness)
+        record.witness = { ...witness, ...marker, packetCount: 0 }
+      }
+      // The processor outputs silence. Use originalConnect so this monitoring
+      // output is not itself mirrored into the aggregate capture.
       Reflect.apply(originalConnect, monitor, [context.destination])
       record.attachedAt = performance.now()
-    }).catch(error => probe.errors.push(`AudioWorklet: ${error}`)).finally(() => URL.revokeObjectURL(url))
-    return monitors.get(context)
+    }).catch(error => stream.errors.push(`AudioWorklet: ${error}`))
+    return { input, record, ready, dispose() {
+      if (disposed) return
+      disposed = true
+      context.removeEventListener('statechange', stateChanged)
+      marker?.dispose()
+      input.disconnect()
+      monitor?.disconnect()
+    } }
+  }
+  function ensureMonitor(context) {
+    if (monitors.has(context)) return monitors.get(context)
+    const record = contextRecord(context, probe.contexts.length)
+    probe.contexts.push(record)
+    const recorder = createMonitor(context, record, probe)
+    monitors.set(context, recorder)
+    return recorder
+  }
+  if (stationOutputWitness) {
+    const station = probe.stationOutput
+    const branches = new Map()
+    window.addEventListener('massagelab:atmosphere-station-output', ({ detail }) => {
+      if (detail?.route !== 'mixer-station') return
+      if (detail.stationId !== stationOutputWitness || !Number.isSafeInteger(detail.graphId) || detail.graphId <= 0 ||
+        branches.has(detail.graphId) || !(detail.output instanceof AudioNode) || !(detail.output.context instanceof AudioContext)) {
+        station.errors.push('Unexpected mixer station graph.')
+        return
+      }
+      const context = detail.output.context
+      const aggregate = monitors.get(context)
+      if (!aggregate) {
+        station.errors.push('Mixer graph has no corresponding aggregate context.')
+        return
+      }
+      const stationGraph = { graphId: detail.graphId, stationId: detail.stationId, route: detail.route, aggregateContextId: aggregate.record.id }
+      const record = { ...contextRecord(context, detail.graphId), ...stationGraph, retiredAt: null, events: [] }
+      station.contexts.push(record)
+      const branch = { record, node: detail.output, recorder: null }
+      branches.set(record.graphId, branch)
+      // The host binds the actual QA graph to the verified page before any
+      // separate PCM writes are permitted. Do not attach a retired graph.
+      const registration = Promise.resolve().then(() => window.__atmoRegisterStationOutput({ token: rawToken, documentId, contextId: record.id,
+        sampleRate: record.sampleRate, ...stationGraph })).then(() => {
+        if (record.retiredAt !== null) return
+        const recorder = createMonitor(context, record, station, stationGraph)
+        branch.recorder = recorder
+        Reflect.apply(originalConnect, branch.node, [recorder.input])
+      }).catch(error => station.errors.push(String(error))).finally(() => pendingWrites.delete(registration))
+      pendingWrites.add(registration)
+    })
+    window.addEventListener('massagelab:atmosphere-handoff', ({ detail }) => {
+      const branch = branches.get(detail?.graphId)
+      if (!branch) return
+      branch.record.events.push({ ...detail, at: performance.now() })
+      if (detail.phase !== 'disposed' || branch.record.retiredAt !== null) return
+      branch.record.retiredAt = performance.now()
+      if (branch.recorder) {
+        try {
+          Reflect.apply(originalDisconnect, branch.node, [branch.recorder.input])
+        } catch (error) { station.errors.push(String(error)) }
+        try { branch.recorder.dispose() }
+        catch (error) { station.errors.push(String(error)) }
+      }
+    })
   }
   AudioNode.prototype.connect = function (target, ...args) {
     const result = Reflect.apply(originalConnect, this, [target, ...args])

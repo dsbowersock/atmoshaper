@@ -34,7 +34,7 @@ export function createStationOutput(stationId: string, volume: number, destinati
   const graphId = qaRequest ? nextQaGraphId++ : null
   if (qaRequest) {
     window.dispatchEvent(new CustomEvent("massagelab:atmosphere-station-output", {
-      detail: { graphId, stationId, source: source.output, output: output.output },
+      detail: { graphId, stationId, route: destination ? "mixer-station" : "direct-station", source: source.output, output: output.output },
     }))
   }
 

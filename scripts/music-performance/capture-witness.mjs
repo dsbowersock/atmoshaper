@@ -81,5 +81,15 @@ export function connectCaptureWitness(context, monitor, originalConnect, config)
   Reflect.apply(originalConnect, merger, [monitor, 0, 1])
   const scheduledAtContextTime = Math.ceil((context.currentTime + .05) * context.sampleRate / 128) * 128 / context.sampleRate
   for (const source of sources) source.start(scheduledAtContextTime)
-  return { scheduledAtContextTime, scheduledAtPerformanceTime: performance.now() }
+  const proof = { scheduledAtContextTime, scheduledAtPerformanceTime: performance.now() }
+  // Keep the marker lifecycle private; receipt spreads and structured clones
+  // must contain only the timing proof, never audio nodes or a callback.
+  Object.defineProperty(proof, 'dispose', { value: () => {
+    for (const source of sources) {
+      source.stop()
+      source.disconnect()
+    }
+    merger.disconnect()
+  } })
+  return proof
 }
