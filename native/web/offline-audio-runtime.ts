@@ -10,6 +10,15 @@ import { createNativePreparationQueue, createNativeDecodedSampleCache } from "@/
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
 type Handle = { stop(): Promise<void>; volume(value: number): void }
+type StationHandle = Handle & {
+  startScheduling(): void; endScheduling(): void; fadeIn(): void; fadeOut(): Promise<void>
+  probe(): { peak: number; gain: number; scheduled: boolean }
+}
+function stationHandle(handle: Handle | undefined): StationHandle | undefined {
+  return handle && "startScheduling" in handle ? handle as StationHandle : undefined
+}
+const STATION_FADE_SECONDS = 0.2
+const waitForFade = () => new Promise<void>(resolve => setTimeout(resolve, STATION_FADE_SECONDS * 1000 + 20))
 type PackFile = { url: string; data: ArrayBuffer }
 type SavedSample = { revision: string; url: string; sha256: string }
 type StationSamples = {
@@ -36,13 +45,17 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
   bufferedAmbientRegionId?: string
   /** Native transport alone resumes the shared context when Android grants focus. */
   activate?: () => Promise<void>
+  /** The service authorizes scheduling and publication separately from activation. */
+  continuousStations?: boolean
 } = {}) {
   const layers = new Map<string, Handle>()
+  const retiringStations = new Map<string, StationHandle>()
   const generations = new Map<string, number>()
   const master = new Tone.Gain(options.masterVolume ?? 0.6)
   if (options.destination) master.connect(options.destination)
   else master.toDestination()
   let activeStation: string | null = null
+  let sequentialTransition: { candidate: string; incumbent: string; restored: boolean } | undefined
   let disposed = false
   // The live runtime bounds activity even when an earlier native request is
   // retiring and its WebView fetch or decode cannot be interrupted yet.
@@ -58,14 +71,28 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
     cancelPreparation(id)
     generations.set(id, (generations.get(id) ?? 0) + 1)
     const handle = layers.get(id); layers.delete(id)
-    if (activeStation === id) activeStation = null
-    await handle?.stop()
+    const active = activeStation === id
+    if (active) activeStation = null
+    const transition = sequentialTransition
+    if (transition?.candidate === id && activeStation === transition.incumbent) {
+      stationHandle(layers.get(transition.incumbent))?.fadeIn()
+      transition.restored = true
+    }
+    const station = stationHandle(handle)
+    if (active && options.continuousStations && station) {
+      retiringStations.set(id, station)
+      try { await station.fadeOut() }
+      finally {
+        retiringStations.delete(id)
+        await station.stop()
+      }
+    } else await handle?.stop()
   }
   return {
     async play(item: { id: string; kind: string; station?: { runtime: { pieceId: string } } }, onProgress: (value: number) => void = () => {},
       initialVolume = item.kind === "station" ? 0.75 : 0.5, observe?: PreparationObserver) {
       // Called directly by a user gesture before any IndexedDB/decode awaits.
-      if (disposed) return false
+      if (disposed || (options.continuousStations && item.kind === "station" && activeStation === item.id)) return false
       const activated = options.activate ? options.activate() : Tone.start()
       // Consume ownership synchronously before teardown/decode awaits. An older
       // start must never invalidate a newer request after its own await returns.
@@ -75,9 +102,10 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       if (item.kind === "station") preparing.set(item.id, preparation)
       const generation = (generations.get(item.id) ?? 0) + 1
       generations.set(item.id, generation)
-      const oldStation = item.kind === "station" && activeStation && activeStation !== item.id ? activeStation : null
+      const replacing = item.kind === "station" && !options.continuousStations
+      const oldStation = replacing && activeStation && activeStation !== item.id ? activeStation : null
       const retired = oldStation ? stop(oldStation) : Promise.resolve()
-      if (item.kind === "station") activeStation = item.id
+      if (replacing) activeStation = item.id
       const isCurrent = () => !disposed && generations.get(item.id) === generation
       await Promise.all([activated, previous?.stop(), retired])
       if (!isCurrent()) return false
@@ -100,7 +128,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         if (!isCurrent()) return false
         // Set the requested level before connecting/scheduling. A paused layer
         // starts silent; callers without an explicit level retain the old gain.
-        const output = new Tone.Gain(stationGain(initialVolume)).connect(master)
+        const output = new Tone.Gain(options.continuousStations ? 0 : stationGain(initialVolume)).connect(master)
         const decoded = new Map<string, Promise<AudioBuffer>>()
         const raw = Tone.getContext().rawContext as AudioContext
         const files = new Map<string, ArrayBuffer>(pack?.files.map((file: PackFile) => [file.url, file.data]))
@@ -168,27 +196,79 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
           },
         }
         ;(window as Window & { generativeMusic?: { rng: () => number } }).generativeMusic ??= { rng: Math.random }
-        const transport = createStationTransportScope(Tone.Transport)
+        let transport: ReturnType<typeof createStationTransportScope> | undefined
         let deactivate: (() => void) | undefined
+        let schedule: (() => (() => void)) | undefined
         let unschedule: (() => void) | undefined
+        function endScheduling() {
+          transport?.stop()
+          transport = undefined
+          const end = unschedule
+          unschedule = undefined
+          end?.()
+        }
+        function startScheduling() {
+          checkCurrent()
+          if (!schedule || transport) throw new Error("Station scheduling is unavailable.")
+          const scope = createStationTransportScope(Tone.Transport)
+          transport = scope
+          try {
+            unschedule = scope.run(schedule)
+            Tone.Transport.start()
+          } catch (error) {
+            endScheduling()
+            throw error
+          }
+        }
+        let analyzer: Tone.Analyser | undefined
+        let released = false
         const release = () => {
+          if (released) return
+          released = true
           preparation.abort()
           if (preparing.get(item.id) === preparation) preparing.delete(item.id)
-          transport.stop()
-          try { unschedule?.() } finally { try { deactivate?.() } finally { output.dispose(); decoded.clear() } }
+          try { endScheduling() }
+          finally {
+            try { deactivate?.() }
+            finally {
+              analyzer?.dispose()
+              output.dispose()
+              decoded.clear()
+            }
+          }
         }
         try {
           const library = createWebLibrary({ sampleIndex: source?.sampleIndex ?? pack.sampleIndex, provider })
           const finishActivation = observe?.("piece-activation")
           const result = await piece({ context: Tone.getContext(), destination: output, sampleLibrary: library, onProgress })
             .finally(() => finishActivation?.())
-          deactivate = result[0]
-          if (isCurrent()) { unschedule = transport.run(result[1]); Tone.Transport.start() }
+          ;[deactivate, schedule] = result
+          if (isCurrent() && !options.continuousStations) startScheduling()
         } catch (error) { release(); throw error }
-        handle = {
+        const station: StationHandle = {
           async stop() { release() },
-          volume(value) { output.gain.rampTo(stationGain(value), 0.2) },
+          volume(value) { output.gain.rampTo(stationGain(value), STATION_FADE_SECONDS) },
+          startScheduling,
+          endScheduling,
+          fadeIn() { output.gain.rampTo(stationGain(initialVolume), STATION_FADE_SECONDS, Tone.immediate()) },
+          async fadeOut() {
+            output.gain.rampTo(0, STATION_FADE_SECONDS, Tone.immediate())
+            await waitForFade()
+          },
+          // Attach only when the synthetic service measurement asks for
+          // isolated source attribution. The analyser has no audible output.
+          probe() {
+            if (!analyzer) {
+              analyzer = new Tone.Analyser("waveform", 1024)
+              output.connect(analyzer)
+            }
+            const data = analyzer.getValue() as Float32Array
+            let peak = 0
+            for (const value of data) peak = Math.max(peak, Math.abs(value))
+            return { peak, gain: output.gain.getValueAtTime(Tone.immediate()), scheduled: transport !== undefined }
+          },
         }
+        handle = station
       } else {
         const blobs = new Map<string, string>()
         function readOpusFile(source: AtmoShaperProductionSource) {
@@ -242,6 +322,63 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       if (!isCurrent()) { await handle.stop(); return false }
       layers.set(item.id, handle)
       return true
+    },
+    /** Activate only the authorized prepared station. Sequential mode ends
+     * the incumbent's schedule before starting the candidate's; its activated
+     * graph remains available to restart if scheduling fails. */
+    async commitStation(id: string, sequential = false, onCommitted = () => {}) {
+      const candidate = stationHandle(layers.get(id))
+      if (!options.continuousStations || !candidate || activeStation === id) return false
+      const previous = activeStation
+      const incumbent = previous ? stationHandle(layers.get(previous)) : undefined
+      if (sequential && previous && incumbent) {
+        const transition = { candidate: id, incumbent: previous, restored: false }
+        sequentialTransition = transition
+        try {
+          await incumbent.fadeOut()
+          if (activeStation !== previous || layers.get(id) !== candidate) {
+            if (activeStation === previous && !transition.restored) incumbent.fadeIn()
+            return false
+          }
+          try {
+            incumbent.endScheduling()
+            candidate.startScheduling()
+          } catch (error) {
+            // The upstream activation contract permits rescheduling after its
+            // end callback. Preserve the incumbent if the new schedule fails.
+            try {
+              incumbent.startScheduling()
+              incumbent.fadeIn()
+            } catch (recoveryError) {
+              activeStation = null
+              await stop(previous)
+              throw new AggregateError([error, recoveryError], "Incumbent schedule recovery failed.")
+            }
+            throw error
+          }
+          activeStation = id
+          candidate.fadeIn()
+          onCommitted()
+          await stop(previous)
+        } finally {
+          if (sequentialTransition === transition) sequentialTransition = undefined
+        }
+      } else {
+        candidate.startScheduling()
+        const retirement = previous ? stop(previous) : Promise.resolve()
+        activeStation = id
+        candidate.fadeIn()
+        onCommitted()
+        await retirement
+      }
+      return true
+    },
+    activeStationId: () => activeStation,
+    stationProbes() {
+      return [...layers, ...retiringStations].flatMap(([id, handle]) => {
+        const station = stationHandle(handle)
+        return station ? [{ id, ...station.probe() }] : []
+      })
     },
     stop,
     volume(id: string, value: number) { layers.get(id)?.volume(value) },

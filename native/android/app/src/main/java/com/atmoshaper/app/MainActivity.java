@@ -43,8 +43,10 @@ import com.google.androidbrowserhelper.trusted.QualityEnforcer;
 import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Collections;
@@ -305,14 +307,28 @@ public final class MainActivity extends ComponentActivity {
 
     /** No redirects/cookies/credentials. Foreign content never becomes a page
      * or script; the client additionally enforces media type, byte and hash limits. */
+    interface MediaConnectionOwner {
+        boolean register(HttpURLConnection connection);
+        boolean isCurrent(HttpURLConnection connection);
+        boolean opened(HttpURLConnection connection, InputStream stream);
+        void released(HttpURLConnection connection);
+    }
+
     static WebResourceResponse download(Uri uri) throws IOException {
+        return download(uri, null);
+    }
+
+    static WebResourceResponse download(Uri uri, MediaConnectionOwner owner) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(uri.toString()).openConnection();
         boolean handedOff = false;
         try {
+        if (owner != null && !owner.register(connection)) throw new IOException("Playback request canceled");
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(15000);
+        if (owner != null && !owner.isCurrent(connection)) throw new IOException("Playback request canceled");
         if (connection.getResponseCode() != 200) { connection.disconnect(); throw new IOException("Media unavailable"); }
+        if (owner != null && !owner.isCurrent(connection)) throw new IOException("Playback request canceled");
         String type = connection.getContentType();
         boolean json = uri.getPath().endsWith(".json");
         if (type == null || (json ? !type.startsWith("application/json") : !(type.startsWith("audio/") || type.startsWith("application/ogg") || type.startsWith("application/octet-stream")))) {
@@ -322,15 +338,31 @@ public final class MainActivity extends ComponentActivity {
         headers.put("Access-Control-Allow-Origin", "https://appassets.androidplatform.net");
         headers.put("Cache-Control", "no-store");
         if (connection.getContentLengthLong() > 0) headers.put("Content-Length", Long.toString(connection.getContentLengthLong()));
-        WebResourceResponse response = new WebResourceResponse(json ? "application/json" : "audio/ogg", json ? "utf-8" : null, 200, "OK", headers,
-            new FilterInputStream(connection.getInputStream()) {
-                @Override public void close() throws IOException { try { super.close(); } finally { connection.disconnect(); } }
-            });
+        if (owner != null && !owner.isCurrent(connection)) throw new IOException("Playback request canceled");
+        InputStream stream = new FilterInputStream(connection.getInputStream()) {
+            private final AtomicBoolean closing = new AtomicBoolean();
+            @Override public void close() throws IOException {
+                if (!closing.compareAndSet(false, true)) return;
+                try { super.close(); }
+                finally {
+                    try { connection.disconnect(); }
+                    finally { if (owner != null) owner.released(connection); }
+                }
+            }
+        };
+        if (owner != null && !owner.opened(connection, stream)) {
+            stream.close();
+            throw new IOException("Playback request canceled");
+        }
+        WebResourceResponse response = new WebResourceResponse(json ? "application/json" : "audio/ogg", json ? "utf-8" : null, 200, "OK", headers, stream);
         handedOff = true;
         return response;
         } finally {
             // Until a response owns the stream, setup failures belong here.
-            if (!handedOff) connection.disconnect();
+            if (!handedOff) {
+                try { connection.disconnect(); }
+                finally { if (owner != null) owner.released(connection); }
+            }
         }
     }
 

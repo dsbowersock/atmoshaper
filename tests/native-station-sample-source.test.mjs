@@ -232,3 +232,31 @@ test("an early media rejection closes its streaming response before releasing ad
   await assert.rejects(readOfflineMediaAsset(file, { fetchImpl: async () => failedResponse }), /Audio download failed/)
   assert.equal(failedCancellation, true, "the original HTTP failure survives a failed close")
 })
+
+test("abort cancels a blocked media body and retains its permit until cancellation settles", async () => {
+  const { createNativePreparationQueue } = await import("../lib/native-station-preparation.js")
+  const queue = createNativePreparationQueue(1)
+  const controller = new AbortController()
+  const entered = Promise.withResolvers(), canceled = Promise.withResolvers(), closed = Promise.withResolvers()
+  let followingStarted = false
+  const file = { url: "https://media.atmoshaper.com/atmosphere/generative-fm/fixture/sample.ogg", bytes: 4 }
+  const response = new Response(new ReadableStream({
+    pull() { entered.resolve() },
+    async cancel() { canceled.resolve(); await closed.promise },
+  }))
+  const rejected = assert.rejects(queue.run(() => readOfflineMediaAsset(file, {
+    signal: controller.signal, fetchImpl: async () => response,
+  }), file.bytes, controller.signal), { name: "AbortError" })
+  const following = queue.run(async () => { followingStarted = true }, 1)
+  try {
+    await entered.promise
+    controller.abort()
+    await canceled.promise
+    assert.equal(queue.snapshot().active, 1)
+    assert.equal(followingStarted, false)
+  } finally {
+    closed.resolve()
+    await Promise.all([rejected, following])
+  }
+  assert.equal(followingStarted, true)
+})

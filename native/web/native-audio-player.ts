@@ -4,7 +4,7 @@ import { getAtmoShaperProductionConcept } from "@/lib/atmoshaper/production-cata
 import { prepareNativeAmbientPack } from "@/lib/native-ambient-source"
 import { hasNativeStationPlayer } from "@/lib/native-station-catalog"
 import { prepareNativeStationSamples } from "@/lib/native-station-sample-source"
-import { createOfflineMediaStore, OfflinePackVerificationError } from "@/lib/offline-media"
+import { createOfflineMediaStore, mediaUrl, OfflinePackVerificationError } from "@/lib/offline-media"
 import { createOfflineAudioRuntime } from "./offline-audio-runtime"
 
 const regionalAmbientId = "moodist-heavy-rain"
@@ -22,14 +22,16 @@ let runtime: ReturnType<typeof createOfflineAudioRuntime> | undefined
 let paused = false
 let transportRevision = 0
 let contextChange: Promise<void> = Promise.resolve()
+const TRANSPORT_FADE_SECONDS = 0.08
+const wait = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds))
 type Phase = { count: number; active: number; peakActive: number; elapsedMs: number; bytes: number }
-type Preparation = { stationId: string; revision: number; startedAt: number; readyAt: number | null; phases: Record<string, Phase> }
+type Preparation = { stationId: string; revision: number; startedAt: number; preparedAt: number | null; readyAt: number | null; phases: Record<string, Phase> }
 let latestPreparation: Preparation | undefined
 
 /** Service-document lifetime only. Record aggregate preparation counts and
  * elapsed operation times without retaining URLs, media bytes or user data. */
 function beginPreparation(stationId: string, revision: number) {
-  const preparation: Preparation = { stationId, revision, startedAt: performance.now(), readyAt: null, phases: {} }
+  const preparation: Preparation = { stationId, revision, startedAt: performance.now(), preparedAt: null, readyAt: null, phases: {} }
   latestPreparation = preparation
   return {
     preparation,
@@ -48,14 +50,19 @@ function beginPreparation(stationId: string, revision: number) {
   }
 }
 
-type StationRequest = { id: string; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
+type StationRequest = { id: string; revision: number; preparation: Preparation; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
 type MixRequest = { request: number; controller: AbortController; savedOnly: boolean; savedDecodeFailed?: boolean }
 let stationRequest: StationRequest | undefined
+let activeStation: StationRequest | undefined
+// A canceled activation must settle, and a fading graph must retire, before
+// another candidate may allocate; the shared sample permits remain bounded.
+let stationWork: Promise<void> = Promise.resolve()
+let stopped = false
 const mix = new Map<string, MixRequest>()
 
 function ensureSession(token: number) {
   if (playingToken === 0) playingToken = token
-  return token === playingToken
+  return token === playingToken && !stopped
 }
 
 /** Order suspend/resume calls even when Android changes focus during startup. */
@@ -71,6 +78,7 @@ function getRuntime() {
   output = new Tone.Gain(paused ? 0 : 1).toDestination()
   runtime = createOfflineAudioRuntime(store, {
     destination: output,
+    continuousStations: true,
     activate: updateContext,
     bufferedAmbientRegionId: regionalAmbientId,
     prepareStationSamples: async id => {
@@ -81,6 +89,13 @@ function getRuntime() {
           signal: request.controller.signal,
           isOnline: request.savedOnly ? false : undefined,
           observe: request.observe,
+          // The native interceptor strips this locally scoped marker before
+          // opening the canonical upstream URL; source/cache keys stay intact.
+          fetchImpl(input, init) {
+            const url = new URL(mediaUrl(String(input)))
+            url.searchParams.set("atmoStationRequest", String(request.revision))
+            return fetch(url, init)
+          },
         })
       } catch (error) {
         if (!request.savedOnly) throw error
@@ -109,13 +124,26 @@ function getRuntime() {
   return runtime
 }
 
-/** One cancellation scope per station selection inside the shared mixer. */
-async function clearStation() {
+/** Cancel only the pending revision. The audible graph belongs to the
+ * separately committed request, even while a new selection is preparing. */
+function clearPending() {
   const previous = stationRequest
   if (!previous) return
   stationRequest = undefined
   previous.controller.abort()
-  await runtime?.stop(previous.id)
+  const retirement = previous.id === activeStation?.id ? undefined : runtime?.stop(previous.id)
+  stationWork = Promise.allSettled([stationWork, retirement]).then(() => undefined)
+}
+
+function clearStation() {
+  clearPending()
+  const previous = activeStation
+  activeStation = undefined
+  if (previous) {
+    previous.controller.abort()
+    const retirement = runtime?.stop(previous.id)
+    stationWork = Promise.allSettled([stationWork, retirement]).then(() => undefined)
+  }
 }
 
 function reportLayerFailure(id: string, error?: unknown) {
@@ -132,46 +160,121 @@ window.addEventListener("atmoshaper:offline-audio-error", event => reportLayerFa
 /** The foreground service owns this document. The UI never loads this entry
  * and cannot create a second audio graph while reattaching to the service. */
 const player = {
-  async play(id: string, token: number, revision: number, savedOnly = false) {
+  play(id: string, token: number, revision: number, savedOnly = false) {
     if (!ensureSession(token)) return
-    const previous = clearStation()
-    const { preparation, observe } = beginPreparation(id, revision)
-    const request: StationRequest = { id, controller: new AbortController(), ready: false, savedOnly, observe }
-    stationRequest = request
-    try {
-      await previous
-      if (stationRequest !== request) return
-      const station = getAtmosphereStationById(id)
-      if (!hasNativeStationPlayer(station)) throw new Error("This station has no supported native engine.")
-      const played = await getRuntime().play({ kind: "station", id, station: { runtime: { pieceId: station.runtime.pieceId } } },
-        undefined, undefined, observe)
-      if (stationRequest !== request) return
-      if (!played) throw new Error("The station could not start.")
-      request.ready = true
-      preparation.readyAt = performance.now()
-      report(`station-playing:${token}:${revision}`)
-    } catch (error) {
-      if (stationRequest !== request) return
-      void clearStation().catch(() => undefined)
-      const status = request.savedDecodeFailed || error instanceof OfflinePackVerificationError ? "station-unreadable" : "station-failed"
-      report(`${status}:${token}:${revision}`)
+    clearPending()
+    if (activeStation?.id === id) {
+      report(`station-already-active:${token}:${revision}`)
+      return
     }
+    const { preparation, observe } = beginPreparation(id, revision)
+    const request: StationRequest = { id, revision, preparation, controller: new AbortController(), ready: false, savedOnly, observe }
+    stationRequest = request
+    stationWork = stationWork.then(async () => {
+      if (stationRequest !== request) return
+      try {
+        const station = getAtmosphereStationById(id)
+        if (!hasNativeStationPlayer(station)) throw new Error("This station has no supported native engine.")
+        let lastProgress = -1
+        const played = await getRuntime().play({ kind: "station", id, station: { runtime: { pieceId: station.runtime.pieceId } } },
+          progress => {
+            if (stationRequest !== request || !Number.isFinite(progress)) return
+            const percent = Math.max(0, Math.min(99, Math.floor(progress * 100)))
+            if (percent > lastProgress) {
+              lastProgress = percent
+              report(`station-progress:${token}:${revision}:${percent}`)
+            }
+          }, undefined, observe)
+        if (stationRequest !== request) return
+        if (!played) throw new Error("The station could not start.")
+        request.ready = true
+        preparation.preparedAt = performance.now()
+        report(`station-ready:${token}:${revision}`)
+      } catch (error) {
+        if (stationRequest !== request) return
+        stationRequest = undefined
+        request.controller.abort()
+        if (activeStation?.id !== id) await runtime?.stop(id).catch(() => undefined)
+        const status = request.savedDecodeFailed || error instanceof OfflinePackVerificationError ? "station-unreadable" : "station-failed"
+        report(`${status}:${token}:${revision}`)
+      }
+    })
+  },
+
+  /** Native authorizes a prepared candidate, but identity is published only
+   * once the candidate has actually scheduled and begun its gain ramp. */
+  commitStation(token: number, revision: number, sequential = false) {
+    if (!ensureSession(token)) return
+    const request = stationRequest
+    if (!request?.ready || request.revision !== revision || paused) {
+      report(`station-canceled:${token}:${revision}`)
+      return
+    }
+    const transition = runtime!.commitStation(request.id, sequential, () => {
+      stationRequest = undefined
+      activeStation = request
+      request.preparation.readyAt = performance.now()
+      report(`station-committed:${token}:${revision}`)
+    }).then(committed => {
+      if (!committed) report(`station-canceled:${token}:${revision}`)
+    }).catch(async () => {
+      if (stationRequest === request) {
+        stationRequest = undefined
+        request.controller.abort()
+        await runtime?.stop(request.id).catch(() => undefined)
+      }
+      if (activeStation && runtime?.activeStationId() !== activeStation.id) {
+        activeStation = undefined
+        report(`station-recovery-failed:${token}:${revision}`)
+      } else {
+        report(`station-failed:${token}:${revision}`)
+      }
+    })
+    stationWork = Promise.allSettled([stationWork, transition]).then(() => undefined)
+  },
+
+  cancelStation(token: number, revision: number) {
+    if (token === playingToken && stationRequest?.revision === revision) clearPending()
   },
 
   stopStation(token: number) {
-    if (token === playingToken) void clearStation().catch(() => undefined)
+    if (token === playingToken) clearStation()
+  },
+
+  /** Service shutdown immediately revokes every start, then leaves a short
+   * interval for audible handles to ramp out before the WebView closes. */
+  stopAll(token: number) {
+    if (!ensureSession(token)) return
+    stopped = true
+    clearStation()
+    for (const [id, attempt] of mix) {
+      attempt.controller.abort()
+      void runtime?.stop(id).catch(() => undefined)
+    }
+    mix.clear()
+    output?.gain.rampTo(0, TRANSPORT_FADE_SECONDS, Tone.immediate())
   },
 
   async setPaused(next: boolean, token: number, revision: number) {
     if (!ensureSession(token) || revision <= transportRevision) return
     transportRevision = revision
     paused = next
-    if (output) output.gain.value = next ? 0 : 1
     try {
-      await updateContext()
-      if (!next && revision === transportRevision) report(`playing:${token}:${revision}`)
+      if (next) {
+        if (output) {
+          output.gain.rampTo(0, TRANSPORT_FADE_SECONDS, Tone.immediate())
+          await wait(Math.ceil(TRANSPORT_FADE_SECONDS * 1000) + 20)
+          if (revision !== transportRevision || stopped) return
+        }
+        await updateContext()
+      } else {
+        await updateContext()
+        if (revision !== transportRevision || stopped) return
+        output?.gain.rampTo(1, TRANSPORT_FADE_SECONDS, Tone.immediate())
+        report(`playing:${token}:${revision}`)
+      }
     } catch {
-      if (revision === transportRevision) report(`transport-failed:${token}:${revision}`)
+      if (revision === transportRevision && !stopped) report(`transport-failed:${token}:${revision}`)
     }
   },
 
@@ -198,12 +301,12 @@ const player = {
   async stopLayer(id: string, token: number, request: number) {
     if (token !== playingToken) return
     const attempt = mix.get(id)
-    if (attempt?.request === request) {
-      mix.delete(id)
-      attempt.controller.abort()
-    }
     try {
-      await runtime?.stop(id)
+      if (attempt?.request === request) {
+        mix.delete(id)
+        attempt.controller.abort()
+        await runtime?.stop(id)
+      }
     } finally {
       report(`layer-stopped:${token}:${request}`)
     }
@@ -224,7 +327,8 @@ const player = {
     const context = Tone.getContext()
     const result = {
       peak: 0, currentTime: context.currentTime, state: context.state,
-      stationId: stationRequest?.ready ? stationRequest.id : null,
+      stationId: activeStation?.id ?? null, pendingStationId: stationRequest?.id ?? null,
+      stationOutputs: context.state === "running" ? runtime?.stationProbes() ?? [] : [],
     }
     if (!output || context.state !== "running") return result
     if (!probe) {

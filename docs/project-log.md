@@ -530,6 +530,64 @@ owner listening. Strict capture, device/physical output, sustained workload,
 new-media fidelity and separate publication approval remain open. #288 and #289
 are the remaining engineering dependencies of #291.
 
+The web #286 exact pushed head `27195023` passed all four browser QA lanes,
+aggregate QA, code quality, build, offline background and both native Android
+jobs (CI 51040544222, Android 51040544452). Hosted Codex completed; the
+CodeRabbit request was rate-limited at 11:01:27 UTC, with the included review
+available approximately 28 minutes later. Trusted coverage 51041137826 correctly
+reported 19 uncovered paths while that review was unavailable. The next
+source push includes the independently reviewed #290 update logic, and the
+required incremental review is retried after the included quota reset across
+both #286 and #290 from the preceding fully reviewed source. No review is
+waived or counted before completed coverage.
+
+The #289 native handoff engineering branch `13690e0f` was independently
+reviewed and locally integrated at `837a0e85` from `20d37c82` (21 changed
+paths). Review covered the complete integration delta and correction chain
+`5c4bd3a5..f6e96ee6`, `f6e96ee6..6f2ae369`, `6f2ae369..4e29262e`,
+`be3710b7..266e456b` and `266e456b..55d4b2b3`. The final application
+source `55d4b2b3` matches the clean installed APK proof, SHA-256
+`1eb2963723ed6bc988eb923a2adf73f0f806c01e2fd8169c9a41ecef338d24b8`;
+subsequent changes affect the runner and documentation only. The foreground
+service retains pending/committed transport identity and cancellation by
+revision. Station-scoped native HTTP admission remains process-bounded until
+physical closure. The supported #287 obsolete-transport ownership finding is
+addressed in source and installed regression coverage.
+
+Independent readback of the [#289 native handoff report](qa/2026-12-22-music-performance-289-native-handoffs.md)
+verified zero candidate journey failures, incumbent isolated signal during all
+held/failed/canceled/superseded phases, 574 connected probes with at most one
+observed schedule and two graph entries, and 13 silent, null-identity post-Stop
+probes. Actual held-B PCM quarter-second peak magnitudes were 20–26 S16 near
+the start and remained nonzero in all twelve regions; the archived comparator
+had ten exact-zero regions after two initial signal regions. Archived
+post-failure PCM was entirely zero. Its corrected connected A and C used
+verified saved packs although the B hold remained connected. Both saved
+journeys retained the same service document and identical 3,656,505- and
+11,237,510-byte verified pack revision/size records across the APK update.
+The native physical-read ownership regression passed 2/2 and reselection
+passed 1/1, with compilation/lint at the exact measured source and the
+preceding combined runtime's 27 targeted native contract checks and web checks.
+The ordinary installed class exercised two non-focus tests. Both fresh claimant
+attempts reached Playing, then failed helper UID lookup before a focus claim.
+Display-asleep playback was supported by actual isolated probes; fallback call
+and route acceptance remains open. Ringtone-contaminated focus recordings are
+excluded from listening excerpts, and the display-sleep excerpt ends before the
+synthetic call input.
+
+The independent audit matched both manifest hashes and all 215 listed path
+sizes (197,870,751 and 116,915,070 bytes), all 27 original clip hashes and raw
+frame slices, and all 39 fixed-gain derivative clip hashes. Both original APK,
+radio and AVD configuration restoration comparisons matched, with restoration
+exit zero, finished at 11:27:19 and 11:31:37 UTC. Existing receipt confirms full
+manifest readback. Candidate digital capture retains two connected and four
+saved packet gaps; the archived saved journey retains six. Concurrent graph
+memory and already ringing voices, exact fade/Stop timing, physical disconnect
+in the actual held journey, independent focus/physical calls/routes, owner
+listening, strict sustained continuity, fidelity and hosted correction-range
+review/CI remain open. #288 is the remaining local engineering dependency of
+#291. No provider, media publication or deployment action occurred.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

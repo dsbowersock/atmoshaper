@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,6 +51,7 @@ internal fun NativeAudioControls() {
     val stations = result?.getOrNull().orEmpty()
     val playback by NativeAudio.station.collectAsState()
     val transport by NativeAudio.status.collectAsState()
+    val pending by NativeAudio.pending.collectAsState()
     val status = playback.status
     var chosenId by rememberSaveable { mutableStateOf<String?>(null) }
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -57,9 +59,10 @@ internal fun NativeAudioControls() {
     val chosen = stations.find { it.id == (chosenId ?: playback.id) }
     val active = stations.find { it.id == playback.id }
     val sameStation = chosen?.id == playback.id
-    val canPlay = transport != NativeAudioStatus.Interrupted && chosen?.playable == true && (!sameStation ||
+    val chosenPending = pending?.id == chosen?.id && pending?.failed == false
+    val canPlay = transport != NativeAudioStatus.Interrupted && chosen?.playable == true && !chosenPending && (!sameStation ||
         status in setOf(NativeAudioStatus.Idle, NativeAudioStatus.Paused, NativeAudioStatus.Failed))
-    val canPause = sameStation && status in setOf(NativeAudioStatus.Playing, NativeAudioStatus.Interrupted)
+    val canPause = status in setOf(NativeAudioStatus.Playing, NativeAudioStatus.Interrupted)
     val control = Modifier.heightIn(min = 48.dp)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (chosen != null) {
@@ -89,21 +92,28 @@ internal fun NativeAudioControls() {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (canPause) {
-            Button(onClick = { NativeAudio.send(context, NativeAudio.PAUSE) }, modifier = control) {
-                Text(stringResource(R.string.native_audio_pause))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (canPause) {
+                Button(onClick = { NativeAudio.send(context, NativeAudio.PAUSE) }, modifier = control) {
+                    Text(stringResource(R.string.native_audio_pause))
+                }
             }
-        } else {
-            Button(onClick = { NativeAudio.send(context, NativeAudio.PLAY, chosen?.id) }, enabled = canPlay, modifier = control) {
-                Text(stringResource(R.string.native_audio_play))
+            if (!canPause || !sameStation) {
+                Button(onClick = { NativeAudio.send(context, NativeAudio.PLAY, chosen?.id) }, enabled = canPlay, modifier = control) {
+                    Text(stringResource(R.string.native_audio_play))
+                }
+            }
+            OutlinedButton(
+                onClick = { NativeAudio.send(context, NativeAudio.STOP_STATION) },
+                enabled = status != NativeAudioStatus.Idle && status != NativeAudioStatus.Failed || pending?.failed == false,
+                modifier = control,
+            ) {
+                Text(stringResource(R.string.native_audio_stop))
             }
         }
-        OutlinedButton(
-            onClick = { NativeAudio.send(context, NativeAudio.STOP_STATION) },
-            enabled = status != NativeAudioStatus.Idle && status != NativeAudioStatus.Failed,
-            modifier = control,
-        ) {
-            Text(stringResource(R.string.native_audio_stop))
+        pending?.let { request ->
+            val title = stations.find { it.id == request.id }?.title ?: request.id
+            PendingStationControls(request, title)
         }
     }
     if (searching) StationPicker(stations, chosen?.id, onDismiss = { searching = false }) {
@@ -111,6 +121,33 @@ internal fun NativeAudioControls() {
         searching = false
     }
     if (credits && chosen != null) StationCredits(chosen) { credits = false }
+}
+
+/** Both the catalog and saved-pack screen reflect the service request with
+ * explicit, revision-owned cancellation and a retry preserving saved-only mode. */
+@Composable
+internal fun PendingStationControls(request: NativeStationPending, title: String) {
+    val context = LocalContext.current
+    val transport by NativeAudio.status.collectAsState()
+    Text(
+        stringResource(if (request.failed) R.string.native_audio_pending_failed else R.string.native_audio_pending, title),
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    if (!request.failed) {
+        val progress = request.progress
+        if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
+    }
+    OutlinedButton(
+        onClick = {
+            NativeAudio.send(context, if (request.failed) NativeAudio.PLAY else NativeAudio.CANCEL_STATION,
+                request.id, request.savedOnly, request.revision)
+        },
+        enabled = !request.failed || transport != NativeAudioStatus.Interrupted,
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) {
+        Text(stringResource(if (request.failed) R.string.native_audio_retry else R.string.native_audio_cancel_pending))
+    }
 }
 
 /** Search and inspect the bundled metadata without requesting any audio. */
