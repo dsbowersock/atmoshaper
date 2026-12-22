@@ -367,6 +367,57 @@ remain part of this work. #286 and #287 independent implementation, local review
 and scoped comparative audio measurements are in progress. The original
 application baseline and evidence remain frozen.
 
+The #287 Android preparation engineering branch `9f5bfc4b` was independently
+verified and locally integrated at `8bea758b`. The observation-only APK
+source `b51360ba` preserved serial preparation; the candidate app source
+`808ec3c8` implements two bounded sample pipelines and 16 MiB/64-entry
+pristine source PCM retention per service runtime. The independent Codex
+source review chain covers `66480e9e..0ef5a4cf`, the corrections
+`0ef5a4cf..c5684f59` and coordinator-reviewed
+`c5684f59..808ec3c8`; `808ec3c8..07f3e6c6` adds the reviewed harness-only
+cellular transport verification. The exact integration app sources match
+the measured candidate. Source-bound bundled-core assembly, Android lint,
+typecheck and the focused native preparation, runtime, download, offline
+media, native website and music performance tests passed as described in
+the [report](qa/2026-12-22-music-performance-287-native-preparation.md).
+Hosted Codex and CodeRabbit source coverage and full current integration CI
+remain pending.
+
+Independent receipt readback matched all twelve candidate primary journeys
+and eleven paired service-readiness improvements, with zero strict primary
+PCM captures. Strict same-service connected replay reduced internal
+preparation 1,890.4 to 993.5 ms (47.4%); both read 3,656,505 selected bytes,
+and candidate decoder output 114,775,376 plus copied PCM 16,312,368
+reconciles to the original 131,087,744 bytes. The strict candidate saved
+replay reached readiness in 502.3 ms, reverified the existing 3,656,505-byte
+pack, made zero media requests and recorded the same three cache hits.
+The corrected archived saved-context comparison failed after restart
+before mixer initialization, so no paired saved-context timing exists.
+An Observable Streams pack of 11,237,510 bytes retained its verified
+descriptor across ordinary APK replacement and both cold airplane-mode
+tests observed PCM with incomplete initial coverage.
+
+Both 25 Mbps configured cellular routes reached readiness and detected PCM,
+and all four 5/1 Mbps configured cellular paths failed before readiness or
+threshold. Actual Java media throughput remains unverified. Renderer
+termination records remain unclassified. The same installed focus
+interruption assertion failed on both APKs using the same instrumentation APK;
+the other two candidate instrumentation tests passed. Human listening and
+physical, strict sustained and lifecycle acceptance remain outstanding.
+
+The independent merger checked both application APK SHA-256 identities,
+the exact instrumentation APK, the 391-entry evidence manifest digest
+`b3e04ef2e05cbd0c2c673458d10d9268ae72b25cd1fe3821a1d9d1ccae7e1dfe`,
+all eleven original-gain excerpt hashes and raw frame slices, and nine
+fixed +48 dB derivative hashes and sample transformations. The restored
+fixture APK, radio states and persistent configuration matched their
+initial receipts; the temporary test package was removed and the fixture
+stopped successfully at 10:22:15 UTC. The evidence remains under the
+dedicated #287 local measurement root. #289 Android handoffs and #290
+optional optimized download updates can now start their engineering work
+alongside #286 web preparation, retaining all later dependency and acceptance
+gates.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
