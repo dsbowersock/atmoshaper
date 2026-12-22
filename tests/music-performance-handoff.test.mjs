@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { summarizeHandoffBranches, summarizeHandoffPcm, auditHandoffPcm } from "../scripts/music-performance/web-handoffs.mjs"
+import { summarizeHandoffBranches, summarizeHandoffPcm, auditHandoffPcm, withHandoffResourceSampling } from "../scripts/music-performance/web-handoffs.mjs"
 
 const scenario = {
   scenario: "success", before: false, incumbentId: "a", targetId: "b",
@@ -89,4 +89,53 @@ test("observed context closure after explicit Stop is reported independently of 
   assert.equal(result.wholeWindow.outcome, "capture-incomplete")
   assert.equal(result.phases.at(-1).classification, "explicit-stop-hold")
   assert.equal(result.phases.at(-1).intentionalInactivityObserved, true)
+})
+
+test("handoff resource sampling spans preparation and waits for an in-progress sample to finish", async () => {
+  const secondSample = Promise.withResolvers()
+  const releaseSample = Promise.withResolvers()
+  const operationDone = Promise.withResolvers()
+  let samples = 0
+  let operationFinished = false
+  let receiptCompleted = false
+  const receipt = withHandoffResourceSampling(async () => {
+    samples += 1
+    if (samples === 2) {
+      secondSample.resolve()
+      await releaseSample.promise
+    }
+  }, async () => {
+    await operationDone.promise
+    operationFinished = true
+    return "handoff"
+  }, 1).then(value => {
+    receiptCompleted = true
+    return value
+  })
+  await secondSample.promise
+  operationDone.resolve()
+  await Promise.resolve()
+  assert.equal(operationFinished, true)
+  assert.equal(receiptCompleted, false)
+  releaseSample.resolve()
+  assert.equal(await receipt, "handoff")
+  assert.equal(samples, 2)
+})
+
+test("a failed handoff stops sampling and a failed sampler defeats a successful result", async () => {
+  const sampleStarted = Promise.withResolvers()
+  let samples = 0
+  const failure = new Error("handoff failed")
+  await assert.rejects(withHandoffResourceSampling(async () => {
+    samples += 1
+    sampleStarted.resolve()
+  }, async () => {
+    await sampleStarted.promise
+    throw failure
+  }, 1), error => error === failure)
+  assert.equal(samples, 1)
+  const sampleFailure = new Error("sampling failed")
+  await assert.rejects(withHandoffResourceSampling(async () => {
+    throw sampleFailure
+  }, async () => "handoff"), error => error === sampleFailure)
 })

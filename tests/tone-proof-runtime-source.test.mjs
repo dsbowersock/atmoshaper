@@ -37,4 +37,8 @@ test("the proof drone keeps global volume updates and disposes its complete grap
   assert.match(source, /disposed\s*=\s*true/)
   assert.match(source, /output\.dispose\(\)/)
   assert.match(outputSource, /window\.setTimeout/)
+  assert.match(source, /fadeWait\?\.reschedule\(seconds\)/)
+  assert.match(source, /await fadeWait\.promise/)
+  assert.match(source, /createStationOutput\([^\n]*readVolume\?\.\(\) \?\? volume, destination\)/)
+  assert.match(source, /output\.setVolume\(readVolume\(\), 0\)/)
 })

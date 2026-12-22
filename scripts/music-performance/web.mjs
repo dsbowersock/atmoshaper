@@ -11,7 +11,7 @@ import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
-import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
+import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
 
 const profile = {
@@ -313,8 +313,9 @@ async function captureRun(session, station, condition, name, play) {
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
     if (stationHold?.signal && handoffCase) {
       handoffStartAt = await page.evaluate(() => performance.now())
-      handoff = await exerciseHandoff({ page, incumbent: station, target: handoffTarget,
-        third: handoffThird, gate: session.handoffGate, scenario: handoffCase, before: handoffBefore, selectStation })
+      handoff = await withHandoffResourceSampling(session.sampleResources, () =>
+        exerciseHandoff({ page, incumbent: station, target: handoffTarget,
+          third: handoffThird, gate: session.handoffGate, scenario: handoffCase, before: handoffBefore, selectStation }))
     }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if (stationHold?.complete && values.concurrent) {
