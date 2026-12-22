@@ -222,6 +222,10 @@ jobs:
         if: ${{ github.run_attempt > 1 && steps.download_browser_runtime.outcome == 'failure' }}
         run: npm run build:browser-qa
 
+      - name: Priority music station score regressions
+        if: ${{ matrix.lane == '1' }}
+        run: npm run music:performance:priority-regression
+
       - name: Browser QA
         run: npm run test:browser
 

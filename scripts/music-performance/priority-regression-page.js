@@ -1,4 +1,6 @@
 import * as Tone from 'tone'
+import createWebLibrary from '@generative-music/web-library'
+import { selectGenerativeFmPlaybackSampleIndex } from '../../lib/atmosphere/generative-fm-sample-index.js'
 import pinwheelsEsm from '@generative-music/piece-pinwheels/dist/esm.js'
 import pinwheelsCjs from '@generative-music/piece-pinwheels/dist/cjs.js'
 
@@ -113,7 +115,7 @@ import animaliaCjs from '@generative-music/piece-animalia-chordata/dist/cjs.js'
 /** Both source recordings are shorter than the authored three-second offset.
  * Instrument actual native start calls and future Transport recurrence while
  * keeping the real pinned Tone reverb and generator activation. */
-window.animaliaRegression = async (distribution) => {
+window.animaliaRegression = async (distribution, mode = "source") => {
   const piece = distribution === 'esm' ? animaliaEsm : animaliaCjs
   await Tone.start()
   const context = Tone.getContext()
@@ -125,14 +127,25 @@ window.animaliaRegression = async (distribution) => {
   const transport = Tone.Transport
   const scheduleOnce = transport.scheduleOnce
   const start = AudioBufferSourceNode.prototype.start
-  const starts = [], delays = [], scheduled = []
+  const starts = [], delays = [], scheduled = [], requests = []
+  const dryName = 'animalia-chordata__whales-dryer', wetName = 'animalia-chordata__whales-wetter'
+  const ready = context.createBuffer(1, 44100 * 12, 44100)
+  ready.getChannelData(0).fill(0.01)
+  const index = { whales: ['source-first', 'source-other'] }
+  if (mode === 'pair' || mode === 'partial' || mode.startsWith('invalid')) index[dryName] = ['dry-first', 'dry-other']
+  if (mode === 'pair' || mode.startsWith('invalid')) index[wetName] = ['wet-first', 'wet-other']
+  if (mode === 'invalidMissing') delete index.whales
+  const library = createWebLibrary({ sampleIndex: selectGenerativeFmPlaybackSampleIndex('animalia-chordata', index), provider: {
+    request: async (_context, urls) => {
+      requests.push(...urls)
+      return urls.map(url => url.startsWith('source') || mode.startsWith('invalid') ? sample : ready)
+    },
+    save: () => { throw new Error('Unexpected incomplete generated collection save') },
+  } })
   let deactivate, end
   try {
     let schedule
-    ;[deactivate, schedule] = await piece({ context, destination, onProgress: () => {}, sampleLibrary: {
-      request: async () => ({ whales: [sample, sample] }),
-      save: () => {},
-    } })
+    ;[deactivate, schedule] = await piece({ context, destination, onProgress: () => {}, sampleLibrary: library })
     transport.scheduleOnce = (callback, delay) => {
       delays.push(Number(String(delay).replace(/^\+/, '')))
       scheduled.push(callback)
@@ -148,7 +161,10 @@ window.animaliaRegression = async (distribution) => {
     window.generativeMusic.rng = () => 0.999999
     scheduled[0]()
     scheduled[1]()
-    return { starts: [...starts], delays: [...delays] }
+    return { starts: [...starts], delays: [...delays], requests }
+  } catch (error) {
+    if (mode === 'invalidMissing') return { error: error.message, requests }
+    throw error
   } finally {
     end?.()
     deactivate?.()

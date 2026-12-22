@@ -1,18 +1,15 @@
 diff --git a/node_modules/@generative-music/piece-above-the-rain/dist/esm.js b/node_modules/@generative-music/piece-above-the-rain/dist/esm.js
 --- a/node_modules/@generative-music/piece-above-the-rain/dist/esm.js
 +++ b/node_modules/@generative-music/piece-above-the-rain/dist/esm.js
-@@ -2,7 +2,7 @@
- import _slicedToArray from '@babel/runtime/helpers/slicedToArray';
+@@ -3,5 +3,5 @@
  import _asyncToGenerator from '@babel/runtime/helpers/asyncToGenerator';
  import { Compressor, Volume, Reverb, context, AutoFilter, BufferSource, Transport } from 'tone';
 -import { wrapActivate, createPrerenderableSampler, createPrerenderableBuffers } from '@generative-music/utilities';
 +import { wrapActivate, createPrerenderableSampler, createPrerenderableSampledBuffers } from '@generative-music/utilities';
- 
+
  var sampleNames = [
- 	[
-@@ -130,9 +130,11 @@
-             };
- 
+@@ -131,7 +131,9 @@
+
              _context.next = 7;
 -            return createPrerenderableBuffers({
 +            return createPrerenderableSampledBuffers({
@@ -22,13 +19,11 @@ diff --git a/node_modules/@generative-music/piece-above-the-rain/dist/esm.js b/n
 +              notes: ['C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'C6'],
                sourceInstrumentName: 'sso-chorus-female',
                renderedInstrumentName: 'above-the-rain__sso-chorus-female',
-               getDestination: getReverb,
 diff --git a/node_modules/@generative-music/piece-above-the-rain/dist/cjs.js b/node_modules/@generative-music/piece-above-the-rain/dist/cjs.js
 --- a/node_modules/@generative-music/piece-above-the-rain/dist/cjs.js
 +++ b/node_modules/@generative-music/piece-above-the-rain/dist/cjs.js
-@@ -138,9 +138,11 @@
-             };
- 
+@@ -139,7 +139,9 @@
+
              _context.next = 7;
 -            return utilities.createPrerenderableBuffers({
 +            return utilities.createPrerenderableSampledBuffers({
@@ -38,4 +33,3 @@ diff --git a/node_modules/@generative-music/piece-above-the-rain/dist/cjs.js b/n
 +              notes: ['C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'C6'],
                sourceInstrumentName: 'sso-chorus-female',
                renderedInstrumentName: 'above-the-rain__sso-chorus-female',
-               getDestination: getReverb,

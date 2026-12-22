@@ -1,0 +1,27 @@
+# Music priority stations, frozen ranks 1–3 (#291)
+
+The frozen #285 order is Animalia Chordata, Pinwheels and Above the Rain. The original baseline and the shared playback/preparation/download corrections are prerequisites. Use the ordinary web Music and native Music/Downloads entries, retaining station IDs, license attribution, media contracts and live score rules.
+
+## Source and controlled regression
+
+- Pinwheels 5.2.0 mutates the shared octave pool while generating successors. A pinned distribution patch gives each branch its own shuffled pool, preserving its parent and the generator's authored probabilities. Exercise repeated two-successor sequences against the actual Tone sampler API and a controlled transport clock, then verify sustained real output.
+- Above the Rain 5.2.0 directly selects the missing authored F5 and A5 chorus keys. Use the existing transposing prerender utility across all seven authored notes and preserve the trumpet roles. Compare the original exact-note PCM with corrected exact-note rendering, the relative E5→F5 and G5→A5 transposition of the licensed replacement ambience recordings, and the normal three-layer recurrence.
+- Animalia Chordata 5.2.0 uses `Math.round(rng() * 0.5)`, always zero for RNG in [0, 1). Keep all source recordings and staged arrays, but project indexed playback to ordinal zero. Source-only fallback needs exactly the selected dry/wet 30-second Tone Reverb processing. The original replacement recordings are shorter than the three-second start offset and the worst-case positive recurrence bound. Render short sources to 9.3 seconds, preserving the measured acoustic decay and assuring at least one second between recurrences for rate ≤0.3 and overlap subtraction ≤30 seconds. Long source recordings retain their authored duration. Short prepared alternatives can recover through the same verified provider's source if present; a missing source is a clear activation failure. The original completely silent station cannot serve as an audible fidelity reference. Verify direct actual Tone output and full versus shortened tail, positive recurrence, actual PCM and owner listening.
+
+Use `npm run music:performance:priority-regression` for ESM/CommonJS reproducible score and media-selection regressions. Chromium CI lane 1 exercises these without live media. Report synthetic causality separately from real-audio acceptance.
+
+## Local media preparation and immutable fixtures
+
+`npm run music:performance:stage-priority -- --station <piece> --metadata <frozen-public-format-metadata> --output <new local directory> [--ffmpeg <path>] [--source-fixture <previous-fixture.json>]`
+
+The input is the archived WAV source index and manifest. Bounded canonical public reads verify each recorded source byte length and retain its digest and license-selection provenance. Reusing a previous fixture checks the frozen metadata and exact source hashes before using its local bytes. The renderer uses the pinned utility and Tone 14.9.17 with the baseline desktop sample rate of 44100 Hz, and a recorded independent seed per render. Keep master Float32 PCM, each supported codec’s local bytes, replayable descriptors, measured peak envelopes, exact/relative sample identities, decoded comparison and checksums. All rendered keys and ordered arrays are complete. The Animalia candidate can compare its retained PCM prefix with the completed full-tail stage at the same seed; reject any unexplained change or removed energy above the comparison threshold.
+
+`npm run music:performance:seal-priority -- --fixture <completed-fixture.json> --output <new local directory> [--legacy-fixture <prior-sealed-fixture.json>]`
+
+Seal exact immutable sample and metadata URLs with content checksums, verify ordinary legacy and optional successor pack contracts, and retain both. The staged fixture is local-only. The product catalog keeps using the original public references. The browser harness uses `--staged-samples <sealed-fixture.json>` with one station and a strict local route. Local routing cannot establish live CDN performance or HTTP media-cache behavior. For controlled Animalia timeline comparisons use `--animalia-control-rng 0.5` against both complete rendered references, then use the normal unseeded score for actual station campaigns.
+
+Use the existing guarded `music:performance:download-update` phases with explicit `--station <stable id>` and the disposable installed fixture. A fixture-only catalog successor can refer to the new immutable media, followed by real connected and saved playback where the corresponding transport is proven. Source-only ordinary APK verification and old-pack acceptance are required separately. No media publication or application deployment is part of this local work.
+
+## Evidence and acceptance
+
+Record before and after cold, warm and media-cached availability, readiness, first audible sound, resource costs, selected delivery bytes and actual verified pack size. Record full 30-minute station output and selected 90-minute concurrent workload, preserving the raw digital measurements and listening clips. Document any fixture-only transport, unsupported hardware, no-signal intervals, remaining audible-quality questions and owner listening as distinct evidence. Retain the original baseline, full-tail reference and corrected immutable fixture. Follow the CodeRabbit and independent review obligations for changed application code before merge.

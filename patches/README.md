@@ -26,9 +26,11 @@ address defects recorded in the original station performance audit.
 - Animalia Chordata prepares the only ordinal selected by the existing
   `Math.round(rng() * 0.5)` expression for `[0, 1)` RNG values. Every source
   recording remains in the media manifest and verified packs. The short
-  underwater substitution needs the existing 30-second reverb tail to produce
-  material beyond the three-second playback offset and a positive recurrence.
-  Longer source buffers retain the original render duration. The old baseline
+  underwater substitution needs the existing 30-second Reverb response beyond
+  the three-second playback offset and a positive recurrence. A 9.3-second
+  render preserves the measured audible decay and gives at least one second
+  between recurrences at the score’s upper rate and overlap bounds. Longer
+  source buffers retain the original render duration. The old baseline
   yielded silence; this correction requires its own listening qualification.
 
 Remove a patch only after confirming the replacement package corrects the defect

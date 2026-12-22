@@ -1,25 +1,22 @@
 diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js b/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js
 --- a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js
 +++ b/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js
-@@ -1,8 +1,8 @@
- import _regeneratorRuntime from '@babel/runtime/regenerator';
+@@ -2,6 +2,6 @@
  import _toConsumableArray from '@babel/runtime/helpers/toConsumableArray';
  import _asyncToGenerator from '@babel/runtime/helpers/asyncToGenerator';
 -import { Reverb, ToneAudioBuffer, Filter, Compressor, CrossFade, context, FeedbackDelay, LFO, BufferSource, Transport } from 'tone';
 -import { wrapActivate, createPrerenderableBufferArray, createBuffer } from '@generative-music/utilities';
 +import { Reverb, Filter, Compressor, CrossFade, context, FeedbackDelay, LFO, BufferSource, Transport } from 'tone';
 +import { wrapActivate, renderBuffer, createBuffer } from '@generative-music/utilities';
- 
+
  var sampleNames = [
- 	[
-@@ -106,13 +106,52 @@
- 	zed: zed
+@@ -107,4 +107,60 @@
  };
- 
+
 +// The authored Math.round(rng() * 0.5) selects only ordinal zero for
 +// the supported [0, 1) RNG. Keep every recording in the media manifest, but
 +// avoid generating unused 30-second impulses on constrained devices.
-+var prepareWhaleBuffer = async function (samples, name, wet) {
++var prepareWhaleBuffer = async function (samples, getSource, name, wet) {
 +  if (samples[name]) {
 +    var ready = await createBuffer(samples[name][0]);
 +    if (ready.duration >= 9) return [ready];
@@ -27,13 +24,15 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +  }
 +  // The compatible underwater one-shots are shorter than the three-second
 +  // play offset. Also, 0.3 * 30s is the minimum duration needed for the
-+  // authored maximum playback rate and overlap. Render the existing 30s
-+  // reverb decay for these short sources. Leave longer sources unchanged.
-+  var source = await createBuffer(samples.whales[0]);
++  // authored maximum playback rate and overlap. In the actual substitution
++  // recordings the existing 30s Reverb signal has decayed well before 9s.
++  // Use 9.3s for short sources, retaining that decay and bounding the added
++  // silence while guaranteeing a positive one-second recurrence.
++  var source = await createBuffer(await getSource());
 +  try {
 +    return [await renderBuffer({
 +      buffer: source,
-+      duration: source.duration < 9 ? source.duration + 30 : source.duration,
++      duration: source.duration < 9 ? 9.3 : source.duration,
 +      bufferSourceOptions: {},
 +      getDestination: function () { return new Reverb(30).set({ wet: wet }).toDestination().generate(); }
 +    })];
@@ -42,11 +41,26 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +  }
 +};
 +
-+var prepareWhales = async function (samples, onProgress) {
-+  var dryer = await prepareWhaleBuffer(samples, 'animalia-chordata__whales-dryer', 0.5);
++var prepareWhales = async function (samples, sampleLibrary, onProgress) {
++  // A rendered alternative can hide the original from the first library
++  // request. If a selected render is too short, explicitly request the
++  // source through the same verified provider, never from a separate URL.
++  var sourcePromise;
++  var getSource = function () {
++    if (!sourcePromise) {
++      sourcePromise = (samples.whales ? Promise.resolve(samples) : sampleLibrary.request(context, ['whales'])).then(function (sourceSamples) {
++        if (!sourceSamples.whales || !sourceSamples.whales[0]) {
++          throw new Error('Animalia Chordata requires a valid rendered pair or its whale source.');
++        }
++        return sourceSamples.whales[0];
++      });
++    }
++    return sourcePromise;
++  };
++  var dryer = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-dryer', 0.5);
 +  onProgress(0.5);
 +  try {
-+    var wetter = await prepareWhaleBuffer(samples, 'animalia-chordata__whales-wetter', 0.9);
++    var wetter = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-wetter', 0.9);
 +    onProgress(1);
 +    return [dryer, wetter];
 +  } catch (error) {
@@ -57,21 +71,18 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +
  var activate =
  /*#__PURE__*/
- function () {
-   var _ref2 = _asyncToGenerator(
+@@ -113,5 +169,5 @@
    /*#__PURE__*/
    _regeneratorRuntime.mark(function _callee(_ref) {
 -    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 +    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
- 
+
      return _regeneratorRuntime.wrap(function _callee$(_context) {
-       while (1) {
-@@ -124,70 +163,16 @@
- 
+@@ -125,68 +181,14 @@
            case 3:
              samples = _context.sent;
 +            _context.next = 23;
-+            return prepareWhales(samples, _onProgress);
++            return prepareWhales(samples, sampleLibrary, _onProgress);
 +
 +          case 23:
 +            dryerBuffers = _context.sent[0];
@@ -140,20 +151,18 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 -            temporaryBuffers.forEach(function (buffer) {
 -              buffer.dispose();
 -            });
- 
+
              play = function play() {
-               var bufferIndex = Math.round(window.generativeMusic.rng() * 0.5);
 diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
 --- a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
 +++ b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
-@@ -114,13 +114,52 @@
- 	zed: zed
+@@ -115,4 +115,60 @@
  };
- 
+
 +// The authored Math.round(rng() * 0.5) selects only ordinal zero for
 +// the supported [0, 1) RNG. Keep every recording in the media manifest, but
 +// avoid generating unused 30-second impulses on constrained devices.
-+var prepareWhaleBuffer = async function (samples, name, wet) {
++var prepareWhaleBuffer = async function (samples, getSource, name, wet) {
 +  if (samples[name]) {
 +    var ready = await utilities.createBuffer(samples[name][0]);
 +    if (ready.duration >= 9) return [ready];
@@ -161,13 +170,15 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +  }
 +  // The compatible underwater one-shots are shorter than the three-second
 +  // play offset. Also, 0.3 * 30s is the minimum duration needed for the
-+  // authored maximum playback rate and overlap. Render the existing 30s
-+  // reverb decay for these short sources. Leave longer sources unchanged.
-+  var source = await utilities.createBuffer(samples.whales[0]);
++  // authored maximum playback rate and overlap. In the actual substitution
++  // recordings the existing 30s Reverb signal has decayed well before 9s.
++  // Use 9.3s for short sources, retaining that decay and bounding the added
++  // silence while guaranteeing a positive one-second recurrence.
++  var source = await utilities.createBuffer(await getSource());
 +  try {
 +    return [await utilities.renderBuffer({
 +      buffer: source,
-+      duration: source.duration < 9 ? source.duration + 30 : source.duration,
++      duration: source.duration < 9 ? 9.3 : source.duration,
 +      bufferSourceOptions: {},
 +      getDestination: function () { return new Tone.Reverb(30).set({ wet: wet }).toDestination().generate(); }
 +    })];
@@ -176,11 +187,26 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +  }
 +};
 +
-+var prepareWhales = async function (samples, onProgress) {
-+  var dryer = await prepareWhaleBuffer(samples, 'animalia-chordata__whales-dryer', 0.5);
++var prepareWhales = async function (samples, sampleLibrary, onProgress) {
++  // A rendered alternative can hide the original from the first library
++  // request. If a selected render is too short, explicitly request the
++  // source through the same verified provider, never from a separate URL.
++  var sourcePromise;
++  var getSource = function () {
++    if (!sourcePromise) {
++      sourcePromise = (samples.whales ? Promise.resolve(samples) : sampleLibrary.request(Tone.context, ['whales'])).then(function (sourceSamples) {
++        if (!sourceSamples.whales || !sourceSamples.whales[0]) {
++          throw new Error('Animalia Chordata requires a valid rendered pair or its whale source.');
++        }
++        return sourceSamples.whales[0];
++      });
++    }
++    return sourcePromise;
++  };
++  var dryer = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-dryer', 0.5);
 +  onProgress(0.5);
 +  try {
-+    var wetter = await prepareWhaleBuffer(samples, 'animalia-chordata__whales-wetter', 0.9);
++    var wetter = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-wetter', 0.9);
 +    onProgress(1);
 +    return [dryer, wetter];
 +  } catch (error) {
@@ -191,21 +217,18 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +
  var activate =
  /*#__PURE__*/
- function () {
-   var _ref2 = _asyncToGenerator__default['default'](
+@@ -121,5 +177,5 @@
    /*#__PURE__*/
    _regeneratorRuntime__default['default'].mark(function _callee(_ref) {
 -    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 +    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
- 
+
      return _regeneratorRuntime__default['default'].wrap(function _callee$(_context) {
-       while (1) {
-@@ -132,70 +171,16 @@
- 
+@@ -133,68 +189,14 @@
            case 3:
              samples = _context.sent;
 +            _context.next = 23;
-+            return prepareWhales(samples, _onProgress);
++            return prepareWhales(samples, sampleLibrary, _onProgress);
 +
 +          case 23:
 +            dryerBuffers = _context.sent[0];
@@ -274,6 +297,5 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 -            temporaryBuffers.forEach(function (buffer) {
 -              buffer.dispose();
 -            });
- 
+
              play = function play() {
-               var bufferIndex = Math.round(window.generativeMusic.rng() * 0.5);
