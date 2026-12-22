@@ -795,7 +795,7 @@ describe("Carousel Lab source boundaries", () => {
     assert.doesNotMatch(productionSources, /dev\/buttons\/carousel-lab|CarouselLab/)
   })
 
-  it("propagates abort signals only through optional Station payload prewarming", () => {
+  it("propagates abort signals through optional Station payload prewarming", () => {
     const provider = read("components/providers/music-provider.tsx")
     const runtime = read("lib/atmosphere/generative-fm-runtime.ts")
 

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import { StepBack, StepForward } from "lucide-react"
-import { AtmosphereStationCarouselCard } from "@/components/atmosphere/station-carousel-card"
+import { AtmosphereStationCarouselCard, type StationPrewarmRequestOptions } from "@/components/atmosphere/station-carousel-card"
 import { AtmoShaperWorkspace } from "@/components/atmoshaper/atmoshaper-workspace"
 import { AdaptiveCarouselStage } from "@/components/carousels/adaptive-carousel-stage"
 import {
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button"
 import { purpleGlowClassName } from "@/components/ui/carousel-button-classes"
 import { MetalFavoriteIcon } from "@/components/ui/metal-favorite-icon"
 import { buildAtmosphereFavoritesSpeedDialModel } from "@/lib/atmosphere/favorites-speed-dial"
+import { linkGenerativeFmPrewarmSignals, scheduleCenteredGenerativeFmPrewarm } from "@/lib/atmosphere/generative-fm-payload-prewarm"
 import { ATMOSPHERE_PUBLIC_LABELS } from "@/lib/atmosphere/public-labels"
 import { groupAtmosphereStations } from "@/lib/atmosphere/station-groups"
 import { getVisibleAtmosphereStations } from "@/lib/atmosphere/stations"
@@ -39,6 +40,12 @@ type AtmosphereStationCarouselProps = {
   onViewChange?: (view: AtmosphereStationCarouselView) => void
 }
 
+type StationPrewarmLease = {
+  stationId: string
+  controller: AbortController
+  centeredDwellScheduled: boolean
+}
+
 type AtmosphereStationCarouselStyle = CSSProperties & {
   "--ml-atmosphere-station-stage-block-size": string
 }
@@ -61,6 +68,7 @@ export function AtmosphereStationCarousel({
   onViewChange,
 }: AtmosphereStationCarouselProps = {}) {
   const music = useMusic()
+  const { prewarmStation: prepareMusicStation } = music
   const [groupId, setGroupId] = useState(() => getInitialStationGroup(music.activeStationId)?.id ?? "")
   const [initialItemId, setInitialItemId] = useState(() => {
     const initialGroup = getInitialStationGroup(music.activeStationId)
@@ -84,7 +92,7 @@ export function AtmosphereStationCarousel({
   const stageAllocationRef = useRef<HTMLDivElement | null>(null)
   const stageRef = useRef<HTMLElement | null>(null)
   const positionsRef = useRef(new Map<string, string>())
-  const prewarmAbortRef = useRef<AbortController | null>(null)
+  const prewarmLeaseRef = useRef<StationPrewarmLease | null>(null)
   const favoriteStations = useMemo(
     () => buildAtmosphereFavoritesSpeedDialModel(music.favorites, stations).allFavorites,
     [music.favorites],
@@ -159,28 +167,50 @@ export function AtmosphereStationCarousel({
     return () => observer.disconnect()
   }, [constrainedLandscape, group?.id, stationItems.length])
 
+  const stopPrewarm = useCallback(() => {
+    prewarmLeaseRef.current?.controller.abort()
+    prewarmLeaseRef.current = null
+  }, [])
+
   const prewarmStation = useCallback((
     stationId: string,
-    options: { includeSamplePayloads?: boolean } = {},
+    options: StationPrewarmRequestOptions & { centeredDwell?: boolean } = {},
   ) => {
-    prewarmAbortRef.current?.abort()
-    const controller = new AbortController()
-    prewarmAbortRef.current = controller
-    void music.prewarmStation(stationId, { ...options, signal: controller.signal })
-  }, [music])
+    let lease = prewarmLeaseRef.current
+    if (!lease || lease.stationId !== stationId) {
+      stopPrewarm()
+      lease = { stationId, controller: new AbortController(), centeredDwellScheduled: false }
+      prewarmLeaseRef.current = lease
+    }
 
-  useEffect(() => () => prewarmAbortRef.current?.abort(), [])
+    const { signal } = lease.controller
+    const linked = linkGenerativeFmPrewarmSignals(signal, options.signal)
+    void prepareMusicStation(stationId, {
+      includeSamplePayloads: options.includeSamplePayloads,
+      signal: linked.signal,
+    }).then(linked.close, linked.close)
+    if (options.centeredDwell && !lease.centeredDwellScheduled) {
+      prewarmLeaseRef.current = { ...lease, centeredDwellScheduled: true }
+      scheduleCenteredGenerativeFmPrewarm({
+        signal,
+        prepare: () => {
+          void prepareMusicStation(stationId, { includeSamplePayloads: true, signal })
+        },
+      })
+    }
+  }, [prepareMusicStation, stopPrewarm])
+
+  useEffect(() => stopPrewarm, [stopPrewarm])
 
   const handleCenteredItemChange = useCallback((stationId: string) => {
     if (!group) return
     positionsRef.current.set(group.id, stationId)
-    prewarmStation(stationId)
+    prewarmStation(stationId, { centeredDwell: true })
     onCenteredStationChange?.(stationId)
   }, [group, onCenteredStationChange, prewarmStation])
 
   const handleGroupChange = useCallback((nextGroupId: string) => {
-    prewarmAbortRef.current?.abort()
-    prewarmAbortRef.current = null
+    stopPrewarm()
     // Map pseudo-categories to workspace views, then restore the next carousel
     // from its saved center, the active station, or the first station.
     const nextView: AtmosphereStationCarouselView = nextGroupId === FAVORITES_CATEGORY_ID
@@ -202,7 +232,7 @@ export function AtmosphereStationCarousel({
     setInitialItemId(nextInitialItemId)
     onViewChange?.(nextView)
     setGroupId(nextGroupId)
-  }, [favoriteStations, music.activeStationId, onViewChange])
+  }, [favoriteStations, music.activeStationId, onViewChange, stopPrewarm])
 
   const tuning = responsiveLayout.tuning
   const showStationControls = reducedMotion || hasFineHoverPointer
