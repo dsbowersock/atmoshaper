@@ -863,6 +863,20 @@ The shared validated source is now available to the remaining station
 groups. No media publication, provider mutation or physical-device change
 occurred.
 
+The combined correction head `5a72b879` completed hosted Codex receipt
+7956811084, CodeRabbit review 6463497148 (`df322e31..5a72b879`, 26 selected
+paths) and trusted coverage 51102775821. The review's direct-asset finding
+was checked against the actual source manifest storage loop, format reads
+and required seal operation. Independent readback of Spring Again's sealed
+fixture found all 96 direct role/format index entries under the local-render
+prefix with stored records. The actual route handler returned a verified
+real body in each of WAV, Opus, AAC and MP3 with exact size and SHA-256.
+The eight #292 substitute/current-source stage fixtures also sealed after the
+separate sharp-note correction. The review thread records this measured
+disposition; no redundant URL or media rewrite was needed. Both Android jobs,
+code quality/build/offline browser, all four browser lanes and aggregate QA
+passed at that head. Hosted review of the next shared native correction remains open.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

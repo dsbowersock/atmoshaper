@@ -344,6 +344,18 @@ role path segment while retaining authored note keys and exact source media.
 The failed-stage evidence is retained and the corrected fixture requires
 actual pack readback. Focused route and metadata tests passed; the new
 Android URI regression awaits hosted verification.
+The combined correction head `5a72b879` completed hosted Codex receipt
+7956811084, CodeRabbit review 6463497148 (`df322e31..5a72b879`, 26 selected
+paths) and trusted review coverage 51102775821. Android, code quality, build,
+offline browser, all four browser lanes and aggregate QA passed.
+The direct-media review finding did not reproduce on the intended sealed
+fixture workflow. Source WAVs and format sidecars already have verified
+records before sealing, and sealing relocates all indexed assets under the
+local-render prefix. The actual sealed Spring Again fixture contains 96
+direct role/format entries with local records; independent route readback
+of a real direct body in each format passed exact size and SHA-256. The
+eight #292 stage fixtures have all sealed. Actual playback verification of
+those files remains part of the cohort work.
 
 The shared native source-only worklet and generated-buffer correction is
 integrated at `8f27f3ef` after independent review of
