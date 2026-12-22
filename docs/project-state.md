@@ -227,7 +227,7 @@ or low-output intervals, owner listening, fidelity, physical device capacity
 and interruption, strict sustained continuity and hosted review/CI on #288
 remain open.
 
-The local engineering dependencies #288, #289 and #290 now admit #291
+The local engineering dependencies #288, #289 and #290 admitted #291
 station-specific work. Subsequent tickets retain their approved dependency
 edges. The supported additional hosted-review corrections to #286 are locally
 integrated, as are the #290 corrections. Corrected installed update and
@@ -238,23 +238,62 @@ and code quality passed. Browser lanes 1 and 4 passed. Lanes 2 and 3 failed
 the same interruption-preference test retaining the former replacement
 identity expectation. The test-only correction `f5c0d427` asserts continued
 incumbent playback, pending replacement failure and session preference
-retention. Targeted lint passed and browser confirmation remains open.
+retention. Targeted lint and the subsequent browser lanes passed.
 The subsequent #288 correction is locally integrated at `fc8a803b` after
 independent review of `3eaf6e23..29d2b294`. Shortened retirement ramps now
 shorten their cleanup wait, top-level prepared and restored outputs use
 the current volume, collapsed landscape pending controls remain reachable,
 and handoff resource sampling continues during replacement. The focused
-120 tests and lint passed. Actual browser and audio remeasurement remains open.
+120 tests and lint passed. Actual audio remeasurement remains open.
 The #289 correction is locally integrated at `8d5ed210` after independent
 reviews of `3eaf6e23..656b196a` and `656b196a..8ff0e3d9`. Retry now belongs
 to the matching failed station and request revision both at dispatch and
-service delivery. The four native website contract files passed. Android
-compilation and installed confirmation of the correction remain open.
+service delivery. The four native website contract files and subsequent
+Android installed regression suite passed.
 Serialized native activation retains the approved resource ownership bound;
 the possibility of a superseded activation blocking a newer selection until
 the startup watchdog expires is explicitly open for #299 verification.
-Hosted correction-range review and CI, quiet-interval classification and
-sustained concurrent-feature acceptance remain open.
+The exact combined correction head `98af6951` passed hosted Codex,
+completed CodeRabbit review 6461035691 (`3eaf6e23..98af6951`, 18 selected
+files), trusted review coverage 51072499704, all four browser lanes,
+aggregate QA, code quality, build, offline browser and both Android jobs
+(CI 51064820943, Android 51064821446). The installed tools suite ran 66 tests.
+The corrected desktop and mobile interruption assertions and landscape
+actionability regression now pass. Actual corrected audio remeasurement,
+quiet-interval classification and sustained concurrent-feature acceptance
+remain open.
+
+The #291 priority-station engineering work is integrated at `a865fc75`.
+The [station report](qa/2026-12-22-music-performance-291-priority-stations.md)
+records the original defects, pinned package corrections, measured source
+and immutable local preparation alternatives. Animalia Chordata has recurring
+audio after the short substitute source is aligned to its authored offset;
+Pinwheels no longer exhausts its octave array; Above the Rain prepares the
+two previously unavailable authored chorus notes. The source/fixture
+identities and all 75 old/new encoded media bodies were independently checked.
+All 200 browser reference starts produced actual signal and readiness
+(181 strictly complete). The local prepared Animalia cold median/p95 was
+2.062/2.082 seconds, warm 1.900/1.909 seconds; its ordinary source remains
+slower. Above the Rain prepared cold was 1.452/1.483 seconds, warm
+1.306/1.317 seconds. Pinwheels retains its authored opening delay. The
+local stage is a controlled test fixture; published-source latency and
+remaining startup targets are still open.
+The three actual browser playback observations exceeded 1,800 seconds
+with zero clipping or abrupt-change candidates. Pinwheels and Above the Rain
+had every active window above threshold; Animalia had low but nonzero quiet
+intervals requiring musical disposition. All three strict coordinate-based
+captures remain incomplete. The dedicated synthetic Android campaign
+recorded 28 attempts, 23 actual outputs, nine strict PCM completions and
+five pre-Play fixture failures. For both changed-media stations, rejection
+of a corrupt update retained the original pack, the verified optional
+successor played offline, and the ordinary reader played the exact new
+pack after rollback. Owner listening, current-source physical qualification,
+strict continuity, hosted review/CI on #291, demanding 90-minute sessions,
+and separate media publication authorization remain open.
+The local engineering integration of #291 admits the remaining independent
+rank cohorts #292, #294, #295, #293, #296, #298 and #297 under their native
+dependency edges. The final acceptance ticket #299 depends on all eight
+priority cohorts.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)

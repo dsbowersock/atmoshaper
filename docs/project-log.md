@@ -737,6 +737,39 @@ The draft remains open for the full specification, including the remaining
 station groups, listening evidence and final acceptance. No media publication,
 physical-device mutation or production deployment occurred.
 
+The exact combined correction head `98af6951` passed hosted Codex,
+CodeRabbit review 6461035691 (`3eaf6e23..98af6951`, 18 selected files),
+trusted review coverage 51072499704, full browser CI 51064820943 and
+both Android CI 51064821446 jobs. The earlier interruption assertions are
+confirmed corrected by both desktop and mobile lanes. The installed tools
+job ran 66 tests, including the revised native regression suite. CodeRabbit
+recorded no new actionable source findings; its linked-issues warning
+remains expected while the complete-specification PR is draft.
+
+The #291 priority-station measured candidate `70666a26` merged at `a865fc75`
+after independent review of 25 paths, verified 75 encoded old/new media
+bodies, sealed metadata and report reconciliation. All 44 targeted
+post-merge tests passed. The actual measured application and local transport
+fixture retain separate identities (`624d6008` and `3e3f4937`). Animalia's
+short-source alignment, Pinwheels' octave selection and Above the Rain's
+missing-note preparation address the measured original playback failures.
+All 200 web reference starts observed audio (181 strict). The local staged
+Animalia and Above the Rain cold p95 values were 2.082/1.483 seconds, warm
+1.909/1.317 seconds, without claiming provider delivery. All three real
+half-hour recordings exceeded 1,800 seconds, with zero clipping/abrupt
+change candidates and incomplete strict coordinate-based continuity.
+Animalia's quiet intervals remain subject to listening disposition.
+The synthetic Android campaign retained 28 attempts, 23 real outputs,
+nine strict completions and five before-Play setup failures. Both changed
+packs passed actual corrupt-update retention, optional verified update,
+offline playback and ordinary APK rollback. Owner listening, physical
+devices, handling of strict frame-coordinate discrepancies, and demanding
+90-minute concurrent-feature acceptance remain open. Separate media
+publication approval remains required.
+The remaining independent station groups are now eligible for local
+engineering work, with final #299 acceptance blocked by all eight
+station-specific cohorts.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
