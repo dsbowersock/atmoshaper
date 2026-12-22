@@ -5,6 +5,7 @@ import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import * as nativePreparation from '../lib/native-station-preparation.js'
+import { mediaUrl, OfflinePackVerificationError } from '../lib/offline-media.js'
 
 /** Execute the authored runtime with a closed dependency set; no real audio,
  * device store, provider or production authority enters these regressions. */
@@ -302,4 +303,166 @@ test('native replacement does not admit new reads until canceled active work set
   assert.deepEqual(played, ['new'])
   assert.deepEqual(reads, [['old', 'one'], ['old', 'two'], ['new', 'one'], ['new', 'two'], ['new', 'three']])
  } finally { held.resolve(); await runtime.dispose() }
+})
+
+test('service handoff retains the incumbent through preparation and failure, with candidate publication separately authorized', async () => {
+ const gains = new Map(), scheduled = [], released = [], activeSchedules = new Set()
+ const held = Promise.withResolvers(), entered = Promise.withResolvers()
+ class Gain {
+  constructor(value) { this.gain = { value, rampTo: next => { this.gain.value = next } } }
+  toDestination() { return this }
+  connect() { return this }
+  dispose() {}
+ }
+ const { createOfflineAudioRuntime } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
+  tone: { Gain, immediate: () => 0, start: async () => {}, getContext: () => ({ rawContext: {} }), Transport: { start() {} } },
+  '@generative-music/web-library': () => ({}),
+  '@/lib/atmosphere/generative-fm-piece-loader': { loadGenerativeFmPieceModule: async id => async ({ destination }) => {
+   gains.set(id, destination.gain)
+   if (id === 'held') { entered.resolve(); await held.promise }
+   if (id === 'failed') throw Error('fixture failure')
+   return [() => released.push(id), () => {
+    if (id === 'schedule-failure') throw Error('fixture scheduling failure')
+    scheduled.push(id)
+    activeSchedules.add(id)
+    return () => activeSchedules.delete(id)
+   }]
+  } },
+  '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
+  '@/lib/offline-media': { readVerifiedOfflinePack: async () => ({ files: [], sampleIndex: {} }) },
+  '@/lib/offline-station-transport': { createStationTransportScope: () => ({ run: fn => fn(), stop() {} }) },
+ }, { window: {} })
+ const runtime = createOfflineAudioRuntime({}, { continuousStations: true })
+ const station = id => ({ id, kind: 'station', station: { runtime: { pieceId: id } } })
+ try {
+  assert.equal(await runtime.play(station('current')), true)
+  assert.equal(gains.get('current').value, 0, 'a prepared station remains inaudible')
+  await runtime.commitStation('current')
+  const level = gains.get('current').value
+  assert.ok(level > 0)
+  assert.equal(await runtime.play(station('current')), false, 'duplicate native active request cannot displace its graph')
+  assert.equal(gains.get('current').value, level)
+  assert.deepEqual(released, [])
+  const pending = runtime.play(station('held'))
+  await entered.promise
+  assert.equal(gains.get('current').value, level)
+  assert.deepEqual(released, [])
+  await runtime.stop('held')
+  held.resolve()
+  assert.equal(await pending, false)
+  await assert.rejects(runtime.play(station('failed')), /fixture failure/)
+  assert.equal(gains.get('current').value, level)
+  assert.equal(await runtime.play(station('newest')), true)
+  assert.equal(gains.get('newest').value, 0)
+  assert.deepEqual([...activeSchedules], ['current'])
+  await runtime.commitStation('newest')
+  assert.equal(gains.get('current').value, 0)
+  assert.equal(gains.get('newest').value, level)
+  assert.deepEqual(scheduled, ['current', 'newest'])
+  assert.deepEqual(released, ['held', 'current'])
+
+  // On constrained devices the ready graph waits for the incumbent fade.
+  // Stop during that window must retire both handles without a late fade-in.
+  assert.equal(await runtime.play(station('late')), true)
+  const sequential = runtime.commitStation('late', true)
+  assert.equal(gains.get('late').value, 0)
+  assert.deepEqual([...activeSchedules], ['newest'])
+  await Promise.all([runtime.stop('late'), runtime.stop('newest')])
+  assert.equal(await sequential, false)
+  assert.equal(gains.get('late').value, 0)
+  assert.deepEqual([...activeSchedules], [])
+  assert.deepEqual(released.slice(-2).sort(), ['late', 'newest'])
+
+  assert.equal(await runtime.play(station('rollback')), true)
+  await runtime.commitStation('rollback')
+  assert.equal(await runtime.play(station('cancel-during-fade')), true)
+  const cancelDuringFade = runtime.commitStation('cancel-during-fade', true)
+  await runtime.stop('cancel-during-fade')
+  assert.equal(await cancelDuringFade, false)
+  assert.deepEqual([...activeSchedules], ['rollback'])
+  assert.equal(gains.get('rollback').value, level)
+  assert.equal(gains.get('cancel-during-fade').value, 0)
+  assert.equal(await runtime.play(station('schedule-failure')), true)
+  await assert.rejects(runtime.commitStation('schedule-failure', true), /fixture scheduling failure/)
+  assert.deepEqual([...activeSchedules], ['rollback'], 'the incumbent schedule restarts after a failed sequential candidate')
+  assert.equal(runtime.activeStationId(), 'rollback')
+  assert.equal(gains.get('rollback').value, level)
+  await runtime.stop('schedule-failure')
+  assert.equal(await runtime.play(station('sequential-success')), true)
+  await runtime.commitStation('sequential-success', true, () => {
+    assert.deepEqual([...activeSchedules], ['sequential-success'], 'constrained scheduling never overlaps')
+    assert.equal(gains.get('rollback').value, 0)
+    assert.equal(gains.get('sequential-success').value, level)
+  })
+ } finally { held.resolve(); await runtime.dispose() }
+})
+
+test('the service document authorizes only matching prepared revisions and serializes canceled candidate retirement', async () => {
+ const held = Promise.withResolvers(), entered = Promise.withResolvers()
+ const messages = [], events = [], localFetches = []
+ const canonical = 'https://media.atmoshaper.com/atmosphere/generative-fm/fixture/sample.ogg'
+ const window = { AtmoShaperAudioHost: { postMessage: value => messages.push(value) }, addEventListener() {} }
+ class Gain { toDestination() { return this } dispose() {} }
+ await loadRuntime('../native/web/native-audio-player.ts', {
+  tone: { Gain },
+  '@/lib/atmosphere/stations': { getAtmosphereStationById: id => ({ runtime: { pieceId: id } }) },
+  '@/lib/atmoshaper/production-catalog-runtime': {},
+  '@/lib/native-ambient-source': {},
+  '@/lib/native-station-catalog': { hasNativeStationPlayer: () => true },
+  '@/lib/native-station-sample-source': { async prepareNativeStationSamples(_item, _store, options) {
+   await options.fetchImpl(canonical, { signal: options.signal })
+  } },
+  '@/lib/offline-media': { createOfflineMediaStore: () => ({}), mediaUrl, OfflinePackVerificationError },
+  './offline-audio-runtime': { createOfflineAudioRuntime: (_store, options) => ({
+   async play(item, progress) {
+    events.push(['prepare', item.id])
+    await options.prepareStationSamples(item.id)
+    progress(0.25)
+    if (item.id === 'B') { entered.resolve(); await held.promise }
+    return true
+   },
+   async stop(id) { events.push(['retire', id]) },
+   async commitStation(id, sequential, onCommitted) {
+    events.push(['publish', id, sequential])
+    onCommitted()
+    return true
+   },
+  }) },
+ }, { window, fetch: async (url, options) => {
+  localFetches.push({ url: String(url), hasSignal: options.signal instanceof AbortSignal })
+ } })
+ const player = window.atmoNativeAudio
+ const settle = () => new Promise(resolve => setImmediate(resolve))
+ player.play('A', 1, 1)
+ await settle()
+ assert.ok(messages.includes('station-ready:1:1'))
+ assert.deepEqual(events, [['prepare', 'A']])
+ player.commitStation(1, 1)
+ await settle()
+ player.play('B', 1, 2)
+ await entered.promise
+ player.play('C', 1, 3)
+ player.commitStation(1, 2)
+ await settle()
+ assert.deepEqual(events, [['prepare', 'A'], ['publish', 'A', false], ['prepare', 'B'], ['retire', 'B']])
+ held.resolve()
+ await settle()
+ assert.ok(messages.includes('station-ready:1:3'))
+ assert.equal(messages.includes('station-ready:1:2'), false)
+ player.cancelStation(1, 2)
+ player.commitStation(1, 3, true)
+ await settle()
+ assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
+ player.play('C', 1, 4)
+ await settle()
+ assert.ok(messages.includes('station-already-active:1:4'))
+ assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
+ player.stopStation(1)
+ await settle()
+ player.commitStation(1, 3)
+ assert.deepEqual(events.at(-1), ['retire', 'C'])
+ assert.deepEqual(localFetches, [1, 2, 3].map(revision => ({
+  url: canonical + '?atmoStationRequest=' + revision,
+  hasSignal: true,
+ })))
 })

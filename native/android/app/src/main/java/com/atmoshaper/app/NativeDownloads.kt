@@ -260,6 +260,7 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
 private fun DownloadPlayback(choice: DownloadChoice) {
     val context = LocalContext.current
     val station by NativeAudio.station.collectAsState()
+    val pending by NativeAudio.pending.collectAsState()
     val layers by NativeAudio.layers.collectAsState()
     val transport by NativeAudio.status.collectAsState()
     val ambient = choice.ambient
@@ -270,6 +271,11 @@ private fun DownloadPlayback(choice: DownloadChoice) {
         NativeMixPhase.Failed -> NativeAudioStatus.Failed
         null -> null
     }
+    val stationPending = pending?.takeIf { ambient == null && it.id == choice.id }
+    if (ambient == null && station.id != choice.id && station.status in setOf(NativeAudioStatus.Playing, NativeAudioStatus.Paused, NativeAudioStatus.Interrupted)) {
+        station.title?.let { Text(stringResource(R.string.native_audio_station_active, it)) }
+    }
+    if (stationPending != null) PendingStationControls(stationPending, choice.title)
     val playing = status != null && status != NativeAudioStatus.Idle && status != NativeAudioStatus.Failed
     if (status != null && status != NativeAudioStatus.Idle) {
         Text(
@@ -285,7 +291,7 @@ private fun DownloadPlayback(choice: DownloadChoice) {
                 NativeAudio.sendLayer(context, if (playing) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
             }
         },
-        enabled = playing || transport != NativeAudioStatus.Interrupted,
+        enabled = stationPending?.failed != false && (playing || transport != NativeAudioStatus.Interrupted),
         modifier = Modifier.heightIn(min = 48.dp),
     ) { Text(stringResource(if (playing) R.string.native_audio_stop else R.string.native_download_play)) }
 }
