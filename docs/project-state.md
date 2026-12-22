@@ -164,7 +164,7 @@ physical-device and 90-minute concurrent acceptance remain open. Spring
 Again's reproduced exact-zero warm output, Pulse-code Modulation's invalid
 note and Soundtrack's severe preparation costs and native failures are
 priority evidence for catalog ranking. #284 has completed its scheduled holds
-and retains four serialized station matrices. #285 remains blocked until that
+and retains the final serialized station matrix. #285 remains blocked until that
 cohort completes its baseline evidence disposition. All 58 stations
 have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
@@ -181,9 +181,9 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Fifty-six complete initial reference/native
-station matrix blocks are recorded so far. Two station matrix blocks
-remain in cohort #284. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. Fifty-seven complete initial reference/native
+station matrix blocks are recorded so far. One station matrix block
+remains in cohort #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and

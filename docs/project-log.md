@@ -247,6 +247,25 @@ All campaign archives, six WAV hash chains and 22 excerpts independently
 verified; cohort checkpoint `9971c7d7`. Fifty-six complete blocks, two remain.
 Townsend follows under the exclusive lock.
 
+Townsend exclusive reference had all 40 candidate thresholds (32 strict),
+cold p50/p95 33.445/34.278 s and warm 29.987/30.412 s, readiness p95
+32.952/29.096 s. Warm repeated 37 offline renders allocating 324.749 MB and
+24.140 s summed render duration, with zero sample decodes. Eight additional
+cache/network observations all reached threshold (seven strict). Held 25/5/1
+Mbps 35.566/57.897/168.401 s and normal 5/1 selections 56.148/168.782 s.
+All four default native attempts failed before readiness or threshold,
+including both replay primers, with partial system PCM peak two signed 16-bit
+units, verified saved pack 7,304,173 bytes and peak sampled cold renderer PSS
+1.906/1.447 million KiB. Connected fresh and replay prime transitioned from
+BUFFERING to ERROR at approximately 60 seconds, followed by renderer death.
+Offline targets closed, with no scoped ERROR or directly attributed active
+renderer memory kill. Background service oom905 events do not establish a
+playback renderer kill. No larger comparator warranted. Fixture stopped and
+restored 07:38:38.945; all campaign archives, four WAV hash chains and ten
+clip hashes independently verified. Cohort checkpoint `a2079a04`.
+Fifty-seven complete initial station blocks, one remains. Final Stratospheric
+exclusive admission at 07:40 UTC, MemAvailable 15,385,628 KiB.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
