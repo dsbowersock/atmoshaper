@@ -97,6 +97,36 @@ renderer low-memory kill or playback failure. The detailed evidence is in
 cohort checkpoint `4d281af8`. Fifty-one initial matrix blocks complete, seven
 remain. Spring Again admitted at 01:46:35.119 UTC after verified archive quiet.
 
+Spring Again exclusive reference produced all 20 cold thresholds (16 strict),
+cold p50/p95 12.252/12.508 s, and 18 of 20 warm thresholds (17 strict), warm
+p50/p95 8.575/8.747 s among observations. The two exact-zero warm detector
+failures reached readiness and stayed Playing for 90 seconds without signal.
+Each had 47 sample memory hits, zero decodes and 11 renders. Held 25/5/1 Mbps
+candidates reached signal at 12.780/31.614/127.711 s, normal 5/1 at
+33.026/128.490 s. An exclusive five-pair raw comparator reproduced the warm
+failure in pair five, after the same context's cold attempt produced audio.
+The covered ready-to-Stop interval raw offsets 1,433,600..5,434,240 contained
+4,000,640 exact-zero stereo frames (90.71746 s, 8,001,280 zero Float32 samples).
+The entire measured warm append interval contained 4,435,200 zero frames,
+with no probe/browser errors; paired 768/768 coordinate flags remain open.
+The cold portion of that raw context had 595,578 nonzero samples and peak
+0.055459. Final 44,083,200-byte raw file SHA-256
+`21f32b6b4fe8f81fc0024e0da1325cca5bd7fc244a42fc8599636dd536ae8ad8` matched
+index decompression and archived readback. Source analysis found an immediately
+repeating nonempty piano phrase; the prolonged loss has no established musical
+explanation. The exact-offset receipt is `exact-zero-raw-readback.json`.
+
+All four Spring Again default Android attempts failed before measurable music
+threshold, including two replay priming failures. Verified saved pack
+7,732,785 bytes and airplane/Wi-Fi/data state. Partial system PCM peak 2/32768,
+with incomplete coverage, no attributed music. Connected closures at
+59.547/59.537 s and saved probes through 60.083/59.930 s match the source
+60-second service watchdog and engine teardown timing. No contemporaneous
+attributed memory pressure supports a larger guest comparison. All six native
+archives verified and original fixture configuration restored. Cohort checkpoint
+`53fd0dad` holds the full engineering evidence. Fifty-two matrix blocks recorded,
+six remain. Pulse-code Modulation follows under the exclusive measurement lock.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
