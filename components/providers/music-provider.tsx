@@ -402,6 +402,7 @@ type AtmosphereRuntimeController = {
   stop: () => AtmosphereRuntimeStopResult
   stopAndWait: () => Promise<AtmosphereRuntimeStopResult>
   cancelPending: () => Promise<void>
+  waitForTransition: () => Promise<void>
   hasActiveGraph: () => boolean
   getActiveStationId: () => string | null
 }
@@ -844,7 +845,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const requestId = ++playbackRequestIdRef.current
     const controller = runtimeRef.current?.controller
     const transition = controller?.cancelPending()
-    if (!pending.phase || pending.status === "failed") {
+    if (pending.status === "failed" || (!pending.phase && controller?.hasActiveGraph())) {
       clearPendingStation()
       return
     }
@@ -856,7 +857,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     void transition?.then(() => {
       if (requestId !== playbackRequestIdRef.current) return
       clearPendingStation()
-      if (!controller?.getActiveStationId()) failRetainedStation()
+      if (!controller?.hasActiveGraph()) failRetainedStation()
     })
   }, [clearPendingStation, failRetainedStation])
 
@@ -906,10 +907,14 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       }))
     } catch (caughtError) {
       if (requestId !== playbackRequestIdRef.current) return
+      // An older exclusive transition may still be reconstructing the retained
+      // incumbent. Its late failure belongs to the latest replacement owner.
+      await runtime.controller.waitForTransition()
+      if (requestId !== playbackRequestIdRef.current) return
       loadingStationIdRef.current = null
       setLoadingProgress(null)
       setLoadingStartedAt(null)
-      if (!runtime.controller.getActiveStationId()) failRetainedStation()
+      if (!runtime.controller.hasActiveGraph()) failRetainedStation()
       ownCandidate({ ...candidate, phase: undefined, status: "failed", error: caughtError instanceof Error ? caughtError.message : "Audio could not start." })
     }
   }, [clearPendingStation, failRetainedStation, publishMediaSession])

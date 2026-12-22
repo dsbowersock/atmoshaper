@@ -497,3 +497,45 @@ for (const stop of [false, true]) {
     assert.deepEqual(events, ["schedule:a", "audible:a", "dispose:a", "dispose:b", ...(stop ? [] : ["schedule:a", "audible:a"])])
   })
 }
+
+for (const recoveryFails of [false, true]) {
+  it(`newest preparation failure observes the older exclusive recovery ${recoveryFails ? "failure" : "success"}`, async () => {
+    let enterRecovery, settleRecovery
+    const recovering = new Promise((resolve) => { enterRecovery = resolve })
+    const recoveryGate = new Promise((resolve, reject) => { settleRecovery = () => recoveryFails ? reject(new Error("recovery failed")) : resolve() })
+    const events = []
+    let aPreparations = 0
+    const station = id => ({ id, runtime: { adapterId: "a" } })
+    const controller = createAtmosphereRuntimeController({
+      retainIncumbent: true, shouldOverlap: () => false,
+      adapters: { a: async ({ station }) => {
+        if (station.id === "a" && ++aPreparations === 2) { enterRecovery(); await recoveryGate }
+        if (station.id === "c") throw new Error("C preparation failed")
+        const handle = () => events.push(`dispose:${station.id}`)
+        handle.activate = () => {
+          events.push(`schedule:${station.id}`)
+          if (station.id === "b") throw new Error("B scheduling failed")
+        }
+        handle.fadeIn = () => events.push(`audible:${station.id}`)
+        return handle
+      } },
+    })
+    await controller.start(station("a"))
+    const oldFailure = controller.start(station("b")).catch(error => error.message)
+    await recovering
+    const latestFailure = controller.start(station("c")).catch(async error => {
+      await controller.waitForTransition()
+      return { error: error.message, graphOwned: controller.hasActiveGraph(), stationId: controller.getActiveStationId() }
+    })
+    assert.equal(controller.getActiveStationId(), "a")
+    assert.equal(controller.hasActiveGraph(), false)
+    let observedLatest = false
+    void latestFailure.then(() => { observedLatest = true })
+    await Promise.resolve()
+    assert.equal(observedLatest, false)
+    settleRecovery()
+    assert.equal(await oldFailure, recoveryFails ? "The previous station could not be restored." : "B scheduling failed")
+    assert.deepEqual(await latestFailure, { error: "C preparation failed", graphOwned: !recoveryFails, stationId: recoveryFails ? null : "a" })
+    assert.deepEqual(events, ["schedule:a", "audible:a", "dispose:a", "schedule:b", "dispose:b", ...(recoveryFails ? [] : ["schedule:a", "audible:a"])])
+  })
+}

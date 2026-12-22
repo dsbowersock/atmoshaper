@@ -21,7 +21,7 @@ import {
   openGenerativeFmPrewarm,
   waitForGenerativeFmPayloadDwell,
 } from "./generative-fm-payload-prewarm.js"
-import { createGenerativeFmScheduleScope, generativeFmTransportOwner } from "./generative-fm-transport-owner.js"
+import { createGenerativeFmScheduleScope, generativeFmTransportOwner, runGenerativeFmEndStage } from "./generative-fm-transport-owner.js"
 import { createStationOutput, STATION_FADE_SECONDS, waitForStationFade } from "./station-output"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
@@ -299,16 +299,10 @@ export async function startGenerativeFmPiece({
     const ending = endStage
     endStage = undefined
     if (!ending) return
-    const original = Tone.Transport.scheduleOnce
-    try {
-      Tone.Transport.scheduleOnce = (callback, time) => {
-        const seconds = Math.max(0, Number(time) - Tone.now())
-        return window.setTimeout(() => runCleanupStep(() => callback(Tone.now())), seconds * 1000)
-      }
-      runCleanupStep(ending)
-    } finally {
-      Tone.Transport.scheduleOnce = original
-    }
+    runCleanupStep(() => runGenerativeFmEndStage(Tone.Transport, (callback, time) => {
+      const seconds = Math.max(0, Number(time) - Tone.now())
+      return window.setTimeout(() => runCleanupStep(() => callback(Tone.now())), seconds * 1000)
+    }, ending))
   }
 
   function endSchedule() {

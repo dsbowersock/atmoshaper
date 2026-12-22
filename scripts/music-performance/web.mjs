@@ -11,7 +11,7 @@ import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
-import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, summarizeHandoffBranches } from './web-handoffs.mjs'
+import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, summarizeHandoffBranches, summarizeHandoffPcm } from './web-handoffs.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
 
 const profile = {
@@ -204,6 +204,7 @@ async function openPage(context, name, station) {
     const response = await page.goto(new URL('/music', origin).href, { waitUntil: 'domcontentloaded', timeout: setupTimeoutMs })
     if (!response?.ok()) throw Error('Music preview navigation did not return a successful response.')
     provenance = bindBuildProof(readServedBuildId(await response.text()), localBuildId, buildProof)
+    if (handoffCase && !provenance.provenSourceRevision) throw Error("Handoff recording requires a verified clean-source build proof.")
     const documentId = await page.evaluate(() => window.__atmoPerformance?.documentId)
     documentGuard.verify(documentId, beforeNavigation)
     provenance.measuredDocumentId = documentId
@@ -290,6 +291,8 @@ async function captureRun(session, station, condition, name, play) {
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
   let handoff = null
+  let handoffStartAt = null
+  let handoffEndAt = null
   const stationHoldSeconds = values.concurrent ? 3 : seconds
   const player = page.getByTestId('music-player-toolbar')
   try {
@@ -307,8 +310,11 @@ async function captureRun(session, station, condition, name, play) {
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
-    if (stationHold?.signal && handoffCase) handoff = await exerciseHandoff({ page, incumbent: station, target: handoffTarget,
-      third: handoffThird, gate: session.handoffGate, scenario: handoffCase, before: handoffBefore, selectStation })
+    if (stationHold?.signal && handoffCase) {
+      handoffStartAt = await page.evaluate(() => performance.now())
+      handoff = await exerciseHandoff({ page, incumbent: station, target: handoffTarget,
+        third: handoffThird, gate: session.handoffGate, scenario: handoffCase, before: handoffBefore, selectStation })
+    }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if (stationHold?.complete && values.concurrent) {
       workload = await startConcurrentWorkload(page, station)
@@ -325,6 +331,11 @@ async function captureRun(session, station, condition, name, play) {
     await player.getByRole('button', { name: 'Stop', exact: true }).click()
     stoppedAt = await page.evaluate(() => performance.now())
     await delay(1500)
+  }
+  if (handoffCase) {
+    handoffEndAt = await page.evaluate(() => performance.now())
+    // Let the worklet publish the complete window covering the final boundary.
+    await delay(250)
   }
   await session.sampleResources()
   const probe = await page.evaluate(() => window.__atmoPerformance.snapshot())
@@ -361,9 +372,17 @@ async function captureRun(session, station, condition, name, play) {
   const rawEvidence = await session.rawEvidence(probe.contexts)
   const probeErrors = [...probe.errors]
   if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
+  const handoffPcm = handoffCase ? summarizeHandoffPcm(windows, signal?.contextId, handoffStartAt, handoffEndAt, probeErrors) : null
+  if (handoff && handoffPcm) {
+    const boundaries = [{ label: 'handoff-start', at: handoffStartAt }, ...(handoff.observations ?? []), { label: 'final-output-hold', at: handoffEndAt }]
+      .filter(boundary => Number.isFinite(boundary.at)).sort((a, b) => a.at - b.at)
+    handoff.pcm = handoffPcm
+    handoff.pcmPhases = boundaries.slice(1).map((boundary, index) => ({ from: boundaries[index].label, to: boundary.label,
+      ...summarizeHandoffPcm(windows, signal?.contextId, boundaries[index].at, boundary.at, probeErrors) }))
+  }
   const capture = evaluateCapture({ playAt, readinessAt: readinessObservedAt, firstSignal: signal, holdSeconds: stationHoldSeconds, observationEndAt: stationObservationEndedAt, windows, probeErrors, prePlaySignal })
   const workloadCapture = workload ? evaluateCapture({ playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt, windows, probeErrors }) : null
-  const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
+  const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : handoffPcm && handoffPcm.outcome !== 'completed' ? 'handoff-capture-incomplete' : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
   const rows = requests.slice(requestStart)
   const media = rows.filter(row => row.media)
   const preparationEvents = probe.timing.filter(timing => timing.observedAt >= before.at)

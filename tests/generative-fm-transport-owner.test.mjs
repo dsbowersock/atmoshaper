@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createGenerativeFmScheduleScope, createGenerativeFmTransportOwner } from "../lib/atmosphere/generative-fm-transport-owner.js"
+import { createGenerativeFmScheduleScope, createGenerativeFmTransportOwner, runGenerativeFmEndStage } from "../lib/atmosphere/generative-fm-transport-owner.js"
 
 function createTransport() {
   const events = new Map()
@@ -136,4 +136,21 @@ test("scoped scheduling restores inherited Transport methods after success and f
   assert.throws(() => scope.run(() => { throw new Error("failed") }), /failed/)
   assert.equal(Object.hasOwn(transport, "scheduleRepeat"), false)
   scope.clear()
+})
+
+
+test("terminal stage cleanup uses a separate clock and restores inherited scheduleOnce exactly", () => {
+  const transport = Object.create(createTransport())
+  const schedule = transport.scheduleOnce
+  const callbacks = []
+  runGenerativeFmEndStage(transport, (callback, time) => { callbacks.push({ callback, time }); return 12 }, () => {
+    assert.equal(transport.scheduleOnce(() => {}, 123.1), 12)
+  })
+  assert.equal(callbacks.length, 1)
+  assert.equal(callbacks[0].time, 123.1)
+  assert.equal(transport.events.size, 0)
+  assert.equal(transport.scheduleOnce, schedule)
+  assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
+  assert.throws(() => runGenerativeFmEndStage(transport, () => 1, () => { throw new Error("disposal failed") }), /disposal failed/)
+  assert.equal(Object.hasOwn(transport, "scheduleOnce"), false)
 })

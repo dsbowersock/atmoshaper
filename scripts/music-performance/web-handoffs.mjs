@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { expect } from '@playwright/test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { summarizeControlInterval } from './report.mjs'
 
 /** Install before navigation. These polling analysers observe individual real
  * station graph edges without changing their connection to the destination.
@@ -285,4 +286,34 @@ export function summarizeHandoffBranches(branches, handoff, threshold = 0.0001) 
   const overlappingOutputSamples = replacementRows.filter(row => row.output.peak >= threshold && incumbentRows.some(old => Math.abs(old.at - row.at) <= 12 && old.output.peak >= threshold)).length
   return { checks, held, replacement: replacementLevel, maximumLiveSchedules, overlappingOutputSamples, branchEventCount: events.length,
     branchSampleCount: readings.length, errors, stationOutputThreshold: threshold }
+}
+
+
+/** Map both observed UI/phase boundaries to the capture clock and separately
+ * require contiguous aggregate render frames throughout the handoff interval. */
+export function summarizeHandoffPcm(windows, contextId, startAt, endAt, probeErrors = []) {
+  const contextWindows = windows.filter(row => row.contextId === contextId)
+  const observedSeconds = Number.isFinite(startAt) && Number.isFinite(endAt) ? (endAt - startAt) / 1000 : null
+  const boundary = (at, round) => {
+    if (!Number.isFinite(at)) return null
+    const row = contextWindows.find(reading => {
+      const clock = frame => frame * 1000 / reading.sampleRate + reading.clockOffsetMs
+      return clock(reading.startFrame) <= at && clock(reading.endFrame ?? reading.startFrame + reading.frames) >= at
+    })
+    if (!row) return null
+    const frame = round((at - row.clockOffsetMs) * row.sampleRate / 1000)
+    return { frame, sampleRate: row.sampleRate, clockOffsetMs: row.clockOffsetMs, clockSource: row.clockSource ?? null,
+      windowStartFrame: row.startFrame, windowEndFrame: row.endFrame ?? row.startFrame + row.frames,
+      fileFrameOffset: !row.missingWithinWindowFrames && !row.overlappingWithinWindowFrames && Number.isFinite(row.fileFrameOffset)
+        ? row.fileFrameOffset + frame - row.startFrame : null }
+  }
+  const start = boundary(startAt, Math.floor)
+  const end = boundary(endAt, Math.ceil)
+  const basis = { contextId: contextId ?? null, startAt, endAt, observedSeconds, start, end, probeErrors }
+  if (!start || !end || end.frame <= start.frame || start.sampleRate !== end.sampleRate) return { ...basis, outcome: 'capture-incomplete' }
+  const { windows: selected, complete, ...summary } = summarizeControlInterval(contextWindows, contextId, start.frame, end.frame)
+  const outcome = complete && !probeErrors.length ? 'completed' : 'capture-incomplete'
+  return { ...basis, ...summary, outcome, selectedWindowCount: selected.length,
+    requiredFrames: end.frame - start.frame, firstFileFrameOffset: selected[0]?.fileFrameOffset ?? null,
+    lastFileEndFrameOffset: selected.at(-1)?.fileFrameOffset + selected.at(-1)?.frames || null }
 }
