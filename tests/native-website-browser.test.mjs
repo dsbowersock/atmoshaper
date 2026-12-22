@@ -1,6 +1,7 @@
 import test, { before } from "node:test"
 import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
+import { execFileSync } from "node:child_process"
 import { createServer } from "node:http"
 import { readFile, mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
@@ -307,10 +308,16 @@ test("the packaged native Tone worklet registers the known processors under the 
   // The live score renders three recordings in separate offline contexts.
   // Each Freeverb uses multiple comb filters within its own context.
   index["vcsl-didgeridoo-sus"] = [sampleUrl, sampleUrl, sampleUrl]
-  // Synthetic 150 Hz sine, generated with ffmpeg 7.0.2 lavfi sine at 48 kHz
-  // for 3s and libopus 16k CBR. The normal native reader requires valid Ogg.
-  const tone = await readFile(new URL("./fixtures/native-tone-worklet-synthetic.ogg", import.meta.url))
-  assert.equal(createHash("sha256").update(tone).digest("hex"), "3d89714641189041bc57ec89f53b80400b8d3ab9fddffbbb948bd28c42213dcc")
+  // Generate the same synthetic input as the original fixture. Opus encoding
+  // and Ogg container serial numbers can vary across encoders, so verify the
+  // actual decoded waveform below instead of depending on a container hash.
+  const tone = execFileSync(process.env.ATMOSHAPER_TEST_FFMPEG || "ffmpeg", [
+    "-nostdin", "-hide_banner", "-loglevel", "error",
+    "-f", "lavfi", "-i", "sine=frequency=150:sample_rate=48000:duration=3",
+    "-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-vbr", "off", "-f", "ogg", "pipe:1",
+  ], { timeout:10000, maxBuffer:128 * 1024 })
+  assert.equal(tone.subarray(0, 4).toString("ascii"), "OggS")
+  assert.ok(tone.length >= 6000 && tone.length <= 7000, `Unexpected Opus fixture size: ${tone.length}`)
   const fixtureFiles = new Map([
     [mediaUrl(station.runtime.hostedSampleIndexFormatUrls.opus), { contentType:"application/json", json:index }],
     [mediaUrl(station.runtime.hostedManifestFormatUrls.opus), { contentType:"application/json", json:{ assets:[{ publicUrl:sampleUrl, sizeBytes:tone.length }] } }],
@@ -343,6 +350,25 @@ test("the packaged native Tone worklet registers the known processors under the 
     })
     await page.goto(new URL("/assets/core/native-audio-player.html", f.origin).href)
     await page.waitForFunction(() => window.transportReplies.includes("ready"))
+    const decodedTone = await page.evaluate(async encoded => {
+      const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0))
+      const context = new OfflineAudioContext(1, 1, 48000)
+      const buffer = await context.decodeAudioData(bytes.buffer)
+      const samples = buffer.getChannelData(0)
+      let peak = 0, positiveCrossings = 0
+      for (let i = 0; i < samples.length; i++) {
+        peak = Math.max(peak, Math.abs(samples[i]))
+        // The middle second of a 150 Hz sine has 150 upward zero crossings.
+        if (i >= buffer.sampleRate && i < 2 * buffer.sampleRate && samples[i - 1] <= 0 && samples[i] > 0) positiveCrossings++
+      }
+      return { channels:buffer.numberOfChannels, sampleRate:buffer.sampleRate, duration:buffer.duration, peak, positiveCrossings }
+    }, tone.toString("base64"))
+    assert.equal(decodedTone.channels, 1)
+    assert.equal(decodedTone.sampleRate, 48000)
+    assert.ok(Math.abs(decodedTone.duration - 3) <= 0.020, `Unexpected fixture duration: ${decodedTone.duration}`)
+    assert.ok(decodedTone.peak >= 0.09 && decodedTone.peak <= 0.2, `Unexpected fixture peak: ${decodedTone.peak}`)
+    assert.ok(decodedTone.positiveCrossings >= 145 && decodedTone.positiveCrossings <= 155,
+      `Unexpected fixture pitch: ${decodedTone.positiveCrossings} upward zero crossings in one second`)
     const waveform = await page.evaluate(async () => {
       const context = new OfflineAudioContext(1, 20000, 48000)
       await context.audioWorklet.addModule("/assets/core/native-tone-worklet.js")

@@ -4,6 +4,9 @@
 
 - Node.js `24.x`
 - npm
+- FFmpeg with `libopus` for the synthetic native audio browser test (used by
+  `npm run test` and `npm run test:native-website-browser`). Install it on PATH
+  or set `ATMOSHAPER_TEST_FFMPEG` to its executable path.
 - Neon Postgres when account, Prisma, calendar, anatomy publishing, or billing persistence flows are exercised
 
 ## Setup
