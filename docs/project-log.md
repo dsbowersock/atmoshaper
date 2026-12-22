@@ -477,6 +477,17 @@ Owner listening, fidelity and physical output, target distributions,
 per-transition acceptance and sustained 30/90-minute concurrent
 workloads remain open.
 
+Exact #287 pushed head `5c4bd3a5` subsequently passed all four browser QA
+lanes, aggregate QA, code quality, build, offline background and both native
+Android jobs (CI 51034377826, Android 51034377951). Hosted Codex and CodeRabbit
+coverage passed at review 51036011715. CodeRabbit review 6458015462 covered
+`66480e9e..5c4bd3a5`, 13 selected paths including all ten non-prose files.
+Its two related cancellation/admission findings are assigned to the active
+#289 service handoff and #290 independent download path corrections, with
+bounded follow-up review required before final acceptance. #286 independent
+engineering integration and its exact source-bound comparison are complete;
+its hosted source review and current CI follow on the next push.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
