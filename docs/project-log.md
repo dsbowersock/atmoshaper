@@ -353,6 +353,20 @@ acceptance remain open. The integration changes documentation and a catalog
 manifest test only. No runtime or media was changed, and publication and
 deployment require separate authorization.
 
+The final baseline exact pushed head `69efdbef` passed all hosted browser QA,
+Android, build, code quality, offline background and trusted review coverage
+checks (CI 51013915297, Android 51013915323, review 51014277903). The frozen
+ranking exact head `66480e9e` then passed hosted Codex and completed CodeRabbit
+review `6456826728`, covering the source transition `a854cbf9..66480e9e` and
+23 selected paths, including the ranking JSON and test. Trusted review coverage
+51020984221 passed. All four browser lanes, aggregate QA, code quality, offline
+background and Android checks passed (CI 51019480048, Android 51019479987).
+CodeRabbit's linked-issues check identifies the expected outstanding runtime
+and station scope of the draft PR; all downstream implementation and acceptance
+remain part of this work. #286 and #287 independent implementation, local review
+and scoped comparative audio measurements are in progress. The original
+application baseline and evidence remain frozen.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
