@@ -79,6 +79,25 @@ describe("Generative.fm sample-index helpers", () => {
     }
   })
 
+  it("projects only Stream of Consciousness's first stir ordinal, retaining every direct percussion choice and pack byte reference", () => {
+    const index = Object.freeze({
+      "snare-brush-stir": Object.freeze(["source-first", "source-second"]),
+      "stream-of-consciousness__snare-brush-stir": Object.freeze(["prepared-first", "prepared-second"]),
+      "snare-brush-hit-p": Object.freeze(["hit-first", "hit-second"]),
+      "ride-brush-p": Object.freeze(["ride-first", "ride-second"]),
+      "stream-of-consciousness__vsco2-piano-mf-reverse": Object.freeze({ C3: "reverse-c3" }),
+    })
+    const played = selectGenerativeFmPlaybackSampleIndex("stream-of-consciousness", index)
+    assert.deepEqual(played["snare-brush-stir"], ["source-first"])
+    assert.deepEqual(played["stream-of-consciousness__snare-brush-stir"], ["prepared-first"])
+    assert.equal(played["snare-brush-hit-p"], index["snare-brush-hit-p"])
+    assert.equal(played["ride-brush-p"], index["ride-brush-p"])
+    assert.equal(played["stream-of-consciousness__vsco2-piano-mf-reverse"], index["stream-of-consciousness__vsco2-piano-mf-reverse"])
+    assert.deepEqual(index["snare-brush-stir"], ["source-first", "source-second"])
+    assert.deepEqual(index["stream-of-consciousness__snare-brush-stir"], ["prepared-first", "prepared-second"])
+    assert.equal(selectGenerativeFmPlaybackSampleIndex("pinwheels", index), index)
+  })
+
   it("accepts the hosted Observable Streams source-key sample index", () => {
     const sampleIndex = assertGenerativeFmSampleIndex({
       "vsco2-piano-mf": {

@@ -1,0 +1,448 @@
+{
+  "spring-again": {
+    "rendered": [
+      {
+        "group": "spring-again__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C3",
+          "E3",
+          "G3",
+          "B3",
+          "D4",
+          "F4",
+          "A4",
+          "C5",
+          "E5",
+          "G5",
+          "B5"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.7,
+            "dampening": 6000
+          }
+        }
+      }
+    ],
+    "direct": [
+      "vsco2-violins-susvib",
+      "vsco2-cello-susvib-f"
+    ]
+  },
+  "pulse-code-modulation": {
+    "rendered": [
+      {
+        "group": "pulse-code-modulation__vsco2-violins-susvib",
+        "source": "vsco2-violins-susvib",
+        "notes": [
+          "C4",
+          "D#4",
+          "F#4",
+          "A4",
+          "C5",
+          "D#5",
+          "F#5",
+          "A5"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.9
+        },
+        "pitchShift": -24
+      },
+      {
+        "group": "pulse-code-modulation__acoustic-guitar",
+        "source": "acoustic-guitar",
+        "notes": [
+          "C2",
+          "D#2",
+          "F#2",
+          "A2",
+          "C3",
+          "D#3",
+          "F#3",
+          "A3"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.9
+        }
+      },
+      {
+        "group": "pulse-code-modulation__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C4",
+          "D#4",
+          "F#4",
+          "A4",
+          "C5",
+          "D#5",
+          "F#5",
+          "A5",
+          "C6",
+          "D#6",
+          "F#6",
+          "A6"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.9
+        }
+      }
+    ],
+    "direct": []
+  },
+  "stream-of-consciousness": {
+    "rendered": [
+      {
+        "group": "stream-of-consciousness__snare-brush-stir",
+        "source": "snare-brush-stir",
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.6
+        }
+      },
+      {
+        "group": "stream-of-consciousness__vsco2-piano-mf-reverse",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C3",
+          "E3",
+          "G3",
+          "C4",
+          "E4",
+          "G4"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 30,
+          "wet": 0.75
+        },
+        "reverse": true
+      },
+      {
+        "group": "stream-of-consciousness__vsco2-piano-mf-low",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C5",
+          "E5",
+          "G5",
+          "C6",
+          "E6",
+          "G6",
+          "C7",
+          "E7",
+          "G7"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 30,
+          "wet": 0.75
+        },
+        "pitchShift": -24
+      }
+    ],
+    "direct": [
+      "snare-brush-hit-p",
+      "ride-brush-p"
+    ]
+  },
+  "stratospheric": {
+    "rendered": [
+      {
+        "group": "stratospheric__guitar-coil-spank",
+        "source": "guitar-coil-spank",
+        "effect": {
+          "type": "reverb",
+          "decay": 30,
+          "wet": 0.6
+        }
+      },
+      {
+        "group": "stratospheric__guitar-dusty",
+        "source": "guitar-dusty",
+        "effect": {
+          "type": "reverb",
+          "decay": 30,
+          "wet": 0.6
+        }
+      }
+    ],
+    "direct": []
+  },
+  "soundtrack": {
+    "rendered": [
+      {
+        "group": "soundtrack__vsco2-cellos-susvib-mp",
+        "source": "vsco2-cellos-susvib-mp",
+        "notes": [
+          "C2",
+          "Eb2",
+          "G2",
+          "C3",
+          "Eb3",
+          "G3",
+          "C4",
+          "Eb4",
+          "G4"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 50
+        },
+        "pitchShift": -24
+      },
+      {
+        "group": "soundtrack__vsco2-glock",
+        "source": "vsco2-glock",
+        "notes": [
+          "C5",
+          "Eb5",
+          "G5",
+          "C6",
+          "Eb6",
+          "G6"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 50
+        },
+        "pitchShift": -36
+      }
+    ],
+    "direct": []
+  },
+  "western-medicine": {
+    "rendered": [
+      {
+        "group": "western-medicine__guitar-harmonics",
+        "source": "guitar-harmonics",
+        "notes": [
+          "C4",
+          "G4",
+          "C3",
+          "C5"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.625
+        },
+        "pitchShift": -24,
+        "additionalRenderLength": 0.5
+      },
+      {
+        "group": "western-medicine__vsco2-marimba",
+        "source": "vsco2-marimba",
+        "notes": [
+          "C2",
+          "G2",
+          "C3",
+          "G3",
+          "C4",
+          "G4",
+          "C5",
+          "G5",
+          "C6",
+          "G6"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.625
+        },
+        "pitchShift": -24,
+        "additionalRenderLength": 0.5
+      },
+      {
+        "group": "western-medicine__vsco2-harp",
+        "source": "vsco2-harp",
+        "notes": [
+          "C4",
+          "G4",
+          "C5",
+          "G5",
+          "C6",
+          "G6"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.625
+        },
+        "pitchShift": -24,
+        "additionalRenderLength": 0.5
+      },
+      {
+        "group": "western-medicine__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C3",
+          "E3",
+          "G3",
+          "C4",
+          "E4",
+          "G4",
+          "C5",
+          "E5",
+          "G5",
+          "C6",
+          "E6",
+          "G6"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 15,
+          "wet": 0.625
+        },
+        "pitchShift": -24,
+        "additionalRenderLength": 0.5
+      }
+    ],
+    "direct": []
+  },
+  "substrate": {
+    "rendered": [
+      {
+        "group": "substrate__vsco2-marimba",
+        "source": "vsco2-marimba",
+        "notes": [
+          "C3",
+          "D#3",
+          "F#3",
+          "A3",
+          "C4",
+          "D#4",
+          "F#4",
+          "A4",
+          "C5",
+          "D#5",
+          "F#5",
+          "A5"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 20,
+          "wet": 0.5
+        },
+        "pitchShift": -24
+      },
+      {
+        "group": "substrate__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C4",
+          "D#4",
+          "F#4",
+          "A4",
+          "C5",
+          "D#5",
+          "F#5",
+          "A5",
+          "C6",
+          "D#6",
+          "F#6",
+          "A6"
+        ],
+        "effect": {
+          "type": "reverb",
+          "decay": 20,
+          "wet": 0.5
+        },
+        "pitchShift": -12
+      }
+    ],
+    "direct": []
+  },
+  "a-viable-system": {
+    "rendered": [
+      {
+        "group": "a-viable-system__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": [
+          "C2",
+          "E2",
+          "G2",
+          "B2",
+          "D3",
+          "F3",
+          "A3",
+          "C4",
+          "E4",
+          "G4",
+          "B4",
+          "D5",
+          "F5",
+          "A5",
+          "C6",
+          "E6",
+          "G6",
+          "B6"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.6
+          }
+        },
+        "additionalRenderLength": 1
+      },
+      {
+        "group": "a-viable-system__vsco2-contrabass-susvib",
+        "source": "vsco2-contrabass-susvib",
+        "notes": [
+          "G0",
+          "B0",
+          "D1",
+          "F1",
+          "A1",
+          "C2",
+          "E2",
+          "G2",
+          "B2"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.6
+          }
+        },
+        "additionalRenderLength": 1
+      },
+      {
+        "group": "a-viable-system__vsco2-violin-arcvib",
+        "source": "vsco2-violin-arcvib",
+        "notes": [
+          "G3",
+          "B3",
+          "D4",
+          "F4",
+          "A4",
+          "C5",
+          "E5",
+          "G5",
+          "B5",
+          "D6",
+          "F6",
+          "A6",
+          "C7"
+        ],
+        "effect": {
+          "type": "freeverb",
+          "options": {
+            "roomSize": 0.6
+          }
+        },
+        "additionalRenderLength": 1
+      }
+    ],
+    "direct": []
+  }
+}

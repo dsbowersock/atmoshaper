@@ -1,0 +1,62 @@
+diff --git a/node_modules/@generative-music/piece-pulse-code-modulation/dist/cjs.js b/node_modules/@generative-music/piece-pulse-code-modulation/dist/cjs.js
+--- a/node_modules/@generative-music/piece-pulse-code-modulation/dist/cjs.js
++++ b/node_modules/@generative-music/piece-pulse-code-modulation/dist/cjs.js
+@@ -279,7 +279,8 @@
+                   gain.linearRampToValueAtTime(0, "+".concat(time / 2));
+                 });
+
+-                if (window.generativeMusic.rng() < 0.75) {
++                // An empty chord has no eligible melodic pitch. Keep its successor.
++                if (window.generativeMusic.rng() < 0.75 && notes.length > 0) {
+                   var primarySampler;
+                   var primaryOctaves;
+                   var secondarySampler;
+@@ -305,11 +306,13 @@
+                     secondarySampler.triggerAttack("".concat(firstPc).concat(utilities.getRandomElement(secondaryOctaves)), "+".concat(noteTime * 3));
+                   }
+
+-                  if (window.generativeMusic.rng() < 0.5) {
++                  var otherNotes = notes.filter(function (note) {
++                    return utilities.getPitchClass(note) !== firstPc;
++                  });
++
++                  if (window.generativeMusic.rng() < 0.5 && otherNotes.length > 0) {
+                     var otherNoteTime = 3 + window.generativeMusic.rng() * 2;
+-                    var secondPc = utilities.getPitchClass(utilities.getRandomElement(notes.filter(function (note) {
+-                      return utilities.getPitchClass(note) !== firstPc;
+-                    })));
++                    var secondPc = utilities.getPitchClass(utilities.getRandomElement(otherNotes));
+                     primarySampler.triggerAttack("".concat(secondPc).concat(utilities.getRandomElement(primaryOctaves)), "+".concat(otherNoteTime));
+
+                     if (window.generativeMusic.rng() < 0.5) {
+diff --git a/node_modules/@generative-music/piece-pulse-code-modulation/dist/esm.js b/node_modules/@generative-music/piece-pulse-code-modulation/dist/esm.js
+--- a/node_modules/@generative-music/piece-pulse-code-modulation/dist/esm.js
++++ b/node_modules/@generative-music/piece-pulse-code-modulation/dist/esm.js
+@@ -271,7 +271,8 @@
+                   gain.linearRampToValueAtTime(0, "+".concat(time / 2));
+                 });
+
+-                if (window.generativeMusic.rng() < 0.75) {
++                // An empty chord has no eligible melodic pitch. Keep its successor.
++                if (window.generativeMusic.rng() < 0.75 && notes.length > 0) {
+                   var primarySampler;
+                   var primaryOctaves;
+                   var secondarySampler;
+@@ -297,11 +298,13 @@
+                     secondarySampler.triggerAttack("".concat(firstPc).concat(getRandomElement(secondaryOctaves)), "+".concat(noteTime * 3));
+                   }
+
+-                  if (window.generativeMusic.rng() < 0.5) {
++                  var otherNotes = notes.filter(function (note) {
++                    return getPitchClass(note) !== firstPc;
++                  });
++
++                  if (window.generativeMusic.rng() < 0.5 && otherNotes.length > 0) {
+                     var otherNoteTime = 3 + window.generativeMusic.rng() * 2;
+-                    var secondPc = getPitchClass(getRandomElement(notes.filter(function (note) {
+-                      return getPitchClass(note) !== firstPc;
+-                    })));
++                    var secondPc = getPitchClass(getRandomElement(otherNotes));
+                     primarySampler.triggerAttack("".concat(secondPc).concat(getRandomElement(primaryOctaves)), "+".concat(otherNoteTime));
+
+                     if (window.generativeMusic.rng() < 0.5) {

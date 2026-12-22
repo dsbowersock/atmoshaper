@@ -1,0 +1,140 @@
+diff --git a/node_modules/@generative-music/piece-stream-of-consciousness/dist/cjs.js b/node_modules/@generative-music/piece-stream-of-consciousness/dist/cjs.js
+--- a/node_modules/@generative-music/piece-stream-of-consciousness/dist/cjs.js
++++ b/node_modules/@generative-music/piece-stream-of-consciousness/dist/cjs.js
+@@ -127,7 +127,7 @@
+   var _ref2 = _asyncToGenerator__default['default'](
+   /*#__PURE__*/
+   _regeneratorRuntime__default['default'].mark(function _callee(_ref) {
+-    var sampleLibrary, _onProgress, samples, stirBuffers, hitBuffers, rideBuffers, renderedPitchClasses, renderedReversePianoNotes, reversePianoBuffers, lowPiano, activeSources, stirVol, stirBuffer, stir, hitVol, randomHit, randomRide, synth, playReversePiano, chordI, playMeasure, schedule, deactivate;
++    var sampleLibrary, _onProgress, samples, stirBuffers, hitBuffers, rideBuffers, renderedPitchClasses, renderedReversePianoNotes, reversePianoBuffers, lowPiano, activeSources, pendingReverseSources, disposePendingReverseSources, stirVol, stirBuffer, stir, hitVol, randomHit, randomRide, synth, playReversePiano, chordI, playMeasure, schedule, deactivate;
+
+     return _regeneratorRuntime__default['default'].wrap(function _callee$(_context) {
+       while (1) {
+@@ -210,6 +210,14 @@
+           case 20:
+             lowPiano = _context.sent;
+             activeSources = [];
++            pendingReverseSources = new Set();
++
++            disposePendingReverseSources = function disposePendingReverseSources() {
++              pendingReverseSources.forEach(function (source) {
++                source.dispose();
++              });
++              pendingReverseSources.clear();
++            };
+             stirVol = new Tone.Volume(-5);
+             stirBuffer = stirBuffers.get(0);
+
+@@ -296,18 +304,24 @@
+                   }
+                 }
+               });
+-              activeSources.push(source);
+               source.connect(dest);
+               var bufferDuration = buffer.duration;
+               var adjustedDuration = duration * playbackRate;
+
+               if (bufferDuration > adjustedDuration) {
+                 var offset = bufferDuration - adjustedDuration;
++                activeSources.push(source);
+                 source.start(time, offset);
+               } else {
+                 var waitTime = duration - bufferDuration / playbackRate;
++                // The stage can end before this source has ever started.
++                // Keep it out of the set whose sources must be stopped.
++                pendingReverseSources.add(source);
+                 Tone.Transport.scheduleOnce(function () {
+-                  source.start(time);
++                  if (pendingReverseSources.delete(source)) {
++                    activeSources.push(source);
++                    source.start(time);
++                  }
+                 }, "+".concat(waitTime));
+               }
+             };
+@@ -405,6 +419,7 @@
+               stir();
+               playMeasure(pianoAutoFilter);
+               return function () {
++                disposePendingReverseSources();
+                 activeSources.forEach(function (source) {
+                   source.stop(0);
+                 });
+@@ -416,6 +431,7 @@
+             };
+
+             deactivate = function deactivate() {
++              disposePendingReverseSources();
+               [stirBuffers, hitBuffers, rideBuffers, reversePianoBuffers, lowPiano, synth, stirVol, hitVol].forEach(function (node) {
+                 return node.dispose();
+               });
+diff --git a/node_modules/@generative-music/piece-stream-of-consciousness/dist/esm.js b/node_modules/@generative-music/piece-stream-of-consciousness/dist/esm.js
+--- a/node_modules/@generative-music/piece-stream-of-consciousness/dist/esm.js
++++ b/node_modules/@generative-music/piece-stream-of-consciousness/dist/esm.js
+@@ -120,7 +120,7 @@
+   var _ref2 = _asyncToGenerator(
+   /*#__PURE__*/
+   _regeneratorRuntime.mark(function _callee(_ref) {
+-    var sampleLibrary, _onProgress, samples, stirBuffers, hitBuffers, rideBuffers, renderedPitchClasses, renderedReversePianoNotes, reversePianoBuffers, lowPiano, activeSources, stirVol, stirBuffer, stir, hitVol, randomHit, randomRide, synth, playReversePiano, chordI, playMeasure, schedule, deactivate;
++    var sampleLibrary, _onProgress, samples, stirBuffers, hitBuffers, rideBuffers, renderedPitchClasses, renderedReversePianoNotes, reversePianoBuffers, lowPiano, activeSources, pendingReverseSources, disposePendingReverseSources, stirVol, stirBuffer, stir, hitVol, randomHit, randomRide, synth, playReversePiano, chordI, playMeasure, schedule, deactivate;
+
+     return _regeneratorRuntime.wrap(function _callee$(_context) {
+       while (1) {
+@@ -203,6 +203,14 @@
+           case 20:
+             lowPiano = _context.sent;
+             activeSources = [];
++            pendingReverseSources = new Set();
++
++            disposePendingReverseSources = function disposePendingReverseSources() {
++              pendingReverseSources.forEach(function (source) {
++                source.dispose();
++              });
++              pendingReverseSources.clear();
++            };
+             stirVol = new Volume(-5);
+             stirBuffer = stirBuffers.get(0);
+
+@@ -289,18 +297,24 @@
+                   }
+                 }
+               });
+-              activeSources.push(source);
+               source.connect(dest);
+               var bufferDuration = buffer.duration;
+               var adjustedDuration = duration * playbackRate;
+
+               if (bufferDuration > adjustedDuration) {
+                 var offset = bufferDuration - adjustedDuration;
++                activeSources.push(source);
+                 source.start(time, offset);
+               } else {
+                 var waitTime = duration - bufferDuration / playbackRate;
++                // The stage can end before this source has ever started.
++                // Keep it out of the set whose sources must be stopped.
++                pendingReverseSources.add(source);
+                 Transport.scheduleOnce(function () {
+-                  source.start(time);
++                  if (pendingReverseSources.delete(source)) {
++                    activeSources.push(source);
++                    source.start(time);
++                  }
+                 }, "+".concat(waitTime));
+               }
+             };
+@@ -398,6 +412,7 @@
+               stir();
+               playMeasure(pianoAutoFilter);
+               return function () {
++                disposePendingReverseSources();
+                 activeSources.forEach(function (source) {
+                   source.stop(0);
+                 });
+@@ -409,6 +424,7 @@
+             };
+
+             deactivate = function deactivate() {
++              disposePendingReverseSources();
+               [stirBuffers, hitBuffers, rideBuffers, reversePianoBuffers, lowPiano, synth, stirVol, hitVol].forEach(function (node) {
+                 return node.dispose();
+               });

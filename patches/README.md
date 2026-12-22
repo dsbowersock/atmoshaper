@@ -48,8 +48,21 @@ address defects recorded in the original station performance audit.
   echoes in the past on an advancing or reused audio context. Check removal
   with `npm run music:performance:rank-294-regression` on both distributions.
 
+- Pulse-code Modulation keeps an empty chord's intentional rest and next
+  chord transition. A melodic branch selects a note only when the current
+  chord has an eligible pitch class. Valid choices retain the original
+  probabilities, timing and random-number consumption.
+- Western Medicine reverses a private copy only for a reversed attack.
+  Tone's in-place buffer reversal previously also changed the retained sample
+  and could change a still-playing overlapping attack of that sample.
+- Stream of Consciousness tracks delayed reverse-piano sources until their
+  start callback. Stage cleanup disposes those pending sources rather than
+  stopping them prematurely, and cancelled callbacks cannot restart them.
+
 Remove a patch only after confirming the replacement package corrects the defect
-and passing `npm run music:performance:priority-regression` on both distributions.
+and passing its applicable music-performance regression on both distributions.
+Use `npm run music:performance:priority-regression` for ranks 1–3 and
+`npm run music:performance:rank-292-regression` for the three rank 4–11 fixes.
 
 ## Drones II 5.2.0
 
