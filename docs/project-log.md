@@ -632,6 +632,25 @@ locally integrated engineering dependencies. Additional supported hosted
 review findings on #286 and #290 have active correction work. No provider,
 media publication or deployment action occurred.
 
+The bounded #286 correction source `afc4922e` was independently reviewed
+against `9b03b023` (six changed paths) and merged into the #288-inclusive
+integration at `ca7d6f57` from `5ac44374`. It addresses CodeRabbit review
+6459069047. The single-URL admissions retain their runtime-wide twelve-slot
+physical limit and free independently on settlement, preserving coalesced
+live consumers, exact cancellation reasons, and private/leased source
+cache ownership. A declined center-dwell timer can be rearmed by a later
+notification for the same center; a connection change alone starts no work.
+The isolated controlled provider and payload test files passed 39 tests.
+The seven-file integrated #286/#288 suite passed all 76 tests with Node test
+isolation disabled to expose individual assertions. During integrated review,
+a stale #288 proof-Drone source assertion independently reproduced at
+`86ec9ab0` (the same source/test blobs as measured `52c2defc`); it now asserts
+both the activation guard and the shared cleanup promise which prevents
+repeated disposal. The #288 application source is unchanged. The measured
+#286 source `595ca88c` retains its original performance evidence; current
+integrated performance acceptance and hosted correction-range review/CI
+remain open.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

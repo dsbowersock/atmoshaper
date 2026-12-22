@@ -132,6 +132,16 @@ Streams thresholds cannot establish musical audibility. All eight selected
 original-gain listening excerpts remain pending owner disposition.
 Physical output, fidelity, target certification, 30/90-minute stress,
 and hosted Codex, CodeRabbit and CI coverage on the new web source remain open.
+The two supported CodeRabbit findings (review 6459069047) are locally
+corrected at `ca7d6f57`, following independent Codex review of the exact
+`9b03b023..afc4922e` six-path delta. Each settled physical URL releases its
+slot independently within the runtime-wide cap of twelve. Later center
+notifications can arm a previously declined optional dwell timer. The
+controlled decoder and timer regressions passed, including the exact abort
+reason and eleven-slot refill while an obsolete decoder remains held.
+Combined focused #286/#288 verification passed 76 tests after correcting a
+stale #288 Drone source assertion. Performance acceptance on the corrected
+source and hosted correction-range review/CI remain open.
 
 The #290 optional optimized download engineering work is locally integrated
 at `32420cda`; see the [installed update and rollback report](qa/2026-12-22-music-performance-290-offline-revisions.md).
@@ -205,8 +215,9 @@ remain open.
 
 The local engineering dependencies #288, #289 and #290 now admit #291
 station-specific work. Subsequent tickets retain their approved dependency
-edges. Supported additional hosted-review corrections to #286 and #290 remain
-in progress. Quiet-interval classification and sustained concurrent-feature
+edges. The supported additional hosted-review corrections to #286 are locally
+integrated; #290 correction work remains in progress. Quiet-interval
+classification and sustained concurrent-feature
 acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at

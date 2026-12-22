@@ -32,7 +32,9 @@ test("the proof drone keeps global volume updates and disposes its complete grap
   for (const node of ["baseOscillator", "detunedOscillator", "lowOscillator", "filter"]) {
     assert.match(source, new RegExp(`disposeToneNode\\(${node}\\)`), `missing disposal for ${node}`)
   }
-  assert.match(source, /if\s*\(disposed\)/)
+  assert.match(source, /if\s*\(disposed\s*\|\|\s*scheduled\)\s*return/)
+  assert.match(source, /if\s*\(cleanupPromise\)\s*\{[\s\S]*?return cleanupPromise\s*\}/)
+  assert.match(source, /disposed\s*=\s*true/)
   assert.match(source, /output\.dispose\(\)/)
   assert.match(outputSource, /window\.setTimeout/)
 })
