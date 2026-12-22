@@ -5,6 +5,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { withToneFixture } from './tone-fixture.mjs'
+import { compareShiftedFloatWave } from './staged-pcm-comparison.mjs'
 import { WEB_AUDIO_SIDECAR_FORMATS } from '../../lib/atmosphere/web-audio-format-pilot.js'
 import { assertGenerativeFmSampleIndex } from '../../lib/atmosphere/generative-fm-sample-index.js'
 import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
@@ -145,18 +146,8 @@ await withToneFixture(new URL('./render-sample-page.js', import.meta.url), async
         const shortened = await readFile(join(directory, master.file))
         if (descriptor.prependSeconds && detail.sourceStats.duration <= 3) {
           const sampleOffset = Math.round(descriptor.prependSeconds * detail.result.sampleRate) * detail.result.channels
-          assert.equal(shortened.length, full.length + sampleOffset * 4)
-          let preSourcePeak = 0, maxError = 0, sumError = 0, power = 0, candidatePower = 0, cross = 0
-          for (let i = 0; i < sampleOffset; i++) preSourcePeak = Math.max(preSourcePeak, Math.abs(shortened.readFloatLE(44 + i * 4)))
-          const count = (full.length - 44) / 4
-          for (let i = 0; i < count; i++) {
-            const x = full.readFloatLE(44 + i * 4), y = shortened.readFloatLE(44 + (i + sampleOffset) * 4)
-            const error = Math.abs(x - y)
-            maxError = Math.max(maxError, error); sumError += error * error; power += x*x; candidatePower += y*y; cross += x*y
-          }
           receipt.priorShiftComparison = { previousMaster: original.master.sha256, sourceOffsetSeconds: descriptor.prependSeconds,
-            preSourcePeak, maxError, rmsError: Math.sqrt(sumError/count), correlation: cross / Math.sqrt(power*candidatePower) }
-          assert.ok(preSourcePeak < 1e-6 && receipt.priorShiftComparison.correlation > .999, 'Source alignment changed the exact Reverb response unexpectedly')
+            ...compareShiftedFloatWave(full, shortened, sampleOffset) }
         } else {
           assert.ok(shortened.length <= full.length)
           assert.deepEqual(full.subarray(44, shortened.length), shortened.subarray(44), 'Direct render changed the retained Float32 prefix')
@@ -231,7 +222,7 @@ const fixture = { stationId: item.id, reference: references.opus, references, re
     sampleRate: 44100, rng: 'mulberry32 per render', seed, packageLockSha256: digest(await readFile('package-lock.json')),
     sourceIndexSha256: digest(recordedIndex), sourceManifestSha256: digest(recordedManifest), sources,
     sourceFixtureSha256: priorFixtureBytes ? digest(priorFixtureBytes) : null,
-    toolSha256: Object.fromEntries(await Promise.all(['stage-priority-samples.mjs', 'render-sample-page.js', 'tone-fixture.mjs'].map(async name => [name, digest(await readFile(new URL(name, import.meta.url)))]))),
+    toolSha256: Object.fromEntries(await Promise.all(['stage-priority-samples.mjs', 'render-sample-page.js', 'tone-fixture.mjs', 'staged-pcm-comparison.mjs'].map(async name => [name, digest(await readFile(new URL(name, import.meta.url)))]))),
     ffmpeg: ffmpegVersion }, results }
 await writeFile(join(directory, 'fixture.json'), JSON.stringify(fixture, null, 2) + '\n', { flag: 'wx' })
 console.log(JSON.stringify({ station: item.id, renderedSamples: results.filter(result => !result.referenceOnly).length, optimizedBytes: optimized.bytes, fixture: join(directory, 'fixture.json') }))
