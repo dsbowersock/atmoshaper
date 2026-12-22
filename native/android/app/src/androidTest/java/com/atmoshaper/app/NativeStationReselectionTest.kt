@@ -1,6 +1,10 @@
 package com.atmoshaper.app
 
+import android.content.ComponentName
+import android.content.ContextWrapper
+import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -10,6 +14,58 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class NativeStationReselectionTest {
+    @Test
+    fun retryOnlyMatchesTheCurrentFailedSelection() {
+        val failed = NativeStationPending("B", savedOnly = true, revision = 2, failed = true)
+        assertTrue(failed.matchesFailedRetry("B", 2))
+        assertFalse(failed.matchesFailedRetry(null, 2))
+        assertFalse(failed.matchesFailedRetry("C", 2))
+        assertFalse(failed.matchesFailedRetry("B", -1))
+        assertFalse(failed.copy(id = "C", revision = 3).matchesFailedRetry("B", 2))
+        assertFalse(failed.copy(revision = 3).matchesFailedRetry("B", 2))
+        assertFalse(failed.copy(failed = false).matchesFailedRetry("B", 2))
+    }
+
+    @Test
+    fun staleRetryCannotLaunchOrReplaceNewerFailedStation() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val priorStatus = NativeAudio.status.value
+            val priorStation = NativeAudio.station.value
+            val priorPending = NativeAudio.pending.value
+            var launches = 0
+            val context = object : ContextWrapper(instrumentation.targetContext) {
+                override fun startForegroundService(service: Intent): ComponentName? {
+                    launches++
+                    throw IllegalStateException("Foreground start rejected by test context")
+                }
+            }
+            val current = NativeStationPending("C", savedOnly = true, revision = 3, failed = true)
+            try {
+                NativeAudio.publish(NativeAudioStatus.Failed)
+                NativeAudio.publishStation(current.id, NativeAudioStatus.Failed)
+                NativeAudio.publishPending(current)
+
+                NativeAudio.send(context, NativeAudio.PLAY, "B", requestRevision = 2)
+                assertEquals(0, launches)
+                assertEquals(current, NativeAudio.pending.value)
+                assertEquals("C", NativeAudio.station.value.id)
+
+                NativeAudio.send(context, NativeAudio.PLAY, current.id, current.savedOnly, current.revision)
+                assertEquals(1, launches)
+                assertEquals("C", NativeAudio.station.value.id)
+
+                NativeAudio.send(context, NativeAudio.PLAY, "D")
+                assertEquals(2, launches)
+                assertEquals("D", NativeAudio.station.value.id)
+            } finally {
+                NativeAudio.publish(priorStatus)
+                NativeAudio.publishStation(priorStation.id, priorStation.status, priorStation.title)
+                NativeAudio.publishPending(priorPending)
+            }
+        }
+    }
+
     @Test
     fun reselectionDuringCommitFollowsTheActualIncumbentAndLatestIntent() {
         val state = NativeStationReselection()
