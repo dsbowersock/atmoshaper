@@ -97,12 +97,16 @@ internal class NativeStationMediaRequests {
             request.connections.toMap()
         }
         if (BuildConfig.DEBUG && retiring.isNotEmpty()) {
-            Log.d("AtmoNativeStationReads", "Canceled station request $revision with ${retiring.size} live reads")
+            val setup = retiring.values.count { it == null }
+            Log.d("AtmoNativeStationReads", "Canceled station request $revision: setup=$setup body=${retiring.size - setup}")
         }
         for ((connection, stream) in retiring) {
             disconnects.execute {
-                try { connection.disconnect() }
-                finally { runCatching { stream?.close() } }
+                val disconnected = runCatching { connection.disconnect() }.isSuccess
+                val bodyClosed = stream?.let { runCatching { it.close() }.isSuccess }
+                if (BuildConfig.DEBUG) {
+                    Log.d("AtmoNativeStationReads", "Station request $revision disconnectReturned=$disconnected bodyCloseReturned=$bodyClosed")
+                }
             }
         }
     }
