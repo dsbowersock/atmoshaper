@@ -37,3 +37,38 @@ address defects recorded in the original station performance audit.
 
 Remove a patch only after confirming the replacement package corrects the defect
 and passing `npm run music:performance:priority-regression` on both distributions.
+
+## Tone.js 14.9.17 native audio worklet
+
+The Android asset build keeps `script-src 'self'`. Tone's FeedbackCombFilter
+and BitCrusher processors normally load a Blob URL assembled from the pinned
+worklet registry, which the native player CSP rejects. For the Android bundle,
+the build registers the pinned processor source in the immutable local
+asset `native-tone-worklet.js` and records its bytes in the existing bundle
+proof. The ESM patch accepts only the native build's exact compile-time asset
+URL; other builds use Tone's original Blob path. The Android player permits
+only the new exact local script alongside its existing bundled scripts.
+
+Verify the packaged processor waveform and source-only Freeverb station in
+`tests/native-website-browser.test.mjs`, and the actual native connected and
+saved paths, before accepting this compatibility correction. Revisit the patch
+when upgrading Tone or changing the worklet registry.
+
+## standardized-audio-context 25.3.77 native worklet wrapper
+
+The packaged browser proof showed that giving Tone the fixed same-origin path
+alone still fails: the pinned standardized-audio-context factory fetches the
+module, wraps it in code for cross-browser compatibility, then creates another
+Blob URL. The native-only factory branch accepts just the compiled fixed
+Tone asset, registers it directly in the underlying AudioWorklet and preserves
+the existing backup offline context for real-time contexts. Its original
+ongoing/resolved request deduplication is also retained. The generated registry
+pre-applies the existing Chromium empty-input-channel normalization and includes
+a fixed private verification sentinel, constructed after registration to detect
+an invalid module. The build verifies the two original processor names and
+that they do not post or transfer process buffers. Unsupported native worklets
+fail closed. Web and all other module URLs still use the original wrapper path.
+
+`tests/native-tone-worklet-registration.test.mjs` exercises the pinned factory
+and generated wrapper's behavior. The real packaged browser and installed
+native tests remain the runtime evidence.

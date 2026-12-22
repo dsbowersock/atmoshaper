@@ -1,5 +1,7 @@
 import test, { before } from "node:test"
 import assert from "node:assert/strict"
+import { createHash } from "node:crypto"
+import { createServer } from "node:http"
 import { readFile, mkdir, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -8,7 +10,8 @@ import { defaultOfflineCoreState, startOfflineTimer } from "../lib/offline-core.
 import { importLegacyNativeClock } from "../lib/native-clock-state.js"
 import { createDefaultAtmosphereStorage, ATMOSPHERE_STORAGE_KEY } from "../lib/atmosphere/storage.js"
 import { PDFDocument } from "pdf-lib"
-import { offlineAudioCatalog } from "../lib/offline-media.js"
+import { mediaUrl, offlineAudioCatalog } from "../lib/offline-media.js"
+import { getAtmosphereStationById } from "../lib/atmosphere/stations.js"
 import { buildOfflineCore } from "../scripts/build-offline-core.mjs"
 import approvedPreviews from "../public/chimer/background-preview-catalog/index.json" with { type: "json" }
 
@@ -36,7 +39,7 @@ async function fixture({ allowMedia = false, nativeAudioOnly = false } = {}) {
     }
     if (url.origin !== "https://appassets.androidplatform.net" || !url.pathname.startsWith("/assets/core/")) { foreign.push(url.href); return route.abort() }
     // Match the Android service's local script allowlist for its isolated player.
-    if (nativeAudioOnly && !/^\/assets\/core\/(native-audio-player\.(html|js)|chunks\/[A-Za-z0-9_.-]+\.js)$/.test(url.pathname)) {
+    if (nativeAudioOnly && !/^\/assets\/core\/(native-audio-player\.(html|js)|native-tone-worklet\.js|chunks\/[A-Za-z0-9_.-]+\.js)$/.test(url.pathname)) {
       foreign.push(url.href)
       return route.abort()
     }
@@ -48,6 +51,54 @@ async function fixture({ allowMedia = false, nativeAudioOnly = false } = {}) {
   const page = await context.newPage()
   page.on("pageerror", error => errors.push(error.message))
   return { browser, context, page, errors, foreign, close:async()=>{await context.close();await browser.close()} }
+}
+
+/** AudioWorklet module loads do not pass through Chromium's ordinary page
+ * request interception. Serve the exact packaged bytes over a real secure
+ * loopback origin, reproducing the isolated service's bundled-path allowlist
+ * and leaving its stored HTML CSP intact. Public media remains synthetic. */
+async function nativeToneWorkletFixture(mediaFixture) {
+  const served = [], denied = [], foreign = [], errors = []
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://127.0.0.1")
+    const accepted = request.method === "GET" && !url.search && /^\/assets\/core\/(native-audio-player\.(html|js)|native-tone-worklet\.js|chunks\/[A-Za-z0-9_.-]+\.js)$/.test(url.pathname)
+    if (!accepted) {
+      denied.push(url.pathname)
+      response.writeHead(404).end()
+      return
+    }
+    const filename = path.resolve(core, url.pathname.slice("/assets/core/".length))
+    try {
+      const body = await readFile(filename)
+      const contentType = mime[path.extname(filename)]
+      served.push({ pathname:url.pathname, contentType })
+      response.writeHead(200, { "Content-Type":contentType }).end(body)
+    } catch {
+      response.writeHead(404).end()
+    }
+  })
+  await new Promise((resolve,reject) => { server.once("error",reject); server.listen(0,"127.0.0.1",resolve) })
+  const origin = `http://127.0.0.1:${server.address().port}`
+  let browser
+  try {
+    browser = await chromium.launch()
+    const context = await browser.newContext({ serviceWorkers:"block" })
+    await context.route("**/*", async route => {
+      const url = new URL(route.request().url())
+      if (url.origin === origin) return route.continue()
+      if (url.origin === "https://media.atmoshaper.com") return mediaFixture(route, url)
+      foreign.push(url.href)
+      await route.abort()
+    })
+    const page = await context.newPage()
+    page.on("pageerror", error => errors.push(error.message))
+    return { page, origin, served, denied, foreign, errors, close:async() => {
+      try { await browser.close() } finally { await new Promise(resolve => server.close(resolve)) }
+    } }
+  } catch (error) {
+    try { await browser?.close() } finally { await new Promise(resolve => server.close(resolve)) }
+    throw error
+  }
 }
 
 async function go(page, route) {
@@ -237,6 +288,140 @@ test("the packaged audio player only acknowledges the latest transport change", 
     assert.deepEqual(replies.all, ["ready", "playing:4:3"])
     assert.deepEqual(f.foreign, [])
     assert.deepEqual(f.errors, [])
+  } finally {
+    await f.close()
+  }
+})
+
+test("the packaged native Tone worklet registers the known processors under the player CSP and the original source-only station plays", {timeout:60000}, async () => {
+  const proof = JSON.parse(await readFile(path.join(core, "..", "bundle-proof.json"), "utf8"))
+  const file = proof.files.find(item => item.path === "core/native-tone-worklet.js")
+  assert.ok(file, "The self-hosted Tone worklet must belong to the normal offline bundle proof")
+  const worklet = await readFile(path.join(core, "native-tone-worklet.js"))
+  assert.equal(file.bytes, worklet.length)
+  assert.equal(file.sha256, createHash("sha256").update(worklet).digest("hex"))
+  const stationId = "generative-fm-didgeridoobeats"
+  const station = getAtmosphereStationById(stationId)
+  const sampleUrl = "https://media.atmoshaper.com/atmosphere/generative-fm/didgeridoobeats/test-local-worklet-fixture.ogg"
+  const index = Object.fromEntries(["vcsl-didgeridoo-sus", "itslucid-lofi-hats", "itslucid-lofi-kick", "itslucid-lofi-snare"].map(name => [name, [sampleUrl]]))
+  // The live score renders three recordings in separate offline contexts.
+  // Each Freeverb uses multiple comb filters within its own context.
+  index["vcsl-didgeridoo-sus"] = [sampleUrl, sampleUrl, sampleUrl]
+  // Synthetic 150 Hz sine, generated with ffmpeg 7.0.2 lavfi sine at 48 kHz
+  // for 3s and libopus 16k CBR. The normal native reader requires valid Ogg.
+  const tone = await readFile(new URL("./fixtures/native-tone-worklet-synthetic.ogg", import.meta.url))
+  assert.equal(createHash("sha256").update(tone).digest("hex"), "3d89714641189041bc57ec89f53b80400b8d3ab9fddffbbb948bd28c42213dcc")
+  const fixtureFiles = new Map([
+    [mediaUrl(station.runtime.hostedSampleIndexFormatUrls.opus), { contentType:"application/json", json:index }],
+    [mediaUrl(station.runtime.hostedManifestFormatUrls.opus), { contentType:"application/json", json:{ assets:[{ publicUrl:sampleUrl, sizeBytes:tone.length }] } }],
+    [sampleUrl, { contentType:"audio/ogg", body:tone }],
+  ])
+  const requests = []
+  const f = await nativeToneWorkletFixture(async (route, url) => {
+    assert.equal(url.searchParams.get("atmoStationRequest"), "1")
+    url.searchParams.delete("atmoStationRequest")
+    assert.equal(url.search, "")
+    const response = fixtureFiles.get(url.href)
+    assert.ok(response, `Unexpected fixture media request: ${url.href}`)
+    requests.push(url.href)
+    await route.fulfill({ ...response, headers:{ "Access-Control-Allow-Origin":"*" } })
+  })
+  const { page } = f
+  try {
+    await page.addInitScript(() => {
+      window.transportReplies = []
+      window.AtmoShaperAudioHost = { postMessage: message => window.transportReplies.push(message) }
+      window.workletLoads = []
+      const workletContexts = new WeakMap()
+      let nextWorkletContext = 0
+      const addModule = AudioWorklet.prototype.addModule
+      AudioWorklet.prototype.addModule = function (url, ...args) {
+        if (!workletContexts.has(this)) workletContexts.set(this, nextWorkletContext++)
+        window.workletLoads.push({ url:new URL(url, location.href).href, context:workletContexts.get(this) })
+        return addModule.call(this, url, ...args)
+      }
+    })
+    await page.goto(new URL("/assets/core/native-audio-player.html", f.origin).href)
+    await page.waitForFunction(() => window.transportReplies.includes("ready"))
+    const waveform = await page.evaluate(async () => {
+      const context = new OfflineAudioContext(1, 20000, 48000)
+      await context.audioWorklet.addModule("/assets/core/native-tone-worklet.js")
+      const source = context.createBufferSource()
+      source.buffer = context.createBuffer(1, context.length, context.sampleRate)
+      source.buffer.getChannelData(0)[0] = 0.5
+      const filter = new AudioWorkletNode(context, "feedback-comb-filter", {
+        numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1], channelCount:1,
+        parameterData:{ delayTime:0.125, feedback:0.5 },
+      })
+      source.connect(filter).connect(context.destination)
+      source.start()
+      const samples = (await context.startRendering()).getChannelData(0)
+      const crusherContext = new OfflineAudioContext(1, 128, 48000)
+      await crusherContext.audioWorklet.addModule("/assets/core/native-tone-worklet.js")
+      const crusherSource = crusherContext.createBufferSource()
+      crusherSource.buffer = crusherContext.createBuffer(1, 128, 48000)
+      crusherSource.buffer.getChannelData(0).set([0.3, -0.3, 0.1])
+      const crusher = new AudioWorkletNode(crusherContext, "bit-crusher", {
+        numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[1], channelCount:1,
+        parameterData:{ bits:2 },
+      })
+      crusherSource.connect(crusher).connect(crusherContext.destination)
+      crusherSource.start()
+      const crushed = (await crusherContext.startRendering()).getChannelData(0)
+      const idleContext = new OfflineAudioContext(2, 256, 48000)
+      await idleContext.audioWorklet.addModule("/assets/core/native-tone-worklet.js")
+      const idleFilter = new AudioWorkletNode(idleContext, "feedback-comb-filter", {
+        numberOfInputs:1, numberOfOutputs:1, outputChannelCount:[2], channelCount:2,
+      })
+      idleFilter.connect(idleContext.destination)
+      const silent = await idleContext.startRendering()
+      return {
+        comb: Array.from(samples.entries()).filter(([, value]) => value !== 0),
+        crusher: Array.from(crushed.entries()).filter(([, value]) => value !== 0),
+        idleNonzero: Array.from({ length:silent.numberOfChannels }, (_, channel) => silent.getChannelData(channel).filter(value => value !== 0).length),
+      }
+    })
+    assert.deepEqual(waveform.comb, [[6001, 0.5], [12002, 0.25], [18003, 0.125]])
+    assert.deepEqual(waveform.crusher, [[0, 0.5], [1, -0.5]])
+    assert.deepEqual(waveform.idleNonzero, [0, 0])
+    console.log(JSON.stringify({ nativeToneWorkletKnownPcm:waveform }))
+    // The direct curve verifies the bundled processor; this is the separate
+    // proof that the actual pinned Tone caller uses it under unchanged CSP.
+    await page.mouse.click(5, 5)
+    await page.evaluate(() => { window.workletLoads.length = 0 })
+    await page.evaluate(id => window.atmoNativeAudio.play(id, 1, 1), stationId)
+    await page.waitForFunction(() => window.transportReplies.some(message => ["station-ready:1:1", "station-failed:1:1", "station-unreadable:1:1"].includes(message)), undefined, { timeout:25000 })
+    assert.ok((await page.evaluate(() => window.transportReplies)).includes("station-ready:1:1"))
+    const workletRequests = await page.evaluate(() => window.workletLoads)
+    assert.ok(workletRequests.length >= 3, "Each of the three offline renders must load the processor")
+    assert.equal(new Set(workletRequests.map(request => request.context)).size, workletRequests.length,
+      "Tone loads the module once per native offline context, not once per comb filter")
+    assert.ok(workletRequests.every(request => request.url === `${f.origin}/assets/core/native-tone-worklet.js`))
+    await page.evaluate(() => window.atmoNativeAudio.commitStation(1, 1, false))
+    await page.waitForFunction(() => window.atmoNativeAudio.outputProbe().peak > 0.0001, undefined, { timeout:15000 })
+    assert.ok((await page.evaluate(() => window.transportReplies)).includes("station-committed:1:1"))
+    await page.evaluate(() => window.atmoNativeAudio.stopAll(1))
+    assert.deepEqual(new Set(requests), new Set(fixtureFiles.keys()))
+    assert.deepEqual(f.foreign, [])
+    assert.deepEqual(f.denied, [])
+    const servedModules = f.served.filter(request => request.pathname === "/assets/core/native-tone-worklet.js")
+    assert.ok(servedModules.length > 0)
+    assert.ok(servedModules.every(request => request.contentType === "text/javascript"))
+    const unknownWorklet = await page.evaluate(async () => {
+      const context = new OfflineAudioContext(1, 128, 48000)
+      try {
+        await context.audioWorklet.addModule("/assets/core/native-tone-worklet-unknown.js")
+        return false
+      } catch { return true }
+    })
+    assert.equal(unknownWorklet, true)
+    assert.deepEqual(f.denied, ["/assets/core/native-tone-worklet-unknown.js"])
+    assert.deepEqual(f.foreign, [])
+    assert.deepEqual(f.errors, [])
+  } catch (error) {
+    const state = await page.evaluate(() => ({ replies:window.transportReplies, workletLoads:window.workletLoads,
+      preparation:window.atmoNativeAudio?.preparationProbe() })).catch(() => null)
+    throw new Error(`Native worklet browser proof failed: ${JSON.stringify({ state, requests, served:f.served, denied:f.denied, foreign:f.foreign, errors:f.errors })}`, { cause:error })
   } finally {
     await f.close()
   }
