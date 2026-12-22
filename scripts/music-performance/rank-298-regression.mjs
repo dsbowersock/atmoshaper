@@ -34,7 +34,11 @@ if (!values.stage) {
           comparisons.push(result)
         } finally { await page.close() }
       }
-      const comparable = ({ requests: _requests, ...result }) => result
+      const comparable = result => {
+        const copy = { ...result }
+        delete copy.requests
+        return copy
+      }
       assert.deepEqual(comparable(comparisons[0]), comparable(comparisons[1]), 'Projected Zed altered selected waveform or authored stage behavior')
     }
   })

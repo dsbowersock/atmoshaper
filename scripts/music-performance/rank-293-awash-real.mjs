@@ -49,7 +49,7 @@ assert.equal(Object.values(localIndex).flatMap(value => Object.values(value)).le
 const rows = []
 await withToneFixture(new URL('./rank-293-awash-real-page.js', import.meta.url), async (browser, newPage) => {
   for (const distribution of ['esm','cjs']) for (let repeat=0; repeat<attempts; repeat++) {
-    const page = await newPage((route, origin) => {
+    const page = await newPage(route => {
       const path = new URL(route.request().url()).pathname
       const body = routeBodies.get(path)
       return body ? route.fulfill({ contentType: 'audio/wav', body }) : route.abort()

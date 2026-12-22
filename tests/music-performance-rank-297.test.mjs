@@ -52,12 +52,12 @@ function loadDronesLifecycle() {
   function load(name, dependencies) {
     const filename = require.resolve(name)
     const packageRequire = createRequire(filename)
-    const module = { exports: {} }
+    const packageModule = { exports: {} }
     runInNewContext(readFileSync(filename, 'utf8'), {
-      module, exports: module.exports, AudioBuffer, window, console,
+      module: packageModule, exports: packageModule.exports, AudioBuffer, window, console,
       require: dependency => dependencies[dependency] ?? packageRequire(dependency),
     }, { filename })
-    return module.exports
+    return packageModule.exports
   }
   const utilities = load('@generative-music/utilities', { tone: Tone })
   const piece = load('@generative-music/piece-drones-2', { tone: Tone, '@generative-music/utilities': utilities })
