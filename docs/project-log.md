@@ -225,6 +225,28 @@ chains and 24 clip hashes verified in independent `skyline-engineering-readback`
 Cohort checkpoint `653fe955`. Fifty-five initial blocks complete, three remain.
 Ritual follows under the exclusive lock.
 
+Exact pushed head `f2ff0980` passed hosted Codex review, trusted review
+coverage 50984325152, all four browser QA lanes, aggregate QA, code quality,
+build, offline background and both native Android jobs (CI 50984023987,
+Android 50984023960). Application source unchanged.
+
+Ritual exclusive browser reference all 40 threshold candidates (29 strict),
+cold p50/p95 19.698/20.010 s and warm 18.100/18.394 s, readiness p95
+18.751/17.122 s. Warm repeated 48 offline renders totaling 279.364 MB and
+14.061 seconds summed render time with no sample decodes. All eight further
+cache/network attempts reached threshold (seven strict). Held 25/5/1 Mbps
+19.325/27.459/68.169 s and normal 5/1 Mbps 27.814/67.096 s.
+All four default native conditions produced candidate output, connected cold
+35.625–35.667 s, replay 29.323–29.382 s, verified saved cold 29.364–29.415 s,
+saved replay 29.987–30.072 s. Post-candidate coverage 8.676–9.104 s, all strict
+incomplete. Native peak seven to eight signed 16-bit sample units; audible
+level and fidelity open. Renderer PSS 2.425–2.476 million KiB; renderer kills
+followed Stop, with no active failure justifying a larger comparator. Verified
+saved pack 2,676,920 bytes, original fixture stopped/restored 06:48:02.119.
+All campaign archives, six WAV hash chains and 22 excerpts independently
+verified; cohort checkpoint `9971c7d7`. Fifty-six complete blocks, two remain.
+Townsend follows under the exclusive lock.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
