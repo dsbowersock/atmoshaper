@@ -331,6 +331,36 @@ the preauthorization reservation, failed dispatch, stale Cancel against a
 newer revision or an authorized transition, and saved-only Stop availability.
 Installed execution and actual audio evidence of these corrections remain pending.
 
+### Review 6465743973 interruption and transition Stop correction
+
+The service can receive focus loss between the actual graph commit and its
+acknowledgment. With confirmed incumbent or mixer output, an interruption now
+requests cancellation of the authorized candidate and pauses the shared
+transport while the candidate remains in Switching. A canceled or failed
+acknowledgment produces the candidate's failed preparation and Retry. A commit
+acknowledgment publishes the actual scheduled graph with the current paused or
+interrupted status and clears only the pending row of that exact revision.
+Subsequent station selections retain their own pending rows. Focus gain
+continues to resume according to the existing transport intent. When no output
+has been confirmed, interruption still closes the service and revokes the
+unconfirmed document. Explicit Pause and Stop retain their normal behavior.
+
+The download dialog labels its authorized transition action “Stop music” to
+identify the station-wide intent while the incumbent may still play. Its
+command includes the selected station and transition revision, checked at
+UI dispatch and service delivery. A queued command can also stop the same
+acknowledged active revision while there is no newer pending or deferred
+selection. An obsolete transition row cannot retire another station. Ordinary
+station Stop retains its existing command scope, and the mixer layer controls
+retain their own sound IDs.
+
+Focused Android regressions exercise the exact-revision commit acknowledgment,
+interrupted transport state preservation, newer retry and pending rows, the
+transition-specific Stop dispatch and stale delivery, and the existing
+ordinary Stop dispatch. The four-file native website contract suite passed.
+The new Android instrumentation is scheduled for hosted and installed execution.
+Actual focus loss during transition and physical listening remain open.
+
 The two local evidence roots are
 `/home/derrick/atmoshaper/test-results/music-performance-275/289/final-55d4b2b3/`
 and

@@ -256,7 +256,7 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
     )
 }
 
-internal data class NativeSavedPlaybackControl(val stop: Boolean, val enabled: Boolean)
+internal data class NativeSavedPlaybackControl(val stop: Boolean, val enabled: Boolean, val transitionRevision: Int? = null)
 
 /** A saved station can be stopped during its authorized transition, when
  * preparation cancellation has already closed and the incumbent may still play. */
@@ -265,10 +265,11 @@ internal fun savedPlaybackControl(
     stationPending: NativeStationPending?,
     transport: NativeAudioStatus,
 ): NativeSavedPlaybackControl {
-    val transitioning = stationPending?.transitioning == true
+    val transitionRevision = stationPending?.takeIf { it.transitioning }?.revision
     return NativeSavedPlaybackControl(
-        stop = playing || transitioning,
-        enabled = transitioning || (stationPending?.failed != false && (playing || transport != NativeAudioStatus.Interrupted)),
+        stop = playing || transitionRevision != null,
+        enabled = transitionRevision != null || (stationPending?.failed != false && (playing || transport != NativeAudioStatus.Interrupted)),
+        transitionRevision = transitionRevision,
     )
 }
 
@@ -303,12 +304,19 @@ private fun DownloadPlayback(choice: DownloadChoice) {
     Button(
         onClick = {
             if (ambient == null) {
-                NativeAudio.send(context, if (control.stop) NativeAudio.STOP_STATION else NativeAudio.PLAY, choice.id, savedOnly = true)
+                NativeAudio.send(context, if (control.stop) NativeAudio.STOP_STATION else NativeAudio.PLAY, choice.id,
+                    savedOnly = true, requestRevision = control.transitionRevision)
             } else {
                 NativeAudio.sendLayer(context, if (control.stop) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
             }
         },
         enabled = control.enabled,
         modifier = Modifier.heightIn(min = 48.dp),
-    ) { Text(stringResource(if (control.stop) R.string.native_audio_stop else R.string.native_download_play)) }
+    ) {
+        Text(stringResource(when {
+            control.transitionRevision != null -> R.string.native_audio_stop_music
+            control.stop -> R.string.native_audio_stop
+            else -> R.string.native_download_play
+        }))
+    }
 }

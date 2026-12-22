@@ -153,13 +153,96 @@ class NativeStationReselectionTest {
         val transitioning = preparing.copy(transitioning = true)
         // B may still have no confirmed output, both on first Play and while A plays.
         for (transport in listOf(NativeAudioStatus.Loading, NativeAudioStatus.Playing)) {
-            assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true),
+            assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true, transitionRevision = 2),
                 savedPlaybackControl(false, transitioning, transport))
         }
-        assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true),
+        assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true, transitionRevision = 2),
             savedPlaybackControl(true, transitioning, NativeAudioStatus.Playing))
+        assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true),
+            savedPlaybackControl(true, null, NativeAudioStatus.Playing))
         assertEquals(NativeSavedPlaybackControl(stop = false, enabled = true),
             savedPlaybackControl(false, null, NativeAudioStatus.Idle))
+    }
+
+    @Test
+    fun commitAcknowledgmentClearsOnlyItsOwnPendingRowDuringInterruption() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val priorPending = NativeAudio.pending.value
+            val priorStatus = NativeAudio.status.value
+            val transition = NativeStationPending("B", savedOnly = true, revision = 2, transitioning = true)
+            try {
+                NativeAudio.publish(NativeAudioStatus.Interrupted)
+                NativeAudio.publishPending(transition)
+                // The transition remains visible until its actual commit.
+                NativeAudio.completeStationTransition("B", 2)
+                assertNull(NativeAudio.pending.value)
+                assertEquals(NativeAudioStatus.Interrupted, NativeAudio.status.value)
+
+                // The service may already have retired its pending request
+                // when the document confirms that this exact graph committed.
+                NativeAudio.publishPending(transition.copy(transitioning = false, failed = true))
+                NativeAudio.completeStationTransition("B", 2)
+                assertNull(NativeAudio.pending.value)
+
+                val newerFailed = NativeStationPending("C", savedOnly = true, revision = 3, failed = true)
+                NativeAudio.publishPending(newerFailed)
+                NativeAudio.completeStationTransition("B", 2)
+                assertEquals(newerFailed, NativeAudio.pending.value)
+                assertTrue(newerFailed.matchesFailedRetry("C", 3))
+                val newerSameStation = NativeStationPending("B", savedOnly = false, revision = 4)
+                NativeAudio.publishPending(newerSameStation)
+                NativeAudio.completeStationTransition("B", 2)
+                assertEquals(newerSameStation, NativeAudio.pending.value)
+            } finally {
+                NativeAudio.publishPending(priorPending)
+                NativeAudio.publish(priorStatus)
+            }
+        }
+    }
+
+    @Test
+    fun switchingStopRejectsStaleRowsAtDispatchAndServiceDelivery() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val priorPending = NativeAudio.pending.value
+            val priorStation = NativeAudio.station.value
+            val commands = mutableListOf<Intent>()
+            val context = object : ContextWrapper(instrumentation.targetContext) {
+                override fun startService(service: Intent): ComponentName? {
+                    commands.add(service)
+                    return service.component
+                }
+            }
+            val transition = NativeStationPending("B", savedOnly = true, revision = 2, transitioning = true)
+            try {
+                NativeAudio.publishPending(transition)
+                NativeAudio.publishStation("A", NativeAudioStatus.Playing)
+                NativeAudio.send(context, NativeAudio.STOP_STATION, "A", requestRevision = 2)
+                NativeAudio.send(context, NativeAudio.STOP_STATION, "B", requestRevision = 1)
+                assertTrue(commands.isEmpty())
+                NativeAudio.send(context, NativeAudio.STOP_STATION, "B", requestRevision = 2)
+                assertEquals(1, commands.size)
+                assertEquals("B", commands.single().getStringExtra(NativeAudio.EXTRA_STATION))
+                assertEquals(2, commands.single().getIntExtra(NativeAudio.EXTRA_REQUEST, -1))
+
+                val newer = transition.copy(id = "C", revision = 3)
+                NativeAudio.publishPending(newer)
+                NativeAudioService().onStartCommand(commands.single(), 0, 1)
+                assertEquals(newer, NativeAudio.pending.value)
+                assertEquals("A", NativeAudio.station.value.id)
+                NativeAudio.send(context, NativeAudio.STOP_STATION, "B", requestRevision = 2)
+                assertEquals(1, commands.size)
+
+                // Ordinary station Stop deliberately remains unscoped.
+                NativeAudio.send(context, NativeAudio.STOP_STATION)
+                assertEquals(2, commands.size)
+                assertFalse(commands.last().hasExtra(NativeAudio.EXTRA_REQUEST))
+            } finally {
+                NativeAudio.publishPending(priorPending)
+                NativeAudio.publishStation(priorStation.id, priorStation.status, priorStation.title)
+            }
+        }
     }
 
     @Test

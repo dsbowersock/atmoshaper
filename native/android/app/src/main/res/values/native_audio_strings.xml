@@ -24,6 +24,7 @@
     <string name="native_audio_play">Play</string>
     <string name="native_audio_pause">Pause</string>
     <string name="native_audio_stop">Stop</string>
+    <string name="native_audio_stop_music">Stop music</string>
     <string name="native_audio_mixer">Atmosphere sounds and noise</string>
     <string name="native_audio_mix_title">Atmosphere mix</string>
     <string name="native_audio_expanded">Expanded</string>

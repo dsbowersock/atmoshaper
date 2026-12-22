@@ -48,14 +48,21 @@ internal data class NativeStationPending(
     val transitioning: Boolean = false,
     val cancelRequested: Boolean = false,
 ) {
+    fun matchesRequest(stationId: String?, requestRevision: Int): Boolean =
+        id == stationId && revision == requestRevision
+
     /** Preparation can be canceled until the service authorizes the fade.
      * The graph may already be audible while its commit reply is in flight. */
     fun matchesCancel(stationId: String?, requestRevision: Int): Boolean =
-        !transitioning && id == stationId && revision == requestRevision
+        !transitioning && matchesRequest(stationId, requestRevision)
+
+    /** A saved row's station-wide Stop applies only to its authorized transition. */
+    fun matchesTransitionStop(stationId: String?, requestRevision: Int): Boolean =
+        transitioning && matchesRequest(stationId, requestRevision)
 
     /** A queued Retry can only act on the exact failed selection it displayed. */
     fun matchesFailedRetry(stationId: String?, requestRevision: Int): Boolean =
-        failed && id == stationId && revision == requestRevision
+        failed && matchesRequest(stationId, requestRevision)
 }
 
 internal data class NativeStationSelection(val id: String, val savedOnly: Boolean)
@@ -134,11 +141,19 @@ internal object NativeAudio {
         return true
     }
 
+    /** A committed graph supersedes any pending row for that exact revision.
+     * A newer selection or failure belongs to its own request. */
+    fun completeStationTransition(stationId: String, requestRevision: Int) {
+        if (pending.value?.matchesRequest(stationId, requestRevision) == true) publishPending(null)
+    }
+
     fun send(context: Context, command: String, stationId: String? = null, savedOnly: Boolean = false, requestRevision: Int? = null) {
         // A stale Retry must not reach the foreground-start failure handler
         // with its old station identity. The service checks again on delivery.
         if (command == PLAY && requestRevision != null &&
             pending.value?.matchesFailedRetry(stationId, requestRevision) != true) return
+        if (command == STOP_STATION && requestRevision != null &&
+            pending.value?.matchesTransitionStop(stationId, requestRevision) != true) return
         if (command == CANCEL_STATION) {
             val request = pending.value ?: return
             if (!request.matchesCancel(stationId, requestRevision ?: -1) || request.cancelRequested) return
@@ -299,7 +314,11 @@ class NativeAudioService : Service() {
             NativeAudio.RESUME -> resume()
             NativeAudio.PAUSE -> pause(NativeAudioStatus.Paused)
             NativeAudio.STOP -> finish(NativeAudioStatus.Idle)
-            NativeAudio.STOP_STATION -> stopStation()
+            NativeAudio.STOP_STATION -> {
+                if (!intent.hasExtra(NativeAudio.EXTRA_REQUEST) ||
+                    canStopTransition(intent.getStringExtra(NativeAudio.EXTRA_STATION),
+                        intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1))) stopStation()
+            }
             NativeAudio.CANCEL_STATION -> {
                 val pending = NativeAudio.pending.value
                 if (pending?.matchesCancel(intent.getStringExtra(NativeAudio.EXTRA_STATION),
@@ -490,8 +509,8 @@ class NativeAudioService : Service() {
                         stationRequest = null
                         stationDispatched = false
                         stationPrepared = false
-                        NativeAudio.publishPending(null)
                     }
+                    NativeAudio.completeStationTransition(authorized.station.id, request)
                     settleStatus()
                     resolveReselection()
                     return
@@ -620,6 +639,18 @@ class NativeAudioService : Service() {
         NativeAudio.publishPending(if (failed && candidate != null) NativeStationPending(candidate.station.id, candidate.savedOnly, candidate.revision, failed = true) else null)
     }
 
+    /** A queued Stop from Downloads may arrive after the graph committed.
+     * It can stop that same selection, provided nothing newer owns the player. */
+    private fun canStopTransition(stationId: String?, requestRevision: Int): Boolean {
+        val pending = NativeAudio.pending.value
+        val candidate = stationRequest
+        if (pending?.matchesTransitionStop(stationId, requestRevision) == true &&
+            candidate?.revision == requestRevision && authorizedCommit?.revision == requestRevision) return true
+        val active = activeStation
+        return pending == null && candidate == null && authorizedCommit == null && !reselection.hasDeferred &&
+            active != null && active.revision == requestRevision && active.station.id == stationId
+    }
+
     private fun stopStation() {
         reselection.clear()
         publishStation(NativeAudioStatus.Idle)
@@ -677,23 +708,32 @@ class NativeAudioService : Service() {
         }
     }
 
-    private fun pause(nextStatus: NativeAudioStatus) {
+    private fun pause(nextStatus: NativeAudioStatus, failPreparation: Boolean = false) {
         when (status) {
             NativeAudioStatus.Playing, NativeAudioStatus.Interrupted, NativeAudioStatus.Paused, NativeAudioStatus.Loading -> {
                 reselection.clear()
-                if (stationRequest != null) {
-                    if (!stationActive) publishStation(NativeAudioStatus.Idle)
-                    cancelPending()
-                    if (!stationActive && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
-                        finish(NativeAudioStatus.Idle)
-                        return
+                val candidate = stationRequest
+                if (candidate != null) {
+                    if (failPreparation && authorizedCommit?.revision == candidate.revision) {
+                        // Focus loss requests cancellation before pausing the
+                        // graph. A commit reply already in flight determines
+                        // which station actually survived; keep Switching
+                        // until the document acknowledges commit or failure.
+                        engine?.cancelStation(token, candidate.revision)
+                    } else {
+                        if (!stationActive) publishStation(if (failPreparation) NativeAudioStatus.Failed else NativeAudioStatus.Idle)
+                        cancelPending(failed = failPreparation)
+                        if (!stationActive && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
+                            finish(if (failPreparation) NativeAudioStatus.Failed else NativeAudioStatus.Idle)
+                            return
+                        }
                     }
                 }
                 resumePending = false
                 resumeOnFocusGain = nextStatus == NativeAudioStatus.Interrupted
                 engine?.setPaused(true, token, ++transportRevision)
                 if (!resumeOnFocusGain) abandonFocus()
-                if (stationActive || stationRequest != null) publishStation(nextStatus)
+                if (stationActive) publishStation(nextStatus)
                 publish(nextStatus)
             }
             else -> if (engine == null) stopSelf()
@@ -701,12 +741,9 @@ class NativeAudioService : Service() {
     }
 
     /** Only confirmed output may survive system interruption. Abort in-flight
-     * requests so a late ready reply or its timeout cannot start them on gain. */
+     * preparation and let a previously authorized transition acknowledge which
+     * graph actually survived an interrupted handoff. */
     private fun interruptPlayback(transient: Boolean) {
-        if (stationRequest != null) {
-            if (!stationActive) publishStation(NativeAudioStatus.Failed)
-            cancelPending(failed = true)
-        }
         for ((sound, layer) in layers) {
             if (layer.phase == NativeMixPhase.Loading) {
                 if (dispatchedLayers.remove(layer.request)) engine?.stopLayer(sound, layer, token)
@@ -715,7 +752,7 @@ class NativeAudioService : Service() {
         }
         val hasOutput = stationActive || layers.values.any { it.phase == NativeMixPhase.Playing }
         if (hasOutput) {
-            pause(if (transient) NativeAudioStatus.Interrupted else NativeAudioStatus.Paused)
+            pause(if (transient) NativeAudioStatus.Interrupted else NativeAudioStatus.Paused, failPreparation = true)
         } else {
             finish(NativeAudioStatus.Failed)
         }
