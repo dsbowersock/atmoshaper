@@ -7,6 +7,10 @@
     <string name="native_download_checking">Checking saved audio…</string>
     <string name="native_download_missing">Not downloaded</string>
     <string name="native_download_ready">Ready offline</string>
+    <string name="native_download_previous_ready">Your saved audio is still ready offline.</string>
+    <string name="native_download_update_available">An optimized download is available.</string>
+    <string name="native_download_update">Update download</string>
+    <string name="native_download_update_retry">Retry update</string>
     <string name="native_download_damaged">Saved download is damaged. Download it again to repair it.</string>
     <string name="native_download_storage_error">Could not read or save the download. Check device storage and try again.</string>
     <string name="native_download_error">Could not download this audio. Check the connection and available space, then retry.</string>

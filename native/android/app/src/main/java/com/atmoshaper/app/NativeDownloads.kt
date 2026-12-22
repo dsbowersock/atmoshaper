@@ -58,7 +58,12 @@ private enum class DownloadState(val wire: String, @get:StringRes val label: Int
 }
 
 private data class DownloadChoice(val id: String, val title: String, val ambient: NativeMixSound?)
-private data class DownloadStatus(val state: DownloadState, val percent: Int = 0)
+private data class DownloadStatus(
+    val state: DownloadState,
+    val percent: Int = 0,
+    val savedReady: Boolean = false,
+    val updateAvailable: Boolean = false,
+)
 
 @Composable
 internal fun NativeDownloads() {
@@ -107,7 +112,9 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
                     if (next != null && !(status.state == DownloadState.CancelRequested && next.cancellable)) {
                         val total = event.optLong("total")
                         val percent = if (total > 0) (event.optLong("loaded") * 100 / total).coerceIn(0, 100).toInt() else 0
-                        status = DownloadStatus(next, percent)
+                        status = DownloadStatus(next, percent,
+                            event.optBoolean("savedReady", status.savedReady),
+                            event.optBoolean("updateAvailable", status.updateAvailable))
                     }
                 }
             }.onFailure { unavailable = true }
@@ -203,11 +210,22 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
                     if (state == DownloadState.Saving) LinearProgressIndicator(progress = { status.percent / 100f })
                     if (state.cancellable) {
                         OutlinedButton(onClick = {
-                            status = DownloadStatus(DownloadState.CancelRequested)
+                            status = status.copy(state = DownloadState.CancelRequested)
                             engine?.cancel()
                         }, modifier = control) { Text(stringResource(R.string.native_download_cancel)) }
-                    } else if (state == DownloadState.Ready) {
+                    }
+                    if (status.savedReady || state == DownloadState.Ready) {
+                        if (state != DownloadState.Ready) Text(stringResource(R.string.native_download_previous_ready))
                         DownloadPlayback(choice)
+                        if (status.updateAvailable && !state.busy) {
+                            Text(stringResource(R.string.native_download_update_available))
+                            OutlinedButton(onClick = {
+                                status = status.copy(state = DownloadState.Preparing, percent = 0)
+                                engine?.update(choice.id, ++request)
+                            }, modifier = control) {
+                                Text(stringResource(if (state == DownloadState.Ready) R.string.native_download_update else R.string.native_download_update_retry))
+                            }
+                        }
                     } else if (state == DownloadState.StorageError) {
                         OutlinedButton(onClick = { check(choice) }, modifier = control) {
                             Text(stringResource(R.string.native_download_recheck))
