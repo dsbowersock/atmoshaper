@@ -427,6 +427,7 @@ async function captureRun(session, station, condition, name, play) {
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
+  let capturePhase = 'play-and-readiness'
   let handoff = null
   let handoffStartAt = null
   let handoffEndAt = null
@@ -446,6 +447,7 @@ async function captureRun(session, station, condition, name, play) {
     if (readyError) throw readyError
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
+    capturePhase = 'station-hold'
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
     if (stationHold?.signal && handoffCase) {
       handoffStartAt = await page.evaluate(() => performance.now())
@@ -455,12 +457,25 @@ async function captureRun(session, station, condition, name, play) {
     }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if ((stationHold?.complete || (captureWitness && stationHold?.witnessComplete)) && values.concurrent) {
+      capturePhase = 'concurrent-workload-setup'
       workload = await startConcurrentWorkload(page, station, { movingBackground: stationOutputWitness })
+      capturePhase = 'concurrent-workload-hold'
       workloadHold = stationOutputWitness ? await observeConcurrentWitnessHold(session, workload, seconds)
         : await observeHold(session, workload.visualizer.at, seconds)
     }
   } catch (caught) {
     error = String(caught)
+    // A crashed target can also throw during Stop or the final snapshot. Keep
+    // the original failure and last completed observations before any further
+    // browser calls. This receipt does not certify partial waveform data.
+    if (stationOutputWitness) {
+      await writeFile(join(output, `${name}-capture-error.json`), JSON.stringify({
+        outcome: 'capture-error', error, capturePhase, stationId: station.id, condition,
+        claimedRunnerRevision: revision, ...session.provenance, measuredDocumentId: before.documentId,
+        readinessObservedAt, stationHoldSeconds, stationHold, workload, workloadHold,
+        qualityDisposition: 'incomplete-unverified',
+      }, null, 2), { flag: 'wx' })
+    }
   }
   session.assertDocument()
   const stationObservationEndedAt = stationHold?.observedEndAt ?? await page.evaluate(() => performance.now())
