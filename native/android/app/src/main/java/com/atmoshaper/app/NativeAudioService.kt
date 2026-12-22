@@ -152,8 +152,10 @@ internal object NativeAudio {
         // with its old station identity. The service checks again on delivery.
         if (command == PLAY && requestRevision != null &&
             pending.value?.matchesFailedRetry(stationId, requestRevision) != true) return
+        // A Switching row may still be visible after its commit acknowledgment
+        // clears pending. Let the service validate the now-active revision.
         if (command == STOP_STATION && requestRevision != null &&
-            pending.value?.matchesTransitionStop(stationId, requestRevision) != true) return
+            pending.value?.matchesTransitionStop(stationId, requestRevision) == false) return
         if (command == CANCEL_STATION) {
             val request = pending.value ?: return
             if (!request.matchesCancel(stationId, requestRevision ?: -1) || request.cancelRequested) return
@@ -236,6 +238,7 @@ class NativeAudioService : Service() {
     private var activeStation: StationRequest? = null
     private var closingEngine: NativeAudioEngine? = null
     private val stationActive get() = activeStation != null
+    private val ownsStationWork get() = stationActive || stationRequest != null || authorizedCommit != null || reselection.hasDeferred
     // Use sequential gain ramps on low-RAM devices or when Android currently
     // reports low memory. At most one candidate may prepare in either mode.
     private val sequentialHandoff: Boolean
@@ -317,7 +320,13 @@ class NativeAudioService : Service() {
             NativeAudio.STOP_STATION -> {
                 if (!intent.hasExtra(NativeAudio.EXTRA_REQUEST) ||
                     canStopTransition(intent.getStringExtra(NativeAudio.EXTRA_STATION),
-                        intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1))) stopStation()
+                        intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1))) {
+                    stopStation()
+                } else if (!foreground && engine == null && closingEngine == null && !ownsStationWork &&
+                    layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
+                    // The stale row may have started an otherwise idle service.
+                    stopSelf(startId)
+                }
             }
             NativeAudio.CANCEL_STATION -> {
                 val pending = NativeAudio.pending.value
@@ -695,7 +704,6 @@ class NativeAudioService : Service() {
     private fun settleStatus(emptyStatus: NativeAudioStatus = NativeAudioStatus.Idle) {
         // A commit acknowledgment may still own the very first station.
         // Do not tear down its document while resolving a deferred Play.
-        val ownsStationWork = stationActive || stationRequest != null || authorizedCommit != null || reselection.hasDeferred
         if (!ownsStationWork && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
             finish(emptyStatus)
         } else if (status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) {

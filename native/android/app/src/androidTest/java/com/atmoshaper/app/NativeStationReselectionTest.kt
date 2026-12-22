@@ -1,8 +1,10 @@
 package com.atmoshaper.app
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.media.session.MediaSession
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -241,6 +243,87 @@ class NativeStationReselectionTest {
             } finally {
                 NativeAudio.publishPending(priorPending)
                 NativeAudio.publishStation(priorStation.id, priorStation.status, priorStation.title)
+            }
+        }
+    }
+
+    @Test
+    fun switchingStopStillReachesTheServiceWhenCommitPrecedesRedraw() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val priorPending = NativeAudio.pending.value
+            val priorStation = NativeAudio.station.value
+            val priorStatus = NativeAudio.status.value
+            val priorLayers = NativeAudio.layers.value
+            val commands = mutableListOf<Intent>()
+            val context = object : ContextWrapper(instrumentation.targetContext) {
+                override fun startService(service: Intent): ComponentName? {
+                    commands.add(service)
+                    return service.component
+                }
+            }
+            val station = NativeStationCatalog.read(instrumentation.targetContext).first { it.playable }
+            val transition = NativeStationPending(station.id, savedOnly = true, revision = 2, transitioning = true)
+            // Seed only the service's real commit state and MediaSession. No
+            // foreground service, focus or audio engine is started by this test.
+            val service = NativeAudioService()
+            ContextWrapper::class.java.getDeclaredMethod("attachBaseContext", Context::class.java).apply {
+                isAccessible = true
+            }.invoke(service, instrumentation.targetContext)
+            val session = MediaSession(instrumentation.targetContext, "Station transition regression")
+            fun setServiceField(name: String, value: Any) {
+                NativeAudioService::class.java.getDeclaredField(name).apply { isAccessible = true }.set(service, value)
+            }
+            try {
+                val requestType = NativeAudioService::class.java.declaredClasses.single { it.simpleName == "StationRequest" }
+                val request = requestType.getDeclaredConstructor(Int::class.javaPrimitiveType!!, NativeStation::class.java,
+                    Boolean::class.javaPrimitiveType!!).apply { isAccessible = true }.newInstance(2, station, true)
+                setServiceField("session", session)
+                setServiceField("stationRequest", request)
+                setServiceField("authorizedCommit", request)
+                NativeAudio.publish(NativeAudioStatus.Playing)
+                NativeAudio.publishStation("A", NativeAudioStatus.Playing)
+                NativeAudio.publishPending(transition)
+                NativeAudio.publishLayers(emptyMap())
+
+                NativeAudioService::class.java.getDeclaredMethod("handleLayerMessage", Int::class.javaPrimitiveType!!,
+                    String::class.java).apply { isAccessible = true }.invoke(service, 0, "station-committed:0:2")
+                assertNull(NativeAudio.pending.value)
+                assertEquals(station.id, NativeAudio.station.value.id)
+                assertEquals(NativeAudioStatus.Playing, NativeAudio.station.value.status)
+
+                // Compose may still show its original Switching row. Both
+                // revisions reach the authoritative service once pending clears.
+                NativeAudio.send(context, NativeAudio.STOP_STATION, station.id, requestRevision = 1)
+                NativeAudio.send(context, NativeAudio.STOP_STATION, station.id, requestRevision = transition.revision)
+                assertEquals(2, commands.size)
+                assertEquals(2, commands.last().getIntExtra(NativeAudio.EXTRA_REQUEST, -1))
+                service.onStartCommand(commands.first(), 0, 1)
+                assertEquals(NativeAudioStatus.Playing, NativeAudio.station.value.status)
+
+                val newer = NativeStationPending("C", savedOnly = true, revision = 3)
+                NativeAudio.publishPending(newer)
+                service.onStartCommand(commands.last(), 0, 2)
+                assertEquals(newer, NativeAudio.pending.value)
+                assertEquals(NativeAudioStatus.Playing, NativeAudio.station.value.status)
+
+                NativeAudio.publishPending(null)
+                service.onStartCommand(commands.last(), 0, 3)
+                assertEquals(NativeAudioStatus.Idle, NativeAudio.station.value.status)
+                assertEquals(NativeAudioStatus.Idle, NativeAudio.status.value)
+
+                // An idle stale delivery cannot erase another request's Retry.
+                val failed = newer.copy(failed = true)
+                NativeAudio.publishPending(failed)
+                service.onStartCommand(commands.last(), 0, 4)
+                assertEquals(failed, NativeAudio.pending.value)
+                assertEquals(NativeAudioStatus.Idle, NativeAudio.station.value.status)
+            } finally {
+                session.release()
+                NativeAudio.publishPending(priorPending)
+                NativeAudio.publishStation(priorStation.id, priorStation.status, priorStation.title)
+                NativeAudio.publish(priorStatus)
+                NativeAudio.publishLayers(priorLayers)
             }
         }
     }

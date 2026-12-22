@@ -347,17 +347,23 @@ unconfirmed document. Explicit Pause and Stop retain their normal behavior.
 
 The download dialog labels its authorized transition action “Stop music” to
 identify the station-wide intent while the incumbent may still play. Its
-command includes the selected station and transition revision, checked at
-UI dispatch and service delivery. A queued command can also stop the same
-acknowledged active revision while there is no newer pending or deferred
-selection. An obsolete transition row cannot retire another station. Ordinary
+command includes the selected station and transition revision. UI dispatch
+rejects conflicts with a newer pending row; the service validates the exact
+revision even when a commit acknowledgment clears pending before Compose
+redraws. A queued command can stop the same acknowledged active revision
+while there is no newer pending or deferred selection. An obsolete transition
+row cannot retire another station, and a stale command that starts an otherwise
+idle service releases that instance without changing playback state. Ordinary
 station Stop retains its existing command scope, and the mixer layer controls
 retain their own sound IDs.
 
 Focused Android regressions exercise the exact-revision commit acknowledgment,
 interrupted transport state preservation, newer retry and pending rows, the
 transition-specific Stop dispatch and stale delivery, and the existing
-ordinary Stop dispatch. The four-file native website contract suite passed.
+ordinary Stop dispatch. The actual service acknowledgment and command delivery
+regression covers a visible Switching row whose pending state has already
+cleared, stale revisions, superseding pending state and idle stale delivery.
+The four-file native website contract suite passed.
 The new Android instrumentation is scheduled for hosted and installed execution.
 Actual focus loss during transition and physical listening remain open.
 
