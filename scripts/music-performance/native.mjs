@@ -443,6 +443,13 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
           report.counters.sourceReuseCopyBytes = cache ? (phases['source-cache-hit']?.bytes ?? 0) : null
           report.counters.retainedSourcePcmBytes = cache?.retainedBytes ?? null
           report.counters.peakRetainedSourcePcmBytes = cache?.peakBytes ?? null
+          report.counterScopes = {
+            decodedAllocationBytes: 'request-cumulative-decoder-output',
+            sourceReuseCopyBytes: 'request-cumulative-cache-playback-copies',
+            retainedSourcePcmBytes: 'runtime-occupancy-at-collection',
+            peakRetainedSourcePcmBytes: 'runtime-lifetime-high-water',
+            sampleQueueSnapshot: 'runtime-occupancy-at-collection-with-runtime-lifetime-peaks',
+          }
         } else if (!snapshot.preparation && !previous && !options['same-context']) {
           report.network = snapshot.network
           report.networkScope = 'service-document-lifetime'

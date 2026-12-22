@@ -1,7 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import { prepareNativeStationSamples } from "../lib/native-station-sample-source.js"
-import { downloadOfflinePack, sha256 } from "../lib/offline-media.js"
+import { downloadOfflinePack, readOfflineMediaAsset, sha256 } from "../lib/offline-media.js"
 
 test("station Play requests metadata first, then only the samples used by the generator", async () => {
   const base = "https://media.atmoshaper.com/atmosphere/generative-fm/test/"
@@ -201,4 +201,34 @@ test("a failed metadata request cannot release preparation before the concurrent
   }
   assert.equal(started, 3)
   assert.equal(queue.snapshot().peakActive, 1)
+})
+
+test("an early media rejection closes its streaming response before releasing admission", async () => {
+  const { createNativePreparationQueue } = await import("../lib/native-station-preparation.js")
+  const queue = createNativePreparationQueue(1)
+  const closed = Promise.withResolvers()
+  let canceled = false, followingStarted = false
+  const file = { url: "https://media.atmoshaper.com/atmosphere/generative-fm/test/sample.ogg", bytes: 4 }
+  const response = new Response(new ReadableStream({
+    async cancel() { canceled = true; await closed.promise },
+  }), { headers: { "Content-Length": "5" } })
+  const rejected = assert.rejects(queue.run(() => readOfflineMediaAsset(file, {
+    fetchImpl: async () => response,
+  }), file.bytes), /exceeds its size limit/)
+  const following = queue.run(async () => { followingStarted = true }, 1)
+  try {
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(canceled, true, "an intercepted live stream must be closed on early rejection")
+    assert.equal(followingStarted, false, "admission remains held until body cancellation settles")
+  } finally {
+    closed.resolve()
+    await Promise.all([rejected, following])
+  }
+  assert.equal(followingStarted, true)
+  let failedCancellation = false
+  const failedResponse = new Response(new ReadableStream({
+    cancel() { failedCancellation = true; throw new Error("close failed") },
+  }), { status: 503 })
+  await assert.rejects(readOfflineMediaAsset(file, { fetchImpl: async () => failedResponse }), /Audio download failed/)
+  assert.equal(failedCancellation, true, "the original HTTP failure survives a failed close")
 })
