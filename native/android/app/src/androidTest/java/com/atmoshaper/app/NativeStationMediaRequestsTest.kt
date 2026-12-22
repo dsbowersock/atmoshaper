@@ -23,6 +23,11 @@ class NativeStationMediaRequestsTest {
         val parsed = checkNotNull(NativeStationMediaRequest.parse(Uri.parse("$original?atmoStationRequest=42")))
         assertEquals(original, parsed.uri.toString())
         assertEquals(42, parsed.revision)
+        val sharp = "https://media.atmoshaper.com/atmosphere/generative-fm/fixture/D%234.ogg"
+        val sharpRequest = checkNotNull(NativeStationMediaRequest.parse(Uri.parse("$sharp?atmoStationRequest=43")))
+        assertEquals(sharp, sharpRequest.uri.toString())
+        assertEquals(43, sharpRequest.revision)
+        assertNull(NativeStationMediaRequest.parse(Uri.parse("${sharp.replace("%23", "#")}?atmoStationRequest=43")))
         for (rejected in listOf(
             original, "$original?atmoStationRequest=0", "$original?atmoStationRequest=01",
             "$original?atmoStationRequest=2147483648", "$original?atmoStationRequest=1&extra=2",

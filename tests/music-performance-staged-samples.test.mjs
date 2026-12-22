@@ -5,8 +5,53 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { readStagedSampleFixture } from '../scripts/music-performance/staged-sample-route.mjs'
+import { createPriorityStageAssetUrl } from '../scripts/music-performance/priority-stage-recipe.mjs'
+import { WEB_AUDIO_SIDECAR_FORMATS } from '../lib/atmosphere/web-audio-format-pilot.js'
+import { mediaUrl } from '../lib/offline-media.js'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
+
+test('sharp notes retain literal index keys and verified fragment-free local paths in every format', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'atmo-sharp-stage-route-'))
+  try {
+    const pieceId = 'pulse-code-modulation'
+    const group = pieceId + '__vsco2-piano-mf'
+    const prefix = `https://media.atmoshaper.com/atmosphere/generative-fm/${pieceId}/`
+    const formats = [{ id: 'wav', extension: 'wav' }, ...WEB_AUDIO_SIDECAR_FORMATS]
+    for (const format of formats) {
+      const root = prefix + 'local-render-sharp-test/'
+      const audio = Buffer.from(format.id)
+      const sha256 = digest(audio)
+      const sample = createPriorityStageAssetUrl(root, format, group, 'D#4', sha256)
+      assert.equal(new URL(sample).hash, '')
+      assert.equal(mediaUrl(sample), sample)
+      assert.equal(sample, `${root}${format.id}/${group}/D%234-${sha256.slice(0, 16)}.${format.extension}`)
+      const metadata = Buffer.from(JSON.stringify({ [group]: { 'D#4': sample } }))
+      const sampleIndex = root + format.id + '/sample-index.json'
+      const metaHash = digest(metadata)
+      const originalIndex = prefix + 'sample-index.' + format.id + '.json'
+      await writeFile(join(directory, sha256 + '.bin'), audio)
+      await writeFile(join(directory, metaHash + '.bin'), metadata)
+      const fixture = { stationId: 'generative-fm-' + pieceId, records: {
+        [sample]: { file: sha256 + '.bin', bytes: audio.length, sha256 },
+        [sampleIndex]: { file: metaHash + '.bin', bytes: metadata.length, sha256: metaHash },
+      }, references: { [format.id]: { sampleIndex: { url: sampleIndex, sha256: metaHash } } } }
+      const filename = join(directory, 'fixture.json')
+      await writeFile(filename, JSON.stringify(fixture))
+      const route = await readStagedSampleFixture(filename, { id: fixture.stationId, pieceId, sampleIndexes: { [format.id]: originalIndex } })
+      let handle
+      await route.install({ async route(_match, handler) { handle = handler } })
+      async function request(url) {
+        let body
+        await handle({ request: () => ({ url: () => url }), async fulfill(response) { body = response.body }, async abort() { body = null } })
+        return body
+      }
+      assert.equal(JSON.parse(await request(originalIndex))[group]['D#4'], sample)
+      assert.deepEqual(await request(sample), audio)
+      assert.equal(await request(sample.replace('%23', '#')), null)
+    }
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})
 
 test('staged station requests serve only verified local metadata and samples', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'atmo-stage-route-'))

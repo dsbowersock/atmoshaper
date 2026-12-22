@@ -6,7 +6,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { withToneFixture } from './tone-fixture.mjs'
 import { compareShiftedFloatWave } from './staged-pcm-comparison.mjs'
-import { buildPriorityStageDescriptors, comparePinnedRecipeMaster, selectDirectStageAssets } from './priority-stage-recipe.mjs'
+import { buildPriorityStageDescriptors, comparePinnedRecipeMaster, createPriorityStageAssetUrl, selectDirectStageAssets } from './priority-stage-recipe.mjs'
 import { WEB_AUDIO_SIDECAR_FORMATS } from '../../lib/atmosphere/web-audio-format-pilot.js'
 import { assertGenerativeFmSampleIndex } from '../../lib/atmosphere/generative-fm-sample-index.js'
 import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
@@ -210,7 +210,7 @@ await withToneFixture(new URL('./render-sample-page.js', import.meta.url), async
             candidate = await store(await readFile(join(directory, encoded)), format.extension)
           }
           const role = descriptor.note ?? String(descriptor.ordinal)
-          const url = prefix + format.id + '/' + descriptor.group + '/' + role + '-' + candidate.sha256.slice(0, 16) + '.' + format.extension
+          const url = createPriorityStageAssetUrl(prefix, format, descriptor.group, role, candidate.sha256)
           records[url] = candidate
           outputs[format.id] = { ...candidate, url }
           variants[format.id] = '/candidate/' + candidate.file

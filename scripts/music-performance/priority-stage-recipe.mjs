@@ -1,5 +1,11 @@
 import assert from 'node:assert/strict'
 
+/** Keep authored note names in the sample index and encode only their URL
+ * segment. A sharp in a raw path would be interpreted as a fragment. */
+export function createPriorityStageAssetUrl(prefix, format, group, role, sha256) {
+  return prefix + format.id + '/' + group + '/' + encodeURIComponent(role) + '-' + sha256.slice(0, 16) + '.' + format.extension
+}
+
 function ownKeys(collection) {
   assert.ok(collection && typeof collection === 'object' && Object.keys(collection).length > 0, 'Missing or empty source collection')
   return Object.keys(collection)
