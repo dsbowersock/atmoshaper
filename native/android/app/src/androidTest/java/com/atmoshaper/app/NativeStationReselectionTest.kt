@@ -41,5 +41,15 @@ class NativeStationReselectionTest {
         assertTrue(state.defer(b, "A", "B"))
         assertEquals(b, state.resolve("A"))
         assertFalse(state.defer(a, "A", null))
+
+        assertFalse(state.defer(c, null, "B"))
+        assertTrue(state.defer(b, null, "B"))
+        assertTrue("The first authorized station still owns deferred work", state.hasDeferred)
+        assertEquals("B→C→B with no incumbent replays B if its first authorization was canceled", b, state.resolve(null))
+        assertFalse(state.hasDeferred)
+        assertFalse(state.defer(c, null, "B"))
+        assertTrue(state.defer(b, null, "B"))
+        assertNull("B→C→B with no incumbent resolves the first successful B", state.resolve("B"))
+        assertFalse(state.hasDeferred)
     }
 }

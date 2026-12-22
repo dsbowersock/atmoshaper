@@ -60,6 +60,8 @@ internal class NativeStationReselection {
         return selection?.takeIf { it.id != actualId }
     }
 
+    val hasDeferred get() = deferred != null
+
     fun clear() { deferred = null }
 }
 
@@ -426,7 +428,10 @@ class NativeAudioService : Service() {
                 "station-canceled", "station-failed" -> {
                     authorizedCommit = null
                     if (stationRequest?.revision == request) failStation(request)
-                    resolveReselection()
+                    else {
+                        resolveReselection()
+                        settleStatus()
+                    }
                     return
                 }
                 "station-recovery-failed" -> {
@@ -582,7 +587,10 @@ class NativeAudioService : Service() {
     }
 
     private fun settleStatus(emptyStatus: NativeAudioStatus = NativeAudioStatus.Idle) {
-        if (!stationActive && stationRequest == null && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
+        // A commit acknowledgment may still own the very first station.
+        // Do not tear down its document while resolving a deferred Play.
+        val ownsStationWork = stationActive || stationRequest != null || authorizedCommit != null || reselection.hasDeferred
+        if (!ownsStationWork && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
             finish(emptyStatus)
         } else if (status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) {
             if (stationActive) publishStation(status)
