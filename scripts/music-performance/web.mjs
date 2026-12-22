@@ -314,7 +314,8 @@ async function captureRun(session, station, condition, name, play) {
   const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'
   const rows = requests.slice(requestStart)
   const media = rows.filter(row => row.media)
-  const preparation = probe.timing.findLast(timing => timing.stationId === station.id && timing.observedAt >= playAt) ?? null
+  const preparationEvents = probe.timing.filter(timing => timing.observedAt >= before.at)
+  const preparation = preparationEvents.find(timing => timing.stationId === station.id && timing.observedAt >= playAt) ?? null
   const report = {
     stationId: station.id, condition, outcome, error, playAt, stoppedAt, workload, switchObservations,
     claimedRunnerRevision: revision, ...session.provenance, userAgent: await page.evaluate(() => navigator.userAgent),
@@ -325,7 +326,9 @@ async function captureRun(session, station, condition, name, play) {
     readinessMs: playAt !== null && readinessObservedAt !== null ? readinessObservedAt - playAt : null,
     controls: probe.controls.slice(before.controlCount),
     scheduledReadinessMs: playAt !== null && preparation ? preparation.observedAt - playAt : null,
-    readinessObservedAt, preparation, threshold,
+    readinessObservedAt, preparation, preparationEvents, threshold,
+    sampleDelivery: probe.sampleDelivery.filter(event => event.observedAt >= before.at),
+    sampleCache: probe.sampleCache.filter(event => event.observedAt >= before.at),
     firstSignalClockSource: signal?.clockSource ?? null,
     leftCensored,
     captureContexts: probe.contexts, captureWindowCount: windows.length,

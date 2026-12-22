@@ -1,5 +1,6 @@
 "use client"
 
+import { canWarmGenerativeFmPayloads } from "@/lib/atmosphere/generative-fm-payload-prewarm"
 import { Heart, Play, RefreshCw, Square } from "lucide-react"
 import {
   useCallback,
@@ -524,23 +525,7 @@ export function isExternalUrl(href: string) {
   return /^https?:\/\//i.test(href)
 }
 
-/**
- * Decides whether idle/hover warmup may fetch compressed audio payloads.
- *
- * Payload warmup is skipped when the browser reports data-saver mode, but when
- * connection information is unavailable we assume a normal connection so
- * browsers without the Network Information API can still benefit from warmup.
- */
+/** Use the same connection policy at the card and runtime entry points. */
 export function canPrewarmCompressedSamplePayloads() {
-  const connection = (navigator as Navigator & {
-    connection?: {
-      effectiveType?: string
-      saveData?: boolean
-    }
-  }).connection
-  if (connection?.saveData) {
-    return false
-  }
-
-  return !["slow-2g", "2g"].includes(connection?.effectiveType ?? "")
+  return canWarmGenerativeFmPayloads()
 }

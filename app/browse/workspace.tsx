@@ -49,12 +49,6 @@ const initialPrewarmStationIdSet = new Set([
 const initialPrewarmableGenerativeFmStationIds = generativeFmStations
   .filter((station) => station.enabled && initialPrewarmStationIdSet.has(station.id))
   .map((station) => station.id)
-const initialPayloadPrewarmStationIdSet = new Set([
-  "observable-streams-probe",
-  "generative-fm-aisatsana",
-  "generative-fm-day-dream",
-])
-
 const FAVORITES_TO_CENTER_CARD_RATIO = STATION_CAROUSEL_LARGE_SCREEN_TUNING.favoritesRatio
 const FAVORITES_MIN_SURROUNDING_GAP_PX = 4
 const FAVORITES_BALANCED_FILL_RATIO = 0.8
@@ -84,43 +78,31 @@ export function AtmosphereWorkspace({ layout = "grid" }: { layout?: AtmosphereWo
     void prewarmMusicStation(stationId, options)
   }, [prewarmMusicStation])
 
-  // Keep background work small: warm only likely starter stations after initial
-  // paint, then let user intent drive metadata/module warmups for the rest.
+  // Prepare starter metadata sequentially after paint. Compressed sample
+  // payload work requires direct pointer intent, avoiding unrelated audio
+  // downloads before the user's first Play.
   useEffect(() => {
-    if (initialPrewarmableGenerativeFmStationIds.length === 0) {
-      return undefined
+    if (initialPrewarmableGenerativeFmStationIds.length === 0) return undefined
+    const controller = new AbortController()
+    const prewarmPlayableStations = async () => {
+      for (const stationId of initialPrewarmableGenerativeFmStationIds) {
+        if (controller.signal.aborted) return
+        await prewarmMusicStation(stationId, { signal: controller.signal, idle: true })
+      }
     }
-
-    let cancelled = false
-    const timeoutHandles: number[] = []
-    const prewarmPlayableStations = () => {
-      const includeStarterPayloads = canPrewarmCompressedSamplePayloads()
-      initialPrewarmableGenerativeFmStationIds.forEach((stationId, index) => {
-        const timeoutHandle = window.setTimeout(() => {
-          if (!cancelled) {
-            prewarmStation(stationId, {
-              includeSamplePayloads: includeStarterPayloads && initialPayloadPrewarmStationIdSet.has(stationId),
-            })
-          }
-        }, index * 75)
-        timeoutHandles.push(timeoutHandle)
-      })
-    }
-
     const idleHandle = window.requestIdleCallback
-      ? window.requestIdleCallback(prewarmPlayableStations, { timeout: 2_500 })
-      : window.setTimeout(prewarmPlayableStations, 1_000)
+      ? window.requestIdleCallback(() => void prewarmPlayableStations(), { timeout: 2_500 })
+      : window.setTimeout(() => void prewarmPlayableStations(), 1_000)
 
     return () => {
-      cancelled = true
-      timeoutHandles.forEach((timeoutHandle) => window.clearTimeout(timeoutHandle))
+      controller.abort()
       if (window.cancelIdleCallback) {
         window.cancelIdleCallback(idleHandle)
       } else {
         window.clearTimeout(idleHandle)
       }
     }
-  }, [prewarmStation])
+  }, [prewarmMusicStation])
 
   return (
     <div

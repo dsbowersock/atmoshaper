@@ -19,6 +19,7 @@ import {
 } from "@/lib/atmosphere/storage"
 import { BACKGROUND_STORAGE_KEYS } from "@/lib/background-options"
 import { useAccountShellBootstrap } from "@/components/providers/account-shell-bootstrap-provider"
+import { cancelGenerativeFmPrewarm, currentGenerativeFmPrewarmSignal } from "@/lib/atmosphere/generative-fm-payload-prewarm"
 import { startAbortableGenerativeFmPrewarm } from "@/lib/atmosphere/generative-fm-provider"
 import {
   resolveAtmosphereStationArtworkInput,
@@ -266,7 +267,7 @@ interface MusicContextType {
   playPreviousStation: () => Promise<void>
   prewarmStation: (
     stationId: string,
-    options?: { includeSamplePayloads?: boolean, signal?: AbortSignal },
+    options?: { includeSamplePayloads?: boolean, signal?: AbortSignal, idle?: boolean },
   ) => Promise<void>
   retryRuntimeReadiness: () => void
   pauseCurrent: () => Promise<void>
@@ -319,6 +320,7 @@ type StoredAtmosphereHydration = {
 
 interface RuntimeAdapterPayload {
   isCurrent: () => boolean
+  signal: AbortSignal
   station: {
     id: string
     title?: string
@@ -403,6 +405,7 @@ type AtmosphereRuntimeModules = {
   getAtmosphereAudioContext: () => EventTarget & { state: unknown }
   startAtmosphereAudioContext: () => Promise<void>
   startGenerativeFmPiece: (options: {
+    signal?: AbortSignal
     isCurrent?: () => boolean
     onLoadProgress?: (progress: number) => void
     station: RuntimeAdapterPayload["station"]
@@ -743,8 +746,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
               isCurrent,
               volume: volumeRef.current,
             }),
-            "generative-fm-piece": async ({ station, isCurrent }) => modules.startGenerativeFmPiece({
+            "generative-fm-piece": async ({ station, isCurrent, signal }) => modules.startGenerativeFmPiece({
               isCurrent,
+              signal,
               onLoadProgress: (progress) => reportStationLoadProgress(station.id, progress),
               station,
               volume: volumeRef.current,
@@ -1337,6 +1341,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
    * while an existing committed mixer runtime is reused for layered preview.
    */
   const previewAtmoShaperLayer = useCallback(async (layer: AtmoShaperLayer) => {
+    cancelGenerativeFmPrewarm()
     const sharedRuntime = runtimeRef.current
     const audioContextUnlock = resumeAtmoShaperAudioContext(sharedRuntime).then(
       () => ({ status: "ready" as const }),
@@ -1479,6 +1484,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     stationId: string,
     options: PlaybackStartOptions = {},
   ) => {
+    cancelGenerativeFmPrewarm()
     cancelStoppedPlayerRetirement()
     const requestId = playbackRequestIdRef.current + 1
     playbackRequestIdRef.current = requestId
@@ -1689,6 +1695,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     recipe: AtmoShaperRecipe,
     options: Pick<PlaybackStartOptions, "origin"> = {},
   ) => {
+    cancelGenerativeFmPrewarm()
     const sharedRuntime = runtimeRef.current
     const audioContextUnlock = resumeAtmoShaperAudioContext(sharedRuntime)
     if (sharedRuntime) ensureInterruptionMonitor(sharedRuntime)
@@ -2362,11 +2369,20 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const prewarmStation = useCallback(async (
     stationId: string,
-    options: { includeSamplePayloads?: boolean, signal?: AbortSignal } = {},
+    options: { includeSamplePayloads?: boolean, signal?: AbortSignal, idle?: boolean } = {},
   ) => {
+    const opportunity = currentGenerativeFmPrewarmSignal()
+    const isPlaying = () => playbackLifecycleRef.current.status === "playing"
+      || atmoShaperPreviewRef.current?.status === "playing"
+    const canPrepare = () => !opportunity.aborted
+      && playbackLifecycleRef.current.status !== "loading"
+      && atmoShaperPreviewRef.current?.status !== "loading"
+      && !(options.idle && isPlaying())
+    if (!canPrepare()) return
     try {
       const runtime = await startAbortableGenerativeFmPrewarm(getRuntime, options.signal)
       options.signal?.throwIfAborted()
+      if (!canPrepare()) return
       const station = runtime.getAtmosphereStationById(stationId)
       if (!station.enabled || station.runtime?.adapterId !== "generative-fm-piece") {
         return
@@ -2374,7 +2390,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
       await runtime.prewarmGenerativeFmPiece({
         station,
-        includeSamplePayloads: options.includeSamplePayloads ?? false,
+        includeSamplePayloads: options.includeSamplePayloads === true && !isPlaying(),
         signal: options.signal,
       })
     } catch {
