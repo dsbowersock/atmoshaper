@@ -1,5 +1,5 @@
 import * as Tone from 'tone'
-import { createBuffer, renderBuffer, sampleNote } from '@generative-music/utilities'
+import { createBuffer, createPrerenderableBufferArray, createPrerenderableBuffers, createPrerenderableSampledBuffers, renderBuffer, sampleNote } from '@generative-music/utilities'
 
 const sampleRate = 44100 // Original desktop audit context.
 
@@ -62,6 +62,37 @@ function statistics(buffer) {
     firstThresholdFrame: first, lastThresholdFrame: last, peakEnvelope100ms: envelope }
 }
 
+function recipeDestination(effect) {
+  const node = effect.type === 'reverb' ? new Tone.Reverb(effect.decay)
+    : effect.options === undefined ? new Tone.Freeverb() : new Tone.Freeverb(effect.options)
+  if (effect.wet !== undefined) node.set({ wet: effect.wet })
+  node.toDestination()
+  return effect.type === 'reverb' ? node.generate() : node
+}
+
+/** Independently exercise the package helper for one authored role under the
+ * same seed. The full nearest-note key map remains available, while the
+ * selected source is already decoded. This avoids a simultaneous full-group
+ * render just to establish equivalence of the bounded fixture invocation. */
+async function renderPinnedRole(descriptor, source, selected) {
+  const options = {
+    sourceInstrumentName: 'source', renderedInstrumentName: 'reference', sampleLibrary: { save() {} },
+    getDestination: () => recipeDestination(descriptor.effect),
+    additionalRenderLength: descriptor.additionalRenderLength, bufferSourceOptions: descriptor.bufferSourceOptions,
+  }
+  if (descriptor.sources) {
+    const owner = await createPrerenderableSampledBuffers({ ...options, notes: [descriptor.note], pitchShift: descriptor.pitchShift, reverse: descriptor.reverse,
+      samples: { source: { ...descriptor.sources, [selected.sampledNote]: source.get() } } })
+    return { buffer: owner.get(descriptor.note), dispose: () => owner.dispose() }
+  }
+  if (descriptor.note !== undefined) {
+    const owner = await createPrerenderableBuffers({ ...options, samples: { source: { [descriptor.note]: source.get() } } })
+    return { buffer: owner.get(descriptor.note), dispose: () => owner.dispose() }
+  }
+  const [buffer] = await createPrerenderableBufferArray({ ...options, samples: { source: [source.get()] } })
+  return { buffer, dispose: () => buffer.dispose() }
+}
+
 /** Match the pinned utility's renderBuffer invocation, including nearest-note
  * transposition before reverb and Animalia's supported short-source tail. Each
  * independent render uses the exact same Tone implementation in a fresh page. */
@@ -70,12 +101,12 @@ window.renderStationAsset = async descriptor => {
   const context = new Tone.Context({ sampleRate })
   Tone.setContext(context)
   await Tone.start()
-  let source, rendered
+  let source, rendered, reference
   try {
-    const selected = descriptor.note ? sampleNote({ note: descriptor.note, pitchShift: 0, sampledNotes: Object.keys(descriptor.sources) }) : { sampledNote: undefined, playbackRate: 1 }
-    const sourceUrl = descriptor.note ? descriptor.sources[selected.sampledNote] : descriptor.source
+    const selected = descriptor.sources ? sampleNote({ note: descriptor.note, pitchShift: descriptor.pitchShift ?? 0, sampledNotes: Object.keys(descriptor.sources) }) : { sampledNote: undefined, playbackRate: 1 }
+    const sourceUrl = descriptor.sources ? descriptor.sources[selected.sampledNote] : descriptor.source
     source = await createBuffer(await decode(sourceUrl, context.rawContext))
-    source.reverse = descriptor.reverse ?? false
+    if (descriptor.referenceOnly !== 'pinned-single-role' || !descriptor.sources) source.reverse = descriptor.reverse ?? false
     const sourceStats = statistics(source.get())
     // Preserve the original source waveform and authored three-second
     // playback offset by positioning the short adaptation at that ordinal
@@ -92,12 +123,17 @@ window.renderStationAsset = async descriptor => {
       source = await createBuffer(padded)
     }
     const duration = sourceAligned ? (descriptor.minimumRenderDuration ?? 12.3)
-      : descriptor.shortSourceTail && sourceStats.duration < 9 ? 9.3 : source.duration / selected.playbackRate
+      : descriptor.shortSourceTail && sourceStats.duration < 9 ? 9.3 : source.duration / selected.playbackRate + (descriptor.additionalRenderLength ?? 0)
     const extra = duration - source.duration / selected.playbackRate
-    rendered = await renderBuffer({
+    if (descriptor.referenceOnly === 'pinned-single-role') {
+      reference = await renderPinnedRole(descriptor, source, selected)
+      rendered = reference.buffer
+    } else rendered = await renderBuffer({
       buffer: source, duration,
-      bufferSourceOptions: descriptor.originalExactNote ? {} : { playbackRate: selected.playbackRate },
+      bufferSourceOptions: descriptor.effect ? { ...descriptor.bufferSourceOptions, ...(descriptor.sources ? { playbackRate: selected.playbackRate } : {}) }
+        : descriptor.originalExactNote ? {} : { playbackRate: selected.playbackRate },
       getDestination: () => {
+        if (descriptor.effect) return recipeDestination(descriptor.effect)
         const effect = new Tone.Reverb(descriptor.decay).toDestination()
         if (descriptor.wet !== undefined) effect.set({ wet: descriptor.wet })
         return effect.generate()
@@ -109,7 +145,7 @@ window.renderStationAsset = async descriptor => {
     const response = await fetch('/float-master', { method: 'POST', body: floatWave(pcm) })
     if (!response.ok) throw new Error('Fixture master write failed')
     return { ...selected, sourceUrl, sourceStats, addedTailSeconds: extra, result }
-  } finally { rendered?.dispose(); source?.dispose(); await context.close() }
+  } finally { if (reference) reference.dispose(); else rendered?.dispose(); source?.dispose(); await context.close() }
 }
 
 /** Compare actual Chromium decodes at the reference rate, including codec

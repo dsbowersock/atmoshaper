@@ -6,18 +6,26 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { withToneFixture } from './tone-fixture.mjs'
 import { compareShiftedFloatWave } from './staged-pcm-comparison.mjs'
+import { buildPriorityStageDescriptors, selectDirectStageAssets } from './priority-stage-recipe.mjs'
 import { WEB_AUDIO_SIDECAR_FORMATS } from '../../lib/atmosphere/web-audio-format-pilot.js'
 import { assertGenerativeFmSampleIndex } from '../../lib/atmosphere/generative-fm-sample-index.js'
 import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
 import { downloadOfflinePack, mediaUrl } from '../../lib/offline-media.js'
 
 const { values } = parseArgs({ options: {
-  station: { type: 'string' }, metadata: { type: 'string' }, output: { type: 'string' }, ffmpeg: { type: 'string' }, 'source-fixture': { type: 'string' }, 'animalia-source-aligned': { type: 'boolean' },
+  station: { type: 'string' }, metadata: { type: 'string' }, output: { type: 'string' }, ffmpeg: { type: 'string' }, recipe: { type: 'string' }, 'source-fixture': { type: 'string' }, 'animalia-source-aligned': { type: 'boolean' },
 } })
 const piece = values.station
+const legacyPriority = ['animalia-chordata', 'above-the-rain'].includes(piece)
+assert.ok(legacyPriority ? !values.recipe : values.recipe, 'Supply a reviewed station recipe for additional priority pieces')
 assert.ok(!values['animalia-source-aligned'] || piece === 'animalia-chordata', 'Source alignment is only scoped to the short Animalia adaptation')
-assert.ok(['animalia-chordata', 'above-the-rain'].includes(piece), 'Choose a priority piece with rendered samples')
+assert.ok(!values['source-fixture'] || legacyPriority, 'Prior-fixture trimming checks are scoped to the original priority pieces')
 assert.ok(values.metadata && values.output, 'Supply frozen public-format metadata and a new local output directory')
+const station = getPlayableAtmosphereStations().find(station => station.id === 'generative-fm-' + piece)
+assert.ok(station, 'Unknown station ID')
+const recipeBytes = values.recipe ? await readFile(resolve(values.recipe)) : null
+const recipe = recipeBytes ? JSON.parse(recipeBytes)[piece] : null
+if (recipeBytes) assert.ok(recipe, 'The reviewed recipe does not contain this station')
 const ffmpeg = values.ffmpeg ?? "ffmpeg"
 const ffmpegVersion = execFileSync(ffmpeg, ["-version"], { encoding: "utf8" }).split("\n")[0]
 const directory = resolve(values.output)
@@ -38,7 +46,6 @@ if (prior) {
   assert.equal(prior.provenance.sourceManifestSha256, digest(recordedManifest))
 }
 const sources = {}, records = {}, localFiles = {}
-const station = getPlayableAtmosphereStations().find(station => station.id === 'generative-fm-' + piece)
 const item = { id: station.id, title: station.title, kind: 'station', station }
 
 /** Save exact local bytes under their content digest. Candidate metadata never
@@ -83,7 +90,17 @@ const sourcePath = url => {
 }
 
 const descriptors = []
-if (piece === 'animalia-chordata') {
+let direct = []
+if (recipe) {
+  const plan = buildPriorityStageDescriptors(recipe, index, station.runtime.sampleNameGroups, sourcePath, seed)
+  descriptors.push(...plan.descriptors)
+  direct = plan.direct
+  // Each exact recipe group is checked once against a real pinned utility
+  // invocation with the same seed and role before sealing candidate metadata.
+  for (const group of new Set(plan.descriptors.map(descriptor => descriptor.group))) {
+    descriptors.push({ ...plan.descriptors.find(descriptor => descriptor.group === group), referenceOnly: 'pinned-single-role' })
+  }
+} else if (piece === 'animalia-chordata') {
   const ordered = index.whales
   assert.ok(Array.isArray(ordered) && ordered.length > 1)
   // Preserve the original source order and appended reversed first recording
@@ -113,7 +130,32 @@ if (piece === 'animalia-chordata') {
 }
 const results = []
 const stageIndexes = Object.fromEntries(formats.map(format => [format.id, {}]))
-const prefix = `https://media.atmoshaper.com/atmosphere/generative-fm/${piece}/local-render-${digest(Buffer.from(JSON.stringify({ sources, descriptors }))).slice(0, 16)}/`
+const directMetadata = {}
+if (direct.length) {
+  // Source-only instruments remain exact original bytes in every format;
+  // rendered preparation must not introduce an extra lossy generation.
+  const canonicalCollection = collection => Array.isArray(collection) ? collection.map(mediaUrl)
+    : Object.fromEntries(Object.entries(collection).map(([note, url]) => [note, mediaUrl(url)]))
+  for (const name of direct) stageIndexes.wav[name] = canonicalCollection(index[name])
+  for (const format of WEB_AUDIO_SIDECAR_FORMATS) {
+    const indexBytes = await readFile(join(metadata, `${piece}-${format.id}-sampleIndexes.json`))
+    const manifestBytes = await readFile(join(metadata, `${piece}-${format.id}-downloadManifests.json`))
+    const plan = selectDirectStageAssets(direct, index, manifest, JSON.parse(indexBytes), JSON.parse(manifestBytes))
+    directMetadata[format.id] = { indexSha256: digest(indexBytes), manifestSha256: digest(manifestBytes), files: {} }
+    for (const asset of plan.assets) {
+      const url = mediaUrl(asset.url)
+      assert.ok(new URL(url).pathname.startsWith(`/atmosphere/generative-fm/${piece}/web/${format.id}/`))
+      const response = await fetch(url, { signal: AbortSignal.timeout(30_000), redirect: 'error' })
+      assert.ok(response.ok, `Direct variant source read failed for ${url}`)
+      const bytes = Buffer.from(await response.arrayBuffer())
+      assert.equal(bytes.length, asset.bytes)
+      directMetadata[format.id].files[url] = await store(bytes, format.extension, url)
+    }
+    for (const name of direct) stageIndexes[format.id][name] = canonicalCollection(plan.index[name])
+  }
+}
+const prefixIdentity = recipe ? { sources, descriptors, directMetadata } : { sources, descriptors }
+const prefix = `https://media.atmoshaper.com/atmosphere/generative-fm/${piece}/local-render-${digest(Buffer.from(JSON.stringify(prefixIdentity))).slice(0, 16)}/`
 let browserVersion
 await withToneFixture(new URL('./render-sample-page.js', import.meta.url), async (browser, newPage) => {
   browserVersion = browser.version()
@@ -184,6 +226,10 @@ await withToneFixture(new URL('./render-sample-page.js', import.meta.url), async
         const rendered = results.find(row => !row.referenceOnly && row.group === descriptor.group && row.note === descriptor.note)
         assert.equal(master.sha256, rendered.master.sha256, 'Original exact-note rendering changed')
       }
+      if (descriptor.referenceOnly === 'pinned-single-role') {
+        const rendered = results.find(row => !row.referenceOnly && row.group === descriptor.group && row.note === descriptor.note && row.ordinal === descriptor.ordinal)
+        assert.equal(master.sha256, rendered.master.sha256, 'Pinned utility reference changed the prepared PCM')
+      }
       results.push(receipt)
       await writeFile(join(directory, 'render-progress.json'), JSON.stringify({ completed: results.length, total: descriptors.length, results }, null, 2))
       console.log(JSON.stringify({ group: descriptor.group, role: descriptor.note ?? descriptor.ordinal, reference: descriptor.referenceOnly ?? false,
@@ -222,7 +268,8 @@ const fixture = { stationId: item.id, reference: references.opus, references, re
     sampleRate: 44100, rng: 'mulberry32 per render', seed, packageLockSha256: digest(await readFile('package-lock.json')),
     sourceIndexSha256: digest(recordedIndex), sourceManifestSha256: digest(recordedManifest), sources,
     sourceFixtureSha256: priorFixtureBytes ? digest(priorFixtureBytes) : null,
-    toolSha256: Object.fromEntries(await Promise.all(['stage-priority-samples.mjs', 'render-sample-page.js', 'tone-fixture.mjs', 'staged-pcm-comparison.mjs'].map(async name => [name, digest(await readFile(new URL(name, import.meta.url)))]))),
+    ...(recipe ? { recipeSha256: digest(recipeBytes), directMetadata } : {}),
+    toolSha256: Object.fromEntries(await Promise.all(['stage-priority-samples.mjs', 'render-sample-page.js', 'tone-fixture.mjs', 'staged-pcm-comparison.mjs', ...(recipe ? ['priority-stage-recipe.mjs'] : [])].map(async name => [name, digest(await readFile(new URL(name, import.meta.url)))]))),
     ffmpeg: ffmpegVersion }, results }
 await writeFile(join(directory, 'fixture.json'), JSON.stringify(fixture, null, 2) + '\n', { flag: 'wx' })
 console.log(JSON.stringify({ station: item.id, renderedSamples: results.filter(result => !result.referenceOnly).length, optimizedBytes: optimized.bytes, fixture: join(directory, 'fixture.json') }))
