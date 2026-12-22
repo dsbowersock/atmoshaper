@@ -303,3 +303,104 @@ test('native replacement does not admit new reads until canceled active work set
   assert.deepEqual(reads, [['old', 'one'], ['old', 'two'], ['new', 'one'], ['new', 'two'], ['new', 'three']])
  } finally { held.resolve(); await runtime.dispose() }
 })
+
+test('service handoff retains the incumbent through preparation and failure, with candidate publication separately authorized', async () => {
+ const gains = new Map(), scheduled = [], released = []
+ const held = Promise.withResolvers(), entered = Promise.withResolvers()
+ class Gain {
+  constructor(value) { this.gain = { value, rampTo: next => { this.gain.value = next } } }
+  toDestination() { return this }
+  connect() { return this }
+  dispose() {}
+ }
+ const { createOfflineAudioRuntime } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
+  tone: { Gain, immediate: () => 0, start: async () => {}, getContext: () => ({ rawContext: {} }), Transport: { start() {} } },
+  '@generative-music/web-library': () => ({}),
+  '@/lib/atmosphere/generative-fm-piece-loader': { loadGenerativeFmPieceModule: async id => async ({ destination }) => {
+   gains.set(id, destination.gain)
+   if (id === 'held') { entered.resolve(); await held.promise }
+   if (id === 'failed') throw Error('fixture failure')
+   return [() => released.push(id), () => { scheduled.push(id); return () => {} }]
+  } },
+  '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
+  '@/lib/offline-media': { readVerifiedOfflinePack: async () => ({ files: [], sampleIndex: {} }) },
+  '@/lib/offline-station-transport': { createStationTransportScope: () => ({ run: fn => fn(), stop() {} }) },
+ }, { window: {} })
+ const runtime = createOfflineAudioRuntime({}, { continuousStations: true })
+ const station = id => ({ id, kind: 'station', station: { runtime: { pieceId: id } } })
+ try {
+  assert.equal(await runtime.play(station('current')), true)
+  assert.equal(gains.get('current').value, 0, 'a prepared station remains inaudible')
+  await runtime.commitStation('current')
+  const level = gains.get('current').value
+  assert.ok(level > 0)
+  const pending = runtime.play(station('held'))
+  await entered.promise
+  assert.equal(gains.get('current').value, level)
+  assert.deepEqual(released, [])
+  await runtime.stop('held')
+  held.resolve()
+  assert.equal(await pending, false)
+  await assert.rejects(runtime.play(station('failed')), /fixture failure/)
+  assert.equal(gains.get('current').value, level)
+  assert.equal(await runtime.play(station('newest')), true)
+  assert.equal(gains.get('newest').value, 0)
+  await runtime.commitStation('newest')
+  assert.equal(gains.get('current').value, 0)
+  assert.equal(gains.get('newest').value, level)
+  assert.deepEqual(scheduled, ['current', 'newest'])
+  assert.deepEqual(released, ['held', 'current'])
+ } finally { held.resolve(); await runtime.dispose() }
+})
+
+test('the service document authorizes only matching prepared revisions and serializes canceled candidate retirement', async () => {
+ const held = Promise.withResolvers(), entered = Promise.withResolvers()
+ const messages = [], events = []
+ const window = { AtmoShaperAudioHost: { postMessage: value => messages.push(value) }, addEventListener() {} }
+ class Gain { toDestination() { return this } dispose() {} }
+ await loadRuntime('../native/web/native-audio-player.ts', {
+  tone: { Gain },
+  '@/lib/atmosphere/stations': { getAtmosphereStationById: id => ({ runtime: { pieceId: id } }) },
+  '@/lib/atmoshaper/production-catalog-runtime': {},
+  '@/lib/native-ambient-source': {},
+  '@/lib/native-station-catalog': { hasNativeStationPlayer: () => true },
+  '@/lib/native-station-sample-source': {},
+  '@/lib/offline-media': { createOfflineMediaStore: () => ({}) },
+  './offline-audio-runtime': { createOfflineAudioRuntime: () => ({
+   async play(item, progress) {
+    events.push(['prepare', item.id])
+    progress(0.25)
+    if (item.id === 'B') { entered.resolve(); await held.promise }
+    return true
+   },
+   async stop(id) { events.push(['retire', id]) },
+   async commitStation(id, sequential) { events.push(['publish', id, sequential]) },
+  }) },
+ }, { window })
+ const player = window.atmoNativeAudio
+ const settle = () => new Promise(resolve => setImmediate(resolve))
+ player.play('A', 1, 1)
+ await settle()
+ assert.ok(messages.includes('station-ready:1:1'))
+ assert.deepEqual(events, [['prepare', 'A']])
+ player.commitStation(1, 1)
+ await settle()
+ player.play('B', 1, 2)
+ await entered.promise
+ player.play('C', 1, 3)
+ player.commitStation(1, 2)
+ await settle()
+ assert.deepEqual(events, [['prepare', 'A'], ['publish', 'A', false], ['prepare', 'B'], ['retire', 'B']])
+ held.resolve()
+ await settle()
+ assert.ok(messages.includes('station-ready:1:3'))
+ assert.equal(messages.includes('station-ready:1:2'), false)
+ player.cancelStation(1, 2)
+ player.commitStation(1, 3, true)
+ await settle()
+ assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
+ player.stopStation(1)
+ await settle()
+ player.commitStation(1, 3)
+ assert.deepEqual(events.at(-1), ['retire', 'C'])
+})

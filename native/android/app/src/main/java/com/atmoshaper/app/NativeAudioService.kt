@@ -1,13 +1,16 @@
 package com.atmoshaper.app
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -35,7 +38,8 @@ internal enum class NativeAudioStatus(@get:StringRes val label: Int) {
     Failed(R.string.native_audio_failed),
 }
 
-internal data class NativeStationPlayback(val id: String, val status: NativeAudioStatus)
+internal data class NativeStationPlayback(val id: String, val status: NativeAudioStatus, val title: String? = null)
+internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val progress: Int? = null, val failed: Boolean = false)
 
 /** Main-thread publication and transport commands for Compose. The foreground
  * service alone owns the media session, focus request and audible graph. */
@@ -45,6 +49,7 @@ internal object NativeAudio {
     const val RESUME = "com.atmoshaper.app.nativeaudio.RESUME"
     const val PAUSE = "com.atmoshaper.app.nativeaudio.PAUSE"
     const val STOP = "com.atmoshaper.app.nativeaudio.STOP"
+    const val CANCEL_STATION = "com.atmoshaper.app.nativeaudio.CANCEL_STATION"
     const val STOP_STATION = "com.atmoshaper.app.nativeaudio.STOP_STATION"
     const val PLAY_LAYER = "com.atmoshaper.app.nativeaudio.PLAY_LAYER"
     const val STOP_LAYER = "com.atmoshaper.app.nativeaudio.STOP_LAYER"
@@ -60,13 +65,16 @@ internal object NativeAudio {
     val status = mutableStatus.asStateFlow()
     private val mutableStation = MutableStateFlow(NativeStationPlayback(STATION, NativeAudioStatus.Idle))
     val station = mutableStation.asStateFlow()
+    private val mutablePending = MutableStateFlow<NativeStationPending?>(null)
+    val pending = mutablePending.asStateFlow()
     private val mutableLayers = MutableStateFlow<Map<NativeMixSound, NativeMixLayer>>(emptyMap())
     val layers = mutableLayers.asStateFlow()
     private val mutableSavedPlayFailures = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val savedPlayFailures = mutableSavedPlayFailures.asSharedFlow()
 
     fun publish(value: NativeAudioStatus) { mutableStatus.value = value }
-    fun publishStation(id: String, value: NativeAudioStatus) { mutableStation.value = NativeStationPlayback(id, value) }
+    fun publishStation(id: String, value: NativeAudioStatus, title: String? = null) { mutableStation.value = NativeStationPlayback(id, value, title) }
+    fun publishPending(value: NativeStationPending?) { mutablePending.value = value }
     fun publishLayers(value: Map<NativeMixSound, NativeMixLayer>) { mutableLayers.value = value }
     fun reportSavedPlayFailure(id: String) { mutableSavedPlayFailures.tryEmit(id) }
 
@@ -125,12 +133,32 @@ class NativeAudioService : Service() {
     private var nextRequest = 0
     private var stationRequest: StationRequest? = null
     private var stationDispatched = false
-    private var stationActive = false
+    private var activeStation: StationRequest? = null
+    private var closingEngine: NativeAudioEngine? = null
+    private val stationActive get() = activeStation != null
+    // Use sequential gain ramps on low-RAM devices or when Android currently
+    // reports low memory. At most one candidate may prepare in either mode.
+    private val sequentialHandoff: Boolean
+        get() {
+            val manager = getSystemService(ActivityManager::class.java)
+            val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
+            // The preparation baseline observed working sets exceeding 200 MiB.
+            // Treat small headroom above Android's own low-memory threshold as constrained.
+            return manager.isLowRamDevice || memory.lowMemory ||
+                memory.availMem - memory.threshold < 256L * 1024 * 1024
+        }
+    private val noisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (intent.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY && ownsFocusRequest) {
+                interruptPlayback(transient = false)
+            }
+        }
+    }
     private val dispatchedLayers = mutableSetOf<Int>()
     private val notifications get() = getSystemService(NotificationManager::class.java)
     private val status get() = NativeAudio.status.value
     private val layers get() = NativeAudio.layers.value
-    private val title get() = stationRequest?.station?.title ?: getString(R.string.native_audio_mix_title)
+    private val title get() = (activeStation ?: stationRequest)?.station?.title ?: getString(R.string.native_audio_mix_title)
 
     override fun onCreate() {
         super.onCreate()
@@ -143,6 +171,8 @@ class NativeAudioService : Service() {
             .setWillPauseWhenDucked(true)
             .setOnAudioFocusChangeListener(::focusChanged, mainThread)
             .build()
+        ContextCompat.registerReceiver(this, noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
         notifications.createNotificationChannel(
             NotificationChannel(CHANNEL, getString(R.string.native_audio_channel), NotificationManager.IMPORTANCE_LOW),
         )
@@ -169,6 +199,12 @@ class NativeAudioService : Service() {
             NativeAudio.PAUSE -> pause(NativeAudioStatus.Paused)
             NativeAudio.STOP -> finish(NativeAudioStatus.Idle)
             NativeAudio.STOP_STATION -> stopStation()
+            NativeAudio.CANCEL_STATION -> {
+                if (intent.getStringExtra(NativeAudio.EXTRA_STATION) == NativeAudio.pending.value?.id) {
+                    cancelPending()
+                    settleStatus()
+                }
+            }
             NativeAudio.PLAY_LAYER, NativeAudio.STOP_LAYER, NativeAudio.VOLUME_LAYER -> {
                 val sound = NativeMixSound.entries.find { it.id == intent.getStringExtra(NativeAudio.EXTRA_SOUND) }
                 if (sound != null) when (intent.action) {
@@ -186,24 +222,26 @@ class NativeAudioService : Service() {
     private fun play(stationId: String?, savedOnly: Boolean) {
         if (status == NativeAudioStatus.Interrupted) return
         val id = stationId ?: NativeAudio.station.value.id
-        if (stationRequest?.station?.id == id) {
-            if (status == NativeAudioStatus.Paused) resume()
+        if (activeStation?.station?.id == id) {
+            cancelPending()
+            if (status == NativeAudioStatus.Paused) resume() else settleStatus()
             return
         }
+        if (stationRequest?.station?.id == id) return
         val choice = runCatching { NativeStationCatalog.read(this).find { it.id == id && it.playable } }.getOrNull()
         if (choice == null) {
             if (!foreground) {
-                publishStation(NativeAudioStatus.Failed)
+                NativeAudio.publishStation(id, NativeAudioStatus.Failed)
                 finish(NativeAudioStatus.Failed)
             }
             return
         }
-        // Retire just this station. Ambient layers and the service stay live.
-        deactivateStation()
+        cancelPending()
         val request = ++nextRequest
         stationRequest = StationRequest(request, choice, savedOnly)
-        publishStation(NativeAudioStatus.Loading)
-        mainThread.postDelayed({ if (!stationActive) failStation(request) }, STARTUP_TIMEOUT_MILLIS)
+        NativeAudio.publishPending(NativeStationPending(id, savedOnly))
+        if (!stationActive) publishStation(NativeAudioStatus.Loading)
+        mainThread.postDelayed({ if (stationRequest?.revision == request) failStation(request) }, STARTUP_TIMEOUT_MILLIS)
         ensurePlayback()
     }
 
@@ -222,6 +260,7 @@ class NativeAudioService : Service() {
     }
 
     private fun ensurePlayback() {
+        if (closingEngine != null) return
         if (!prepareForeground() || !requestFocus()) return
         if (status == NativeAudioStatus.Paused) {
             startOrResume()
@@ -317,21 +356,34 @@ class NativeAudioService : Service() {
 
     private fun handleLayerMessage(token: Int, message: String) {
         val parts = message.split(':')
-        if (parts.size != 3 || parts[1].toIntOrNull() != token) return
+        if (parts.size !in 3..4 || parts[1].toIntOrNull() != token) return
         val request = parts[2].toIntOrNull() ?: return
-        if (request == stationRequest?.revision) {
+        val candidate = stationRequest
+        if (candidate != null && request == candidate.revision) {
             when (parts[0]) {
-                "station-playing" -> {
-                    stationActive = true
+                "station-progress" -> {
+                    val progress = parts.getOrNull(3)?.toIntOrNull()?.takeIf { it in 0..99 } ?: return
+                    NativeAudio.pending.value?.let { NativeAudio.publishPending(it.copy(progress = progress)) }
+                }
+                "station-ready" -> {
+                    // The muted candidate cannot start itself. The service
+                    // commits only the currently owned, focus-authorized request.
+                    if (!ownsFocusRequest || status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) return
+                    engine?.commitStation(token, request, sequentialHandoff)
+                    activeStation = candidate
+                    stationRequest = null
+                    stationDispatched = false
+                    NativeAudio.publishPending(null)
                     settleStatus()
                 }
                 "station-failed", "station-unreadable" -> {
-                    if (parts[0] == "station-unreadable") stationRequest?.let { NativeAudio.reportSavedPlayFailure(it.station.id) }
+                    if (parts[0] == "station-unreadable") NativeAudio.reportSavedPlayFailure(candidate.station.id)
                     failStation(request)
                 }
             }
             return
         }
+        if (parts.size != 3) return
         val (sound, layer) = layers.entries.find { it.value.request == request } ?: return
         when (parts[0]) {
             "layer-playing" -> if (layer.phase == NativeMixPhase.Loading) {
@@ -370,25 +422,26 @@ class NativeAudioService : Service() {
 
     private fun failStation(request: Int) {
         if (stationRequest?.revision != request) return
-        clearStation(NativeAudioStatus.Failed)
+        if (!stationActive) publishStation(NativeAudioStatus.Failed)
+        cancelPending(failed = true)
         settleStatus(NativeAudioStatus.Failed)
     }
 
-    private fun stopStation() {
-        clearStation(NativeAudioStatus.Idle)
-        settleStatus()
-    }
-
-    private fun clearStation(nextStatus: NativeAudioStatus) {
-        publishStation(nextStatus)
-        deactivateStation()
-    }
-
-    private fun deactivateStation() {
-        if (stationDispatched) engine?.stopStation(token)
+    private fun cancelPending(failed: Boolean = false) {
+        val candidate = stationRequest
+        if (candidate != null && stationDispatched) engine?.cancelStation(token, candidate.revision)
+        if (!failed && candidate != null && !stationActive) publishStation(NativeAudioStatus.Idle)
         stationRequest = null
-        stationActive = false
         stationDispatched = false
+        NativeAudio.publishPending(if (failed && candidate != null) NativeStationPending(candidate.station.id, candidate.savedOnly, failed = true) else null)
+    }
+
+    private fun stopStation() {
+        publishStation(NativeAudioStatus.Idle)
+        cancelPending()
+        if (stationActive) engine?.stopStation(token)
+        activeStation = null
+        settleStatus()
     }
 
     private fun failLayer(sound: NativeMixSound, layer: NativeMixLayer) {
@@ -422,7 +475,7 @@ class NativeAudioService : Service() {
     }
 
     private fun settleStatus(emptyStatus: NativeAudioStatus = NativeAudioStatus.Idle) {
-        if (stationRequest == null && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
+        if (!stationActive && stationRequest == null && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
             finish(emptyStatus)
         } else if (status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) {
             if (stationActive) publishStation(status)
@@ -437,11 +490,19 @@ class NativeAudioService : Service() {
     private fun pause(nextStatus: NativeAudioStatus) {
         when (status) {
             NativeAudioStatus.Playing, NativeAudioStatus.Interrupted, NativeAudioStatus.Paused, NativeAudioStatus.Loading -> {
+                if (stationRequest != null) {
+                    if (!stationActive) publishStation(NativeAudioStatus.Idle)
+                    cancelPending()
+                    if (!stationActive && layers.values.none { it.phase in ACTIVE_LAYER_PHASES }) {
+                        finish(NativeAudioStatus.Idle)
+                        return
+                    }
+                }
                 resumePending = false
                 resumeOnFocusGain = nextStatus == NativeAudioStatus.Interrupted
                 engine?.setPaused(true, token, ++transportRevision)
                 if (!resumeOnFocusGain) abandonFocus()
-                if (stationRequest != null) publishStation(nextStatus)
+                if (stationActive || stationRequest != null) publishStation(nextStatus)
                 publish(nextStatus)
             }
             else -> if (engine == null) stopSelf()
@@ -451,7 +512,10 @@ class NativeAudioService : Service() {
     /** Only confirmed output may survive system interruption. Abort in-flight
      * requests so a late ready reply or its timeout cannot start them on gain. */
     private fun interruptPlayback(transient: Boolean) {
-        if (stationRequest != null && !stationActive) clearStation(NativeAudioStatus.Failed)
+        if (stationRequest != null) {
+            if (!stationActive) publishStation(NativeAudioStatus.Failed)
+            cancelPending(failed = true)
+        }
         for ((sound, layer) in layers) {
             if (layer.phase == NativeMixPhase.Loading) {
                 if (dispatchedLayers.remove(layer.request)) engine?.stopLayer(sound, layer, token)
@@ -486,19 +550,44 @@ class NativeAudioService : Service() {
 
     private fun finish(nextStatus: NativeAudioStatus) {
         if (nextStatus == NativeAudioStatus.Failed) {
-            if (stationRequest != null) publishStation(nextStatus)
+            if (stationActive || stationRequest != null) publishStation(nextStatus)
+            if (stationRequest != null) cancelPending(failed = true)
             NativeAudio.publishLayers(layers.mapValues { (_, layer) -> layer.copy(phase = NativeMixPhase.Failed) })
         } else {
             publishStation(NativeAudioStatus.Idle)
+            NativeAudio.publishPending(null)
             NativeAudio.publishLayers(emptyMap())
         }
+        // Revoke document ownership synchronously. On an ordinary Stop,
+        // however, allow the outgoing graph's short gain ramp to finish.
+        closingEngine?.close()
+        closingEngine = null
+        val closing = if (nextStatus == NativeAudioStatus.Idle && engineReady) engine else null
+        if (closing != null) {
+            closing.stopAll(token)
+            engine = null
+        }
         releaseEngine()
+        publish(nextStatus)
+        if (closing == null) {
+            finishService()
+        } else {
+            closingEngine = closing
+            mainThread.postDelayed({
+                closingEngine?.close()
+                closingEngine = null
+                if (stationRequest != null || layers.values.any { it.phase in ACTIVE_LAYER_PHASES }) ensurePlayback()
+                else finishService()
+            }, STOP_FADE_MILLIS)
+        }
+    }
+
+    private fun finishService() {
         if (foreground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             foreground = false
         }
         session.isActive = false
-        publish(nextStatus)
         stopSelf()
     }
 
@@ -508,7 +597,7 @@ class NativeAudioService : Service() {
         resumePending = false
         stationRequest = null
         stationDispatched = false
-        stationActive = false
+        activeStation = null
         dispatchedLayers.clear()
         engineReady = false
         mainThread.removeCallbacksAndMessages(null)
@@ -518,25 +607,30 @@ class NativeAudioService : Service() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(noisyReceiver)
+        closingEngine?.close()
+        closingEngine = null
         releaseEngine()
         if (foreground) {
             stopForeground(STOP_FOREGROUND_REMOVE)
             NativeAudio.publish(NativeAudioStatus.Idle)
             publishStation(NativeAudioStatus.Idle)
             NativeAudio.publishLayers(emptyMap())
+            NativeAudio.publishPending(null)
         }
         session.release()
         super.onDestroy()
     }
 
     private fun publishStation(nextStatus: NativeAudioStatus) {
-        NativeAudio.publishStation(stationRequest?.station?.id ?: NativeAudio.station.value.id, nextStatus)
+        val station = (activeStation ?: stationRequest)?.station
+        NativeAudio.publishStation(station?.id ?: NativeAudio.station.value.id, nextStatus, station?.title)
     }
 
     private fun publish(nextStatus: NativeAudioStatus) {
         NativeAudio.publish(nextStatus)
         session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).apply {
-            stationRequest?.station?.let { station ->
+            (activeStation ?: stationRequest)?.station?.let { station ->
                 putString(MediaMetadata.METADATA_KEY_MEDIA_ID, station.id)
                 putString(MediaMetadata.METADATA_KEY_ARTIST, station.artist)
             }
@@ -610,6 +704,7 @@ class NativeAudioService : Service() {
         const val CHANNEL = "native_audio"
         const val NOTIFICATION = 303
         const val STARTUP_TIMEOUT_MILLIS = 60_000L
+        const val STOP_FADE_MILLIS = 250L
         val ACTIVE_LAYER_PHASES = setOf(NativeMixPhase.Loading, NativeMixPhase.Playing, NativeMixPhase.Stopping)
     }
 }

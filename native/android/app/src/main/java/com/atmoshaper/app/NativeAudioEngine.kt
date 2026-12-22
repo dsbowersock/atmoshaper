@@ -94,6 +94,12 @@ internal class NativeAudioEngine(
     fun play(id: String, token: Int, request: Int, savedOnly: Boolean) =
         command("play(${JSONObject.quote(id)}, $token, $request, $savedOnly)")
 
+    fun commitStation(token: Int, request: Int, sequential: Boolean) = command("commitStation($token, $request, $sequential)")
+
+    fun cancelStation(token: Int, request: Int) = command("cancelStation($token, $request)")
+
+    fun stopAll(token: Int) = command("stopAll($token)")
+
     fun stopStation(token: Int) = command("stopStation($token)")
 
     fun setPaused(paused: Boolean, token: Int, revision: Int) = command("setPaused($paused, $token, $revision)")

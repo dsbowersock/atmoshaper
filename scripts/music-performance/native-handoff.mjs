@@ -1,0 +1,310 @@
+import assert from 'node:assert/strict'
+import { readFile, writeFile } from 'node:fs/promises'
+import path from 'node:path'
+import { parseArgs } from 'node:util'
+import { setTimeout as delay } from 'node:timers/promises'
+import { stationInventory } from './catalog.mjs'
+import { mediaUrl } from '../../lib/offline-media.js'
+import { makeRunDirectory } from './provenance.mjs'
+import { startEmulatorPcm } from './native-pcm.mjs'
+import {
+  chooseDownload, chooseStation, connectivity, disconnect, home, makeAdb, playerPage, savedPackMetadata,
+  selectEmulatorRegistration, setConnectivity, snapshotResources, startSilentServiceLayer,
+  verifyFixture, verifySilentServiceLayer, waitFor,
+} from './native.mjs'
+
+const pkg = 'com.atmoshaper.app.development'
+const entry = `${pkg}/com.atmoshaper.app.HomeActivity`
+const now = () => performance.timeOrigin + performance.now()
+const { values: options } = parseArgs({ options: {
+  adb: { type: 'string' }, serial: { type: 'string' }, avd: { type: 'string' }, apk: { type: 'string' },
+  proof: { type: 'string' }, 'apk-source-revision': { type: 'string' }, 'grpc-registration': { type: 'string' },
+  'grpc-port': { type: 'string' }, output: { type: 'string' }, phase: { type: 'string' }, condition: { type: 'string' },
+  'first-station': { type: 'string', default: 'generative-fm-aisatsana' },
+  'held-station': { type: 'string', default: 'generative-fm-little-bells' },
+  'latest-station': { type: 'string', default: 'observable-streams-probe' },
+} })
+if (!['baseline', 'candidate'].includes(options.phase) || !['connected', 'saved'].includes(options.condition) ||
+    !options.output || !options.adb || !options.apk || !options.proof || !options['grpc-registration']) throw Error('Missing guarded native handoff options')
+const port = Number(options['grpc-port'])
+assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65535)
+const [first, held, latest] = ['first-station', 'held-station', 'latest-station'].map(key => {
+  const station = stationInventory().find(item => item.nativeAndroid && item.id === options[key])
+  if (!station) throw Error(`Unknown native station ${options[key]}`)
+  return station
+})
+assert.equal(new Set([first.id, held.id, latest.id]).size, 3)
+const adb = makeAdb(options.adb, options.serial)
+const build = await verifyFixture(adb, options)
+assert.ok(build.apkSourceRevisionProven, 'Require a clean source-bound APK')
+const authToken = selectEmulatorRegistration(await readFile(options['grpc-registration'], 'utf8'), {
+  avd: options.avd, serial: options.serial, port,
+})
+const initial = await connectivity(adb)
+assert.ok(Object.values(initial).every(value => value === '0' || value === '1'))
+await makeRunDirectory(options.output)
+const report = {
+  build, phase: options.phase, condition: options.condition, stations: [first.id, held.id, latest.id],
+  initialConnectivity: initial, events: [], probes: [], resources: [], failures: [],
+  fixture: { serial: options.serial, avd: options.avd, sdk: await adb.shell('getprop', 'ro.build.version.sdk') },
+}
+let capture, page, probeTask, stopped = false
+const session = {}
+const check = (condition, label) => {
+  if (!condition) report.failures.push(label)
+}
+const mark = (phase, data = {}) => {
+  report.events.push({ phase, observedEpochMs: now(), capturedFramesAtHostObservation: capture?.state.frames ?? null, ...data })
+}
+async function tap(label) {
+  const point = await adb.point(label)
+  mark(`input:${label}`)
+  await adb.shell('input', 'tap', ...point)
+  mark(`returned:${label}`)
+}
+async function startCapture() {
+  capture = startEmulatorPcm({ port, file: path.join(options.output, 'journey.wav'), threshold: 0.0001, authToken })
+}
+async function attach() {
+  ;({ page } = await playerPage(adb, session))
+  probeTask = (async () => {
+    while (!stopped) {
+      try {
+        const data = await page.evaluate(() => ({
+          ...window.atmoNativeAudio.outputProbe(), documentStart: performance.timeOrigin,
+          preparation: window.atmoNativeAudio.preparationProbe?.(),
+        }))
+        report.probes.push({ observedEpochMs: now(), ...data })
+      } catch (error) {
+        report.probeError = error.message
+        break
+      }
+      await delay(250)
+    }
+  })()
+}
+const lastProbe = () => report.probes.at(-1)
+async function observeStation(station, phase) {
+  const probe = await waitFor(phase, () => {
+    const reading = lastProbe()
+    return reading?.state === 'running' && reading.stationId === station.id && reading.peak > 0.00001 && reading
+  }, 65_000, 200)
+  mark(phase, { probe })
+  report.resources.push(await snapshotResources(adb, phase))
+}
+async function holdIncumbent(station, phase, seconds = 3) {
+  const before = report.probes.length
+  await delay(seconds * 1000)
+  const probes = report.probes.slice(before)
+  const identities = [...new Set(probes.map(probe => probe.stationId))]
+  const observedSignal = probes.some(probe => probe.peak > 0.00001)
+  mark(phase, { probeCount: probes.length, identities, observedSignal })
+  if (options.phase === 'candidate') {
+    check(probes.length >= 2 && identities.length === 1 && identities[0] === station.id, `${phase}: incumbent identity not established`)
+    check(observedSignal, `${phase}: no non-silent waveform observed`)
+  }
+}
+/** Intercept only the selected station's public metadata reads in this debug
+ * WebView. A held request follows the real AbortSignal, then may be released
+ * to the ordinary native network path or rejected as a synthetic failure. */
+async function gateStation(station) {
+  const urls = [...Object.values(station.sampleIndexes), ...Object.values(station.downloadManifests)]
+    .filter(value => typeof value === 'string').map(mediaUrl)
+  await page.evaluate(urls => {
+    if (!window.handoffGate) {
+      const original = window.fetch.bind(window)
+      const gate = { urls: [], seen: 0, pending: new Set() }
+      window.handoffGate = gate
+      window.fetch = (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        if (!gate.urls.includes(url)) return original(input, init)
+        const signal = init?.signal ?? input?.signal
+        gate.seen++
+        return new Promise((resolve, reject) => {
+          const cleanup = () => {
+            gate.pending.delete(release)
+            signal?.removeEventListener('abort', abort)
+          }
+          const release = fail => {
+            cleanup()
+            if (fail) reject(new TypeError('Synthetic handoff network failure'))
+            else original(input, init).then(resolve, reject)
+          }
+          const abort = () => { cleanup(); reject(signal.reason) }
+          if (signal?.aborted) { abort(); return }
+          gate.pending.add(release)
+          signal?.addEventListener('abort', abort, { once: true })
+        })
+      }
+    }
+    window.handoffGate.urls = urls
+    window.handoffGate.seen = 0
+  }, urls)
+}
+async function observedGate() {
+  const count = await waitFor('held metadata request', () => page.evaluate(() => window.handoffGate?.seen || 0), 20_000)
+  mark('metadata held', { count })
+}
+async function releaseGate(fail = false) {
+  const outcome = await page.evaluate(fail => {
+    const gate = window.handoffGate
+    if (!gate) return null
+    const count = gate.pending.size
+    gate.urls = []
+    for (const release of [...gate.pending]) release(fail)
+    return { pendingReleased: count, seen: gate.seen }
+  }, fail)
+  mark(fail ? 'metadata rejected' : 'metadata released', outcome)
+}
+async function selectAndPlay(station) {
+  await chooseStation(adb, station)
+  await tap('Play')
+}
+async function recover(station) {
+  if (lastProbe()?.stationId === station.id) return
+  await selectAndPlay(station)
+  await observeStation(station, 'restarted incumbent')
+}
+async function connected() {
+  await setConnectivity(adb, { airplane: '0', wifi: '1', mobileData: '0' })
+  // The generated layer keeps the exact service document available after Stop,
+  // while three consecutive zero waveform probes exclude mixer contamination.
+  await home(adb)
+  await startSilentServiceLayer(adb)
+  report.silentMixer = await verifySilentServiceLayer(adb)
+  await startCapture()
+  await attach()
+  await selectAndPlay(first)
+  await observeStation(first, 'incumbent playing')
+
+  await gateStation(held)
+  await selectAndPlay(held)
+  await observedGate()
+  await holdIncumbent(first, 'candidate held before failure')
+  await releaseGate(true)
+  if (options.phase === 'candidate') {
+    await adb.visible(`Could not prepare ${held.title}.`, 30_000)
+    await holdIncumbent(first, 'candidate failed with incumbent retained')
+    // Retry must exercise the same selection, then be independently cancelable.
+    await gateStation(held)
+    await tap('Retry')
+    await observedGate()
+    await holdIncumbent(first, 'retry held')
+    await tap('Cancel preparation')
+    await releaseGate()
+    await holdIncumbent(first, 'retry canceled')
+  } else {
+    await delay(1500)
+    mark('baseline post-failure', { probe: lastProbe() })
+    await recover(first)
+  }
+
+  await gateStation(held)
+  await selectAndPlay(held)
+  await observedGate()
+  await holdIncumbent(first, 'superseded request held')
+  const beforeLatest = report.probes.length
+  await selectAndPlay(latest)
+  await releaseGate()
+  await observeStation(latest, 'latest selection playing')
+  check(!report.probes.slice(beforeLatest).some(probe => probe.stationId === held.id), 'Superseded station observed playing')
+  await holdIncumbent(latest, 'latest remains playing')
+
+  await adb.shell('input', 'keyevent', 'KEYCODE_HOME')
+  await holdIncumbent(latest, 'launcher foreground')
+  await adb.shell('input', 'keyevent', 'KEYCODE_SLEEP')
+  const asleep = (await adb.shell('dumpsys', 'power')).includes('mWakefulness=Asleep')
+  mark('display lock', { asleep })
+  await holdIncumbent(latest, 'display asleep')
+  await adb.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
+  await adb.shell('wm', 'dismiss-keyguard')
+  await adb.shell('am', 'start', '-W', '-n', entry)
+  if (!(await adb.hierarchy()).some(node => node.text === 'Stop')) await adb.tap('Music')
+  await adb.visible('Pause')
+  await tap('Pause')
+  await waitFor('context suspended after Pause', () => lastProbe()?.state === 'suspended', 10_000)
+  mark('pause suspended')
+  await tap('Play')
+  await observeStation(latest, 'resumed output')
+
+  await gateStation(held)
+  await selectAndPlay(held)
+  await observedGate()
+  await holdIncumbent(latest, 'request held before Stop')
+  await tap('Stop')
+  await releaseGate()
+  const beforeStop = report.probes.length
+  await delay(3500)
+  const afterStop = report.probes.slice(beforeStop)
+  mark('station Stop retained silent mixer', { count: afterStop.length, identities: [...new Set(afterStop.map(probe => probe.stationId))],
+    maxPeak: Math.max(0, ...afterStop.map(probe => probe.peak)) })
+  check(afterStop.length >= 3 && afterStop.every(probe => probe.stationId === null && probe.peak === 0), 'Late signal or insufficient probes after Stop')
+}
+async function readyPack(station, allowDownload) {
+  await chooseDownload(adb, station)
+  const status = await waitFor('saved pack state', async () => (await adb.hierarchy()).find(node =>
+    ['Ready offline', 'Not downloaded', 'Saved download is damaged. Download it again to repair it.'].includes(node.text))?.text)
+  if (status === 'Not downloaded' && allowDownload) await tap('Download')
+  if (status !== 'Ready offline' && !(status === 'Not downloaded' && allowDownload)) throw Error(`${station.id} pack status: ${status}`)
+  await adb.visible('Ready offline', 600_000)
+  const metadata = await savedPackMetadata(adb, station.id)
+  assert.ok(metadata?.bytes && metadata.revision)
+  return metadata
+}
+async function saved() {
+  await setConnectivity(adb, { airplane: '0', wifi: '1', mobileData: '0' })
+  await home(adb)
+  const before = {}
+  for (const station of [first, held]) {
+    before[station.id] = await readyPack(station, true)
+    await tap('Close')
+  }
+  report.packsBefore = before
+  await adb.shell('am', 'force-stop', pkg)
+  await setConnectivity(adb, { airplane: '1', wifi: '0', mobileData: '0' })
+  report.airplaneMode = await connectivity(adb)
+  assert.deepEqual(report.airplaneMode, { airplane: '1', wifi: '0', mobileData: '0' })
+  await home(adb)
+  assert.deepEqual(await readyPack(first, false), before[first.id])
+  await startCapture()
+  await tap('Play saved audio')
+  await attach()
+  await observeStation(first, 'downloaded incumbent playing')
+  await tap('Close')
+  assert.deepEqual(await readyPack(held, false), before[held.id])
+  await tap('Play saved audio')
+  await observeStation(held, 'downloaded replacement playing')
+  await holdIncumbent(held, 'downloaded replacement retained')
+  await tap('Stop')
+  await delay(1000)
+  mark('saved station stopped', { documentClosed: page.isClosed() })
+  await tap('Close')
+  report.packsAfter = {}
+  for (const station of [first, held]) {
+    report.packsAfter[station.id] = await readyPack(station, false)
+    await tap('Close')
+  }
+  check(JSON.stringify(report.packsAfter) === JSON.stringify(before), 'Saved pack identity changed')
+}
+
+try {
+  await adb.shell('am', 'force-stop', pkg)
+  if (options.condition === 'connected') await connected()
+  else await saved()
+} catch (error) {
+  report.failures.push(error.message)
+} finally {
+  stopped = true
+  await probeTask
+  report.signal = capture?.stop() ?? null
+  await disconnect(adb, session).catch(error => { report.failures.push(error.message) })
+  await adb.shell('am', 'force-stop', pkg).catch(error => { report.failures.push(error.message) })
+  await adb.shell('input', 'keyevent', 'KEYCODE_WAKEUP').catch(() => undefined)
+  await adb.shell('wm', 'dismiss-keyguard').catch(() => undefined)
+  await setConnectivity(adb, initial).catch(error => { report.failures.push(error.message) })
+  report.restoredConnectivity = await connectivity(adb).catch(() => null)
+  report.pcmHasNoRecordedDiscontinuity = Boolean(report.signal?.frames && !report.signal.error && !report.signal.packetGaps.length && !report.signal.incompletePacketBytes)
+  await writeFile(path.join(options.output, 'journey.json'), JSON.stringify(report, null, 2), { flag: 'wx' })
+}
+console.log(JSON.stringify({ output: options.output, failures: report.failures, pcmHasNoRecordedDiscontinuity: report.pcmHasNoRecordedDiscontinuity }))
+if (report.failures.length) process.exitCode = 1

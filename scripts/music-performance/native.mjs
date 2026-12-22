@@ -56,7 +56,7 @@ async function command(file, args, timeout = 30_000) {
   return stdout.trim()
 }
 
-async function waitFor(label, fn, timeout = 60_000, interval = 150) {
+export async function waitFor(label, fn, timeout = 60_000, interval = 150) {
   const deadline = performance.now() + timeout
   let lastError
   while (performance.now() < deadline) {
@@ -84,7 +84,7 @@ function inputPoint(node) {
   return [String((left + right) >> 1), String((top + bottom) >> 1)]
 }
 
-function makeAdb(adbPath, serial) {
+export function makeAdb(adbPath, serial) {
   const local = (...args) => command(adbPath, ['-H', '127.0.0.1', '-P', '5037', ...args])
   const run = (...args) => local('-s', serial, ...args)
   const shell = (...args) => run('shell', ...args)
@@ -115,7 +115,7 @@ export function bindNativeBuildProof(proofBytes, sha256, reported = null) {
 
 /** Verify a prepared disposable emulator and the exact installed APK before
  * clearing test data, changing network conditions or driving native UI. */
-async function verifyFixture(adb, options) {
+export async function verifyFixture(adb, options) {
   selectSyntheticEmulator(await adb.local('devices'), options.serial)
   if ((await adb.run('emu', 'avd', 'name')).split(/\r?\n/)[0] !== options.avd) throw new Error('AVD name mismatch')
   if (await adb.shell('cat', fixtureMarker) !== 'disposable music performance fixture') throw new Error('Missing dedicated fixture ownership marker')
@@ -131,7 +131,7 @@ async function verifyFixture(adb, options) {
     appVersion: (await adb.shell('dumpsys', 'package', pkg)).match(/versionName=([^\s]+)/)?.[1] ?? null }
 }
 
-async function connectivity(adb) {
+export async function connectivity(adb) {
   const setting = key => adb.shell('settings', 'get', 'global', key)
   return { airplane: await setting('airplane_mode_on'), wifi: await setting('wifi_on'), mobileData: await setting('mobile_data') }
 }
@@ -164,18 +164,18 @@ async function requireCellularDefault(adb) {
   }
 }
 
-async function setConnectivity(adb, state) {
+export async function setConnectivity(adb, state) {
   await adb.shell('cmd', 'connectivity', 'airplane-mode', state.airplane === '1' ? 'enable' : 'disable')
   await adb.shell('svc', 'wifi', state.wifi === '1' ? 'enable' : 'disable')
   await adb.shell('svc', 'data', state.mobileData === '1' ? 'enable' : 'disable')
 }
-async function home(adb) {
+export async function home(adb) {
   await adb.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
   await adb.shell('wm', 'dismiss-keyguard')
   await adb.shell('am', 'start', '-W', '-n', entry)
   await adb.tap('Music')
 }
-async function chooseStation(adb, station) {
+export async function chooseStation(adb, station) {
   await adb.tap('Search stations')
   await adb.tap('native_station_query', 'resource-id')
   // Only the curated catalog's display titles are sent to the Android shell.
@@ -184,14 +184,14 @@ async function chooseStation(adb, station) {
   await adb.shell('input', 'text', `'${title}'`)
   await adb.tap(station.title, 'text', 'android.widget.TextView')
 }
-async function chooseDownload(adb, station) {
+export async function chooseDownload(adb, station) {
   await adb.tap('Downloads')
   await adb.tap('native_download_query', 'resource-id')
   const title = station.title.replaceAll(' ', '%s').replaceAll("'", "'\\''")
   await adb.shell('input', 'text', `'${title}'`)
   await adb.tap(`native_download_${station.id}`, 'resource-id')
 }
-async function startSilentServiceLayer(adb) {
+export async function startSilentServiceLayer(adb) {
   await adb.tap('Atmosphere sounds and noise')
   await adb.tap('Play White noise')
   const bounds = await waitFor('white noise volume slider', async () =>
@@ -207,7 +207,7 @@ async function startSilentServiceLayer(adb) {
 
 /** Keep the service alive using an ordinary generated mixer layer. A running,
  * silent mix before each timed Play is required to attribute PCM to Music. */
-async function verifySilentServiceLayer(adb) {
+export async function verifySilentServiceLayer(adb) {
   const session = {}
   let lastProbe, consecutive = 0
   try {
@@ -261,7 +261,7 @@ async function openSelection(adb, station, downloaded, sameContext, evidence) {
   }
 }
 
-async function playerPage(adb, session, url = playerUrl) {
+export async function playerPage(adb, session, url = playerUrl) {
   const pid = await waitFor('app PID', async () => /^\d+$/.test(await adb.shell('pidof', pkg)) && await adb.shell('pidof', pkg), 30_000)
   const socket = `webview_devtools_remote_${pid}`
   await waitFor('debug player WebView socket', async () => (await adb.shell('cat', '/proc/net/unix')).includes(`@${socket}`), 30_000)
@@ -273,7 +273,7 @@ async function playerPage(adb, session, url = playerUrl) {
 }
 /** The Ready offline UI performs integrity verification. Read only the selected
  * pack's public byte count and revision from its existing download document. */
-async function savedPackMetadata(adb, stationId) {
+export async function savedPackMetadata(adb, stationId) {
   const session = {}
   try {
     const { page } = await playerPage(adb, session, downloadUrl)
@@ -293,7 +293,7 @@ async function savedPackMetadata(adb, stationId) {
     }), { dbName: OFFLINE_MEDIA_DB, id: stationId })
   } finally { await disconnect(adb, session) }
 }
-async function disconnect(adb, session) {
+export async function disconnect(adb, session) {
   await session.browser?.close().catch(() => undefined)
   if (session.port && /^\d+$/.test(session.port)) await adb.run('forward', '--remove', `tcp:${session.port}`)
 }
@@ -337,7 +337,7 @@ export function summarizeNativeResources(samples) {
   }]))
 }
 
-async function snapshotResources(adb, phase) {
+export async function snapshotResources(adb, phase) {
   const observedAt = now()
   const errors = []
   const query = (...args) => adb.shell(...args).catch(error => { errors.push(`${args[0]}: ${error.message}`); return '' })

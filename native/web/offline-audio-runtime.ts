@@ -9,7 +9,9 @@ import { createStationTransportScope } from "@/lib/offline-station-transport"
 import { createNativePreparationQueue, createNativeDecodedSampleCache } from "@/lib/native-station-preparation"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
-type Handle = { stop(): Promise<void>; volume(value: number): void }
+type Handle = { stop(): Promise<void>; volume(value: number): void; start?(): void; retire?(): Promise<void> }
+const STATION_FADE_SECONDS = 0.2
+const waitForFade = () => new Promise<void>(resolve => setTimeout(resolve, STATION_FADE_SECONDS * 1000 + 20))
 type PackFile = { url: string; data: ArrayBuffer }
 type SavedSample = { revision: string; url: string; sha256: string }
 type StationSamples = {
@@ -36,6 +38,8 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
   bufferedAmbientRegionId?: string
   /** Native transport alone resumes the shared context when Android grants focus. */
   activate?: () => Promise<void>
+  /** The service authorizes publication only after a muted candidate has scheduled successfully. */
+  continuousStations?: boolean
 } = {}) {
   const layers = new Map<string, Handle>()
   const generations = new Map<string, number>()
@@ -58,8 +62,10 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
     cancelPreparation(id)
     generations.set(id, (generations.get(id) ?? 0) + 1)
     const handle = layers.get(id); layers.delete(id)
-    if (activeStation === id) activeStation = null
-    await handle?.stop()
+    const active = activeStation === id
+    if (active) activeStation = null
+    if (active && options.continuousStations && handle?.retire) await handle.retire()
+    else await handle?.stop()
   }
   return {
     async play(item: { id: string; kind: string; station?: { runtime: { pieceId: string } } }, onProgress: (value: number) => void = () => {},
@@ -75,9 +81,10 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       if (item.kind === "station") preparing.set(item.id, preparation)
       const generation = (generations.get(item.id) ?? 0) + 1
       generations.set(item.id, generation)
-      const oldStation = item.kind === "station" && activeStation && activeStation !== item.id ? activeStation : null
+      const replacing = item.kind === "station" && !options.continuousStations
+      const oldStation = replacing && activeStation && activeStation !== item.id ? activeStation : null
       const retired = oldStation ? stop(oldStation) : Promise.resolve()
-      if (item.kind === "station") activeStation = item.id
+      if (replacing) activeStation = item.id
       const isCurrent = () => !disposed && generations.get(item.id) === generation
       await Promise.all([activated, previous?.stop(), retired])
       if (!isCurrent()) return false
@@ -100,7 +107,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         if (!isCurrent()) return false
         // Set the requested level before connecting/scheduling. A paused layer
         // starts silent; callers without an explicit level retain the old gain.
-        const output = new Tone.Gain(stationGain(initialVolume)).connect(master)
+        const output = new Tone.Gain(options.continuousStations ? 0 : stationGain(initialVolume)).connect(master)
         const decoded = new Map<string, Promise<AudioBuffer>>()
         const raw = Tone.getContext().rawContext as AudioContext
         const files = new Map<string, ArrayBuffer>(pack?.files.map((file: PackFile) => [file.url, file.data]))
@@ -187,7 +194,12 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         } catch (error) { release(); throw error }
         handle = {
           async stop() { release() },
-          volume(value) { output.gain.rampTo(stationGain(value), 0.2) },
+          volume(value) { output.gain.rampTo(stationGain(value), STATION_FADE_SECONDS) },
+          start() { output.gain.rampTo(stationGain(initialVolume), STATION_FADE_SECONDS, Tone.immediate()) },
+          async retire() {
+            output.gain.rampTo(0, STATION_FADE_SECONDS, Tone.immediate())
+            try { await waitForFade() } finally { release() }
+          },
         }
       } else {
         const blobs = new Map<string, string>()
@@ -242,6 +254,18 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       if (!isCurrent()) { await handle.stop(); return false }
       layers.set(item.id, handle)
       return true
+    },
+    /** Only a prepared handle can be committed. Gain automation is scoped to
+     * the two handles; delayed retirement cannot touch a later selection. */
+    async commitStation(id: string, sequential = false) {
+      const handle = layers.get(id)
+      if (!options.continuousStations || !handle?.start || activeStation === id) return
+      const previous = activeStation
+      const retirement = previous ? stop(previous) : Promise.resolve()
+      activeStation = id
+      if (sequential) await retirement
+      if (activeStation === id && layers.get(id) === handle) handle.start()
+      await retirement
     },
     stop,
     volume(id: string, value: number) { layers.get(id)?.volume(value) },
