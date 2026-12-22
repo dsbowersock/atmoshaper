@@ -307,7 +307,12 @@ acceptance. The owner did not supply listening feedback during these runs.
 ## Preparation cancellation and transition acknowledgment
 
 The service presents a station as preparing, with revision-bound Cancel,
-through sample loading and activation. Once the service authorizes the fade,
+through sample loading and activation. A preparation Cancel reserves the
+current request synchronously on the UI/service main thread before the
+Android service command is dispatched. An intervening ready message cannot
+authorize that request. Duplicate cancellation is disabled while the command
+is queued, and a rejected dispatch releases the exact reservation. Once
+the service authorizes the fade,
 it presents the same request as “Switching to …” and closes preparation
 cancellation before dispatching the authorization. The actual scheduled graph
 still determines the incumbent identity through its correlated acknowledgment;
@@ -316,13 +321,15 @@ Stop continues to revoke both active and pending station ownership, and another
 Play can supersede the transition through the existing newest-selection path.
 
 This defines the visible transition boundary for the cancellation race identified
-by CodeRabbit. A Cancel queued during preparation but delivered after that
-boundary cannot clear the switching request while the scheduling acknowledgment
-is in flight. This avoids claiming that the station was canceled when its
-handoff may already have begun. Both control surfaces and the service use the
-same revision and transition guard. The deterministic Android regression covers
-queued Cancel delivery across this boundary and against a newer revision.
-Installed execution and actual audio evidence of the correction remain pending.
+by CodeRabbit. An accepted preparation Cancel wins over a later ready message.
+After authorization, a stale Cancel cannot clear the switching request while
+the scheduling acknowledgment is in flight. Both control surfaces and the
+service use the same revision and transition guard. The saved-only download
+dialog exposes Stop during the transition, including while no output from the
+replacement has been confirmed. The deterministic Android regressions cover
+the preauthorization reservation, failed dispatch, stale Cancel against a
+newer revision or an authorized transition, and saved-only Stop availability.
+Installed execution and actual audio evidence of these corrections remain pending.
 
 The two local evidence roots are
 `/home/derrick/atmoshaper/test-results/music-performance-275/289/final-55d4b2b3/`

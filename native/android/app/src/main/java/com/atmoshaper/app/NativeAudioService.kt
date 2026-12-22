@@ -46,6 +46,7 @@ internal data class NativeStationPending(
     val progress: Int? = null,
     val failed: Boolean = false,
     val transitioning: Boolean = false,
+    val cancelRequested: Boolean = false,
 ) {
     /** Preparation can be canceled until the service authorizes the fade.
      * The graph may already be audible while its commit reply is in flight. */
@@ -124,17 +125,40 @@ internal object NativeAudio {
     fun publishLayers(value: Map<NativeMixSound, NativeMixLayer>) { mutableLayers.value = value }
     fun reportSavedPlayFailure(id: String) { mutableSavedPlayFailures.tryEmit(id) }
 
+    /** Serialize the service's transition authorization and the UI's accepted
+     * cancellation on the main thread, before either crosses an IPC boundary. */
+    fun beginStationTransition(stationId: String, requestRevision: Int): Boolean {
+        val request = pending.value ?: return false
+        if (!request.matchesCancel(stationId, requestRevision) || request.failed || request.cancelRequested) return false
+        publishPending(request.copy(transitioning = true))
+        return true
+    }
+
     fun send(context: Context, command: String, stationId: String? = null, savedOnly: Boolean = false, requestRevision: Int? = null) {
         // A stale Retry must not reach the foreground-start failure handler
         // with its old station identity. The service checks again on delivery.
         if (command == PLAY && requestRevision != null &&
             pending.value?.matchesFailedRetry(stationId, requestRevision) != true) return
-        if (command == CANCEL_STATION &&
-            pending.value?.matchesCancel(stationId, requestRevision ?: -1) != true) return
+        if (command == CANCEL_STATION) {
+            val request = pending.value ?: return
+            if (!request.matchesCancel(stationId, requestRevision ?: -1) || request.cancelRequested) return
+            // Reserve this revision at the accepted click. Android may deliver
+            // station-ready before it delivers the queued service command.
+            publishPending(request.copy(cancelRequested = true))
+        }
         val intent = Intent(context, NativeAudioService::class.java).setAction(command)
         if (stationId != null) intent.putExtra(EXTRA_STATION, stationId)
         if (requestRevision != null) intent.putExtra(EXTRA_REQUEST, requestRevision)
-        send(context, intent.putExtra(EXTRA_SAVED_ONLY, savedOnly))
+        var dispatched = false
+        try {
+            dispatched = send(context, intent.putExtra(EXTRA_SAVED_ONLY, savedOnly))
+        } finally {
+            if (command == CANCEL_STATION && !dispatched) {
+                pending.value?.takeIf { it.matchesCancel(stationId, requestRevision ?: -1) && it.cancelRequested }?.let {
+                    publishPending(it.copy(cancelRequested = false))
+                }
+            }
+        }
     }
 
     fun sendLayer(context: Context, command: String, sound: NativeMixSound, volume: Float = 0.5f, savedOnly: Boolean = false) {
@@ -142,10 +166,13 @@ internal object NativeAudio {
             .putExtra(EXTRA_SOUND, sound.id).putExtra(EXTRA_VOLUME, volume).putExtra(EXTRA_SAVED_ONLY, savedOnly))
     }
 
-    private fun send(context: Context, intent: Intent) {
+    private fun send(context: Context, intent: Intent): Boolean {
         try {
-            if (intent.action == PLAY || intent.action == PLAY_LAYER) ContextCompat.startForegroundService(context, intent)
-            else context.startService(intent)
+            if (intent.action == PLAY || intent.action == PLAY_LAYER) {
+                ContextCompat.startForegroundService(context, intent)
+                return true
+            }
+            return context.startService(intent) != null
         } catch (_: IllegalStateException) {
             // Android can reject a command while the existing service owns audio.
             // Report that command without changing the transport used by Pause/Stop.
@@ -162,6 +189,7 @@ internal object NativeAudio {
                     }
                 }
             }
+            return false
         }
     }
 }
@@ -543,13 +571,11 @@ class NativeAudioService : Service() {
         val candidate = stationRequest ?: return
         if (!stationPrepared || authorizedCommit != null || !ownsFocusRequest || resumePending ||
             status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) return
+        // A cancellation already accepted by the UI must win even if its
+        // service delivery is delayed. Otherwise publish Switching before
+        // authorizing the document to change the audible graph.
+        if (!NativeAudio.beginStationTransition(candidate.station.id, candidate.revision)) return
         authorizedCommit = candidate
-        // Close the preparation cancellation window on the service thread
-        // before dispatching the fade. A queued Cancel cannot revoke the
-        // audible graph after the player has sent its commit acknowledgment.
-        NativeAudio.pending.value?.let { pending ->
-            if (pending.revision == candidate.revision) NativeAudio.publishPending(pending.copy(transitioning = true))
-        }
         engine?.commitStation(token, candidate.revision, sequentialHandoff)
         // An authorization must yield a terminal reply even if superseded.
         // If the document stops acknowledging its ownership, it cannot safely

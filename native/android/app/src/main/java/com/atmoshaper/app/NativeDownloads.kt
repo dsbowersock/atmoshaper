@@ -256,6 +256,22 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
     )
 }
 
+internal data class NativeSavedPlaybackControl(val stop: Boolean, val enabled: Boolean)
+
+/** A saved station can be stopped during its authorized transition, when
+ * preparation cancellation has already closed and the incumbent may still play. */
+internal fun savedPlaybackControl(
+    playing: Boolean,
+    stationPending: NativeStationPending?,
+    transport: NativeAudioStatus,
+): NativeSavedPlaybackControl {
+    val transitioning = stationPending?.transitioning == true
+    return NativeSavedPlaybackControl(
+        stop = playing || transitioning,
+        enabled = transitioning || (stationPending?.failed != false && (playing || transport != NativeAudioStatus.Interrupted)),
+    )
+}
+
 @Composable
 private fun DownloadPlayback(choice: DownloadChoice) {
     val context = LocalContext.current
@@ -277,6 +293,7 @@ private fun DownloadPlayback(choice: DownloadChoice) {
     }
     if (stationPending != null) PendingStationControls(stationPending, choice.title)
     val playing = status != null && status != NativeAudioStatus.Idle && status != NativeAudioStatus.Failed
+    val control = savedPlaybackControl(playing, stationPending, transport)
     if (status != null && status != NativeAudioStatus.Idle) {
         Text(
             stringResource(if (status == NativeAudioStatus.Failed) R.string.native_download_play_failed else status.label),
@@ -286,12 +303,12 @@ private fun DownloadPlayback(choice: DownloadChoice) {
     Button(
         onClick = {
             if (ambient == null) {
-                NativeAudio.send(context, if (playing) NativeAudio.STOP_STATION else NativeAudio.PLAY, choice.id, savedOnly = true)
+                NativeAudio.send(context, if (control.stop) NativeAudio.STOP_STATION else NativeAudio.PLAY, choice.id, savedOnly = true)
             } else {
-                NativeAudio.sendLayer(context, if (playing) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
+                NativeAudio.sendLayer(context, if (control.stop) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
             }
         },
-        enabled = stationPending?.failed != false && (playing || transport != NativeAudioStatus.Interrupted),
+        enabled = control.enabled,
         modifier = Modifier.heightIn(min = 48.dp),
-    ) { Text(stringResource(if (playing) R.string.native_audio_stop else R.string.native_download_play)) }
+    ) { Text(stringResource(if (control.stop) R.string.native_audio_stop else R.string.native_download_play)) }
 }

@@ -67,7 +67,7 @@ class NativeStationReselectionTest {
     }
 
     @Test
-    fun preparationCancelCannotCrossTheTransitionBoundaryOrAffectANewerRequest() {
+    fun acceptedPreparationCancelPreventsAuthorizationUntilDelivery() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         instrumentation.runOnMainSync {
             val priorPending = NativeAudio.pending.value
@@ -84,37 +84,82 @@ class NativeStationReselectionTest {
                 assertTrue(preparing.matchesCancel("B", 2))
                 NativeAudio.send(context, NativeAudio.CANCEL_STATION, preparing.id, preparing.savedOnly, preparing.revision)
                 assertEquals(1, commands.size)
+                assertEquals(preparing.copy(cancelRequested = true), NativeAudio.pending.value)
 
-                // The UI may have queued this command just before the service
-                // authorizes scheduling. Even if scheduling now succeeds while
-                // its acknowledgment is in flight, Cancel cannot clear that row.
-                val transitioning = preparing.copy(transitioning = true)
-                NativeAudio.publishPending(transitioning)
-                assertFalse(transitioning.matchesCancel("B", 2))
+                // A ready message can arrive before Android delivers the
+                // service command, so the accepted click owns this revision now.
+                assertFalse(NativeAudio.beginStationTransition("B", 2))
+                assertTrue(checkNotNull(NativeAudio.pending.value).matchesCancel("B", 2))
                 NativeAudio.send(context, NativeAudio.CANCEL_STATION, preparing.id, preparing.savedOnly, preparing.revision)
                 assertEquals(1, commands.size)
-                val service = NativeAudioService()
-                service.onStartCommand(commands.single(), 0, 1)
-                assertEquals(transitioning, NativeAudio.pending.value)
 
-                // A newer selection remains cancellable, independently of the
-                // older transition's eventual commit acknowledgment.
+                // A new selection supersedes the old cancellation reservation.
                 val newer = NativeStationPending("C", savedOnly = false, revision = 3)
                 NativeAudio.publishPending(newer)
+                val service = NativeAudioService()
                 assertFalse(newer.matchesCancel("B", 2))
                 assertTrue(newer.matchesCancel("C", 3))
                 service.onStartCommand(commands.single(), 0, 2)
                 assertEquals(newer, NativeAudio.pending.value)
-                NativeAudio.send(context, NativeAudio.CANCEL_STATION, newer.id, newer.savedOnly, newer.revision)
-                assertEquals(2, commands.size)
+                assertFalse(NativeAudio.beginStationTransition("B", 2))
+                assertTrue(NativeAudio.beginStationTransition("C", 3))
                 val newerTransitioning = newer.copy(transitioning = true)
-                NativeAudio.publishPending(newerTransitioning)
-                service.onStartCommand(commands.last(), 0, 3)
+                assertEquals(newerTransitioning, NativeAudio.pending.value)
+                assertFalse(newerTransitioning.matchesCancel("C", 3))
+                NativeAudio.send(context, NativeAudio.CANCEL_STATION, newer.id, newer.savedOnly, newer.revision)
+                assertEquals(1, commands.size)
+                val staleCancel = Intent(context, NativeAudioService::class.java).setAction(NativeAudio.CANCEL_STATION)
+                    .putExtra(NativeAudio.EXTRA_STATION, "C")
+                    .putExtra(NativeAudio.EXTRA_REQUEST, 3)
+                service.onStartCommand(staleCancel, 0, 3)
                 assertEquals(newerTransitioning, NativeAudio.pending.value)
             } finally {
                 NativeAudio.publishPending(priorPending)
             }
         }
+    }
+
+    @Test
+    fun failedCancelDispatchReleasesTheExactReservation() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val priorPending = NativeAudio.pending.value
+            val priorStatus = NativeAudio.status.value
+            val preparing = NativeStationPending("B", savedOnly = true, revision = 2, progress = 99)
+            val context = object : ContextWrapper(instrumentation.targetContext) {
+                override fun startService(service: Intent): ComponentName? {
+                    assertEquals(preparing.copy(cancelRequested = true), NativeAudio.pending.value)
+                    throw IllegalStateException("Service command rejected by test context")
+                }
+            }
+            try {
+                NativeAudio.publish(NativeAudioStatus.Idle)
+                NativeAudio.publishPending(preparing)
+                NativeAudio.send(context, NativeAudio.CANCEL_STATION, preparing.id, preparing.savedOnly, preparing.revision)
+                assertEquals(preparing, NativeAudio.pending.value)
+                assertTrue(NativeAudio.beginStationTransition("B", 2))
+            } finally {
+                NativeAudio.publishPending(priorPending)
+                NativeAudio.publish(priorStatus)
+            }
+        }
+    }
+
+    @Test
+    fun savedPlaybackCanStopAStationDuringItsAuthorizedTransition() {
+        val preparing = NativeStationPending("B", savedOnly = true, revision = 2)
+        assertEquals(NativeSavedPlaybackControl(stop = false, enabled = false),
+            savedPlaybackControl(false, preparing, NativeAudioStatus.Playing))
+        val transitioning = preparing.copy(transitioning = true)
+        // B may still have no confirmed output, both on first Play and while A plays.
+        for (transport in listOf(NativeAudioStatus.Loading, NativeAudioStatus.Playing)) {
+            assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true),
+                savedPlaybackControl(false, transitioning, transport))
+        }
+        assertEquals(NativeSavedPlaybackControl(stop = true, enabled = true),
+            savedPlaybackControl(true, transitioning, NativeAudioStatus.Playing))
+        assertEquals(NativeSavedPlaybackControl(stop = false, enabled = true),
+            savedPlaybackControl(false, null, NativeAudioStatus.Idle))
     }
 
     @Test

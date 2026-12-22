@@ -148,7 +148,7 @@ internal fun PendingStationControls(request: NativeStationPending, title: String
                 NativeAudio.send(context, if (request.failed) NativeAudio.PLAY else NativeAudio.CANCEL_STATION,
                     request.id, request.savedOnly, request.revision)
             },
-            enabled = !request.failed || transport != NativeAudioStatus.Interrupted,
+            enabled = !request.cancelRequested && (!request.failed || transport != NativeAudioStatus.Interrupted),
             modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(stringResource(if (request.failed) R.string.native_audio_retry else R.string.native_audio_cancel_pending))
