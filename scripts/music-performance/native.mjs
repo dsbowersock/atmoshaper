@@ -135,6 +135,35 @@ async function connectivity(adb) {
   const setting = key => adb.shell('settings', 'get', 'global', key)
   return { airplane: await setting('airplane_mode_on'), wifi: await setting('wifi_on'), mobileData: await setting('mobile_data') }
 }
+/** Identify the system default network's transport without retaining addresses,
+ * subscription identifiers, or unrelated network state from dumpsys. */
+export function parseDefaultNetworkTransport(services) {
+  const networkId = services.match(/^\s*(?:Active|Current) default network:\s*(\d+)\b/im)?.[1]
+  if (!networkId) return null
+  const block = services.split(/(?=NetworkAgentInfo\{)/).find(entry =>
+    entry.startsWith('NetworkAgentInfo{') && entry.match(/\bnetwork\{(\d+)\}/)?.[1] === networkId)
+  const transports = block?.match(/\bTransports:\s*([A-Z_]+(?:[|,]\s*[A-Z_]+)*)\b/)?.[1]?.split(/[|,]\s*/)
+  return transports?.length ? { networkId: Number(networkId), transports } : null
+}
+
+async function requireCellularDefault(adb) {
+  const radios = await connectivity(adb)
+  if (radios.airplane !== '0' || radios.wifi !== '0' || radios.mobileData !== '1') {
+    throw new Error(`Cellular radio settings did not take effect: ${JSON.stringify(radios)}`)
+  }
+  let lastSelected, transportLabels
+  try {
+    return await waitFor('verified cellular default network', async () => {
+      const services = await adb.shell('dumpsys', 'connectivity')
+      lastSelected = parseDefaultNetworkTransport(services)
+      transportLabels = [...services.matchAll(/\bTransports:\s*([A-Z_]+(?:[|,]\s*[A-Z_]+)*)/g)].map(match => match[1])
+      return lastSelected?.transports?.length === 1 && lastSelected.transports[0] === 'CELLULAR' ? lastSelected : null
+    }, 30_000)
+  } catch (error) {
+    throw new Error(`${error.message}; default=${JSON.stringify(lastSelected ?? null)}; reported transports=${JSON.stringify(transportLabels ?? [])}`, { cause: error })
+  }
+}
+
 async function setConnectivity(adb, state) {
   await adb.shell('cmd', 'connectivity', 'airplane-mode', state.airplane === '1' ? 'enable' : 'disable')
   await adb.shell('svc', 'wifi', state.wifi === '1' ? 'enable' : 'disable')
@@ -360,6 +389,7 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
   try {
     if (options['same-context']) report.silentServiceBeforePlay = await verifySilentServiceLayer(adb)
     const point = await adb.point(downloaded ? 'Play saved audio' : 'Play')
+    if (options['network-route'] === 'cellular') report.activeNetworkBeforePlay = await requireCellularDefault(adb)
     if (options['grpc-port']) capture = startEmulatorPcm({ port: options['grpc-port'], file: path.join(options.output, `${name}.wav`), threshold: options.threshold, authToken: options.grpcAuthToken })
     else report.limitations.push('No emulator PCM feed configured; sparse waveform probe cannot certify continuous output or exact first sound.')
     report.resources.push(await snapshotResources(adb, 'pre-play'))
@@ -404,6 +434,12 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
     report.resources.push(await snapshotResources(adb, 'end-of-hold'))
     if (!report.resources.some(resource => resource.androidPlayerStarted && resource.foregroundAudioService)) throw new Error('Android did not report a started player for the app')
     report.playbackSecondsObserved = (performance.now() - playbackStartedAt) / 1000
+    if (options['network-route'] === 'cellular') {
+      report.activeNetworkAfterPlayback = await requireCellularDefault(adb)
+      if (report.activeNetworkAfterPlayback.networkId !== report.activeNetworkBeforePlay.networkId) {
+        report.limitations.push('The default cellular network changed during observation; throughput attribution remains open.')
+      }
+    }
     report.observationCompleted = true
   } catch (error) {
     failure = String(error?.message ?? error)
@@ -545,10 +581,14 @@ async function run(options) {
   const initial = await connectivity(adb)
   if (Object.values(initial).some(value => value !== '0' && value !== '1')) throw new Error('Cannot determine synthetic Android connectivity settings for restoration')
   const downloaded = options.condition.startsWith('downloaded-')
+  const networkRoute = options['network-route'] ?? 'wifi'
+  if (!['wifi', 'cellular'].includes(networkRoute) || (downloaded && networkRoute === 'cellular')) {
+    throw new Error('Select Wi-Fi or cellular for connected measurement; downloaded playback requires airplane mode.')
+  }
   const warm = options.condition.endsWith('warm') || options.condition === 'warm-replay'
   if (options['same-context'] && !warm) throw new Error('Same-context comparison requires a warm condition')
   const summary = { runnerSourceRevision, build, device, profile: options.profile, station, condition: options.condition,
-    sameContextRequested: Boolean(options['same-context']),
+    sameContextRequested: Boolean(options['same-context']), networkRoute: downloaded ? 'offline' : networkRoute,
     initialConnectivity: initial, runConnectivity: null, attemptsRequested: options.attempts, attempts: [], limitations: [], disposition: 'open' }
   try {
     if (options.condition === 'cached-media') {
@@ -572,15 +612,22 @@ async function run(options) {
       await adb.shell('am', 'force-stop', pkg)
       await setConnectivity(adb, { airplane: '1', wifi: '0', mobileData: '0' })
     } else {
-      await setConnectivity(adb, { airplane: '0', wifi: '1', mobileData: '0' })
+      const cellular = networkRoute === 'cellular'
+      await setConnectivity(adb, { airplane: '0', wifi: cellular ? '0' : '1', mobileData: cellular ? '1' : '0' })
       if (options['bandwidth-mbps']) {
         const kbps = options['bandwidth-mbps'] * 1000
         await adb.run('emu', 'network', 'speed', `${kbps}:${kbps}`)
         await adb.run('emu', 'network', 'delay', `${options['latency-ms']}:${options['latency-ms']}`)
       } else summary.limitations.push('No emulator network shaping selected. This is an uncontrolled engineering profile.')
       summary.networkEmulatorStatus = await adb.run('emu', 'network', 'status')
+      if (cellular) {
+        summary.activeNetwork = await requireCellularDefault(adb)
+      }
     }
     summary.runConnectivity = await connectivity(adb)
+    if (networkRoute === 'cellular' && (summary.runConnectivity.airplane !== '0' || summary.runConnectivity.wifi !== '0' || summary.runConnectivity.mobileData !== '1')) {
+      throw new Error('Cellular radio settings did not take effect')
+    }
     if (downloaded && (summary.runConnectivity.airplane !== '1' || summary.runConnectivity.wifi !== '0')) throw new Error('Airplane mode and disabled Wi-Fi did not take effect')
     for (let index = 0; index < options.attempts; index += 1) {
       const name = `attempt-${index + 1}`
@@ -606,6 +653,8 @@ async function run(options) {
         readinessMs: recording.readiness?.upperBoundMillis ?? null, firstOutputSignal: recording.firstOutputSignal ?? null,
         initialAttachmentCovered: recording.signalInitialAttachmentCovered ?? null, resourceSummary: recording.resourceSummary ?? null,
         ...(options['same-context'] ? { selectionEvidence } : {}),
+        ...(networkRoute === 'cellular' ? { activeNetworkBeforePlay: recording.activeNetworkBeforePlay,
+          activeNetworkAfterPlayback: recording.activeNetworkAfterPlayback } : {}),
         serviceSessionReused: warm && recording.observationCompleted ? Boolean(recording.readiness && prime?.readiness && recording.readiness.documentStart === prime.readiness.documentStart) : null })
     }
     if (options['same-context'] && summary.attempts.some(attempt => attempt.serviceSessionReused !== true)) {
@@ -641,7 +690,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     profile: { type: 'string' }, output: { type: 'string' }, duration: { type: 'string', default: '30' }, attempts: { type: 'string', default: '1' },
     threshold: { type: 'string', default: '0.0001' }, 'grpc-port': { type: 'string' }, 'bandwidth-mbps': { type: 'string' }, 'latency-ms': { type: 'string' }, 'grpc-registration': { type: 'string' }, 'apk-source-revision': { type: 'string' },
     apk: { type: 'string', default: path.join(root, 'output/android/AtmoShaper-preview.apk') },
-    proof: { type: 'string', default: path.join(root, 'output/android/build-proof.json') },  'download-if-missing': { type: 'boolean' }, 'same-context': { type: 'boolean' },
+    proof: { type: 'string', default: path.join(root, 'output/android/build-proof.json') },  'download-if-missing': { type: 'boolean' }, 'same-context': { type: 'boolean' }, 'network-route': { type: 'string', default: 'wifi' },
   } })
   for (const setting of ['duration', 'attempts', 'threshold', 'grpc-port', 'bandwidth-mbps', 'latency-ms']) {
     if (values[setting] !== undefined) values[setting] = Number(values[setting])

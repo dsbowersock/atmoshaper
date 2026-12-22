@@ -219,3 +219,17 @@ test('native attempt counters exclude a previous station replay and resource tim
     network: recreated.network,
   })
 })
+
+import { parseDefaultNetworkTransport } from '../scripts/music-performance/native.mjs'
+
+test('controlled native data profiles require the actual default cellular transport rather than a modem setting alone', () => {
+  const networks = `  Active default network: 101
+Current Networks:
+  NetworkAgentInfo{network{100} nc{[ Transports: WIFI Capabilities: INTERNET ]}}
+  NetworkAgentInfo{network{101} nc{[ Transports: CELLULAR Capabilities: INTERNET ]}}
+  NetworkAgentInfo{network{102} nc{[ Transports: CELLULAR|VPN Capabilities: INTERNET ]}}`
+  assert.deepEqual(parseDefaultNetworkTransport(networks), { networkId: 101, transports: ['CELLULAR'] })
+  assert.deepEqual(parseDefaultNetworkTransport(networks.replace('default network: 101', 'default network: 100')), { networkId: 100, transports: ['WIFI'] })
+  assert.deepEqual(parseDefaultNetworkTransport(networks.replace('default network: 101', 'default network: 102')), { networkId: 102, transports: ['CELLULAR', 'VPN'] })
+  assert.equal(parseDefaultNetworkTransport('Active default network: none'), null)
+})
