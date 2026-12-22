@@ -324,6 +324,21 @@ async function exercise(options) {
       await open(true); await visible('Ready offline'); await verify(fixture.optimized)
       assert.equal(await page.evaluate(() => typeof window.updateFixtureRequests), 'undefined')
       await note('Cold airplane restart re-verified committed replacement bytes without test fetch interception')
+    } else if (options.mode === 'failure-only') {
+      await visible('Ready offline'); await verify(fixture.legacy)
+      await visible('An optimized download is available.')
+      await open(); await visible('Ready offline')
+      await update('sample', 'Update download')
+      await visible('Could not download this audio. Check the connection and available space, then retry.')
+      await visible('Your saved audio is still ready offline.'); await verify(fixture.legacy)
+      await open(true); await visible('Ready offline'); await verify(fixture.legacy)
+      await note('Failed update left the previous verified pack ready after an airplane restart; retain it for the actual PCM run', fixture.legacy)
+    } else if (options.mode === 'commit-only') {
+      await visible('Ready offline'); await verify(fixture.legacy)
+      await open(); await visible('Ready offline')
+      await update('normal', 'Update download'); await visible('Ready offline'); await verify(fixture.optimized)
+      await open(true); await visible('Ready offline'); await verify(fixture.optimized)
+      await note('After the intervening actual old-pack PCM run, retry committed the staged successor and verified it offline', fixture.optimized)
     } else if (options.mode === 'rollback') {
       await visible('Ready offline'); await verify(fixture.optimized)
       await note('Previous APK read the committed legacy-compatible container after rollback', fixture.optimized)
@@ -353,7 +368,7 @@ const { values: options } = parseArgs({ options: {
 if (!options.fixture) throw new Error('An explicit local fixture directory is required')
 if (options.mode === 'stage') await stage(options.fixture)
 else {
-  if (!['seed', 'exercise', 'rollback', 'cleanup'].includes(options.mode) || !options.adb || !options.apk || !options.proof || !options.receipt ||
+  if (!['seed', 'exercise', 'failure-only', 'commit-only', 'rollback', 'cleanup'].includes(options.mode) || !options.adb || !options.apk || !options.proof || !options.receipt ||
       (options.mode !== 'seed' && !options['seed-receipt'])) throw new Error('An explicit installed-fixture phase, ADB, APK, build proof, ownership receipt and new receipt are required')
   await exercise(options)
 }
