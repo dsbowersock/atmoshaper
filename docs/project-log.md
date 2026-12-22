@@ -207,6 +207,24 @@ recorded, four remain in #284. #285 and the optimization tickets remain blocked.
 The verified archive workload was quiet at 05:42:25 UTC before #284 resumed
 its exclusive measurement slot.
 
+Skyline exclusive reference started at 05:43:10.701 UTC after #281 quiet
+handoff (MemAvailable 14,775,920 KiB). All 40 reference and eight additional
+cache/network observations reached threshold, 24 reference and one additional
+strict. Cold p50/p95 16.286/16.642 s, warm 14.619/14.804 s, readiness p95
+15.839/13.984 s. Warm had 78 selected URL memory hits and zero decodes but
+18 offline renders of 127.319 MiB and 12.235 s median summed duration.
+Held 25/5/1 candidates 17.068/24.227/65.935 s, normal 5/1 selections
+25.332/65.120 s. All four default native paths produced candidate output:
+connected cold 39.400–39.464 s, replay 19.888–19.929 s, verified saved cold
+18.050–18.119 s, saved replay 17.933–17.975 s. Peak recorded digital PCM
+0.000488–0.000549, all strict incomplete, post-candidate 8.678–8.752 s, warm
+service recreated. Verified saved pack 2,366,089 bytes, airplane flags, no
+active attributed memory kill or failure. Original fixture restored and stopped
+06:13:04.487. Eleven campaign archives, six WAV/compressed/decompressed hash
+chains and 24 clip hashes verified in independent `skyline-engineering-readback`.
+Cohort checkpoint `653fe955`. Fifty-five initial blocks complete, three remain.
+Ritual follows under the exclusive lock.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
