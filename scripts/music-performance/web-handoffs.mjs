@@ -6,11 +6,11 @@ import { summarizeControlInterval } from './report.mjs'
 /** Install before navigation. These polling analysers observe individual real
  * station graph edges without changing their connection to the destination.
  * The existing AudioWorklet continues to capture the aggregate raw PCM. */
-export function buildStationBranchProbe({ reportedMemoryGiB } = {}) {
-  return `(${installStationBranchProbe.toString()})(${JSON.stringify({ reportedMemoryGiB })})`
+export function buildStationBranchProbe({ reportedMemoryGiB, injectLateFailureStationId } = {}) {
+  return `(${installStationBranchProbe.toString()})(${JSON.stringify({ reportedMemoryGiB, injectLateFailureStationId })})`
 }
 
-function installStationBranchProbe({ reportedMemoryGiB }) {
+function installStationBranchProbe({ reportedMemoryGiB, injectLateFailureStationId }) {
   if (reportedMemoryGiB !== undefined) Object.defineProperty(navigator, 'deviceMemory', { configurable: true, value: reportedMemoryGiB })
   window.__massagelabStationOutputQa = { enabled: true }
   const graphs = new Map()
@@ -18,6 +18,19 @@ function installStationBranchProbe({ reportedMemoryGiB }) {
   const readings = []
   const states = []
   const errors = []
+  const faults = []
+  let faultArmed = false
+  if (injectLateFailureStationId) {
+    const connect = AudioNode.prototype.connect
+    AudioNode.prototype.connect = function (target, ...args) {
+      if (faultArmed) {
+        faultArmed = false
+        faults.push({ at: performance.now(), source: this.constructor.name, target: target?.constructor?.name ?? null })
+        throw new Error('Controlled exclusive replacement connection failure.')
+      }
+      return Reflect.apply(connect, this, [target, ...args])
+    }
+  }
   const observeState = () => {
     const player = document.querySelector('[data-testid="music-player-toolbar"]')
     const entry = {
@@ -45,7 +58,10 @@ function installStationBranchProbe({ reportedMemoryGiB }) {
   })
   window.addEventListener('massagelab:atmosphere-handoff', ({ detail }) => {
     events.push({ ...detail, at: performance.now() })
-    if (detail.phase === 'disposed') graphs.delete(detail.graphId)
+    if (detail.phase === 'disposed') {
+      graphs.delete(detail.graphId)
+      if (injectLateFailureStationId === detail.stationId && faults.length === 0) faultArmed = true
+    }
   })
   const level = ({ analyser, values }) => {
     analyser.getFloatTimeDomainData(values)
@@ -62,7 +78,7 @@ function installStationBranchProbe({ reportedMemoryGiB }) {
       } catch (error) { errors.push(String(error)) }
     }
   }, 25)
-  window.__atmoHandoffProbe = { snapshot: () => ({ events, readings, states, errors }) }
+  window.__atmoHandoffProbe = { snapshot: () => ({ events, readings, states, errors, faults }) }
 }
 
 /** Hold the actual index request, including a prewarm that shares its promise.
@@ -113,6 +129,14 @@ async function waitBranchOutput(page, station) {
   await page.waitForFunction(stationId => window.__atmoHandoffProbe?.snapshot().readings.some(row => row.stationId === stationId && row.output.peak >= 0.0001), station.id, { timeout: 120_000 })
 }
 
+async function waitRestoredIncumbent(page, station) {
+  await page.waitForFunction(stationId => {
+    const probe = window.__atmoHandoffProbe?.snapshot()
+    const restored = probe.events.filter(event => event.stationId === stationId && event.phase === 'scheduled')[1]
+    return restored && probe.readings.some(row => row.graphId === restored.graphId && row.output.peak >= 0.0001)
+  }, station.id, { timeout: 120_000 })
+}
+
 /** Execute one bounded scenario through the normal Music page. The measured
  * before build intentionally has no per-station probe and no pending UI. */
 export async function exerciseHandoff({ page, incumbent, target, third, gate, scenario, before = false, selectStation }) {
@@ -139,10 +163,12 @@ export async function exerciseHandoff({ page, incumbent, target, third, gate, sc
     await slider.press('ArrowLeft')
     await delay(350)
     await record('volume-adjusted')
+    await record('pause-requested')
     await controls.getByRole('button', { name: 'Pause', exact: true }).click()
     await expect(controls).toHaveAttribute('data-playback-state', 'paused')
     await delay(700)
     await record('paused')
+    await record('resume-requested')
     await controls.getByRole('button', { name: 'Play', exact: true }).click()
     await waitPlaying(page, incumbent)
     await delay(2200)
@@ -150,6 +176,7 @@ export async function exerciseHandoff({ page, incumbent, target, third, gate, sc
   } else {
     const targetPlay = await selectStation(page, target)
     await targetPlay.click()
+    await record('candidate-selected')
     if (!before) {
       await expect(pending(page)).toContainText(target.title)
       await awaitIncumbent()
@@ -160,15 +187,27 @@ export async function exerciseHandoff({ page, incumbent, target, third, gate, sc
     await record('held-preparation')
     if (!before) await awaitIncumbent()
     if (scenario === 'cancel') {
+      await record('cancel-requested')
       await pending(page).getByRole('button', { name: 'Cancel', exact: true }).click()
       await expect(pending(page)).toHaveCount(0)
       gate.release()
       await delay(3500)
       await awaitIncumbent()
       await record('candidate-cancelled')
+    } else if (scenario === 'cancel-exclusive') {
+      gate.release()
+      await expect(pending(page)).toContainText('Switching to:', { timeout: 120_000 })
+      await record('exclusive-cancel-requested')
+      await pending(page).getByRole('button', { name: 'Cancel', exact: true }).click()
+      await expect(pending(page)).toHaveCount(0, { timeout: 120_000 })
+      await awaitIncumbent()
+      await waitRestoredIncumbent(page, incumbent)
+      await delay(2000)
+      await record('exclusive-cancel-restored')
     } else if (scenario === 'rapid') {
       const thirdPlay = await selectStation(page, third)
       await thirdPlay.click()
+      await record('third-selected')
       await expect(pending(page)).toContainText(third.title)
       gate.release()
       await waitPlaying(page, third)
@@ -176,6 +215,7 @@ export async function exerciseHandoff({ page, incumbent, target, third, gate, sc
       await delay(2000)
       await record('newest-candidate-playing')
     } else if (scenario === 'stop-pending') {
+      await record('stop-requested')
       await controls.getByRole('button', { name: 'Stop', exact: true }).click()
       gate.release()
       await expect(controls).toHaveAttribute('data-playback-state', 'stopped')
@@ -183,16 +223,20 @@ export async function exerciseHandoff({ page, incumbent, target, third, gate, sc
       await delay(3500)
       await record('stopped-while-pending')
     } else {
+      await record('index-release-requested')
       gate.release(scenario === 'failure' ? 'fail' : 'continue')
-      if (scenario === 'failure') {
-        await expect(pending(page)).toContainText('Could not play:')
+      if (scenario === 'failure' || scenario === 'late-failure') {
+        await expect(pending(page)).toContainText('Could not play:', { timeout: 120_000 })
         await awaitIncumbent()
+        if (scenario === 'late-failure') await waitRestoredIncumbent(page, incumbent)
         await delay(1500)
         await record('candidate-failed')
+        await record('retry-requested')
         await pending(page).getByRole('button', { name: `Retry ${target.title}` }).click()
       }
       await waitPlaying(page, target)
       if (scenario === 'stop-fade') {
+        await record('stop-requested')
         await controls.getByRole('button', { name: 'Stop', exact: true }).click()
         await expect(controls).toHaveAttribute('data-playback-state', 'stopped')
         await delay(1800)
@@ -251,8 +295,8 @@ export function summarizeHandoffBranches(branches, handoff, threshold = 0.0001) 
       if (incumbent === 'mlab-proof-drone') check('sustained Drone output sampled throughout held preparation', held.samples > 20 && held.outputThresholdSamples === held.samples)
       check('actual held index request released', handoff.gate?.requests > 0 && handoff.gate.released)
     }
-    if (['cancel', 'rapid', 'stop-pending'].includes(handoff?.scenario)) check('obsolete target never scheduled', phase(target, 'scheduled').length === 0)
-    if (['success', 'failure', 'rapid', 'stop-fade'].includes(handoff?.scenario)) {
+    if (['cancel', 'cancel-exclusive', 'rapid', 'stop-pending'].includes(handoff?.scenario)) check('obsolete target never scheduled', phase(target, 'scheduled').length === 0)
+    if (['success', 'failure', 'late-failure', 'rapid', 'stop-fade'].includes(handoff?.scenario)) {
       const signal = phase(replacement, 'source-signal')[0]
       const fade = phase(replacement, 'fade').find(event => event.gain === 1)
       const exclusive = branches.states.some(state => state.pending?.startsWith('Switching to:'))
@@ -266,10 +310,18 @@ export function summarizeHandoffBranches(branches, handoff, threshold = 0.0001) 
       }
       check('replacement actual output exceeded digital threshold', replacementLevel.outputThresholdSamples > 0)
       if (handoff?.scenario === 'failure') check('failed replacement scheduled only after retry', handoff.gate.failed > 0 && phase(target, 'scheduled').every(event => event.at > mark('candidate-failed')))
+      if (handoff?.scenario === 'late-failure') check('controlled late replacement failure scheduled only after retry', branches.faults?.length === 1 && phase(target, 'scheduled').every(event => event.at > mark('candidate-failed')))
       if (handoff?.scenario === 'stop-fade') {
         const stopped = phase(target, 'fade').find(event => event.gain === 0)
         check('Stop canceled the in-progress candidate fade', fade && stopped && stopped.at - fade.at < fade.seconds * 1000)
       }
+    }
+    if (['cancel-exclusive', 'late-failure'].includes(handoff?.scenario)) {
+      const restored = phase(incumbent, 'scheduled')[1]
+      const disposed = phase(incumbent, 'disposed')[0]
+      const restoredThrough = mark(handoff.scenario === 'late-failure' ? 'candidate-failed' : 'exclusive-cancel-restored')
+      check('exclusive recovery reconstructed incumbent only after full old graph disposal', restored && disposed && restored.graphId !== disposed.graphId && restored.at > disposed.at)
+      check('reconstructed incumbent produced actual output before retry or completion', restored && levelRows(incumbent, restored.at, restoredThrough).some(row => row.graphId === restored.graphId && row.output.peak >= threshold))
     }
     if (handoff?.scenario === 'controls') {
       const muted = mark('muted')
@@ -285,7 +337,7 @@ export function summarizeHandoffBranches(branches, handoff, threshold = 0.0001) 
   const replacementRows = levelRows(replacement)
   const overlappingOutputSamples = replacementRows.filter(row => row.output.peak >= threshold && incumbentRows.some(old => Math.abs(old.at - row.at) <= 12 && old.output.peak >= threshold)).length
   return { checks, held, replacement: replacementLevel, maximumLiveSchedules, overlappingOutputSamples, branchEventCount: events.length,
-    branchSampleCount: readings.length, errors, stationOutputThreshold: threshold }
+    branchSampleCount: readings.length, errors, faults: branches.faults ?? [], stationOutputThreshold: threshold }
 }
 
 
@@ -310,10 +362,61 @@ export function summarizeHandoffPcm(windows, contextId, startAt, endAt, probeErr
   const start = boundary(startAt, Math.floor)
   const end = boundary(endAt, Math.ceil)
   const basis = { contextId: contextId ?? null, startAt, endAt, observedSeconds, start, end, probeErrors }
-  if (!start || !end || end.frame <= start.frame || start.sampleRate !== end.sampleRate) return { ...basis, outcome: 'capture-incomplete' }
+  if (!start || !end || end.frame <= start.frame || start.sampleRate !== end.sampleRate) {
+    return { ...basis, outcome: 'capture-incomplete', coverageIssues: ['unmapped-or-invalid-boundary'] }
+  }
   const { windows: selected, complete, ...summary } = summarizeControlInterval(contextWindows, contextId, start.frame, end.frame)
-  const outcome = complete && !probeErrors.length ? 'completed' : 'capture-incomplete'
-  return { ...basis, ...summary, outcome, selectedWindowCount: selected.length,
-    requiredFrames: end.frame - start.frame, firstFileFrameOffset: selected[0]?.fileFrameOffset ?? null,
+  const requiredFrames = end.frame - start.frame
+  const renderSeconds = requiredFrames / start.sampleRate
+  const wallRenderDifferenceSeconds = observedSeconds - renderSeconds
+  // One reporting window (100ms) plus two 128-frame WebAudio quanta allows
+  // boundary mapping/dispatch jitter while retaining substantial clock stalls.
+  const durationToleranceSeconds = 0.1 + 256 / start.sampleRate
+  const coverageIssues = []
+  if (!complete) coverageIssues.push('render-frame-discontinuity-or-incomplete-coverage')
+  if (wallRenderDifferenceSeconds > durationToleranceSeconds) coverageIssues.push('wall-duration-exceeds-render-clock')
+  if (wallRenderDifferenceSeconds < -durationToleranceSeconds) coverageIssues.push('render-clock-exceeds-wall-duration')
+  if (probeErrors.length) coverageIssues.push('probe-error')
+  const outcome = coverageIssues.length ? 'capture-incomplete' : 'completed'
+  return { ...basis, ...summary, outcome, coverageIssues, renderSeconds, wallRenderDifferenceSeconds, durationToleranceSeconds, selectedWindowCount: selected.length,
+    requiredFrames, firstFileFrameOffset: selected[0]?.fileFrameOffset ?? null,
     lastFileEndFrameOffset: selected.at(-1)?.fileFrameOffset + selected.at(-1)?.frames || null }
+}
+
+
+/** A phase boundary may land in a clock stall even when the entire interval's
+ * endpoints map. Require every active phase, and classify explicit Pause/Stop
+ * intervals separately from an unexpected active-render coverage loss. */
+export function auditHandoffPcm({ windows, context, startAt, endAt, stoppedAt, pausedAt: pauseInput, resumedAt: resumeInput, observations = [], probeErrors = [] }) {
+  const mark = label => observations.find(entry => entry.label === label)?.at
+  const stopAt = stoppedAt ?? mark('stop-requested') ?? endAt
+  const pauseAt = pauseInput ?? mark('pause-requested')
+  const resumeAt = resumeInput ?? mark('resume-requested')
+  const contextId = context?.id
+  const audit = (start, end) => summarizeHandoffPcm(windows, contextId, start, end, probeErrors)
+  const boundaries = [{ label: 'handoff-start', at: startAt }, ...observations, { label: 'actual-pause-input', at: pauseAt }, { label: 'actual-resume-input', at: resumeAt }, { label: 'actual-stop-input', at: stopAt }, { label: 'final-output-hold', at: endAt }]
+    .filter(boundary => Number.isFinite(boundary.at)).sort((a, b) => a.at - b.at)
+    .filter((boundary, index, list) => !index || boundary.at !== list[index - 1].at)
+  const phases = boundaries.slice(1).map((boundary, index) => {
+    const previous = boundaries[index]
+    const afterStop = previous.at >= stopAt
+    const paused = Number.isFinite(pauseAt) && Number.isFinite(resumeAt) && previous.at >= pauseAt && boundary.at <= resumeAt
+    const required = !afterStop && !paused
+    const interval = audit(previous.at, boundary.at)
+    const contextTransitions = (context?.stateChanges ?? []).filter(change => change.at >= previous.at && change.at <= boundary.at)
+    const inactiveContext = contextTransitions.find(change => change.state === 'closed' || change.state === 'suspended')
+    return {
+      from: previous.label, to: boundary.label, required, ...interval, contextTransitions,
+      classification: required ? 'active-handoff' : afterStop ? 'explicit-stop-hold' : 'explicit-pause-hold',
+      intentionalInactivityObserved: !required && Boolean(inactiveContext),
+    }
+  })
+  const wholeWindow = audit(startAt, endAt)
+  const activeWindow = audit(startAt, stopAt)
+  const activePhases = phases.filter(phase => phase.required)
+  const allActiveMapped = activePhases.length > 0 && activePhases.every(phase => phase.outcome === 'completed')
+  const activeWindowRequired = !Number.isFinite(pauseAt) || !Number.isFinite(resumeAt)
+  const outcome = allActiveMapped && (!activeWindowRequired || activeWindow.outcome === 'completed') ? 'completed' : 'capture-incomplete'
+  return { outcome, activeWindow, wholeWindow, phases, activeWindowRequired, stopAt,
+    requiredActivePhases: activePhases.length, incompleteActivePhases: activePhases.filter(phase => phase.outcome !== 'completed').length }
 }

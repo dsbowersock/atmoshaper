@@ -11,7 +11,7 @@ import { stationInventory } from './catalog.mjs'
 import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
-import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, summarizeHandoffBranches, summarizeHandoffPcm } from './web-handoffs.mjs'
+import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
 
 const profile = {
@@ -63,11 +63,12 @@ const handoffTarget = stations.find(station => station.id === values['handoff-ta
 const handoffThird = stations.find(station => station.id === values['handoff-third'])
 const reportedMemoryGiB = values['handoff-reported-memory'] === undefined ? undefined : Number(values['handoff-reported-memory'])
 if (handoffCase) {
-  if (!['success', 'failure', 'cancel', 'rapid', 'stop-pending', 'stop-fade', 'controls'].includes(handoffCase) ||
+  if (!['success', 'failure', 'late-failure', 'cancel', 'cancel-exclusive', 'rapid', 'stop-pending', 'stop-fade', 'controls'].includes(handoffCase) ||
     selected.length !== 1 || values.condition !== 'cold' || values.attempts !== '1' || values.concurrent || Number(values.switches) || values.unprepared || !values.raw ||
     (handoffCase !== 'controls' && (!handoffTarget || selected[0].id === handoffTarget.id)) ||
     (handoffCase === 'rapid' && (!handoffThird || handoffThird.id === handoffTarget.id || handoffThird.id === selected[0].id)) ||
     (handoffBefore && !['success', 'controls'].includes(handoffCase)) ||
+    (['late-failure', 'cancel-exclusive'].includes(handoffCase) && !(reportedMemoryGiB <= 4)) ||
     (reportedMemoryGiB !== undefined && (!Number.isFinite(reportedMemoryGiB) || reportedMemoryGiB <= 0))) {
     throw Error('Handoff scenarios require one cold raw attempt, a distinct target (except controls), and an optional third station for rapid replacement.')
   }
@@ -128,7 +129,7 @@ async function openPage(context, name, station) {
   let authorizePcm
   const authorization = new Promise(resolve => { authorizePcm = resolve })
   await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw, rawToken }) })
-  if (handoffCase) await page.addInitScript({ content: buildStationBranchProbe({ reportedMemoryGiB }) })
+  if (handoffCase) await page.addInitScript({ content: buildStationBranchProbe({ reportedMemoryGiB, injectLateFailureStationId: handoffCase === "late-failure" ? station.id : undefined }) })
   const handoffGate = handoffCase && handoffTarget ? await createHandoffIndexGate(page, handoffTarget) : null
   let releaseIndex
   const unprepared = { enabled: Boolean(values.unprepared), heldRequests: 0, releasedByPlay: false }
@@ -372,14 +373,13 @@ async function captureRun(session, station, condition, name, play) {
   const rawEvidence = await session.rawEvidence(probe.contexts)
   const probeErrors = [...probe.errors]
   if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
-  const handoffPcm = handoffCase ? summarizeHandoffPcm(windows, signal?.contextId, handoffStartAt, handoffEndAt, probeErrors) : null
-  if (handoff && handoffPcm) {
-    const boundaries = [{ label: 'handoff-start', at: handoffStartAt }, ...(handoff.observations ?? []), { label: 'final-output-hold', at: handoffEndAt }]
-      .filter(boundary => Number.isFinite(boundary.at)).sort((a, b) => a.at - b.at)
-    handoff.pcm = handoffPcm
-    handoff.pcmPhases = boundaries.slice(1).map((boundary, index) => ({ from: boundaries[index].label, to: boundary.label,
-      ...summarizeHandoffPcm(windows, signal?.contextId, boundaries[index].at, boundary.at, probeErrors) }))
-  }
+  const actualHandoffInputs = probe.controls.filter(control => handoffStartAt !== null && control.observedAt >= handoffStartAt)
+  const actualStopAt = actualHandoffInputs.find(control => /^Stop$/i.test(control.label))?.observedAt ?? stoppedAt
+  const actualPauseAt = actualHandoffInputs.find(control => /^Pause$/i.test(control.label))?.observedAt
+  const actualResumeAt = actualHandoffInputs.find(control => /^Play$/i.test(control.label))?.observedAt
+  const handoffPcm = handoffCase ? auditHandoffPcm({ windows, context: signalContext, startAt: handoffStartAt, endAt: handoffEndAt,
+    stoppedAt: actualStopAt, pausedAt: actualPauseAt, resumedAt: actualResumeAt, observations: handoff?.observations, probeErrors }) : null
+  if (handoff && handoffPcm) handoff.pcm = handoffPcm
   const capture = evaluateCapture({ playAt, readinessAt: readinessObservedAt, firstSignal: signal, holdSeconds: stationHoldSeconds, observationEndAt: stationObservationEndedAt, windows, probeErrors, prePlaySignal })
   const workloadCapture = workload ? evaluateCapture({ playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt, windows, probeErrors }) : null
   const outcome = error ? 'failed' : capture.outcome !== 'completed' ? capture.outcome : handoffPcm && handoffPcm.outcome !== 'completed' ? 'handoff-capture-incomplete' : workloadCapture && workloadCapture.outcome !== 'completed' ? 'workload-capture-incomplete' : 'completed'

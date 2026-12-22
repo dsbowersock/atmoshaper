@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { summarizeHandoffBranches, summarizeHandoffPcm } from "../scripts/music-performance/web-handoffs.mjs"
+import { summarizeHandoffBranches, summarizeHandoffPcm, auditHandoffPcm } from "../scripts/music-performance/web-handoffs.mjs"
 
 const scenario = {
   scenario: "success", before: false, incumbentId: "a", targetId: "b",
@@ -53,4 +53,40 @@ test("handoff-local PCM coverage retains a paired anomaly after a complete incum
   assert.equal(handoff.overlappingFrames, 10)
   assert.equal(handoff.start.fileFrameOffset, 210)
   assert.equal(summarizeHandoffPcm(windows, 0, 210, 600).outcome, "capture-incomplete")
+})
+
+
+test("a contiguous render timeline cannot hide an active wall-clock stall", () => {
+  const make = (frame, clockOffsetMs) => ({ contextId: 0, sampleRate: 1000, startFrame: frame, endFrame: frame + 100, frames: 100,
+    clockOffsetMs, fileFrameOffset: frame, aboveThresholdFrames: 100, maxDelta: 0.01 })
+  const windows = [make(0, 0), make(100, 1000), make(200, 1000)]
+  const result = summarizeHandoffPcm(windows, 0, 20, 1220)
+  assert.equal(result.missingFrames, 0)
+  assert.equal(result.overlappingFrames, 0)
+  assert.equal(result.renderSeconds, 0.2)
+  assert.equal(result.observedSeconds, 1.2)
+  assert.equal(result.outcome, "capture-incomplete")
+  assert.ok(result.coverageIssues.includes("wall-duration-exceeds-render-clock"))
+})
+
+test("an unmapped mandatory phase defeats otherwise contiguous whole-window endpoints", () => {
+  const make = (frame, clockOffsetMs) => ({ contextId: 0, sampleRate: 1000, startFrame: frame, endFrame: frame + 100, frames: 100,
+    clockOffsetMs, fileFrameOffset: frame, aboveThresholdFrames: 100, maxDelta: 0.01 })
+  const windows = [make(0, 0), make(100, 400), make(200, 0), make(300, 0)]
+  const result = auditHandoffPcm({ windows, context: { id: 0 }, startAt: 20, endAt: 380, stoppedAt: 360,
+    observations: [{ label: "required-index-release", at: 150 }] })
+  assert.equal(result.activeWindow.outcome, "completed")
+  assert.equal(result.outcome, "capture-incomplete")
+  assert.equal(result.incompleteActivePhases, 2)
+  assert.ok(result.phases.some(phase => phase.required && phase.coverageIssues.includes("unmapped-or-invalid-boundary")))
+})
+
+test("observed context closure after explicit Stop is reported independently of valid active coverage", () => {
+  const windows = [{ contextId: 0, sampleRate: 1000, startFrame: 0, endFrame: 100, frames: 100, clockOffsetMs: 0, fileFrameOffset: 0, aboveThresholdFrames: 100, maxDelta: 0.01 }]
+  const context = { id: 0, stateChanges: [{ at: 110, state: "closed" }] }
+  const result = auditHandoffPcm({ windows, context, startAt: 10, endAt: 300, stoppedAt: 90 })
+  assert.equal(result.outcome, "completed")
+  assert.equal(result.wholeWindow.outcome, "capture-incomplete")
+  assert.equal(result.phases.at(-1).classification, "explicit-stop-hold")
+  assert.equal(result.phases.at(-1).intentionalInactivityObserved, true)
 })
