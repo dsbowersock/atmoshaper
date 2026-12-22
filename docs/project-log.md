@@ -1,5 +1,46 @@
 # AtmoShaper Project Log
 
+## 2026-12-22 — Continued catalog measurement and listening evidence
+
+Eyes Closed ordinary exclusive five-pair raw comparator at the boundary
+of December 21/22 observed all ten thresholds, cold p50/p95 6.032/81.130 s,
+readiness4.736/4.986 s; warm1.177/1.185 s, ready.079/.084 s. Five cold and
+three warm strict short captures. The extreme cold delay independently
+recurred; the paired warm delay did not recur in five exclusive draws.
+All original paired/independent attempts, source timing hypotheses and
+26 exact-gain clip indexes retained. Default native started just after
+23:59:40, with actual long opening/late attachment outcomes to follow.
+The initial full catalog remains 47 complete matrix blocks, 11 remaining
+across the three unfinished cohorts. #285 and optimization still blocked.
+
+Eyes Closed native all four actual candidate PCM paths observed, connected
+cold22.028–22.075 s/readiness20.437 s, connected replay6.656–6.713/5.072,
+verified saved cold4.089–4.146/2.427 and saved replay66.284–66.341/2.362 s.
+The measured long saved replay confirms post-ready variability on the
+installed journey; all four ≥8.66 s post-onset, strict incomplete initial
+attachment and gaps. Verified saved pack9,801,110 bytes and airplane radio
+flags, exact fixture config matched before/after, stopped00:05:38.035.
+No extra long diagnostic needed since actual delayed signal was captured.
+Forty-eight full initial comparison blocks, ten remain. Awash then Moment
+heavy exclusive to finalize #283.
+
+Awash exclusive reference produced thresholds in all 20 cold/20 warm attempts,
+cold p50/p95 10.618/11.664 s, warm 8.441/8.707 s and readiness p95 8.456/6.225 s.
+All 48 reference/cache/network paths reached threshold, 42 strictly complete.
+Cold and warm median offline render work was approximately 96.174 MiB and
+5.19/5.17 s, with zero warm decodes and all 11 sample memory hits. The 1 Mbps
+held and normal selection screens reached threshold at 56.834/56.694 s.
+Three of four default native paths produced candidate output, connected cold
+15.512–15.572 s, saved cold 11.973–12.030 s and saved replay 10.927–10.977 s.
+Connected replay priming closed the renderer before readiness; a bounded
+same-default retry produced candidate output 10.448–10.526 s, with incomplete
+capture and service recreation retained. The original failure remains recorded.
+No directly attributed renderer low-memory kill was observed; a larger guest
+comparison was unnecessary. Verified saved pack 2,378,182 bytes, exact fixture
+configuration restored and stopped at 00:33:10.679 UTC after the retry.
+Forty-nine full initial comparison blocks are recorded; nine remain. Moment
+starts the last #283 exclusive matrix.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
