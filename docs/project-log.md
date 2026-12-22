@@ -41,6 +41,42 @@ configuration restored and stopped at 00:33:10.679 UTC after the retry.
 Forty-nine full initial comparison blocks are recorded; nine remain. Moment
 starts the last #283 exclusive matrix.
 
+Moment completed its exclusive browser matrix with 48 candidate thresholds,
+44 strictly complete short captures, cold reference p50/p95 12.675/12.786 s,
+warm 9.284/14.947 s and readiness p95 12.568/9.119 s. Median cold and warm
+render costs were 82/81 renders, approximately 238.269 MiB and 7.007/6.956 s
+with zero warm decodes. The held 1 Mbps candidate was left-censored at
+134.922 s, and the ordinary 1 Mbps profile produced its candidate at 133.126 s.
+All four default native journeys failed amid contemporaneous guest low-memory
+events and renderer deaths. Three main candidates were observed (connected
+cold 15.066–15.104 s, connected replay 14.300–14.328 s and verified saved cold
+13.569–13.603 s); saved replay priming also produced a short candidate before
+failure. The larger-guest comparison on a transient 4 GiB fixture completed
+both cold UI journeys with candidates at 14.293–14.349 s connected and
+12.290–12.361 s saved. Each captured more than 8.68 seconds after threshold,
+with incomplete initial PCM attachment and two saved timestamp discontinuities.
+The connected comparator also retained a post-candidate renderer crash log.
+The contrast supports a memory-profile association; exact renderer exit
+attribution and physical behavior remain open. The same 5,074,597-byte saved
+pack was verified, and the exact fixture configuration was restored and
+stopped at 01:08:59.343 UTC. All comparator archives were quiet at 01:10:06.
+
+The six-station #283 engineering baseline was independently verified and
+integrated at `6ebe7039`. Independent merger checks reconciled 288 required
+web observations (240 strict short captures), 30 additional comparator
+observations (25 strict), 24 default native attempts (15 completed UI journeys,
+14 main candidate outputs, zero complete), six unavailable cached-media
+conditions and five bounded additional native candidate observations. The
+compact final receipt `283/final-cohort-audit/readback.json` matched SHA-256
+`4518cae5108c72e891b4bdb803912de40b9d740ee2900f3df90eaa960ace41b0` and the
+previous full-hold audit. All six actual holds were independently checked
+against the per-run receipt, totaling 10,803.949 seconds, with strict capture
+incomplete. The 24 owner listening excerpts exist and six sampled exact clip
+hashes matched. Further silence and continuity classification, native listening,
+and physical and interruption acceptance remain open. Fifty complete initial
+reference/native station matrix blocks are recorded. Eight remain in #281
+and #284. #285 and the optimization tickets are still blocked.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

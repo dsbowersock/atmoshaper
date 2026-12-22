@@ -132,9 +132,26 @@ high-cost preparation and Meditation's periodic exact-zero windows feed the
 later catalog ranking. All strict sustained capture, quiet-interval
 classification, native listening and current-source physical acceptance gates
 remain open.
-#281, #283 and #284 have completed their scheduled holds and retain
-remaining serialized station matrices. #285 remains blocked until the
-remaining cohorts complete their baseline evidence dispositions. All 58 stations
+The #283 rhythm and experimental A engineering baseline is integrated at
+`6ebe7039` for all six stations. The
+[cohort report](qa/2026-12-20-music-performance-283.md) records 288 base web
+startup observations with detected output (240 strict short captures), 30
+exclusive repeat observations (25 strict short captures), and six half-hour
+holds. All 24 default native conditions were attempted (15 completed UI
+journeys, 14 main candidate outputs and zero complete initial PCM captures).
+Five bounded additional native observations all captured candidates. Moment's
+four default native journeys failed amid guest pressure and renderer exits;
+three nevertheless produced candidate audio. Two 4 GiB cold comparison
+journeys produced candidate audio and completed UI observations, with partial
+PCM coverage and a connected renderer crash during the later lifecycle.
+The fixture was restored. The owner reviewed 24 indexed original-gain excerpts
+and reported no clicks, pops, distortion or abrupt changes. Awash and Moment's
+repeated fallback render costs, Eyes Closed's large onset variability and
+Impact's exact-zero quiet passages feed the later catalog ranking. Strict
+capture, quiet intent, remaining listening and physical acceptance remain open.
+#281 and #284 have completed their scheduled holds and retain remaining
+serialized station matrices. #285 remains blocked until the remaining cohorts
+complete their baseline evidence dispositions. All 58 stations
 have individual 30-minute scheduled browser observations
 (including Animalia Chordata’s full zero-output observation): Drone, aisatsana, At Sunrise, Day/Dream, Eno
 Machine, Lemniscate, Observable Streams, Peace, Trees, Sevenths, Splash,
@@ -150,9 +167,9 @@ The independent catalog receipt matched all 58 exact catalog IDs and the
 immutable build, with 37,351,767,040 actual guarded snapshot PCM bytes.
 Fifty-seven stations reached a digital threshold and recorded at least 1,800
 seconds of wall-clock playback; Animalia reproduced exact zero PCM for its
-full post-readiness observation. Forty-nine complete initial reference/native
-station matrix blocks are recorded so far. Nine station matrix blocks
-remain in cohorts #281, #283 and #284. Paired render-frame discontinuities remain open even where listening excerpts
+full post-readiness observation. Fifty complete initial reference/native
+station matrix blocks are recorded so far. Eight station matrix blocks
+remain in cohorts #281 and #284. Paired render-frame discontinuities remain open even where listening excerpts
 have no reported audible problems. A December 21 known-sample calibration matched 5,289,327 consecutive observed
 active audio frames exactly despite paired render-coordinate flags, establishing
 a detector timestamp limitation for that control; station-specific capture and
