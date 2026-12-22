@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
@@ -44,6 +45,7 @@ const initial = await connectivity(adb)
 assert.ok(Object.values(initial).every(value => value === '0' || value === '1'))
 await makeRunDirectory(options.output)
 const report = {
+  runnerSourceRevision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
   build, phase: options.phase, condition: options.condition, stations: [first.id, held.id, latest.id],
   initialConnectivity: initial, events: [], probes: [], resources: [], failures: [],
   fixture: { serial: options.serial, avd: options.avd, sdk: await adb.shell('getprop', 'ro.build.version.sdk') },

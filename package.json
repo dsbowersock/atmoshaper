@@ -102,6 +102,7 @@
     "music:performance:native-build": "node scripts/music-performance/build.mjs --native",
     "music:performance:web": "node scripts/music-performance/web.mjs",
     "music:performance:native": "node scripts/music-performance/native.mjs",
+    "music:performance:native-handoff": "node scripts/music-performance/native-handoff.mjs",
     "music:performance:calibrate": "node scripts/music-performance/calibrate.mjs",
     "test:music-performance": "node --test tests/music-performance-harness.test.mjs tests/music-performance-native.test.mjs",
     "lint:music-performance": "eslint scripts/music-performance tests/music-performance-harness.test.mjs tests/music-performance-native.test.mjs",

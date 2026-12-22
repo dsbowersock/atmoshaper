@@ -350,6 +350,16 @@ test('service handoff retains the incumbent through preparation and failure, wit
   assert.equal(gains.get('newest').value, level)
   assert.deepEqual(scheduled, ['current', 'newest'])
   assert.deepEqual(released, ['held', 'current'])
+
+  // On constrained devices the ready graph waits for the incumbent fade.
+  // Stop during that window must retire both handles without a late fade-in.
+  assert.equal(await runtime.play(station('late')), true)
+  const sequential = runtime.commitStation('late', true)
+  assert.equal(gains.get('late').value, 0)
+  await runtime.stop('late')
+  await sequential
+  assert.equal(gains.get('late').value, 0)
+  assert.deepEqual(released.slice(-2).sort(), ['late', 'newest'])
  } finally { held.resolve(); await runtime.dispose() }
 })
 
