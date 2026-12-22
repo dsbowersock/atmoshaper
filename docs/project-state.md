@@ -419,13 +419,27 @@ Animalia and Above the Rain had no reported defects; the owner specifically conf
 that the 20-second Animalia quiet excerpt was inaudible on the Dell speakers.
 The [#291 report](qa/2026-12-22-music-performance-291-priority-stations.md)
 records exact clip/receipt hashes. Remaining flagged groups, Animalia quiet
-passage and source adaptation musical disposition, native listening, physical
-and sustained workload acceptance remain open.
+passage and source adaptation musical disposition, original-gain native
+output, physical and sustained workload acceptance remain open. The owner
+could not hear three original-gain Animalia native captures. Diagnostic
+amplified listening found no issues in the three Animalia +48 dB and four
+Above the Rain +36 dB clips, all audible. Possible distortion in Pinwheels
++48 dB clips was absent in the same source slices at +36 dB. The report
+retains the exact listening receipts and measured low emulator capture gain.
 
 All seven independent rank cohorts have started. Eight #292 stages and the
-#294 and #295 local candidates are sealed with readback. The remaining #293,
-#296, #298 and #297 candidates have focused source/recipe verification and
-still need actual media/lifecycle verification. In the prepared Spring Again
+#294 and #295 local candidates are sealed with readback. The #293 and #296 stage-only composite measured and sealed all 67 roles
+and 11 pinned reference roles with independent hash readback. Gamma's actual
+pinned ESM/CJS projection retained matching authored attacks. Actual Awash
+input WAVs and constructor instrumentation confirmed each original impulse
+was absent when its parent render began; one guitar role, D#4, was effectively
+silent. The scoped review-cleared local correction `5ce2c0f8` awaits each
+existing constructor impulse without regenerating it. Four actual ESM/CJS
+activations preserve all source inputs, RNG draws and role dimensions. Ten
+roles retain byte-identical PCM and the D#4 guitar is restored. All candidate
+stages are sealed; individual codec comparisons, whole score, installed
+playback and owner listening remain open. #298 and #297 retain focused
+source/recipe or lifecycle verification and still require actual measurement. In the prepared Spring Again
 reference block, all twenty cold starts observed music (p95 1.198 s), but
 only fifteen of twenty warm starts observed any output and five entire
 90-second warm windows were exactly silent. An independent ordinary-source
@@ -444,8 +458,15 @@ The five ordinary corrected cold and warm pairs all observed music, with
 p95 10.459/8.647 s. The owner reported no audible issues for the corrected
 prepared warm opening, later and largest coordinate candidate excerpts
 (receipt `292/owner-2026-12-22-spring-warm.json`). Strict capture flags,
-longer workload and final installed acceptance remain open. The owner also
-preferred the original Stream of Consciousness brush sounds encoded at the
+longer workload and final installed acceptance remain open. The installed
+Spring comparison observed actual output in ordinary connected cold,
+prepared connected cold, legacy saved cold, old pack after rejected replacement,
+optimized saved cold and rollback-reader saved cold. Actual native same-document
+legacy saved warm replay after a positive prime reproduced 90 seconds of
+zero internal output and a zero-valued PCM recording, despite readiness.
+Three other warm prerequisite attempts did not reach station Play. The
+native scope's exact scheduling cause is being instrumented separately.
+The owner also preferred the original Stream of Consciousness brush sounds encoded at the
 higher quality in three same-seed, original-gain comparisons. The exact
 controlled receipt and local staging evidence are part of #292; media
 publication remains separately authorized. The prepared Pulse-code Modulation reference block

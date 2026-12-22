@@ -971,6 +971,62 @@ SHA-256 `17592f0bb9a0ba4b805d6cecfaf46b327fe8b7d1a28119686c87a2634430ed46`
 records preference. Extended playback and further artifact assessment remain
 open. Staged media remains local.
 
+The owner listened to the nine repaired strict native warm recordings through
+fixed-gain diagnostic aids. The three original-gain Animalia recordings
+were inaudible on the laptop; all three at +48 dB were audible without
+reported defects. Possible distortion in the Pinwheels +48 dB pair was
+absent at +36 dB with the same original PCM slices. All four Above the Rain
++36 dB aids were audible without reported defects. Exact owner receipt hashes
+are in the #291 report. The synthetic emulator's captured PCM was measured
+about 32 dB below its internal master probe at media volume 5/15; actual
+physical playback and original-gain audibility remain open. No app gain or
+media publication change was made.
+
+The current isolated native Spring comparison at normal source `26d318fd`
+retained ten timed attempts: six with observed digital signal, three that
+failed the warm silent-service prerequisite before any station Play, and one
+actual warm silence. The positive same-document warm prime produced music
+and strict PCM, but its second legacy-saved Play reached readiness at
+9.654 s with 85 zero internal probes over approximately 90 seconds and
+1,350,260 exact-zero captured PCM frames. The current source's six timed
+cold observations include normal connected (ready 12.286 s, signal upper
+bound 13.328 s), prepared connected (1.723/2.780 s), legacy saved
+(9.963/10.989 s), old pack after failed update (10.009/10.593 s), valid
+optimized pack (1.305/2.308 s) and compatible rollback reader
+(1.283/2.299 s). Each has retained strict capture limitations. A verified
+failed replacement retained the 7,732,785-byte old pack and actual offline
+playback. Replacement and rollback-reader verification preserved all 35
+6,061,820-byte optimized assets. The isolated synthetic clone was stopped
+and the original fixture's seven backing/configuration hashes were unchanged.
+The native warm silence causal trace is pending. Exact subject and timing
+receipts are in `292/native-spring-current-summary.json` SHA-256
+`90d547d7872c34f90f6e4bca3c4c2ad892ed236f907dd604280310ba8e06c1df`.
+
+The independently developed #293 and #296 shared-recipe stage composite
+produced and sealed all 67 prepared roles and 11 pinned reference roles with
+exact full hash readback. The respective measurement summaries have SHA-256
+`3422dfcae198cad17b1ded497e541a1af3162153c529ccba1b6a40b74b46877c`
+and `97da45979e540e6ddee5d735f657af3d063e60ec9c0033b89dfcdd06630f7a01`.
+The Gamma projection's pinned ESM/CJS control retained identical authored
+attack parameters after selecting the actual first wave. During Awash
+original real-source activation, all 11 verified inputs had nonzero PCM,
+but each original parent render started before the corresponding constructor
+impulse was available. One guitar role, D#4, measured a peak of approximately
+9.416e−18. The independently reviewed scoped local correction `5ce2c0f8`
+awaits the existing constructor's ready promise before entering wet render.
+The four actual corrected ESM/CJS activation controls preserve identical
+source inputs, dimensions and RNG states/draw count. All 44 role observations
+have their original impulses before render, with ten of eleven role PCM
+hashes unchanged and D#4 restored to peak 0.125221. The corrected actual
+Awash prepared stage sealed at SHA-256
+`62b724317117f5eaca777b4f419b8bec4d4afe2afacab86ea56a7567f4b553a5`.
+All four encoded formats were finite and nonzero. Several role/format
+comparisons have elevated codec errors for later matched output and listening
+assessment. Whole-station startup/resources, original and optimized musical
+comparison, native and extended workload acceptance remain open. The stage
+fixture remains local. The exclusive stage slot completed and released at
+18:40:33 UTC, allowing the native Spring causal diagnostic to resume.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

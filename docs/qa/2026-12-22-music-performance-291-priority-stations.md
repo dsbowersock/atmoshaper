@@ -224,3 +224,41 @@ are limited to the exact reviewed excerpts through the stated laptop
 speakers. Remaining flagged groups, native recording listening, physical
 playback, capture continuity and longer concurrent workload acceptance
 remain open.
+
+### Native recorded listening and output level qualification
+
+The owner reviewed the three Animalia connected, legacy saved and optimized
+saved strict warm native WAVs at their recorded gain and could not hear any
+sound. Their measured capture peaks were −65.7, −70.3 and −72.2 dBFS,
+respectively. The exact owner receipt
+`test-results/music-performance-275/291/listening/owner-2026-12-22-native-animalia-original-gain.json`
+(SHA-256 `9f30ca735ada1ec6a053e5f8aae4c3d9eae511a8b3f7e05e29e868e9fd5f2dc5`)
+preserves the audibility result separately from artifact assessment. Native
+strict warm recording peaks across all nine excerpts range from approximately
+−72.2 to −63.5 dBFS. A subsequent #292 synthetic guest without a gain change
+reported media volume 5/15, unmuted speaker; internal master signal peaked
+at −30.34 dBFS and its captured emulator PCM peaked at −62.01 dBFS. These
+measurements support a capture/playback level contribution and require
+physical-device verification before audibility acceptance.
+
+Fixed-gain eight-second diagnostic excerpts were generated from exact
+original PCM frame slices without any clipping or normalization. In the
+three Animalia +48 dB excerpts, all were audible and the owner reported no
+issues. Receipt
+`test-results/music-performance-275/291/listening/owner-2026-12-22-native-animalia-plus48dB.json`
+SHA-256 `40d8bfed869f375149abe17f92c4893188d583b2b2250fa563e9cdc86d3ab662`.
+Two Pinwheels +48 dB comparisons prompted possible distortion, which the
+owner associated with gain. The same exact slices at +36 dB were audible and
+the owner no longer heard distortion. Receipts
+`test-results/music-performance-275/291/listening/owner-2026-12-22-native-pinwheels-plus48dB.json`
+SHA-256 `a252b1080e85fb4a0a5abb74ed997bc5267fd3b852784af6377870f1d6b82433`
+and `test-results/music-performance-275/291/listening/owner-2026-12-22-native-pinwheels-plus36dB.json`
+SHA-256 `2c33cfd22f74d9ca2b493f564a92d3915c66b4d9d2f9b2c6f5394e21873ccb33`.
+All four Above the Rain connected/legacy saved/prepared connected/optimized
+saved excerpts at +36 dB were audible, with no reported issues. Receipt
+`test-results/music-performance-275/291/listening/owner-2026-12-22-native-above-plus36dB.json`
+SHA-256 `535925e14c0551d2c10a0e13b7a55aaae9a32fb65d01c86ae51c507a715ef5c4`.
+The amplification is strictly a listening aid, and the original low-level
+PCM quantization is present. No app playback gain setting was changed.
+Original-gain audibility, physical route and extended playback acceptance
+remain open.
