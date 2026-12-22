@@ -58,6 +58,7 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
   const isCollapsed = music.miniPlayerCollapsed
   const isLoading = music.playbackState === "loading"
   const isPlaying = music.playbackState === "playing"
+  const hasPendingStation = Boolean(music.pendingStation)
   const isVinylPlaying = music.playbackState === "playing"
   const isMusicRoute = pathname === "/music"
   const [isCompactLandscape, setIsCompactLandscape] = useState(false)
@@ -98,6 +99,7 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
     body.classList.toggle("ml-music-player-bottom", showPlayer && placement === "bottom")
     body.classList.toggle("ml-music-player-collapsed", showPlayer && isCollapsed)
     body.classList.toggle("ml-music-player-rail", showPlayer && isCompactLandscape)
+    body.classList.toggle("ml-music-player-pending", showPlayer && hasPendingStation)
     body.classList.toggle("ml-music-player-music-route", showPlayer && isMusicRoute)
 
     return () => {
@@ -107,10 +109,11 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
         "ml-music-player-bottom",
         "ml-music-player-collapsed",
         "ml-music-player-rail",
+        "ml-music-player-pending",
         "ml-music-player-music-route",
       )
     }
-  }, [isCollapsed, isCompactLandscape, isMusicRoute, placement, showPlayer])
+  }, [hasPendingStation, isCollapsed, isCompactLandscape, isMusicRoute, placement, showPlayer])
 
   if (!showPlayer) {
     return null
@@ -326,6 +329,7 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
       data-music-route={isMusicRoute}
       data-collapsed={isCollapsed}
       data-playback-state={music.playbackState}
+      data-pending={hasPendingStation}
       data-testid="music-player-toolbar"
       role="region"
       aria-label={`${ATMOSPHERE_PUBLIC_LABELS.name} audio player`}
@@ -354,6 +358,24 @@ export function MusicMiniPlayer({ placement = "bottom" }: { placement?: MusicMin
               {isLoading ? (
                 <div className="ml-music-player-toolbar-progress mt-1 w-full max-w-72">
                   <MusicLoadingProgress compact progress={music.loadingProgress} startedAt={music.loadingStartedAt} />
+                </div>
+              ) : null}
+              {music.pendingStation ? (
+                <div className="ml-music-player-pending-station pointer-events-auto mt-1 w-full min-w-0 space-y-1" data-testid="music-pending-station">
+                  <p className="truncate text-xs" aria-live="polite">{music.pendingStation.status === "loading" ? "Up next: " : "Could not play: "}{music.pendingStation.title}</p>
+                  {music.pendingStation.status === "loading" ? (
+                    <MusicLoadingProgress progress={music.loadingProgress} startedAt={music.loadingStartedAt} awaitingSignal={music.loadingProgress === 1} />
+                  ) : (
+                    <p className="line-clamp-2 text-xs text-destructive">{formatAtmospherePublicError(music.pendingStation.error ?? "", "Audio playback failed.")}</p>
+                  )}
+                  <div className="flex flex-wrap gap-1">
+                    {music.pendingStation.status === "failed" ? (
+                      <Button size="sm" variant="outline" aria-label={`Retry ${music.pendingStation.title}`} onClick={() => void music.retryPendingStation()}>Retry</Button>
+                    ) : null}
+                    <Button size="sm" variant="ghost" onClick={music.cancelPendingStation}>
+                      {music.pendingStation.status === "loading" ? "Cancel" : "Dismiss"}
+                    </Button>
+                  </div>
                 </div>
               ) : null}
             </div>

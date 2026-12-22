@@ -110,6 +110,7 @@ export function AtmosphereStationCarouselCard({
 }: AtmosphereStationCarouselCardProps) {
   const hoverPrewarm = useStationHoverPrewarm(station.id, prewarmStation)
   const isActive = music.activeStationId === station.id
+  const isPending = music.pendingStation?.id === station.id && music.pendingStation.status === "loading"
   const isPrimaryActionActive = isActive
     && music.playbackState !== "stopped"
     && music.playbackState !== "failed"
@@ -143,6 +144,10 @@ export function AtmosphereStationCarouselCard({
       return
     }
     if (runtimePreparing) return
+    if (isPending) {
+      music.cancelPendingStation()
+      return
+    }
     if (isPrimaryActionActive) {
       void music.stopCurrent()
       return
@@ -150,12 +155,13 @@ export function AtmosphereStationCarouselCard({
     void music.playStation(station.id, {
       artworkInput: stationArtworkInput ?? undefined,
     })
-  }, [isPrimaryActionActive, music, runtimeFailed, runtimePreparing, station.id, stationArtworkInput])
+  }, [isPending, isPrimaryActionActive, music, runtimeFailed, runtimePreparing, station.id, stationArtworkInput])
 
   const primaryPointerAdapterEnabled = station.enabled
     && !runtimeFailed
     && !runtimePreparing
     && !isPrimaryActionActive
+    && !isPending
     && music.playbackState !== "loading"
 
   const handlePrimaryPointerDown = useCallback((event: ReactPointerEvent<HTMLButtonElement>) => {
@@ -302,9 +308,9 @@ export function AtmosphereStationCarouselCard({
             <AtmosphereStationArtwork
               artworkInput={stationArtworkInput}
             />
-            {isActive && music.playbackState === "loading" ? (
+            {(isPending || (isActive && music.playbackState === "loading")) ? (
               <div className="absolute inset-x-2 bottom-20 rounded-md border border-background/30 bg-background/80 p-2 backdrop-blur">
-                <MusicLoadingProgress compact progress={music.loadingProgress} startedAt={music.loadingStartedAt} />
+                <MusicLoadingProgress compact progress={music.loadingProgress} startedAt={music.loadingStartedAt} awaitingSignal={isPending && music.loadingProgress === 1} />
               </div>
             ) : null}
           </div>
@@ -316,7 +322,7 @@ export function AtmosphereStationCarouselCard({
                 ? "Retry audio setup"
                 : runtimePreparing
                   ? `Preparing audio for ${station.title}`
-                  : isPrimaryActionActive
+                  : isPending ? `Cancel ${station.title}` : isPrimaryActionActive
                     ? `Stop ${station.title}`
                     : `Play ${station.title}`}
               disabled={
@@ -335,12 +341,12 @@ export function AtmosphereStationCarouselCard({
             >
               {runtimeFailed ? (
                 <RefreshCw aria-hidden="true" />
-              ) : isPrimaryActionActive ? (
+              ) : isPrimaryActionActive || isPending ? (
                 <Square aria-hidden="true" />
               ) : (
                 <Play aria-hidden="true" />
               )}
-              {runtimeFailed ? "Retry audio" : runtimePreparing ? "Preparing" : isPrimaryActionActive ? "Stop" : "Play"}
+              {runtimeFailed ? "Retry audio" : runtimePreparing ? "Preparing" : isPending ? "Cancel" : isPrimaryActionActive ? "Stop" : "Play"}
             </Button>
             <Button
               data-carousel-favorite-action
@@ -460,9 +466,9 @@ export function AtmosphereStationCarouselCard({
         <AtmosphereStationArtwork
           artworkInput={stationArtworkInput}
         />
-        {isActive && music.playbackState === "loading" ? (
+        {(isPending || (isActive && music.playbackState === "loading")) ? (
           <div className="absolute inset-x-2 bottom-2 rounded-md border border-background/30 bg-background/80 p-2 backdrop-blur">
-            <MusicLoadingProgress compact progress={music.loadingProgress} startedAt={music.loadingStartedAt} />
+            <MusicLoadingProgress compact progress={music.loadingProgress} startedAt={music.loadingStartedAt} awaitingSignal={isPending && music.loadingProgress === 1} />
           </div>
         ) : null}
       </div>
@@ -495,10 +501,11 @@ export function AtmosphereStationCarouselCard({
 
         <div className="mt-auto flex items-center gap-2">
           <Button
-            aria-label={isActive ? `Restart ${station.title}` : `Play ${station.title}`}
+            aria-label={isPending ? `Cancel ${station.title}` : isActive ? `Restart ${station.title}` : `Play ${station.title}`}
             className="flex-1"
             disabled={!station.enabled || music.playbackState === "loading"}
             onClick={() => {
+              if (isPending) { music.cancelPendingStation(); return }
               void music.playStation(station.id, {
                 artworkInput: stationArtworkInput ?? undefined,
               })
@@ -508,7 +515,7 @@ export function AtmosphereStationCarouselCard({
             size="sm"
           >
             <Play aria-hidden="true" />
-            {isActive ? "Restart" : "Play"}
+            {isPending ? "Cancel" : isActive ? "Restart" : "Play"}
           </Button>
           {isActive ? (
             <Button

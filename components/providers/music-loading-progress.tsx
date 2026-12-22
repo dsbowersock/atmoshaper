@@ -7,10 +7,12 @@ import { cn } from "@/lib/utils"
 
 export function MusicLoadingProgress({
   compact = false,
+  awaitingSignal = false,
   progress,
   startedAt,
 }: {
   compact?: boolean
+  awaitingSignal?: boolean
   progress: number | null
   startedAt: number | null
 }) {
@@ -31,7 +33,7 @@ export function MusicLoadingProgress({
 
   const elapsedSeconds = startedAt ? Math.max(0, Math.floor((now - startedAt) / 1000)) : 0
   const progressPercent = Math.min(100, Math.max(6, Math.round((progress ?? 0.08) * 100)))
-  const label = elapsedSeconds >= 12
+  const label = awaitingSignal ? "Waiting for first music..." : elapsedSeconds >= 12
     ? `Still preparing (${elapsedSeconds}s)`
     : "Preparing station..."
 

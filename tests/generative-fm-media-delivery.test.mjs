@@ -163,7 +163,7 @@ function loadRuntime({ origin, indexUrl = legacy + "/index.opus.json", formats =
     if (name === "./generative-fm-provider") return providerHelpers
     if (name === "./generative-fm-payload-prewarm.js") return payloadPrewarmer
     if (name === "./generative-fm-piece-loader") return { loadGenerativeFmPieceModule: async () => () => {} }
-    if (name === "./generative-fm-transport-owner.js") return { generativeFmTransportOwner: {} }
+    if (name === "./generative-fm-transport-owner.js" || name === "./station-output") return {}
     if (name === "tone") return {}
     if (name === "@generative-music/web-provider" || name === "@generative-music/web-library") return { default: () => {} }
     throw new Error("Unexpected dependency: " + name)

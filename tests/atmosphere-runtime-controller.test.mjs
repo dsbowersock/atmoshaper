@@ -391,3 +391,101 @@ it("aborts only the obsolete pending adapter when a newer Play or Stop is reques
   assert.equal(signals.get("pending").aborted, true)
   assert.equal(signals.get("active").aborted, false)
 })
+
+it("keeps incumbent through held preparation, canceled output wait, and failed replacement", async () => {
+  const events = []
+  let ready
+  let outputReady
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const controller = createAtmosphereRuntimeController({
+    retainIncumbent: true,
+    adapters: { a: async ({ station, signal }) => {
+      if (station.id === "b") await new Promise((resolve) => { ready = resolve })
+      if (station.id === "failure") throw new Error("preparation failed")
+      const handle = () => events.push(`retired:${station.id}`)
+      handle.activate = () => events.push(`scheduled:${station.id}`)
+      handle.fadeIn = () => events.push(`audible:${station.id}`)
+      handle.waitForSignal = () => new Promise((resolve, reject) => {
+        outputReady = resolve
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+      return handle
+    } },
+  })
+  await controller.start(station("a"))
+  const pending = controller.start(station("b"))
+  assert.equal(controller.getActiveStationId(), "a")
+  assert.deepEqual(events, ["scheduled:a", "audible:a"])
+  ready()
+  while (!outputReady) await Promise.resolve()
+  assert.equal(controller.getActiveStationId(), "a")
+  controller.cancelPending()
+  assert.equal((await pending).status, "stale")
+  assert.equal(controller.getActiveStationId(), "a")
+  await assert.rejects(controller.start(station("failure")), /preparation failed/)
+  assert.equal(controller.getActiveStationId(), "a")
+  assert.deepEqual(events, ["scheduled:a", "audible:a", "scheduled:b", "retired:b"])
+})
+
+it("the constrained path ends the incumbent live schedule before candidate scheduling and restores it on failure", async () => {
+  const activeSchedules = new Set()
+  const events = []
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const controller = createAtmosphereRuntimeController({
+    retainIncumbent: true,
+    shouldOverlap: () => false,
+    adapters: { a: async ({ station }) => {
+      const handle = () => { activeSchedules.delete(station.id); events.push(`dispose:${station.id}`) }
+      handle.activate = () => {
+        assert.equal(activeSchedules.size, 0)
+        activeSchedules.add(station.id)
+        events.push(`schedule:${station.id}`)
+        if (station.id === "bad") throw new Error("schedule failed")
+      }
+      handle.fadeIn = () => events.push(`audible:${station.id}`)
+      handle.suspend = async () => { activeSchedules.delete(station.id); events.push(`suspend:${station.id}`) }
+      handle.resume = () => { handle.activate(); handle.fadeIn() }
+      handle.waitForSignal = async () => { assert.deepEqual([...activeSchedules], [station.id]) }
+      return handle
+    } },
+  })
+  await controller.start(station("a"))
+  await assert.rejects(controller.start(station("bad")), /schedule failed/)
+  assert.equal(controller.getActiveStationId(), "a")
+  assert.deepEqual([...activeSchedules], ["a"])
+  await controller.start(station("b"))
+  assert.equal(controller.getActiveStationId(), "b")
+  assert.deepEqual([...activeSchedules], ["b"])
+  assert.deepEqual(events, ["schedule:a", "audible:a", "suspend:a", "schedule:bad", "dispose:bad", "schedule:a", "audible:a", "suspend:a", "schedule:b", "audible:b", "dispose:a"])
+  controller.stop()
+  assert.equal(activeSchedules.size, 0)
+})
+
+it("Stop supersedes an inaudible candidate and does not restore a suspended incumbent", async () => {
+  let enteredWait
+  const waiting = new Promise((resolve) => { enteredWait = resolve })
+  const events = []
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const controller = createAtmosphereRuntimeController({
+    retainIncumbent: true, shouldOverlap: () => false,
+    adapters: { a: async ({ station }) => {
+      const handle = () => events.push(`dispose:${station.id}`)
+      handle.activate = () => events.push(`schedule:${station.id}`)
+      handle.fadeIn = () => events.push(`audible:${station.id}`)
+      handle.suspend = async () => events.push(`suspend:${station.id}`)
+      handle.resume = () => events.push(`resume:${station.id}`)
+      handle.waitForSignal = (signal) => new Promise((resolve, reject) => {
+        enteredWait()
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+      return handle
+    } },
+  })
+  await controller.start(station("a"))
+  const replacing = controller.start(station("b"))
+  await waiting
+  await controller.stopAndWait()
+  assert.equal((await replacing).status, "stale")
+  assert.equal(controller.getActiveStationId(), null)
+  assert.deepEqual(events, ["schedule:a", "audible:a", "suspend:a", "schedule:b", "dispose:a", "dispose:b"])
+})
