@@ -488,6 +488,48 @@ bounded follow-up review required before final acceptance. #286 independent
 engineering integration and its exact source-bound comparison are complete;
 its hosted source review and current CI follow on the next push.
 
+
+The #290 optional optimized downloads engineering branch `d07f2a3d` was
+independently reviewed and locally integrated at `32420cda`. The exact
+`271950234118579ee26650f4a7be09013dc8a7d9..d07f2a3d638d8e1a5f06a9cecc02a5e00958db7e`
+delta covers 14 paths, including the 12 non-prose paths. The independent source
+and specification review found no material blocker. All application paths match
+the measured engineering source `560e0b67`. The fixture-only catalog
+reference commit `d17ed9bab` is outside integration ancestry.
+The independent 25-case download, offline-media, native ambient and station
+source tests passed. Download metadata failure is now fail-fast with sibling
+abort, while shared playback's two physical metadata operations still retain
+admission through settlement. This addresses the corresponding #287 finding
+locally. Hosted Codex, CodeRabbit exact-range coverage and integration CI remain
+pending, including this correction.
+
+The [#290 installed report](qa/2026-12-22-music-performance-290-offline-revisions.md)
+records ten completed update outcomes including force-stop, explicit cancel,
+manifest and sample checksum rejection, synchronous storage quota rollback,
+cancellation after queuing the pack write, concurrent removal winning the
+conditional commit, successful retry and offline readback. Earlier/candidate/
+earlier installed APK hashes matched the archived source-bound proofs. A second
+journey verified old saved bytes after a rejected replacement, observed actual
+PCM, and then committed the successor. The original public Little Bells
+recordings have 16 matching file digests and 1,201,099 bytes in each revision;
+no new audio compression or startup improvement is asserted. The independent
+readback matched the full 129-file (85,737,252-byte) evidence manifest
+SHA-256 `e7d0ef96dbc37c15718581563d4a688b2cf6afeb567e2597b4faabb05d57a8d9`
+and fixture SHA-256
+`fa001edd82013b5bfa9cea6fa89ca1ca1107b53847a775319fb196a7409a30c0`.
+All five real saved playback WAV frame counts matched the receipts. The earlier
+legacy, candidate legacy, candidate legacy after failure, candidate successor
+and rolled-back reader successor journeys each observed readiness, a digital
+PCM threshold and at least 8.59 seconds afterward, with incomplete initial
+attachment in all five and packet discontinuities in three. No pre-Play signal
+contamination was recorded. Both fixture sessions removed only the owned test
+row, restored the original APK and radio/configuration fingerprints, and stopped
+with successful restoration receipts; final cleanup ended at 11:02:33 UTC.
+The five exact original-gain excerpts and five fixed +48 dB aids remain pending
+owner listening. Strict capture, device/physical output, sustained workload,
+new-media fidelity and separate publication approval remain open. #288 and #289
+are the remaining engineering dependencies of #291.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
