@@ -190,3 +190,46 @@ test('native PCM and sidecar writes retain every byte when a file write is parti
   assert.deepEqual(stored, [...data])
   assert.throws(() => writeComplete(1, data, null, () => 0), /no progress/i)
 })
+
+import { matchNativeAttemptPreparation } from '../scripts/music-performance/native.mjs'
+
+test('native attempt counters exclude a previous station replay and resource timings before the new request', () => {
+  const first = { documentStart: 10_000, revision: 1, startedAt: 100, monotonicBeforePlay: 200 }
+  const input = { dispatchedEpochMs: 90_000, returnedEpochMs: 90_010 }
+  const snapshot = {
+    documentStart: first.documentStart,
+    preparation: { stationId: 'fixture', revision: 1, startedAt: 100, phases: {} },
+    network: [{ startTime: 110, path: 'prime' }, { startTime: 240, path: 'replay' }],
+  }
+  const options = { stationId: 'fixture', previous: first, input, collectedAt: 91_000, readinessDocument: 10_000 }
+  assert.equal(matchNativeAttemptPreparation(snapshot, options), null, 'a failed replay cannot inherit its prime receipt')
+  const advanced = { ...snapshot, preparation: { ...snapshot.preparation, revision: 2, startedAt: 230 } }
+  assert.deepEqual(matchNativeAttemptPreparation(advanced, options), {
+    preparation: advanced.preparation, identity: { documentStart: 10_000, revision: 2, startedAt: 230 },
+    network: [{ startTime: 240, path: 'replay' }],
+  })
+  assert.equal(matchNativeAttemptPreparation({ ...advanced,
+    preparation: { ...advanced.preparation, startedAt: 190 } }, options), null, 'a current revision still must start after the pre-Play monotonic observation')
+  assert.equal(matchNativeAttemptPreparation(advanced, { ...options, readinessDocument: 11_000 }), null)
+  assert.equal(matchNativeAttemptPreparation(advanced, { ...options, input: undefined }), null)
+  const recreated = { documentStart: 12_000, preparation: { stationId: 'fixture', revision: 1, startedAt: 40, phases: {} },
+    network: [{ startTime: 50, path: 'new-document' }] }
+  assert.deepEqual(matchNativeAttemptPreparation(recreated, { ...options, readinessDocument: 12_000 }), {
+    preparation: recreated.preparation, identity: { documentStart: 12_000, revision: 1, startedAt: 40 },
+    network: recreated.network,
+  })
+})
+
+import { parseDefaultNetworkTransport } from '../scripts/music-performance/native.mjs'
+
+test('controlled native data profiles require the actual default cellular transport rather than a modem setting alone', () => {
+  const networks = `  Active default network: 101
+Current Networks:
+  NetworkAgentInfo{network{100} nc{[ Transports: WIFI Capabilities: INTERNET ]}}
+  NetworkAgentInfo{network{101} nc{[ Transports: CELLULAR Capabilities: INTERNET ]}}
+  NetworkAgentInfo{network{102} nc{[ Transports: CELLULAR|VPN Capabilities: INTERNET ]}}`
+  assert.deepEqual(parseDefaultNetworkTransport(networks), { networkId: 101, transports: ['CELLULAR'] })
+  assert.deepEqual(parseDefaultNetworkTransport(networks.replace('default network: 101', 'default network: 100')), { networkId: 100, transports: ['WIFI'] })
+  assert.deepEqual(parseDefaultNetworkTransport(networks.replace('default network: 101', 'default network: 102')), { networkId: 102, transports: ['CELLULAR', 'VPN'] })
+  assert.equal(parseDefaultNetworkTransport('Active default network: none'), null)
+})
