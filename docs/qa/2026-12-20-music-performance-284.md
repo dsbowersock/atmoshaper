@@ -272,7 +272,7 @@ The following per-station matrix remains pending at this checkpoint. A normal 20
 | --- | --- | --- | --- | --- |
 | Otherness | Captured, strict incomplete | Measured, paired reference | Four observed candidates; strict incomplete | Owner shortlist favorable |
 | Ritual | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
-| Skyline | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
+| Skyline | Captured, strict incomplete | Measured, exclusive reference | Four observed candidates; strict incomplete | Owner shortlist favorable |
 | Stratospheric | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable, six zero-output quiet passages require classification |
 | Stream of Consciousness | Captured, strict incomplete | Measured, exclusive reference | All four default routes failed; two larger cold comparators also failed | Cymbal timbre/fidelity concern open |
 | Townsend | Captured, strict incomplete | Pending | Pending | Owner shortlist favorable |
@@ -524,3 +524,78 @@ An additional read-only diagnostic verified the original held receipt SHA-256 `f
 | `context-0-059-below-threshold-window.wav` / `d72c3dffef77df15fb61fb7d057993b33b522b9e1ff7c1eff3676d289a160ceb` | 81223768–81275654 | 1.176553 | 88 | 0.000591 |
 
 All six groups have zero reported missing and overlapping frames inside their indexed windows. Most zero-run boundaries start at a non-128-aligned captured file frame although strict overall coordinates remain incomplete. Two separate runs, the longer interval in clip 027 and clip 049, have byte-identical first 10 ms of resumed stereo PCM (SHA-256 `912739d18acc8ba62ec2d984d948250ac7b5cd00cd1f463f6d3c416a4bec7f37`). This supports recurring rendered-buffer source onset instead of treating those zero passages as proven dropped audio. The longest original quiet excerpt 051 was reviewed by the owner with the favorable scoped audible-artifact response. The exact preceding sample is still nonzero when the quiet period begins (maximum absolute channel value 0.015361), and a similar edge appears in 022 (0.014363). The automated abrupt-change classifier was clear and the owner reported no audible issue for 051. The observed edges and source-length reverb rendering warrant preserving the possible truncated-tail concern for ranking and later source/audio verification. They neither prove all silence intended nor establish a transport defect. Scheduling of individual voice events and musical-fidelity disposition remain open.
+
+### Skyline — serialized reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 10 / 20 | 16.286 / 16.642 | 15.521 / 15.839 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm | 20 / 14 / 20 | 14.619 / 14.804 | 13.816 / 13.983 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached | 1 / 0 / 1 | 14.891 / 14.891 | 14.116 / 14.116 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold | 1 / 0 / 1 | 16.192 / 16.192 | 15.269 / 15.269 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 14.733 / 14.733 | 13.962 / 13.962 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index | 1 / 0 / 1 | 17.068 / 17.068 | 16.252 / 16.252 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index | 1 / 0 / 1 | 24.227 / 24.227 | 23.437 / 23.437 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 0 / 1 | 65.935 / 65.935 | 65.204 / 65.204 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 0 / 1 | 25.332 / 25.332 | 24.555 / 24.555 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 0 / 1 | 65.12 / 65.12 | 64.328 / 64.328 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 262 / 187 / 27 | 14.481 | 79 / 54.688 / 877.7 | 19 / 127.319 / 12247.5 | 64.66 | 1895.195 / 1663.891 | 22.837 / 21.594 | 0 / 15488.2 / 7.9 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 18 / 127.319 / 12235.1 | 47.86 | 2576.477 / 1929.559 | 26.585 / 16.254 | 0 / 13800.5 / 5 |
+| 25 Mbps cached | 184 / 109 / 107 | 0 | 79 / 54.688 / 954.4 | 19 / 127.319 / 12271.3 | 60.18 | 3435.355 / 3217.906 | 27.87 / 27.87 | 0 / 14082.2 / 8.2 |
+| 25 Mbps cache-prime cold | 262 / 187 / 27 | 14.48 | 79 / 54.688 / 866.2 | 19 / 127.319 / 12223.3 | 64.72 | 1900.906 / 1680.41 | 27.807 / 16.384 | 0 / 15237.1 / 7.8 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 18 / 127.319 / 12291.8 | 47.25 | 2588.727 / 2039.828 | 24.344 / 15.327 | 0 / 13947.8 / 4.6 |
+| 25 Mbps held index | 235 / 160 / 0 | 14.505 | 79 / 54.688 / 875.1 | 19 / 127.319 / 12303.5 | 66.24 | 1881.414 / 1642.176 | 24.883 / 24.883 | 102.6 / 16114.3 / 7.8 |
+| 5 Mbps held index | 235 / 160 / 0 | 14.505 | 79 / 54.688 / 944.8 | 19 / 127.319 / 12301.1 | 75.11 | 1822.465 / 1635.66 | 24.914 / 18.14 | 75.2 / 23322.8 / 7.5 |
+| 1 Mbps held index | 199 / 125 / 0 | 8.183 | 79 / 54.688 / 887.8 | 19 / 127.319 / 12122 | 147 | 1774.371 / 1546.391 | 20.7 / 15.25 | 188.2 / 64980.9 / 9.2 |
+| 5 Mbps normal | 265 / 190 / 27 | 14.504 | 79 / 54.688 / 960.6 | 19 / 127.319 / 12444.9 | 87.98 | 1756.781 / 1672.074 | 22.072 / 22.072 | 0 / 24523.5 / 7.6 |
+| 1 Mbps normal | 231 / 156 / 25 | 8.323 | 79 / 54.688 / 940.3 | 19 / 127.319 / 12268.3 | 156.85 | 1787.965 / 1577.184 | 21.303 / 16.355 | 0 / 64293.4 / 8.1 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`skyline-reference`). Formats {'opus': 20}; outcomes {'completed': 10, 'capture-incomplete': 10}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 105 / 78 / 27 / 2369839 across 20 network receipts. Capture missing / overlapping 4352/4352, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`skyline-reference`). Formats {'opus': 20}; outcomes {'completed': 14, 'capture-incomplete': 6}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 78 / 78; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 7552/7552, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`skyline-cached`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 27 / 24 / 26 / 0 across 1 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`skyline-cached`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 105 / 78 / 27 / 2369945 across 1 network receipts. Capture missing / overlapping 896/896, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`skyline-cached`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 78 / 78; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`skyline-unprepared-25`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 78 / 78 / 0 / 2394993 across 1 network receipts. Capture missing / overlapping 256/256, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`skyline-unprepared-5`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 78 / 78 / 0 / 2395286 across 1 network receipts. Capture missing / overlapping 512/512, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`skyline-unprepared-1`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 78 / 78 / 0 / 2395166 across 1 network receipts. Capture missing / overlapping 512/512, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`skyline-normal-5`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 108 / 78 / 27 / 2394929 across 1 network receipts. Capture missing / overlapping 512/512, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`skyline-normal-1`). Formats {'opus': 1}; outcomes {'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 78 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 108 / 78 / 25 / 2395059 across 1 network receipts. Capture missing / overlapping 640/640, clipping / abrupt windows 0/0.
+
+Skyline's exclusive web reference started 2026-12-22 05:43:10.701 UTC with host MemAvailable 14,775,920 KiB, after #281's verified quiet handoff. Across all 40 reference attempts, each had an actual digital threshold candidate, with 24 strict observations. All eight additional cache/network attempts had a threshold candidate, one with strict observation. Cold threshold range 15.944–16.682 s and warm 14.495–14.819 s both miss the targets clearly. Warm replay had 78 selected URL memory hits, zero decode/transfer work, but median 18 repeated offline renders totaling 127.319 MiB and 12.235 cumulative seconds, comparable to 19 cold render events and 12.247 cumulative seconds. Median warm activation was 13.801 s. The network screens further isolate delivery cost but preserve the preparation workload. No repeat is warranted given the stable target miss. The exclusive full web matrix completed by 06:07:26 UTC, host MemAvailable 15,500,512 KiB.
+
+#### Installed connected/saved engineering screen
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531832 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 0 | 38.228 | 39.4–39.464 | 8.693 | 60795 / 136670 / 127175 | — / 1079370 / — | — |
+| warm-replay | 1 / 1 / 0 | 18.453 | 19.888–19.929 | 8.678 | 145001 / 150071 / 127279 | — / 1092950 / — | — |
+| downloaded-cold | 1 / 1 / 0 | 16.713 | 18.05–18.119 | 8.752 | 162957 / 166563 / 122130 | 94030 / 1117506 / 1124732 | 2366089 |
+| downloaded-warm | 1 / 1 / 0 | 16.563 | 17.933–17.975 | 8.728 | 122210 / 124813 / 110780 | 1119850 / 1119850 / 1076416 | 2366089 |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 84 / 0, — / 104 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 5, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 40 / 0, — / 104 / —. PCM attachment covered false, service session reused false, packet timestamp discontinuities 3, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 32 / 0, 0 / 104 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 6, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 20 / 0, 0 / 104 / 0. PCM attachment covered false, service session reused false, packet timestamp discontinuities 3, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+
+The verified same-build native fixture was admitted with host MemAvailable 15,458,072 KiB. All four native entry points had observed digital threshold candidates and readiness, with 8.678–8.752 seconds of post-candidate frame capture. Initial attachment and timestamp gaps prevent strict completeness. Native PCM peak ranges were approximately 0.000488–0.000549 across the four paths at the captured digital output level, so audible fidelity remains a listening and output-level verification question. No playback attempt failed. Both warm paths recreated service contexts, precluding same-context replay inference. Both verified saved routes had 2,366,089-byte Opus pack revision `1e061d1752665ce38d46099bd2c1612d2222ffa353ecafc240903ecca43dfd41`, airplane `1`, Wi-Fi `0`, mobile data `0`; connected routes verified airplane `0`, Wi-Fi `1`, mobile data `0`. No active WebView LMKD or error was observed in the scoped native log; relevant renderer exits followed STOPPED or the service lifecycle. No larger-guest comparator is warranted. Both locks released and persistent AVD config hash matched before/after, with shutdown receipt at 06:13:04.487 UTC.
+
+Independent `skyline-engineering-readback/readback.json` verified all seven archived web campaigns containing 48 threshold observations (25 strict), four observed native routes (none strict), the verified saved connectivity and package payloads, all six original native WAV/compressed/decompressed SHA chains and 24 clip hashes. The original-gain WAV files and archived copies remain available. The owner’s favorable scoped web shortlist is recorded above; strict continuity, native/physical listening and device lifecycle acceptance remain open.
