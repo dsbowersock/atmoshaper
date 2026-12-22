@@ -1,0 +1,26 @@
+diff --git a/node_modules/@generative-music/piece-pinwheels/dist/esm.js b/node_modules/@generative-music/piece-pinwheels/dist/esm.js
+--- a/node_modules/@generative-music/piece-pinwheels/dist/esm.js
++++ b/node_modules/@generative-music/piece-pinwheels/dist/esm.js
+@@ -172,7 +172,8 @@
+             Transport.scheduleOnce(function () {
+               if (window.generativeMusic.rng() < P_SPAWN_TWO) {
+                 var nextPitchClass = getRandomElement(PITCH_CLASSES);
+-                var shuffledOctaves = shuffle(OCTAVES);
++                // Successor branches pop their own pair, leaving the score's octaves intact.
++                var shuffledOctaves = shuffle(OCTAVES, { copy: true });
+                 var delay1 = getNewMaxDelay();
+                 var delay2 = getNewMaxDelay();
+                 generatePinwheel("".concat(nextPitchClass).concat(shuffledOctaves.pop()), delay1, delay1 >= delay2);
+diff --git a/node_modules/@generative-music/piece-pinwheels/dist/cjs.js b/node_modules/@generative-music/piece-pinwheels/dist/cjs.js
+--- a/node_modules/@generative-music/piece-pinwheels/dist/cjs.js
++++ b/node_modules/@generative-music/piece-pinwheels/dist/cjs.js
+@@ -180,7 +180,8 @@
+             Tone.Transport.scheduleOnce(function () {
+               if (window.generativeMusic.rng() < P_SPAWN_TWO) {
+                 var nextPitchClass = utilities.getRandomElement(PITCH_CLASSES);
+-                var shuffledOctaves = shuffle__default['default'](OCTAVES);
++                // Successor branches pop their own pair, leaving the score's octaves intact.
++                var shuffledOctaves = shuffle__default['default'](OCTAVES, { copy: true });
+                 var delay1 = getNewMaxDelay();
+                 var delay2 = getNewMaxDelay();
+                 generatePinwheel("".concat(nextPitchClass).concat(shuffledOctaves.pop()), delay1, delay1 >= delay2);

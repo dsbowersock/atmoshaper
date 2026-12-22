@@ -105,6 +105,7 @@
     "music:performance:native": "node scripts/music-performance/native.mjs",
     "music:performance:native-handoff": "node scripts/music-performance/native-handoff.mjs",
     "music:performance:calibrate": "node scripts/music-performance/calibrate.mjs",
+    "music:performance:priority-regression": "node scripts/music-performance/priority-regression.mjs",
     "test:music-performance": "node --test tests/music-performance-harness.test.mjs tests/music-performance-native.test.mjs",
     "lint:music-performance": "eslint scripts/music-performance tests/music-performance-harness.test.mjs tests/music-performance-native.test.mjs",
     "test:generative-media-delivery": "node --test tests/generative-fm-media-delivery.test.mjs tests/atmosphere-generative-fm-sample-index.test.mjs tests/atmosphere-generative-fm-provider.test.mjs tests/generative-fm-runtime-source.test.mjs tests/atmosphere-provider-lazy-boundary.test.mjs tests/atmoshaper-runtime-boundary.test.mjs tests/carousel-lab-source.test.mjs",

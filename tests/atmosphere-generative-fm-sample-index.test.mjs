@@ -5,6 +5,7 @@ import {
   fetchGenerativeFmSampleIndex,
   normalizeSampleGroups,
   selectGenerativeFmSampleWarmupUrls,
+  selectGenerativeFmPlaybackSampleIndex,
 } from "../lib/atmosphere/generative-fm-sample-index.js"
 
 const observableStreamsSampleGroups = [
@@ -14,6 +15,24 @@ const observableStreamsSampleGroups = [
 ]
 
 describe("Generative.fm sample-index helpers", () => {
+  it("loads only Animalia score-reachable ordinals without modifying the verified pack index", () => {
+    const index = Object.freeze({
+      whales: Object.freeze(["source-first", "source-next"]),
+      "animalia-chordata__whales-dryer": Object.freeze(["dry-first", "dry-next"]),
+      "animalia-chordata__whales-wetter": Object.freeze(["wet-first", "wet-next"]),
+    })
+    const playable = selectGenerativeFmPlaybackSampleIndex("animalia-chordata", index)
+    assert.deepEqual(playable, {
+      whales: ["source-first"],
+      "animalia-chordata__whales-dryer": ["dry-first"],
+      "animalia-chordata__whales-wetter": ["wet-first"],
+    })
+    assert.deepEqual(index.whales, ["source-first", "source-next"])
+    assert.equal(index["animalia-chordata__whales-wetter"].length, 2)
+    assert.equal(selectGenerativeFmPlaybackSampleIndex("pinwheels", index), index)
+    assert.deepEqual(selectGenerativeFmPlaybackSampleIndex("animalia-chordata", { whales: index.whales }), { whales: ["source-first"] })
+  })
+
   it("accepts the hosted Observable Streams source-key sample index", () => {
     const sampleIndex = assertGenerativeFmSampleIndex({
       "vsco2-piano-mf": {

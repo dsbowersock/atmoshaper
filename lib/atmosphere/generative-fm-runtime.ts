@@ -3,6 +3,7 @@ import {
   resolveGenerativeFmMediaOrigin,
   resolveGenerativeFmSampleUrl,
   selectGenerativeFmSampleWarmupUrls,
+  selectGenerativeFmPlaybackSampleIndex,
 } from "./generative-fm-sample-index"
 import {
   createBoundedGenerativeFmWebProvider,
@@ -452,7 +453,7 @@ async function getPreparedGenerativeFmRuntime(
     ...config,
     ...modules,
     piece,
-    sampleIndex,
+    sampleIndex: selectGenerativeFmPlaybackSampleIndex(config.pieceId, sampleIndex),
     preparedFor,
   })).then((prepared) => {
     entry.settled = true

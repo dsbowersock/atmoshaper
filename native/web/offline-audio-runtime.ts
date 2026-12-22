@@ -1,5 +1,6 @@
 import * as Tone from "tone"
 import createWebLibrary from "@generative-music/web-library"
+import { selectGenerativeFmPlaybackSampleIndex } from "@/lib/atmosphere/generative-fm-sample-index"
 import { loadGenerativeFmPieceModule } from "@/lib/atmosphere/generative-fm-piece-loader"
 import { createAmbientAtmoShaperAdapter } from "@/lib/atmoshaper/ambient-audio-runtime"
 import type { AtmoShaperProductionSource } from "@/lib/atmoshaper/production-catalog-runtime"
@@ -238,7 +239,8 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
           }
         }
         try {
-          const library = createWebLibrary({ sampleIndex: source?.sampleIndex ?? pack.sampleIndex, provider })
+          const sampleIndex = selectGenerativeFmPlaybackSampleIndex(item.station!.runtime.pieceId, source?.sampleIndex ?? pack.sampleIndex)
+          const library = createWebLibrary({ sampleIndex, provider })
           const finishActivation = observe?.("piece-activation")
           const result = await piece({ context: Tone.getContext(), destination: output, sampleLibrary: library, onProgress })
             .finally(() => finishActivation?.())
