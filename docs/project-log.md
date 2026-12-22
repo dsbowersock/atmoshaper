@@ -695,6 +695,16 @@ object. The exact targeted ESLint file passed. Current application review and
 CI will run on the corrected head; the previous measured #286/#288 source
 identities remain recorded. No new audio behavior or publication was introduced.
 
+The ref-immutability correction head `c551d957` cleared the earlier lint
+finding, but full code quality reported six repository-audit failures caused
+by the browser storage fixture's literal `/lib/offline-media.js` import being
+resolved as a Node module (`UNRESOLVED_LITERAL_MODULE` in the browser test).
+The fixture now passes its intercepted origin URL explicitly to page evaluation,
+retaining the real browser IndexedDB regression and ordinary static repository
+import for the host-side helpers. JavaScript syntax and diff checks passed.
+No application behavior or media was changed by this test-only correction.
+The current full CI and hosted correction-range review remain required.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal

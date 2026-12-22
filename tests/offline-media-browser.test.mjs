@@ -26,8 +26,9 @@ test("atomic station replacement rejects an older reader's same-revision repair"
       return route.fulfill({ contentType: "text/javascript", body: await readFile(filename) })
     })
     await page.goto("https://appassets.androidplatform.net/storage-fixture.html")
-    const result = await page.evaluate(async () => {
-      const { createOfflineMediaStore, downloadOfflinePack, offlinePackExpectation, readVerifiedOfflinePack, sha256, OFFLINE_MEDIA_DB } = await import("/lib/offline-media.js")
+    // This URL belongs to the intercepted page origin, not Node's module tree.
+    const result = await page.evaluate(async (browserModuleUrl) => {
+      const { createOfflineMediaStore, downloadOfflinePack, offlinePackExpectation, readVerifiedOfflinePack, sha256, OFFLINE_MEDIA_DB } = await import(browserModuleUrl)
       const store = createOfflineMediaStore()
       const base = "https://media.atmoshaper.com/atmosphere/generative-fm/fixture/"
       const sample = base + "sample.ogg"
@@ -82,7 +83,7 @@ test("atomic station replacement rejects an older reader's same-revision repair"
         sameBytesCommitWon, tokenChanged: tokenBefore.commitToken !== tokenAfter.commitToken,
         legacyDigestCompatible: await sha256(revisionBytes) === tokenAfter.revision,
         finalHash: (await readVerifiedOfflinePack(item.id, store)).files[0].sha256 }
-    })
+    }, "/lib/offline-media.js")
     const repairHash = await sha256(new TextEncoder().encode("OggS fixed station"))
     assert.deepEqual(result, { sameRevision: true, legacyVersion: 1, olderRepairWon: true,
       repairedHash: repairHash, sameBytesCommitWon: true,
