@@ -58,10 +58,10 @@ internal class NativeStationReselection {
         return deferred != null
     }
 
-    fun resolve(actualId: String?): NativeStationSelection? {
+    fun resolve(actual: NativeStationSelection?): NativeStationSelection? {
         val selection = deferred
         deferred = null
-        return selection?.takeIf { it.id != actualId }
+        return selection?.takeIf { it != actual }
     }
 
     val hasDeferred get() = deferred != null
@@ -155,7 +155,9 @@ internal object NativeAudio {
 /** A started media playback service survives both Activity recreation and task
  * removal. It is never sticky after process death or Android Force stop. */
 class NativeAudioService : Service() {
-    private data class StationRequest(val revision: Int, val station: NativeStation, val savedOnly: Boolean)
+    private data class StationRequest(val revision: Int, val station: NativeStation, val savedOnly: Boolean) {
+        val selection get() = NativeStationSelection(station.id, savedOnly)
+    }
 
     private val mainThread = Handler(Looper.getMainLooper())
     private lateinit var audio: AudioManager
@@ -281,20 +283,21 @@ class NativeAudioService : Service() {
     private fun play(stationId: String?, savedOnly: Boolean) {
         if (status == NativeAudioStatus.Interrupted) return
         val id = stationId ?: NativeAudio.station.value.id
-        if (stationRequest?.station?.id == id) {
+        val selection = NativeStationSelection(id, savedOnly)
+        if (stationRequest?.selection == selection) {
             // This exact preparation is already the newest selection.
             reselection.clear()
             return
         }
         val selectionDeferred = reselection.defer(
-            NativeStationSelection(id, savedOnly), activeStation?.station?.id, authorizedCommit?.station?.id,
+            selection, activeStation?.station?.id, authorizedCommit?.station?.id,
         )
         if (selectionDeferred) {
             cancelPending()
             settleStatus()
             return
         }
-        if (activeStation?.station?.id == id) {
+        if (activeStation?.selection == selection) {
             cancelPending()
             if (status == NativeAudioStatus.Paused) resume() else settleStatus()
             return
@@ -484,8 +487,8 @@ class NativeAudioService : Service() {
                 "station-already-active" -> {
                     // The document independently protects its audible graph
                     // from duplicate station activation.
-                    if (activeStation?.station?.id == candidate.station.id ||
-                        authorizedCommit?.station?.id == candidate.station.id) {
+                    if (activeStation?.selection == candidate.selection ||
+                        authorizedCommit?.selection == candidate.selection) {
                         cancelPending()
                         settleStatus()
                     } else failStation(request)
@@ -517,7 +520,7 @@ class NativeAudioService : Service() {
     }
 
     private fun resolveReselection() {
-        val requested = reselection.resolve(activeStation?.station?.id)
+        val requested = reselection.resolve(activeStation?.selection)
         if (requested != null) play(requested.id, requested.savedOnly)
         else authorizePreparedStation()
     }

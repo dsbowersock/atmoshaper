@@ -50,7 +50,7 @@ function beginPreparation(stationId: string, revision: number) {
   }
 }
 
-type StationRequest = { id: string; revision: number; preparation: Preparation; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
+type StationRequest = { id: string; ownerKey: string; revision: number; preparation: Preparation; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
 type MixRequest = { request: number; controller: AbortController; savedOnly: boolean; savedDecodeFailed?: boolean }
 let stationRequest: StationRequest | undefined
 let activeStation: StationRequest | undefined
@@ -81,9 +81,9 @@ function getRuntime() {
     continuousStations: true,
     activate: updateContext,
     bufferedAmbientRegionId: regionalAmbientId,
-    prepareStationSamples: async id => {
+    prepareStationSamples: async (id, ownerKey) => {
       const request = stationRequest
-      if (request?.id !== id) throw new Error("The station request was superseded.")
+      if (request?.id !== id || request.ownerKey !== ownerKey) throw new Error("The station request was superseded.")
       try {
         return await prepareNativeStationSamples({ id, kind: "station", station: getAtmosphereStationById(id) }, store, {
           signal: request.controller.signal,
@@ -102,8 +102,8 @@ function getRuntime() {
         throw new OfflinePackVerificationError("Saved station samples could not be verified.", { cause: error })
       }
     },
-    async reportSavedDecodeFailure(id, sample) {
-      const request = stationRequest?.id === id ? stationRequest : mix.get(id)
+    async reportSavedDecodeFailure(id, sample, ownerKey) {
+      const request = ownerKey !== undefined && stationRequest?.ownerKey === ownerKey ? stationRequest : mix.get(id)
       if (!request) return
       request.savedDecodeFailed = true
       await store.markDecodeFailure(id, sample).catch(() => undefined)
@@ -131,7 +131,7 @@ function clearPending() {
   if (!previous) return
   stationRequest = undefined
   previous.controller.abort()
-  const retirement = previous.id === activeStation?.id ? undefined : runtime?.stop(previous.id)
+  const retirement = previous.ownerKey === activeStation?.ownerKey ? undefined : runtime?.stop(previous.ownerKey)
   stationWork = Promise.allSettled([stationWork, retirement]).then(() => undefined)
 }
 
@@ -141,7 +141,7 @@ function clearStation() {
   activeStation = undefined
   if (previous) {
     previous.controller.abort()
-    const retirement = runtime?.stop(previous.id)
+    const retirement = runtime?.stop(previous.ownerKey)
     stationWork = Promise.allSettled([stationWork, retirement]).then(() => undefined)
   }
 }
@@ -163,12 +163,15 @@ const player = {
   play(id: string, token: number, revision: number, savedOnly = false) {
     if (!ensureSession(token)) return
     clearPending()
-    if (activeStation?.id === id) {
+    if (activeStation?.id === id && activeStation.savedOnly === savedOnly) {
       report(`station-already-active:${token}:${revision}`)
       return
     }
+    // For a source-mode replacement, keep the incumbent's graph alive until
+    // the separately keyed candidate has prepared and can commit normally.
+    const ownerKey = activeStation?.id === id ? `${id}#${savedOnly ? "saved" : "connected"}` : id
     const { preparation, observe } = beginPreparation(id, revision)
-    const request: StationRequest = { id, revision, preparation, controller: new AbortController(), ready: false, savedOnly, observe }
+    const request: StationRequest = { id, ownerKey, revision, preparation, controller: new AbortController(), ready: false, savedOnly, observe }
     stationRequest = request
     stationWork = stationWork.then(async () => {
       if (stationRequest !== request) return
@@ -184,7 +187,7 @@ const player = {
               lastProgress = percent
               report(`station-progress:${token}:${revision}:${percent}`)
             }
-          }, undefined, observe)
+          }, undefined, observe, ownerKey)
         if (stationRequest !== request) return
         if (!played) throw new Error("The station could not start.")
         request.ready = true
@@ -194,7 +197,7 @@ const player = {
         if (stationRequest !== request) return
         stationRequest = undefined
         request.controller.abort()
-        if (activeStation?.id !== id) await runtime?.stop(id).catch(() => undefined)
+        if (activeStation?.ownerKey !== ownerKey) await runtime?.stop(ownerKey).catch(() => undefined)
         const status = request.savedDecodeFailed || error instanceof OfflinePackVerificationError ? "station-unreadable" : "station-failed"
         report(`${status}:${token}:${revision}`)
       }
@@ -210,7 +213,7 @@ const player = {
       report(`station-canceled:${token}:${revision}`)
       return
     }
-    const transition = runtime!.commitStation(request.id, sequential, () => {
+    const transition = runtime!.commitStation(request.ownerKey, sequential, () => {
       stationRequest = undefined
       activeStation = request
       request.preparation.readyAt = performance.now()
@@ -221,9 +224,9 @@ const player = {
       if (stationRequest === request) {
         stationRequest = undefined
         request.controller.abort()
-        await runtime?.stop(request.id).catch(() => undefined)
+        await runtime?.stop(request.ownerKey).catch(() => undefined)
       }
-      if (activeStation && runtime?.activeStationId() !== activeStation.id) {
+      if (activeStation && runtime?.activeStationKey() !== activeStation.ownerKey) {
         activeStation = undefined
         report(`station-recovery-failed:${token}:${revision}`)
       } else {
