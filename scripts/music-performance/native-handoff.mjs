@@ -9,7 +9,7 @@ import { mediaUrl } from '../../lib/offline-media.js'
 import { makeRunDirectory } from './provenance.mjs'
 import { startEmulatorPcm } from './native-pcm.mjs'
 import {
-  chooseDownload, chooseStation, connectivity, disconnect, home, makeAdb, playerPage, savedPackMetadata,
+  chooseDownload, chooseStation, connectivity, disconnect, home, makeAdb, playerPage, savedMusicStopLabel, savedPackMetadata,
   selectEmulatorRegistration, setConnectivity, snapshotResources, startSilentServiceLayer,
   verifyFixture, verifySilentServiceLayer, waitFor,
 } from './native.mjs'
@@ -353,7 +353,7 @@ async function saved() {
   await tap('Play saved audio')
   await observeStation(latest, 'downloaded replacement playing')
   await holdIncumbent(latest, 'downloaded replacement retained')
-  await tap('Stop')
+  await tap(await savedMusicStopLabel(adb))
   await delay(1000)
   mark('saved station stopped', { documentClosed: page.isClosed() })
   await tap('Close')

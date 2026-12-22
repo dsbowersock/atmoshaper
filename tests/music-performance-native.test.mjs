@@ -1,6 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { selectSyntheticEmulator } from '../scripts/music-performance/native.mjs'
+import { savedMusicStopLabel, selectSyntheticEmulator } from '../scripts/music-performance/native.mjs'
+
+test('saved music harness prefers the enabled station-wide Stop label and supports historical comparators', async () => {
+  const label = nodes => savedMusicStopLabel({ hierarchy: async () => nodes })
+  const old = { text: 'Stop', enabled: 'true' }
+  const current = { text: 'Stop music', enabled: 'true' }
+  assert.equal(await label([old, current]), 'Stop music')
+  assert.equal(await label([{ ...current, enabled: 'false' }, old]), 'Stop')
+  assert.equal(await label([{ ...current, 'visible-to-user': 'false' }, old]), 'Stop')
+  assert.equal(await label([old]), 'Stop')
+})
 
 test('native harness refuses physical devices and unidentified emulators before running device commands', () => {
   const connected = 'List of devices attached\nemulator-5554\tdevice\nR12345\tdevice\nemulator-5556\toffline\n'

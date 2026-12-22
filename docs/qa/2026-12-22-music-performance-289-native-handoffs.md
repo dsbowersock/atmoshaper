@@ -374,8 +374,10 @@ its authorized-transition action as “Stop music.” The ordinary action invoke
 the existing global station Stop contract without passing a misleading row
 identity. This preserves an intentional Stop of the incumbent and pending
 replacement together, as required during a handoff. The Switching action
-retains its exact transition revision. The UI measurement runner recognizes
-this label and the former label on historical installed comparators.
+retains its exact transition revision. Both the native UI measurement and
+saved handoff runners recognize this label and the former label on historical
+installed comparators. They prefer the enabled, visible new label and only
+apply this compatibility selection inside the Downloads music dialog.
 
 A queued Switching Stop remains authoritative for the exact unresolved commit
 if a direct Pause has already cleared the candidate and pending row. The

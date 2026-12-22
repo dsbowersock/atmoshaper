@@ -102,6 +102,15 @@ export function makeAdb(adbPath, serial) {
   return { local, run, shell, hierarchy, point, tap, visible }
 }
 
+/** Saved music exposes a station-wide Stop label. Older installed
+ * comparators use the historical label in the same Downloads dialog. */
+export function savedMusicStopLabel(adb) {
+  return waitFor('saved music Stop', async () => {
+    const nodes = (await adb.hierarchy()).filter(node => node.enabled !== 'false' && node['visible-to-user'] !== 'false')
+    return nodes.find(node => node.text === 'Stop music')?.text ?? nodes.find(node => node.text === 'Stop')?.text
+  }, 18_000)
+}
+
 /** Bind the raw build proof to the tested APK. Older build proofs do not
  * attest a clean source revision, so the caller's claim remains separate. */
 export function bindNativeBuildProof(proofBytes, sha256, reported = null) {
@@ -524,16 +533,7 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
     }
     try {
       if (!report.input) throw new Error('Play input was not dispatched')
-      // Saved music labels its station-wide action explicitly. Historical
-      // installed comparators still expose the former Stop label.
-      let stopLabel = 'Stop'
-      if (downloaded) {
-        stopLabel = await waitFor('saved music Stop', async () => {
-          const nodes = (await adb.hierarchy()).filter(node => node.enabled !== 'false')
-          return nodes.find(node => node.text === 'Stop music')?.text ?? nodes.find(node => node.text === 'Stop')?.text
-        }, 18_000)
-      }
-      await adb.tap(stopLabel)
+      await adb.tap(downloaded ? await savedMusicStopLabel(adb) : 'Stop')
       await adb.visible(downloaded ? 'Play saved audio' : 'Ready to play')
       report.stopMethod = 'ui'
     } catch (error) {
