@@ -181,7 +181,11 @@ test('native station replay prepares current verified bytes, reuses pristine sou
   connect() { return this }
   dispose() {}
  }
- const reads = [], decodes = [], observations = []
+ class ToneAudioBuffer {
+  constructor(buffer) { this.buffer = buffer }
+  get() { return this.buffer }
+ }
+ const reads = [], decodes = [], observations = [], libraries = []
  let prepared = 0, digest = 'original', mode = 'saved'
  const urls = ['one', 'two']
  const rawContext = {
@@ -195,16 +199,21 @@ test('native station replay prepares current verified bytes, reuses pristine sou
   },
  }
  const { createOfflineAudioRuntime } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
-  tone: { Gain, start: async () => {}, getContext: () => ({ rawContext }), Transport: { start() {} } },
+  tone: { Gain, ToneAudioBuffer, start: async () => {}, getContext: () => ({ rawContext }), Transport: { start() {} } },
   '@generative-music/web-library': ({ provider }) => provider,
   '@/lib/atmosphere/generative-fm-piece-loader': { loadGenerativeFmPieceModule: async () => async ({ sampleLibrary }) => {
-   assert.equal(await sampleLibrary.has(['generated']), false)
+   libraries.push(sampleLibrary)
+   assert.equal(await sampleLibrary.has(['generated', 'rendered']), false)
    const [two, one, duplicate] = await sampleLibrary.request({}, ['two', 'one', 'one'])
    observations.push([two.getChannelData(0)[0], one.getChannelData(0)[0]])
    assert.equal(one, duplicate)
    one.getChannelData(0)[0] = 99
-   await sampleLibrary.save([['generated', new Buffer()]])
-   assert.equal(await sampleLibrary.has(['generated']), true)
+   const rawGenerated = new Buffer(), offlineRendered = new Buffer()
+   await sampleLibrary.save([['generated', rawGenerated], ['rendered', new ToneAudioBuffer(offlineRendered)]])
+   assert.equal(await sampleLibrary.has(['generated', 'rendered']), true)
+   assert.deepEqual(await sampleLibrary.request({}, ['generated', 'rendered']), [rawGenerated, offlineRendered])
+   await assert.rejects(sampleLibrary.save([['invalid', new ToneAudioBuffer(undefined)]]), /Unsupported generated sample cache entry/)
+   assert.equal(await sampleLibrary.has(['invalid']), false)
    return [() => {}, () => () => {}]
   } },
   '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
@@ -233,6 +242,9 @@ test('native station replay prepares current verified bytes, reuses pristine sou
  try {
   assert.equal(await runtime.play(station), true)
   await runtime.stop(station.id)
+  await libraries[0].save([['late', new ToneAudioBuffer(new Buffer())], ['invalid-late', new ToneAudioBuffer(undefined)]])
+  assert.equal(await libraries[0].has(['late']), false)
+  assert.equal(await libraries[0].has(['invalid-late']), false)
   assert.equal(await runtime.play(station), true)
   await runtime.stop(station.id)
   digest = 'replacement'

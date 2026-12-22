@@ -8,6 +8,7 @@ import { backgroundRegistry, userCanUseBackground } from "../components/backgrou
 import { backgroundPaletteRegistry } from "../components/backgrounds/backgroundPaletteRegistry.ts"
 import { projectClockAppearance } from "../lib/native-clock-appearance-transfer.js"
 import { nativeStationCatalogJson } from "../lib/native-station-catalog.js"
+import { buildNativeToneWorklet, NATIVE_TONE_WORKLET_URL } from "./native-tone-worklet.mjs"
 
 const require = createRequire(import.meta.url)
 export const root = fileURLToPath(new URL("..", import.meta.url))
@@ -86,7 +87,8 @@ export async function buildOfflineCore({ testPublicKeysPath = null, outputName =
     performance: { hints: false },
     // No .env values enter the native client. Shared public metadata may read
     // absent optional web bindings; provide an empty compile-time environment.
-    plugins: [new webpack.DefinePlugin({ "process.env.NODE_ENV": JSON.stringify("production"), "process.env": "{}" }),
+    plugins: [new webpack.DefinePlugin({ "process.env.NODE_ENV": JSON.stringify("production"), "process.env": "{}",
+      ...(legacyAcceptance ? {} : { __ATMO_NATIVE_TONE_WORKLET_URL__: JSON.stringify(NATIVE_TONE_WORKLET_URL) }) }),
       new webpack.NormalModuleReplacementPlugin(/generative-fm-platform$/, resource => { resource.request = path.join(root, "native/web/platform/generative-fm.ts") }),
       new webpack.NormalModuleReplacementPlugin(/ambient-platform$/, resource => { resource.request = path.join(root, "native/web/platform/ambient.ts") }),
       new webpack.NormalModuleReplacementPlugin(/media-platform$/, resource => { resource.request = path.join(root, "native/web/platform/media.ts") }),
@@ -190,6 +192,7 @@ export async function buildOfflineCore({ testPublicKeysPath = null, outputName =
     await writeFile(path.join(coreRoot, "background-access-export.html"), `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'"><title>Clock background access</title><script defer src="./background-access-export.js" data-clock-backgrounds="${clockIds.join(",")}"></script>`)
     await writeFile(path.join(coreRoot, "clock-appearance-export.html"), `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'"><title>Clock appearance transfer</title><script defer src="./clock-appearance-export.js" data-public-backgrounds="${publicBackgrounds.join(",")}" data-packaged-backgrounds="${[...packagedIds].join(",")}"></script>`)
     await writeFile(path.join(coreRoot, "timer-export.html"), `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; base-uri 'none'"><title>Timer transfer</title><script defer src="./timer-export.js"></script>`)
+    await buildNativeToneWorklet({ webpack, root, coreRoot })
     await writeFile(path.join(coreRoot, "native-audio-player.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://media.atmoshaper.com/atmosphere/ blob:; worker-src blob:; base-uri 'none'; form-action 'none'"><title>AtmoShaper audio player</title><script defer src="./native-audio-player.js"></script></html>`)
     await writeFile(path.join(coreRoot, "native-audio-downloads.html"), `<!doctype html><html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src https://media.atmoshaper.com/atmosphere/; base-uri 'none'; form-action 'none'"><title>AtmoShaper audio downloads</title><script defer src="./native-audio-downloads.js"></script></html>`)
   }

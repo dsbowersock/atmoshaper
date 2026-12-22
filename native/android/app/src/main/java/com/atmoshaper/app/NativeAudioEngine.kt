@@ -164,6 +164,7 @@ internal class NativeAudioEngine(
 
     private fun isBundledScript(uri: Uri): Boolean =
         uri.encodedPath == "/assets/core/native-audio-player.js" ||
+            uri.encodedPath == "/assets/core/native-tone-worklet.js" ||
             uri.encodedPath?.matches(BUNDLED_CHUNK) == true
 
     private companion object {

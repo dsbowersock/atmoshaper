@@ -194,9 +194,14 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
           async request(_context: unknown, urls: string[]) {
             return Promise.all(urls.map(requestSample))
           },
-          async save(entries: Array<[string, AudioBuffer | Record<string, AudioBuffer>]>) {
+          async save(entries: Array<[string, AudioBuffer | Tone.ToneAudioBuffer | Record<string, AudioBuffer>]>) {
+            // Pinned render helpers submit Tone's Offline buffers via the web
+            // library's flattened keys without awaiting save. The generated PCM
+            // belongs only to this live graph; a retired graph ignores late saves.
+            if (preparation.signal.aborted || !isCurrent()) return
             for (const [url, buffer] of entries) {
-              if (buffer instanceof AudioBuffer) decoded.set(url, Promise.resolve(buffer))
+              const audioBuffer = buffer instanceof Tone.ToneAudioBuffer ? buffer.get() : buffer
+              if (audioBuffer instanceof AudioBuffer) decoded.set(url, Promise.resolve(audioBuffer))
               else throw new Error("Unsupported generated sample cache entry.")
             }
           },
