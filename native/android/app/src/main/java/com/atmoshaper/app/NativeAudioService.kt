@@ -39,7 +39,19 @@ internal enum class NativeAudioStatus(@get:StringRes val label: Int) {
 }
 
 internal data class NativeStationPlayback(val id: String, val status: NativeAudioStatus, val title: String? = null)
-internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val revision: Int, val progress: Int? = null, val failed: Boolean = false) {
+internal data class NativeStationPending(
+    val id: String,
+    val savedOnly: Boolean,
+    val revision: Int,
+    val progress: Int? = null,
+    val failed: Boolean = false,
+    val transitioning: Boolean = false,
+) {
+    /** Preparation can be canceled until the service authorizes the fade.
+     * The graph may already be audible while its commit reply is in flight. */
+    fun matchesCancel(stationId: String?, requestRevision: Int): Boolean =
+        !transitioning && id == stationId && revision == requestRevision
+
     /** A queued Retry can only act on the exact failed selection it displayed. */
     fun matchesFailedRetry(stationId: String?, requestRevision: Int): Boolean =
         failed && id == stationId && revision == requestRevision
@@ -117,6 +129,8 @@ internal object NativeAudio {
         // with its old station identity. The service checks again on delivery.
         if (command == PLAY && requestRevision != null &&
             pending.value?.matchesFailedRetry(stationId, requestRevision) != true) return
+        if (command == CANCEL_STATION &&
+            pending.value?.matchesCancel(stationId, requestRevision ?: -1) != true) return
         val intent = Intent(context, NativeAudioService::class.java).setAction(command)
         if (stationId != null) intent.putExtra(EXTRA_STATION, stationId)
         if (requestRevision != null) intent.putExtra(EXTRA_REQUEST, requestRevision)
@@ -260,8 +274,8 @@ class NativeAudioService : Service() {
             NativeAudio.STOP_STATION -> stopStation()
             NativeAudio.CANCEL_STATION -> {
                 val pending = NativeAudio.pending.value
-                if (pending != null && intent.getStringExtra(NativeAudio.EXTRA_STATION) == pending.id &&
-                    intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1) == pending.revision) {
+                if (pending?.matchesCancel(intent.getStringExtra(NativeAudio.EXTRA_STATION),
+                        intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1)) == true) {
                     cancelPending()
                     settleStatus()
                 }
@@ -530,6 +544,12 @@ class NativeAudioService : Service() {
         if (!stationPrepared || authorizedCommit != null || !ownsFocusRequest || resumePending ||
             status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) return
         authorizedCommit = candidate
+        // Close the preparation cancellation window on the service thread
+        // before dispatching the fade. A queued Cancel cannot revoke the
+        // audible graph after the player has sent its commit acknowledgment.
+        NativeAudio.pending.value?.let { pending ->
+            if (pending.revision == candidate.revision) NativeAudio.publishPending(pending.copy(transitioning = true))
+        }
         engine?.commitStation(token, candidate.revision, sequentialHandoff)
         // An authorization must yield a terminal reply even if superseded.
         // If the document stops acknowledging its ownership, it cannot safely

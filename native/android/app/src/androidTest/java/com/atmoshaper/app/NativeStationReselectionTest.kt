@@ -67,6 +67,57 @@ class NativeStationReselectionTest {
     }
 
     @Test
+    fun preparationCancelCannotCrossTheTransitionBoundaryOrAffectANewerRequest() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.runOnMainSync {
+            val priorPending = NativeAudio.pending.value
+            val commands = mutableListOf<Intent>()
+            val context = object : ContextWrapper(instrumentation.targetContext) {
+                override fun startService(service: Intent): ComponentName? {
+                    commands.add(service)
+                    return service.component
+                }
+            }
+            val preparing = NativeStationPending("B", savedOnly = true, revision = 2, progress = 99)
+            try {
+                NativeAudio.publishPending(preparing)
+                assertTrue(preparing.matchesCancel("B", 2))
+                NativeAudio.send(context, NativeAudio.CANCEL_STATION, preparing.id, preparing.savedOnly, preparing.revision)
+                assertEquals(1, commands.size)
+
+                // The UI may have queued this command just before the service
+                // authorizes scheduling. Even if scheduling now succeeds while
+                // its acknowledgment is in flight, Cancel cannot clear that row.
+                val transitioning = preparing.copy(transitioning = true)
+                NativeAudio.publishPending(transitioning)
+                assertFalse(transitioning.matchesCancel("B", 2))
+                NativeAudio.send(context, NativeAudio.CANCEL_STATION, preparing.id, preparing.savedOnly, preparing.revision)
+                assertEquals(1, commands.size)
+                val service = NativeAudioService()
+                service.onStartCommand(commands.single(), 0, 1)
+                assertEquals(transitioning, NativeAudio.pending.value)
+
+                // A newer selection remains cancellable, independently of the
+                // older transition's eventual commit acknowledgment.
+                val newer = NativeStationPending("C", savedOnly = false, revision = 3)
+                NativeAudio.publishPending(newer)
+                assertFalse(newer.matchesCancel("B", 2))
+                assertTrue(newer.matchesCancel("C", 3))
+                service.onStartCommand(commands.single(), 0, 2)
+                assertEquals(newer, NativeAudio.pending.value)
+                NativeAudio.send(context, NativeAudio.CANCEL_STATION, newer.id, newer.savedOnly, newer.revision)
+                assertEquals(2, commands.size)
+                val newerTransitioning = newer.copy(transitioning = true)
+                NativeAudio.publishPending(newerTransitioning)
+                service.onStartCommand(commands.last(), 0, 3)
+                assertEquals(newerTransitioning, NativeAudio.pending.value)
+            } finally {
+                NativeAudio.publishPending(priorPending)
+            }
+        }
+    }
+
+    @Test
     fun reselectionDuringCommitFollowsTheActualIncumbentAndLatestIntent() {
         val state = NativeStationReselection()
         val a = NativeStationSelection("A", savedOnly = true)

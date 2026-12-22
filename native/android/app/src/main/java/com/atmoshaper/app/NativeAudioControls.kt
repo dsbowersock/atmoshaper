@@ -130,23 +130,29 @@ internal fun PendingStationControls(request: NativeStationPending, title: String
     val context = LocalContext.current
     val transport by NativeAudio.status.collectAsState()
     Text(
-        stringResource(if (request.failed) R.string.native_audio_pending_failed else R.string.native_audio_pending, title),
+        stringResource(when {
+            request.failed -> R.string.native_audio_pending_failed
+            request.transitioning -> R.string.native_audio_transitioning
+            else -> R.string.native_audio_pending
+        }, title),
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
     if (!request.failed) {
-        val progress = request.progress
+        val progress = if (request.transitioning) null else request.progress
         if (progress == null) LinearProgressIndicator(Modifier.fillMaxWidth())
         else LinearProgressIndicator(progress = { progress / 100f }, modifier = Modifier.fillMaxWidth())
     }
-    OutlinedButton(
-        onClick = {
-            NativeAudio.send(context, if (request.failed) NativeAudio.PLAY else NativeAudio.CANCEL_STATION,
-                request.id, request.savedOnly, request.revision)
-        },
-        enabled = !request.failed || transport != NativeAudioStatus.Interrupted,
-        modifier = Modifier.heightIn(min = 48.dp),
-    ) {
-        Text(stringResource(if (request.failed) R.string.native_audio_retry else R.string.native_audio_cancel_pending))
+    if (!request.transitioning) {
+        OutlinedButton(
+            onClick = {
+                NativeAudio.send(context, if (request.failed) NativeAudio.PLAY else NativeAudio.CANCEL_STATION,
+                    request.id, request.savedOnly, request.revision)
+            },
+            enabled = !request.failed || transport != NativeAudioStatus.Interrupted,
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) {
+            Text(stringResource(if (request.failed) R.string.native_audio_retry else R.string.native_audio_cancel_pending))
+        }
     }
 }
 
