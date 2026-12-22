@@ -471,6 +471,54 @@ The persistent fixture config SHA-256 was unchanged and actual guest MemTotal 2,
 
 Chromium renderer log entries at 23:51:17.435, 23:51:44.032 and 23:52:04.870 UTC follow the fresh, warm-prime and warm-replay last observed running probes (23:51:14.790, 23:51:41.044, 23:52:01.887 UTC), with matching ActivityManager process kills for `isolated not needed`. All four measured paths observed output and recorded UI Stop without a playback attempt failure. These diagnostics do not establish a guest low-memory playback failure; no larger-profile comparison is warranted by them. Physical lifecycle and complete native audio coverage remain open.
 
+
+### Homage — serialized reference and network baselines
+
+Startup values use nearest-rank p50/p95 of available observed digital thresholds, with every attempted start retained in the denominator. Readiness and threshold are separate; a capture-incomplete observation retains available candidate timing. The exact profile, build and per-attempt window receipts remain local under each named campaign.
+
+| Campaign | Attempts / strict completed / onset observed | First signal p50 / p95 (s) | Readiness p50 / p95 (s) | Within 2s / 3s / 1s | Left-censored |
+| --- | --- | --- | --- | --- | ---: |
+| 25 Mbps cold | 20 / 18 / 20 | 19.08 / 19.41 | 17.942 / 18.272 | 0 / 0 / 0 | 0 |
+| 25 Mbps warm | 20 / 17 / 20 | 16.249 / 16.348 | 15.096 / 15.196 | 0 / 0 / 0 | 0 |
+| 25 Mbps cached | 2 / 1 / 2 | 16.693 / 17.028 | 15.549 / 15.885 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime cold | 2 / 1 / 2 | 18.948 / 19.026 | 17.796 / 17.878 | 0 / 0 / 0 | 0 |
+| 25 Mbps cache-prime warm | 2 / 2 / 2 | 16.196 / 16.252 | 15.053 / 15.104 | 0 / 0 / 0 | 0 |
+| 25 Mbps held index | 1 / 1 / 1 | 19.404 / 19.404 | 18.264 / 18.264 | 0 / 0 / 0 | 0 |
+| 5 Mbps held index | 1 / 1 / 1 | 33.92 / 33.92 | 32.783 / 32.783 | 0 / 0 / 0 | 0 |
+| 1 Mbps held index | 1 / 1 / 1 | 107.809 / 107.809 | 106.669 / 106.669 | 0 / 0 / 0 | 0 |
+| 5 Mbps normal | 1 / 1 / 1 | 34.931 / 34.931 | 33.79 / 33.79 | 0 / 0 / 0 | 0 |
+| 1 Mbps normal | 1 / 1 / 1 | 107.594 / 107.594 | 106.448 / 106.448 | 0 / 0 / 0 | 0 |
+
+Median sampled resources (MiB = bytes / 1,048,576; durations ms except CPU seconds). Page request bytes include opportunistic prewarm; sample-selected request receipts separately identify existing media.
+
+| Campaign | Page requests/media/hits | Media transfer MiB | Decode ops/MiB/ms | Render ops/MiB/ms | CPU s | RSS peak/retained MiB | JS heap peak/retained MiB | Prepare wait/activation/schedule ms |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 Mbps cold | 221 / 146 / 21 | 18.093 | 35 / 158.831 / 2763.3 | 7 / 99.712 / 13792.6 | 71.7 | 1842.898 / 1831.742 | 22.159 / 16.715 | 0 / 17909.8 / 8.5 |
+| 25 Mbps warm | 1 / 1 / 1 | 0 | 0 / — / — | 6 / 99.712 / 13808.8 | 50.18 | 2590.484 / 2544.48 | 19.926 / 14.801 | 0 / 15083 / 4.6 |
+| 25 Mbps cached | 184 / 109 / 106 | 0 | 35 / 158.831 / 2917.6 | 7 / 99.712 / 13787.5 | 67.17 | 3807.816 / 3787 | 21.059 / 15.26 | 0 / 15516.3 / 8.3 |
+| 25 Mbps cache-prime cold | 221 / 146 / 21 | 18.057 | 35 / 158.831 / 2498.9 | 7 / 99.712 / 13770.3 | 72.01 | 1839.305 / 1820.895 | 21.309 / 14.156 | 0 / 17764.3 / 8.7 |
+| 25 Mbps cache-prime warm | 1 / 1 / 1 | 0 | 0 / — / — | 6 / 99.712 / 13843.7 | 48.95 | 2582.988 / 2484.289 | 20.325 / 14.375 | 0 / 15037 / 5.1 |
+| 25 Mbps held index | 191 / 116 / 0 | 17.582 | 35 / 158.831 / 2703.9 | 7 / 99.712 / 13977.2 | 69.35 | 1796.969 / 1755.316 | 23.191 / 16.128 | 95.6 / 18134.5 / 8.7 |
+| 5 Mbps held index | 191 / 116 / 0 | 17.582 | 35 / 158.831 / 3339.4 | 7 / 99.712 / 13815.7 | 95.89 | 1786.652 / 1748.891 | 20.76 / 14.564 | 62.7 / 32687.3 / 9.3 |
+| 1 Mbps held index | 164 / 90 / 0 | 13.148 | 35 / 158.831 / 2626.8 | 7 / 99.712 / 13924.5 | 218.26 | 1757.148 / 1724.926 | 21.73 / 14.438 | 158.5 / 106470.6 / 9.7 |
+| 5 Mbps normal | 221 / 146 / 27 | 17.582 | 35 / 158.831 / 2493.6 | 7 / 99.712 / 13852.7 | 104.3 | 1843.66 / 1832.836 | 22.054 / 13.092 | 0 / 33757.2 / 8.9 |
+| 1 Mbps normal | 200 / 126 / 25 | 13.87 | 35 / 158.831 / 2819.3 | 7 / 99.712 / 14015.7 | 224.28 | 1775.527 / 1761.203 | 20.006 / 13.126 | 0 / 106413.8 / 9.6 |
+
+Selected sample and capture diagnostics.
+
+- **25 Mbps cold** (`homage-reference`). Formats {'opus': 20}; outcomes {'completed': 18, 'capture-incomplete': 2}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 21 / 6180241 across 20 network receipts. Capture missing / overlapping 1408/1408, clipping / abrupt windows 0/0.
+- **25 Mbps warm** (`homage-reference`). Formats {'opus': 20}; outcomes {'completed': 17, 'capture-incomplete': 3}; readiness and threshold evidence per table. Prewarm 20/20, held index release 0/20, median runtime selected URL count / memory hits 34 / 34; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 20 network receipts. Capture missing / overlapping 4480/4480, clipping / abrupt windows 0/0.
+- **25 Mbps cached** (`homage-cache`). Formats {'opus': 2}; outcomes {'completed': 1, 'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 27 / 24 / 25 / 0 across 2 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime cold** (`homage-cache`). Formats {'opus': 2}; outcomes {'completed': 1, 'capture-incomplete': 1}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 21 / 6142728 across 2 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **25 Mbps cache-prime warm** (`homage-cache`). Formats {'opus': 2}; outcomes {'completed': 2}; readiness and threshold evidence per table. Prewarm 2/2, held index release 0/2, median runtime selected URL count / memory hits 34 / 34; selected Opus CDP rows / unique / cache hits / transferred bytes median 0 / 0 / 0 / 0 across 2 network receipts. Capture missing / overlapping 384/384, clipping / abrupt windows 0/0.
+- **25 Mbps held index** (`homage-unprepared-25`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 34 / 34 / 0 / 5644686 across 1 network receipts. Capture missing / overlapping 128/128, clipping / abrupt windows 0/0.
+- **5 Mbps held index** (`homage-unprepared-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 34 / 34 / 0 / 5644595 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+- **1 Mbps held index** (`homage-unprepared-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 0/1, held index release 1/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 34 / 34 / 0 / 5644574 across 1 network receipts. Capture missing / overlapping 1280/0, clipping / abrupt windows 0/0.
+- **5 Mbps normal** (`homage-normal-5`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 27 / 5644249 across 1 network receipts. Capture missing / overlapping 256/256, clipping / abrupt windows 0/0.
+- **1 Mbps normal** (`homage-normal-1`). Formats {'opus': 1}; outcomes {'completed': 1}; readiness and threshold evidence per table. Prewarm 1/1, held index release 0/1, median runtime selected URL count / memory hits 34 / 0; selected Opus CDP rows / unique / cache hits / transferred bytes median 64 / 34 / 25 / 5644834 across 1 network receipts. Capture missing / overlapping 0/0, clipping / abrupt windows 0/0.
+
+The exclusive seven-campaign matrix held the reference lock with no other benchmark (admission 01:10:53.749 UTC at 15,933,524 KiB available). The campaign wrapper exited zero at 01:39:07.880 UTC. Recorded 170 host samples retain min/median available memory 11,979,212/13,998,412 KiB and aggregate CPU busy p50/max 14.16/18.46%. Exact phase start/end and host samples are archived under `homage-exclusive-telemetry/`. All 20 cold runs generated seven offline renders allocating 104,555,708 bytes (median summed 13.793 s), and all 20 warm runs generated six offline renders allocating 104,555,704 bytes (median summed 13.809 s) despite 34 sample-memory hits and zero warm decode events. Repeated expensive preparation and cached-media cold misses are consistent with the absent published rendered violin group; the measurements support preparing compatible renders ahead of playback and investigating retained prepared reuse while preserving reverb fidelity. All measured startup target misses remain recorded.
+
 ## Remaining acceptance and resume checklist
 
 All six stations have one independently scheduled 1,800-second post-onset browser hold. The capture receipts and original-gain indexed listening excerpts are archived with SHA-256 lossless readback verification. The shared loopback build and APK provenance are immutable. The six selected web listening receipts are recorded above with exact WAV hashes. The startup and native engineering baseline is now resuming; #281 remains incomplete.
@@ -478,7 +526,7 @@ All six stations have one independently scheduled 1,800-second post-onset browse
 | Station | Pending modern startup/cache/network campaign | Pending Android campaign | Pending listening / physical / continuity items | Baseline disposition candidate |
 | --- | --- | --- | --- | --- |
 | Enough | Recorded paired 20×20/cache/network matrix and separate exclusive five-pair comparator | Recorded all four default native candidate paths and verified saved pack; strict PCM/reuse incomplete | Five selected web excerpts reviewed; remaining indexed events, complete frame and physical/device path | Source-only 0 offline renders, 1.836 s first signal in one observed hold; preserve linear attack, measure repeatability and actual route. |
-| Homage | Same startup/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
+| Homage | Recorded exclusive 20×20/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
 | Nakaii | Recorded paired 20×20/cache/network matrix and separate exclusive five-pair comparator | Recorded all four default native candidate paths and verified saved pack; strict PCM/reuse incomplete | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Source-only 0 offline renders, 4.455 s threshold and 3.324 s readiness; investigate delivery and expected authored timing. |
 | Soundtrack | Same matrix; use a documented extended readiness timeout and retain misses for heavy preparation; repeat variable outcomes | Same four Android paths, observe renderer failures and consider guarded larger guest if default failure warrants it | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | High-priority 90-minute concurrent test candidate: 130.000 s first signal, 128.777 s activation, 46 offline renders, 744 MB allocated render bytes, 4.445 GB peak sampled RSS. |
 | Spring Again | Same startup/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | 14.879 s threshold, 13 offline renders, 8.762 s summed render; evaluate prerender fallback and delivery. |
