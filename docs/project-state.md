@@ -380,6 +380,38 @@ playback failure, CSP rejection or unsupported generated-cache error.
 Post-Stop renderer process exits remain recorded separately; strict PCM
 coverage flags, sustained listening, old saved-pack and physical-device
 verification and current-source hosted reviews/CI remain open.
+At `91a147f7`, hosted Codex receipt 7957955761, full QA 51103715443
+and Android 51103715490 passed. CodeRabbit completed review 6464600994
+of `5a72b879..91a147f7`, but trusted coverage 51116494578 failed because
+the synthetic Ogg fixture was excluded. The independently reviewed correction
+`cfa56d69` generates its 150 Hz source directly from an explicit FFmpeg recipe.
+The original and regenerated input decoded to byte-identical 144,000-sample
+PCM with SHA-256 `a62a7539e588c00f416433b4ddd4f93d2ae85304089fbaacc25fd07ccd3f41ae`.
+The binary has been removed from the net PR diff. The coverage policy is unchanged.
+The review also exposed a native Cancel/acknowledgment ordering race. At
+`0d915d9d`, the service now reserves a revision-matched preparation Cancel
+at the UI click before command delivery, prevents authorization for that
+revision and rejects stale requests. A ready candidate visibly enters Switching
+when the service authorizes its transition. Stop remains available during
+that phase in Music and the saved-only dialog. Independent review and four
+native contract files passed. Android instrumentation, actual packaged-browser
+execution, installed playback and hosted correction review/CI remain open.
+
+All seven independent rank cohorts have started. Eight #292 stages and the
+#294 and #295 local candidates are sealed with readback. The remaining #293,
+#296, #298 and #297 candidates have focused source/recipe verification and
+still need actual media/lifecycle verification. In the prepared Spring Again
+reference block, all twenty cold starts observed music (p95 1.198 s), but
+only fifteen of twenty warm starts observed any output and five entire
+90-second warm windows were exactly silent. An independent ordinary-source
+warm attempt reproduced the silence after an 8.143-second readiness event.
+Its cause remains open. The prepared Pulse-code Modulation reference block
+observed all forty thresholds, with cold/warm p95 2.074/1.528 s and readiness
+0.711/0.128 s. Sixteen captures per mode met strict coverage. Its authored
+opening delay and gain envelope remain relevant to the measured warm target
+miss. Neither station is accepted. Remaining actual measurements,
+original-media comparisons and owner listening remain open.
+
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)

@@ -877,6 +877,36 @@ disposition; no redundant URL or media rewrite was needed. Both Android jobs,
 code quality/build/offline browser, all four browser lanes and aggregate QA
 passed at that head. Hosted review of the next shared native correction remains open.
 
+At `91a147f7`, hosted Codex receipt 7957955761, full QA 51103715443,
+and Android 51103715490 passed. CodeRabbit review 6464600994 completed the
+exact `5a72b879..91a147f7` range. Trusted coverage 51116494578 failed on an
+excluded synthetic Ogg binary. The correction `cfa56d69` removes that binary
+from the net diff and generates the same synthetic input using the documented
+FFmpeg recipe. Actual independent FFmpeg decoding of original and regenerated
+inputs produced byte-identical PCM (144,000 samples, peak 0.1322003454,
+150 positive crossings in the middle second); source checks passed. The
+actual packaged-browser rerun and hosted correction coverage remain open.
+The review's native cancellation observation was confirmed. Independent
+review of the initial transition patch identified a click/delivery ordering
+race and unavailable saved-only Stop. Corrections at `fb4c370d` and `0d915d9d`
+reserve a revision-bound Cancel before service delivery, reject authorization
+while claimed, clear a failed dispatch reservation, keep Stop usable during
+Switching, and preserve the acknowledged active identity. Four lightweight
+native contract files passed. Instrumentation and actual native control and
+audio revalidation are still needed.
+
+The prepared Spring Again reference block completed all twenty cold and warm
+requests. All cold runs observed signal and strict capture (p95 1.198 s).
+Fifteen warm runs observed signal; five fully silent 90-second captures were
+retained. Nine warm captures met strict coverage. An independent ordinary-source
+warm attempt reproduced exact-zero output after readiness, so the absence of
+music is not specific to the staged codec or prepared samples. The prepared
+Pulse-code Modulation block completed all twenty cold and twenty warm starts
+with digital thresholds (p95 2.074/1.528 s); sixteen per mode met strict capture.
+Its prepared cache screen observed three of three signals with strict coverage.
+The ordinary control block and causal Spring Again diagnosis continue prior
+to acceptance. No media publication or deployment occurred.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
