@@ -1,19 +1,21 @@
 import { memo, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import catalogJson from "@/data/atmoshaper/production-audio-catalog.json"
-import { createOfflineMediaStore, downloadOfflinePack, offlineAudioCatalog, OfflinePackVerificationError, optimizedOfflineMedia, readVerifiedOfflinePack } from "@/lib/offline-media"
+import { createOfflineMediaStore, downloadOfflinePack, offlinePackExpectation, offlineAudioCatalog, OfflinePackVerificationError, optimizedOfflineMedia, readVerifiedOfflinePack } from "@/lib/offline-media"
+import { createDownloadDecoder } from "@/lib/native-audio-downloads"
 import styles from "./offline-core.module.css"
 import type { createOfflineAudioRuntime } from "./offline-audio-runtime"
 
 const catalog = offlineAudioCatalog(catalogJson)
 const generated = ["white", "pink", "brown"].map(type => ({ id: `noise:${type}`, title: `${type[0].toUpperCase()}${type.slice(1)} noise`, description: "Generated on this device. No download needed.", kind: "generated" }))
 const mb = (size: number) => `${(size / 1048576).toFixed(1)} MB`
+const decode = createDownloadDecoder(data => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(data.slice(0)))
 
 /** Explicit downloads and local-only playback. Kept mounted across tool tabs so
  * navigating to Clock or breathing never stops music or an in-progress save. */
 export const OfflineAudio = memo(function OfflineAudio({ downloadOnly = false }: { downloadOnly?: boolean } = {}) {
   const [store] = useState(() => createOfflineMediaStore())
-  const [packs, setPacks] = useState<Array<{ id: string; bytes: number; revision: string; mediaRevision?: number; optimizedRevision?: string }>>([])
+  const [packs, setPacks] = useState<Array<{ id: string; bytes: number; revision: string; mediaRevision?: number; optimizedRevision?: string; commitToken?: string }>>([])
   const [section, setSection] = useState("station"), [search, setSearch] = useState("")
   const [message, setMessage] = useState("")
   const [download, setDownload] = useState<{ id: string; loaded: number; total: number } | null>(null)
@@ -47,15 +49,17 @@ export const OfflineAudio = memo(function OfflineAudio({ downloadOnly = false }:
       // Use the same verified pack the user chose to update. A stale card or
       // another app window cannot authorize replacing a different download.
       const selected = packs.find(pack => pack.id === item.id)
+      let expected = offlinePackExpectation(undefined)
       if (update) {
         const existing = await readVerifiedOfflinePack(item.id, store, { signal: controller.signal })
-        if (!release || existing.revision !== selected?.revision || existing.optimizedRevision !== selected?.optimizedRevision || release.revision <= (existing.mediaRevision ?? 0)) {
+        if (!release || existing.revision !== selected?.revision || existing.optimizedRevision !== selected?.optimizedRevision || existing.commitToken !== selected?.commitToken || release.revision <= (existing.mediaRevision ?? 0)) {
           throw new Error("The saved download changed. Reopen Downloads and try again.")
         }
+        expected = offlinePackExpectation(existing)
       }
       await downloadOfflinePack(item, store, { signal: controller.signal,
-        expected: { present: update, revision: update ? selected?.revision : undefined, optimizedRevision: update ? selected?.optimizedRevision : undefined }, optimized: !!release,
-        validateAsset: release ? file => new OfflineAudioContext(1, 1, 48_000).decodeAudioData(file.data.slice(0)) : undefined,
+        expected, optimized: update,
+        validateAsset: update ? file => decode(file.data, controller.signal) : undefined,
         onProgress(progress: { loaded: number; total: number }) { if (aliveRef.current) setDownload({ id: item.id, ...progress }) } })
       // Cancellation ends at durable commit, before the separate metadata read.
       abortRef.current = null; setDownload(null)

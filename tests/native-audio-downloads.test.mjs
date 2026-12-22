@@ -265,6 +265,13 @@ test("cancelled and rejected optimized replacements leave the complete prior sta
   await downloads.update(fixture.successor.id, 3)
   assert.equal(events.at(-1).state, "ready")
   assert.equal(events.at(-1).updateAvailable, false)
+  // Ordinary repair of an already optimized pack uses its matching release.
+  const optimizedProof = saved.optimizedRevision
+  new Uint8Array(saved.files[0].data)[5] ^= 1
+  await downloads.download(fixture.successor.id, 4)
+  assert.equal(events.at(-1).state, "ready")
+  assert.equal(saved.optimizedRevision, optimizedProof)
+  assert.equal(saved.mediaRevision, 2)
 })
 
 test("optimized identity corruption and a missing committed pack fail closed, including online Play", async () => {
@@ -272,11 +279,14 @@ test("optimized identity corruption and a missing committed pack fail closed, in
   let saved, metadata
   const events = []
   const store = { get: async () => saved, getWithDecodeFailure: async () => ({ pack: saved, metadata }),
-    async put(pack) { saved = pack; metadata = { revision: pack.revision, mediaRevision: pack.mediaRevision, optimizedRevision: pack.optimizedRevision } } }
+    async put(pack) { saved = pack; metadata = { revision: pack.revision, mediaRevision: pack.mediaRevision, optimizedRevision: pack.optimizedRevision } },
+    async replace(pack) { await this.put(pack) } }
   const downloads = createNativeAudioDownloads({ items: [fixture.successor], store, report: event => events.push(event),
     decodeReplacement: async () => {}, fetchImpl: async url => new Response(fixture.media.get(url)) })
   await downloads.download(fixture.successor.id, 1)
+  await downloads.update(fixture.successor.id, 2)
   assert.equal(events.at(-1).state, "ready")
+  assert.equal(saved.mediaRevision, 2)
   const committed = saved
   // Even with byte-perfect files, altered or stripped release proof may never
   // downgrade an optimized pack to ordinary legacy validation.
@@ -340,4 +350,107 @@ test("an independent update reports a failed metadata request promptly and abort
   } finally {
     clearTimeout(timeout); siblingRelease.resolve(); await updating
   }
+})
+
+test("first Save and legacy repair use the legacy source even when the successor is unavailable", async () => {
+  const fixture = await stationUpdateFixture()
+  const events = [], requests = []
+  let saved
+  const store = { get: async () => saved, put: async pack => { saved = pack },
+    replace: async pack => { saved = pack } }
+  const downloads = createNativeAudioDownloads({
+    items: [fixture.successor], store, report: event => events.push(event),
+    decodeReplacement: async () => { throw new Error("Successor cannot decode") },
+    fetchImpl: async url => { requests.push(url); return url.includes("/v2/") ? new Response("Unavailable", { status: 503 }) : new Response(fixture.media.get(url)) },
+  })
+  await downloads.download(fixture.successor.id, 1)
+  assert.equal(events.at(-1).state, "ready")
+  assert.equal(events.at(-1).updateAvailable, true)
+  assert.equal(saved.mediaRevision, undefined)
+  new Uint8Array(saved.files[0].data)[5] ^= 1
+  await downloads.download(fixture.successor.id, 2)
+  assert.equal(events.at(-1).state, "ready")
+  assert.equal(saved.mediaRevision, undefined)
+  assert.equal(requests.length, 6)
+  assert.ok(requests.every(url => !url.includes("/v2/")))
+})
+
+test("unusable successor URLs cannot offer an update or admit an unsupported sample", async () => {
+  const fixture = await stationUpdateFixture()
+  const events = [], requests = []
+  let saved
+  const store = { get: async () => saved, put: async pack => { saved = pack },
+    replace: async pack => { saved = pack } }
+  const downloads = createNativeAudioDownloads({
+    items: [fixture.successor], store, report: event => events.push(event),
+    decodeReplacement: async () => {},
+    fetchImpl: async url => { requests.push(url); return new Response(fixture.media.get(url)) },
+  })
+  const release = fixture.successor.station.runtime.optimizedOfflineMedia
+  const originalIndex = release.sampleIndex.url
+  release.sampleIndex.url = originalIndex.replace(".json", ".txt")
+  await downloads.download(fixture.successor.id, 1)
+  assert.equal(events.at(-1).state, "ready")
+  assert.equal(events.at(-1).updateAvailable, false)
+  for (const unsupported of [originalIndex.replace(".json", ".ogg"), originalIndex.replace("index", "index..broken")]) {
+    release.sampleIndex.url = unsupported
+    await downloads.status(fixture.successor.id, 2)
+    assert.equal(events.at(-1).updateAvailable, false)
+  }
+  release.sampleIndex.url = originalIndex
+  const unusable = fixture.updatedUrl.replace(".ogg", ".mp3")
+  const index = JSON.stringify({ instrument: { C4: unusable } })
+  const manifest = JSON.stringify({ assets: [{ publicUrl: unusable, sizeBytes: fixture.updated.length, sha256: await sha256(fixture.updated) }] })
+  release.sampleIndex.sha256 = await sha256(new TextEncoder().encode(index))
+  release.manifest.sha256 = await sha256(new TextEncoder().encode(manifest))
+  fixture.media.set(originalIndex, index)
+  fixture.media.set(release.manifest.url, manifest)
+  fixture.media.set(unusable, fixture.updated)
+  await downloads.update(fixture.successor.id, 3)
+  assert.equal(events.at(-1).state, "download-error")
+  assert.equal(events.at(-1).savedReady, true)
+  assert.ok(!requests.includes(unusable), "descriptor closure rejects unsupported sample before transfer")
+})
+
+test("cancel releases the update dialog during a held decode and retries cannot overlap decoder work", async () => {
+  const fixture = await stationUpdateFixture()
+  const events = [], entered = Promise.withResolvers(), release = Promise.withResolvers()
+  let saved, decodes = 0
+  const store = { get: async () => saved, put: async pack => { saved = pack },
+    replace: async pack => { saved = pack } }
+  const downloads = createNativeAudioDownloads({
+    items: [fixture.successor], store, report: event => events.push(event),
+    decodeReplacement: async () => { if (++decodes === 1) { entered.resolve(); await release.promise } },
+    fetchImpl: async url => new Response(fixture.media.get(url)),
+  })
+  await createNativeAudioDownloads({ items: [fixture.legacy], store, report: event => events.push(event), fetchImpl: async url => new Response(fixture.media.get(url)) }).download(fixture.legacy.id, 1)
+  const prior = saved
+  const updating = downloads.update(fixture.successor.id, 2)
+  await entered.promise
+  const promptly = async operation => {
+    let timeout
+    try {
+      assert.equal(await Promise.race([operation.then(() => true), new Promise(resolve => { timeout = setTimeout(() => resolve(false), 500) })]), true)
+    } finally { clearTimeout(timeout) }
+  }
+  try {
+    downloads.cancel()
+    await promptly(updating)
+    assert.equal(events.at(-1).state, "cancelled")
+    assert.equal(events.at(-1).savedReady, true)
+    assert.equal(saved, prior)
+    const retry = downloads.update(fixture.successor.id, 3)
+    await new Promise(resolve => setTimeout(resolve, 25))
+    assert.equal(decodes, 1)
+    downloads.cancel()
+    await promptly(retry)
+    assert.equal(events.at(-1).state, "cancelled")
+    assert.equal(saved, prior)
+    const successful = downloads.update(fixture.successor.id, 4)
+    release.resolve()
+    await successful
+    assert.equal(decodes, 2)
+    assert.equal(events.at(-1).state, "ready")
+    assert.equal(saved.mediaRevision, 2)
+  } finally { release.resolve(); await updating }
 })

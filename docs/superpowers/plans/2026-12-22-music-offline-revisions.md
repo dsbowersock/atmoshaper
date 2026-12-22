@@ -35,14 +35,22 @@ catalog ordinal does not offer a downgrading update.
    compare its saved release ordinal with the bundled successor. Status never
    fetches media or writes storage. The native Downloads dialog preserves the
    existing saved-only Play action and shows an explicit update option only for
-   a verified older pack. Previous Tools uses the same conditional storage path.
+   a verified older pack. Ordinary Save and legacy repair use the legacy
+   metadata, including on a catalog with a successor; repair of a damaged
+   optimized pack can use its matching bundled release. Previous Tools uses the
+   same conditional storage path. Pinned metadata and selected samples must use
+   the native HTTP client's accepted JSON and Ogg URLs.
 2. Download and verify the complete candidate alongside the incumbent. A
    failed metadata transfer aborts its sibling and releases the independent
    download dialog for retry. Playback's shared preparation gate still waits for
    both physical metadata reads to settle before releasing its admission.
+   Noninterruptible decode retains one physical decoder admission until
+   settlement while cancellation immediately releases the download caller.
 3. Atomically compare the expected incumbent and publish the new pack and
    summary through one strict IndexedDB transaction. A stale update after a
    competing commit or removal fails without recreating the old selection. A
+   new commit token identifies each publication, with a per-file checksum
+   identity fallback for earlier readers writing legacy records. A
    cancellation or failed write aborts both rows and preserves the previous
    commit. A committed update stays durable if a late cancellation arrives.
 4. Recheck the saved pack after the transaction and after an error. When it
@@ -75,7 +83,9 @@ sample hashes. Roll back the earlier APK and read the successor container. Use
 the existing native PCM runner for saved playback before, after and after
 rollback. The cleanup phase requires the seed receipt and will only remove the
 checksum-matched fixture-created row. Preserve the original APK, radio settings,
-saved data outside the fixture row and AVD configuration.
+saved data outside the fixture row and AVD configuration. The runner attempts
+debugger disconnect, force-stop, radio restoration and receipt persistence
+independently, recording and propagating any cleanup failure.
 
 This fixture changes URL identity and revision without changing the audio data.
 It verifies revision/update compatibility and actual playback. The station
