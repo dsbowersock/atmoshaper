@@ -184,8 +184,23 @@ async function connected() {
   // The generated layer keeps the exact service document available after Stop,
   // while three consecutive zero waveform probes exclude mixer contamination.
   await home(adb)
-  await startSilentServiceLayer(adb)
-  report.silentMixer = await verifySilentServiceLayer(adb)
+  try {
+    await startSilentServiceLayer(adb)
+    report.silentMixer = await verifySilentServiceLayer(adb)
+  } catch (error) {
+    // The original slider drag can finish just above zero. Preserve that
+    // fixture attempt, then tap the exposed slider's exact minimum and admit
+    // the journey only after the same three zero-waveform probes.
+    report.mixerSetupRetry = { firstFailure: error.message }
+    const bounds = await waitFor('visible white noise volume slider', async () =>
+      (await adb.hierarchy()).find(node => node['content-desc'] === 'White noise volume')?.bounds, 15_000)
+    const [, x1, y1, , y2] = bounds.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/) ?? []
+    if (!x1) throw Error('White noise slider bounds unavailable for exact-minimum retry')
+    await adb.shell('input', 'tap', String(Number(x1) + 2), String((Number(y1) + Number(y2)) >> 1))
+    await delay(500)
+    report.silentMixer = await verifySilentServiceLayer(adb)
+    await adb.tap('Atmosphere sounds and noise')
+  }
   await startCapture()
   await attach()
   await selectAndPlay(first)
@@ -239,7 +254,11 @@ async function connected() {
   await adb.shell('input', 'keyevent', 'KEYCODE_HOME')
   await holdIncumbent(latest, 'launcher foreground')
   await adb.shell('input', 'keyevent', 'KEYCODE_SLEEP')
-  const asleep = (await adb.shell('dumpsys', 'power')).includes('mWakefulness=Asleep')
+  let asleep = false
+  try {
+    await waitFor('display asleep', async () => /mWakefulness=Asleep/.test(await adb.shell('dumpsys', 'power')), 10_000)
+    asleep = true
+  } catch (error) { report.lockObservationError = error.message }
   mark('display lock', { asleep })
   await holdIncumbent(latest, 'display asleep')
   await adb.shell('input', 'keyevent', 'KEYCODE_WAKEUP')
