@@ -76,6 +76,7 @@ internal class NativeDownloadEngine(
 
     fun status(id: String, request: Int) = command("status(${JSONObject.quote(id)}, $request)")
     fun download(id: String, request: Int) = command("download(${JSONObject.quote(id)}, $request)")
+    fun update(id: String, request: Int) = command("update(${JSONObject.quote(id)}, $request)")
     fun cancel() = command("cancel()")
 
     fun close() {
