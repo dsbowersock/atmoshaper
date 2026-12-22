@@ -309,6 +309,7 @@ public final class MainActivity extends ComponentActivity {
      * or script; the client additionally enforces media type, byte and hash limits. */
     interface MediaConnectionOwner {
         boolean register(HttpURLConnection connection);
+        boolean isCurrent(HttpURLConnection connection);
         boolean opened(HttpURLConnection connection, InputStream stream);
         void released(HttpURLConnection connection);
     }
@@ -325,7 +326,9 @@ public final class MainActivity extends ComponentActivity {
         connection.setInstanceFollowRedirects(false);
         connection.setConnectTimeout(15000);
         connection.setReadTimeout(15000);
+        if (owner != null && !owner.isCurrent(connection)) throw new IOException("Playback request canceled");
         if (connection.getResponseCode() != 200) { connection.disconnect(); throw new IOException("Media unavailable"); }
+        if (owner != null && !owner.isCurrent(connection)) throw new IOException("Playback request canceled");
         String type = connection.getContentType();
         boolean json = uri.getPath().endsWith(".json");
         if (type == null || (json ? !type.startsWith("application/json") : !(type.startsWith("audio/") || type.startsWith("application/ogg") || type.startsWith("application/octet-stream")))) {
@@ -335,6 +338,7 @@ public final class MainActivity extends ComponentActivity {
         headers.put("Access-Control-Allow-Origin", "https://appassets.androidplatform.net");
         headers.put("Cache-Control", "no-store");
         if (connection.getContentLengthLong() > 0) headers.put("Content-Length", Long.toString(connection.getContentLengthLong()));
+        if (owner != null && !owner.isCurrent(connection)) throw new IOException("Playback request canceled");
         InputStream stream = new FilterInputStream(connection.getInputStream()) {
             private final AtomicBoolean closing = new AtomicBoolean();
             @Override public void close() throws IOException {

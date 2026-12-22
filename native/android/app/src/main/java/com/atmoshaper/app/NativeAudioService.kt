@@ -133,6 +133,8 @@ class NativeAudioService : Service() {
     private var nextRequest = 0
     private var stationRequest: StationRequest? = null
     private var stationDispatched = false
+    private var stationPrepared = false
+    private var authorizedCommit: StationRequest? = null
     private var activeStation: StationRequest? = null
     private var closingEngine: NativeAudioEngine? = null
     private val stationActive get() = activeStation != null
@@ -142,9 +144,11 @@ class NativeAudioService : Service() {
         get() {
             val manager = getSystemService(ActivityManager::class.java)
             val memory = ActivityManager.MemoryInfo().also(manager::getMemoryInfo)
-            // The preparation baseline observed working sets exceeding 200 MiB.
-            // Treat small headroom above Android's own low-memory threshold as constrained.
-            return manager.isLowRamDevice || memory.lowMemory ||
+            // The preparation baseline saw >200 MiB decoded working sets
+            // and renderer pressure in the synthetic 2.5 GiB guest. Treat
+            // smaller devices or little headroom above Android's threshold
+            // as constrained for active scheduler overlap.
+            return manager.isLowRamDevice || memory.lowMemory || memory.totalMem < 3L * 1024 * 1024 * 1024 ||
                 memory.availMem - memory.threshold < 256L * 1024 * 1024
         }
     private val noisyReceiver = object : BroadcastReceiver() {
@@ -241,7 +245,9 @@ class NativeAudioService : Service() {
         stationRequest = StationRequest(request, choice, savedOnly)
         NativeAudio.publishPending(NativeStationPending(id, savedOnly))
         if (!stationActive) publishStation(NativeAudioStatus.Loading)
-        mainThread.postDelayed({ if (stationRequest?.revision == request) failStation(request) }, STARTUP_TIMEOUT_MILLIS)
+        mainThread.postDelayed({
+            if (stationRequest?.revision == request && !stationPrepared) failStation(request)
+        }, STARTUP_TIMEOUT_MILLIS)
         ensurePlayback()
     }
 
@@ -358,6 +364,39 @@ class NativeAudioService : Service() {
         val parts = message.split(':')
         if (parts.size !in 3..4 || parts[1].toIntOrNull() != token) return
         val request = parts[2].toIntOrNull() ?: return
+        val authorized = authorizedCommit
+        if (authorized != null && authorized.revision == request) {
+            when (parts[0]) {
+                "station-committed" -> {
+                    // A cross-process acknowledgment can arrive just after a
+                    // new Play. It represents a graph that actually began
+                    // playback, and must not overwrite that newer pending request.
+                    authorizedCommit = null
+                    engine?.completeStation(request)
+                    activeStation = authorized
+                    if (stationRequest?.revision == request) {
+                        stationRequest = null
+                        stationDispatched = false
+                        stationPrepared = false
+                        NativeAudio.publishPending(null)
+                    }
+                    settleStatus()
+                    authorizePreparedStation()
+                    return
+                }
+                "station-canceled", "station-failed" -> {
+                    authorizedCommit = null
+                    if (stationRequest?.revision == request) failStation(request)
+                    else authorizePreparedStation()
+                    return
+                }
+                "station-recovery-failed" -> {
+                    authorizedCommit = null
+                    finish(NativeAudioStatus.Failed)
+                    return
+                }
+            }
+        }
         val candidate = stationRequest
         if (candidate != null && request == candidate.revision) {
             when (parts[0]) {
@@ -366,15 +405,11 @@ class NativeAudioService : Service() {
                     NativeAudio.pending.value?.let { NativeAudio.publishPending(it.copy(progress = progress)) }
                 }
                 "station-ready" -> {
-                    // The muted candidate cannot start itself. The service
-                    // commits only the currently owned, focus-authorized request.
-                    if (!ownsFocusRequest || status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) return
-                    engine?.commitStation(token, request, sequentialHandoff)
-                    activeStation = candidate
-                    stationRequest = null
-                    stationDispatched = false
-                    NativeAudio.publishPending(null)
-                    settleStatus()
+                    // Activation alone cannot publish a station. In constrained
+                    // mode the incumbent retains identity until its schedule
+                    // ends and the candidate begins its own gain ramp.
+                    stationPrepared = true
+                    authorizePreparedStation()
                 }
                 "station-failed", "station-unreadable" -> {
                     if (parts[0] == "station-unreadable") NativeAudio.reportSavedPlayFailure(candidate.station.id)
@@ -400,6 +435,20 @@ class NativeAudioService : Service() {
                 settleStatus()
             }
         }
+    }
+
+    private fun authorizePreparedStation() {
+        val candidate = stationRequest ?: return
+        if (!stationPrepared || authorizedCommit != null || !ownsFocusRequest || resumePending ||
+            status == NativeAudioStatus.Paused || status == NativeAudioStatus.Interrupted) return
+        authorizedCommit = candidate
+        engine?.commitStation(token, candidate.revision, sequentialHandoff)
+        // An authorization must yield a terminal reply even if superseded.
+        // If the document stops acknowledging its ownership, it cannot safely
+        // remain the service's audible graph.
+        mainThread.postDelayed({
+            if (authorizedCommit?.revision == candidate.revision) finish(NativeAudioStatus.Failed)
+        }, COMMIT_TIMEOUT_MILLIS)
     }
 
     /** Dispatch only into a live, focus-owned document. Async replies identify
@@ -433,13 +482,16 @@ class NativeAudioService : Service() {
         if (!failed && candidate != null && !stationActive) publishStation(NativeAudioStatus.Idle)
         stationRequest = null
         stationDispatched = false
+        stationPrepared = false
         NativeAudio.publishPending(if (failed && candidate != null) NativeStationPending(candidate.station.id, candidate.savedOnly, failed = true) else null)
     }
 
     private fun stopStation() {
         publishStation(NativeAudioStatus.Idle)
+        val retiring = stationActive || authorizedCommit != null
+        authorizedCommit = null
         cancelPending()
-        if (stationActive) engine?.stopStation(token)
+        if (retiring) engine?.stopStation(token)
         activeStation = null
         settleStatus()
     }
@@ -597,6 +649,8 @@ class NativeAudioService : Service() {
         resumePending = false
         stationRequest = null
         stationDispatched = false
+        stationPrepared = false
+        authorizedCommit = null
         activeStation = null
         dispatchedLayers.clear()
         engineReady = false
@@ -705,6 +759,7 @@ class NativeAudioService : Service() {
         const val NOTIFICATION = 303
         const val STARTUP_TIMEOUT_MILLIS = 60_000L
         const val STOP_FADE_MILLIS = 250L
+        const val COMMIT_TIMEOUT_MILLIS = 10_000L
         val ACTIVE_LAYER_PHASES = setOf(NativeMixPhase.Loading, NativeMixPhase.Playing, NativeMixPhase.Stopping)
     }
 }

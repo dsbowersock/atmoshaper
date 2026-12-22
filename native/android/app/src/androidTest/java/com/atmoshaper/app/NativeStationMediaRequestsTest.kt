@@ -38,17 +38,20 @@ class NativeStationMediaRequestsTest {
     @Test
     fun obsoleteConnectionsDisconnectWhileLatestWaitsForActualRetirement() {
         val scope = NativeStationMediaRequests()
+        val nextDocument = NativeStationMediaRequests()
         val executor = Executors.newSingleThreadExecutor()
         try {
             scope.open(1)
-            scope.open(2)
+            nextDocument.open(1)
             val stale = checkNotNull(scope.owner(1))
-            val latest = checkNotNull(scope.owner(2))
+            val latest = checkNotNull(nextDocument.owner(1))
             val heldSetup = HeldConnection()
             val heldBody = HeldConnection()
             val next = HeldConnection()
             assertTrue(stale.register(heldSetup))
             assertTrue(stale.register(heldBody))
+            assertTrue(stale.isCurrent(heldSetup))
+            assertTrue(stale.isCurrent(heldBody))
             val bodyClosed = CountDownLatch(1)
             val allowClose = CountDownLatch(1)
             val body = object : InputStream() {
@@ -63,7 +66,9 @@ class NativeStationMediaRequestsTest {
             val waitingStarted = CountDownLatch(1)
             val waiting = executor.submit<Boolean> { waitingStarted.countDown(); latest.register(next) }
             assertTrue(waitingStarted.await(5, TimeUnit.SECONDS))
-            scope.cancel(1)
+            scope.close()
+            assertFalse(stale.isCurrent(heldSetup))
+            assertFalse(stale.isCurrent(heldBody))
             assertTrue(heldSetup.disconnected.await(5, TimeUnit.SECONDS))
             assertTrue(heldBody.disconnected.await(5, TimeUnit.SECONDS))
             assertTrue(bodyClosed.await(5, TimeUnit.SECONDS))
@@ -73,11 +78,13 @@ class NativeStationMediaRequestsTest {
             assertFalse(early)
             allowClose.countDown()
             assertTrue(waiting.get(5, TimeUnit.SECONDS))
+            assertTrue(latest.isCurrent(next))
             assertFalse(next.disconnected.await(100, TimeUnit.MILLISECONDS))
             stale.released(heldSetup)
             latest.released(next)
         } finally {
             scope.close()
+            nextDocument.close()
             executor.shutdownNow()
         }
     }

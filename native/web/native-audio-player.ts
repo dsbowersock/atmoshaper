@@ -25,13 +25,13 @@ let contextChange: Promise<void> = Promise.resolve()
 const TRANSPORT_FADE_SECONDS = 0.08
 const wait = (milliseconds: number) => new Promise<void>(resolve => setTimeout(resolve, milliseconds))
 type Phase = { count: number; active: number; peakActive: number; elapsedMs: number; bytes: number }
-type Preparation = { stationId: string; revision: number; startedAt: number; readyAt: number | null; phases: Record<string, Phase> }
+type Preparation = { stationId: string; revision: number; startedAt: number; preparedAt: number | null; readyAt: number | null; phases: Record<string, Phase> }
 let latestPreparation: Preparation | undefined
 
 /** Service-document lifetime only. Record aggregate preparation counts and
  * elapsed operation times without retaining URLs, media bytes or user data. */
 function beginPreparation(stationId: string, revision: number) {
-  const preparation: Preparation = { stationId, revision, startedAt: performance.now(), readyAt: null, phases: {} }
+  const preparation: Preparation = { stationId, revision, startedAt: performance.now(), preparedAt: null, readyAt: null, phases: {} }
   latestPreparation = preparation
   return {
     preparation,
@@ -50,7 +50,7 @@ function beginPreparation(stationId: string, revision: number) {
   }
 }
 
-type StationRequest = { id: string; revision: number; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
+type StationRequest = { id: string; revision: number; preparation: Preparation; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
 type MixRequest = { request: number; controller: AbortController; savedOnly: boolean; savedDecodeFailed?: boolean }
 let stationRequest: StationRequest | undefined
 let activeStation: StationRequest | undefined
@@ -164,7 +164,7 @@ const player = {
     if (!ensureSession(token)) return
     clearPending()
     const { preparation, observe } = beginPreparation(id, revision)
-    const request: StationRequest = { id, revision, controller: new AbortController(), ready: false, savedOnly, observe }
+    const request: StationRequest = { id, revision, preparation, controller: new AbortController(), ready: false, savedOnly, observe }
     stationRequest = request
     stationWork = stationWork.then(async () => {
       if (stationRequest !== request) return
@@ -184,7 +184,7 @@ const player = {
         if (stationRequest !== request) return
         if (!played) throw new Error("The station could not start.")
         request.ready = true
-        preparation.readyAt = performance.now()
+        preparation.preparedAt = performance.now()
         report(`station-ready:${token}:${revision}`)
       } catch (error) {
         if (stationRequest !== request) return
@@ -197,14 +197,35 @@ const player = {
     })
   },
 
-  /** Native focus and request ownership are authoritative. A successful
-   * muted schedule is necessary but cannot publish itself. */
+  /** Native authorizes a prepared candidate, but identity is published only
+   * once the candidate has actually scheduled and begun its gain ramp. */
   commitStation(token: number, revision: number, sequential = false) {
+    if (!ensureSession(token)) return
     const request = stationRequest
-    if (!ensureSession(token) || !request?.ready || request.revision !== revision || paused) return
-    stationRequest = undefined
-    activeStation = request
-    const transition = runtime?.commitStation(request.id, sequential)
+    if (!request?.ready || request.revision !== revision || paused) {
+      report(`station-canceled:${token}:${revision}`)
+      return
+    }
+    const transition = runtime!.commitStation(request.id, sequential, () => {
+      stationRequest = undefined
+      activeStation = request
+      request.preparation.readyAt = performance.now()
+      report(`station-committed:${token}:${revision}`)
+    }).then(committed => {
+      if (!committed) report(`station-canceled:${token}:${revision}`)
+    }).catch(async () => {
+      if (stationRequest === request) {
+        stationRequest = undefined
+        request.controller.abort()
+        await runtime?.stop(request.id).catch(() => undefined)
+      }
+      if (activeStation && runtime?.activeStationId() !== activeStation.id) {
+        activeStation = undefined
+        report(`station-recovery-failed:${token}:${revision}`)
+      } else {
+        report(`station-failed:${token}:${revision}`)
+      }
+    })
     stationWork = Promise.allSettled([stationWork, transition]).then(() => undefined)
   },
 
@@ -302,7 +323,8 @@ const player = {
     const context = Tone.getContext()
     const result = {
       peak: 0, currentTime: context.currentTime, state: context.state,
-      stationId: activeStation?.id ?? null,
+      stationId: activeStation?.id ?? null, pendingStationId: stationRequest?.id ?? null,
+      stationOutputs: context.state === "running" ? runtime?.stationProbes() ?? [] : [],
     }
     if (!output || context.state !== "running") return result
     if (!probe) {

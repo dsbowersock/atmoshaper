@@ -89,9 +89,18 @@ const lastProbe = () => report.probes.at(-1)
 async function observeStation(station, phase) {
   const probe = await waitFor(phase, () => {
     const reading = lastProbe()
-    return reading?.state === 'running' && reading.stationId === station.id && reading.peak > 0.00001 && reading
+    const source = reading?.stationOutputs?.find(item => item.id === station.id)
+    const signal = options.phase === 'candidate' ? source?.scheduled && source.peak > 0.00001 : reading?.peak > 0.00001
+    return reading?.state === 'running' && reading.stationId === station.id && signal && reading
   }, 65_000, 200)
-  mark(phase, { probe })
+  mark(phase, { probe, isolatedSourceProbe: options.phase === 'candidate' })
+  if (options.phase === 'candidate') {
+    const sole = await waitFor('other station graphs retired', () => {
+      const reading = lastProbe()
+      return reading?.stationOutputs?.length === 1 && reading.stationOutputs[0].id === station.id && reading
+    }, 10_000)
+    mark(`${phase}: sole scheduled source`, { probe: sole })
+  }
   report.resources.push(await snapshotResources(adb, phase))
 }
 async function holdIncumbent(station, phase, seconds = 3) {
@@ -99,8 +108,10 @@ async function holdIncumbent(station, phase, seconds = 3) {
   await delay(seconds * 1000)
   const probes = report.probes.slice(before)
   const identities = [...new Set(probes.map(probe => probe.stationId))]
-  const observedSignal = probes.some(probe => probe.peak > 0.00001)
-  mark(phase, { probeCount: probes.length, identities, observedSignal })
+  const observedSignal = probes.some(probe => options.phase === 'candidate'
+    ? probe.stationOutputs?.some(source => source.id === station.id && source.scheduled && source.peak > 0.00001)
+    : probe.peak > 0.00001)
+  mark(phase, { probeCount: probes.length, identities, observedSignal, isolatedSourceProbe: options.phase === 'candidate' })
   if (options.phase === 'candidate') {
     check(probes.length >= 2 && identities.length === 1 && identities[0] === station.id, `${phase}: incumbent identity not established`)
     check(observedSignal, `${phase}: no non-silent waveform observed`)
@@ -351,8 +362,8 @@ try {
   await adb.shell('wm', 'dismiss-keyguard').catch(() => undefined)
   await setConnectivity(adb, initial).catch(error => { report.failures.push(error.message) })
   report.restoredConnectivity = await connectivity(adb).catch(() => null)
-  report.pcmHasNoRecordedDiscontinuity = Boolean(report.signal?.frames && !report.signal.error && !report.signal.packetGaps.length && !report.signal.incompletePacketBytes)
+  report.packetSequenceNoReportedGap = Boolean(report.signal?.frames && !report.signal.error && !report.signal.packetGaps.length && !report.signal.incompletePacketBytes)
   await writeFile(path.join(options.output, 'journey.json'), JSON.stringify(report, null, 2), { flag: 'wx' })
 }
-console.log(JSON.stringify({ output: options.output, failures: report.failures, pcmHasNoRecordedDiscontinuity: report.pcmHasNoRecordedDiscontinuity }))
+console.log(JSON.stringify({ output: options.output, failures: report.failures, packetSequenceNoReportedGap: report.packetSequenceNoReportedGap }))
 if (report.failures.length) process.exitCode = 1

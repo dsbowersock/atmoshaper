@@ -40,9 +40,6 @@ internal class NativeStationMediaRequests {
 
     private val lock = Any()
     private val requests = mutableMapOf<Int, Request>()
-    private val permits = Semaphore(2, true)
-    private val disconnects = Executors.newFixedThreadPool(2)
-
     fun open(revision: Int) {
         synchronized(lock) { requests[revision] = Request() }
     }
@@ -68,6 +65,10 @@ internal class NativeStationMediaRequests {
                     return false
                 }
                 return false
+            }
+
+            override fun isCurrent(connection: HttpURLConnection): Boolean = synchronized(lock) {
+                request.valid && request.connections.containsKey(connection)
             }
 
             override fun opened(connection: HttpURLConnection, stream: InputStream): Boolean = synchronized(lock) {
@@ -111,8 +112,13 @@ internal class NativeStationMediaRequests {
         revisions.forEach(::cancel)
     }
 
-    fun close() {
-        cancelAll()
-        disconnects.shutdown()
+    fun close() = cancelAll()
+
+    // Outgoing WebViews may still have blocked Java reads after Stop. Admission
+    // and disconnect workers therefore belong to the process, while request
+    // ownership remains confined to the exact service document.
+    private companion object {
+        val permits = Semaphore(2, true)
+        val disconnects = Executors.newFixedThreadPool(2)
     }
 }

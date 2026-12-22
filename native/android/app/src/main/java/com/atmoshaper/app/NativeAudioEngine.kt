@@ -108,10 +108,13 @@ internal class NativeAudioEngine(
 
     fun commitStation(token: Int, request: Int, sequential: Boolean) {
         if (pendingRequest != request) return
+        command("commitStation($token, $request, $sequential)")
+    }
+
+    fun completeStation(request: Int) {
         activeRequest?.let(mediaRequests::cancel)
         activeRequest = request
-        pendingRequest = null
-        command("commitStation($token, $request, $sequential)")
+        if (pendingRequest == request) pendingRequest = null
     }
 
     fun cancelStation(token: Int, request: Int) {

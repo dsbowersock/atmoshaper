@@ -305,7 +305,7 @@ test('native replacement does not admit new reads until canceled active work set
 })
 
 test('service handoff retains the incumbent through preparation and failure, with candidate publication separately authorized', async () => {
- const gains = new Map(), scheduled = [], released = []
+ const gains = new Map(), scheduled = [], released = [], activeSchedules = new Set()
  const held = Promise.withResolvers(), entered = Promise.withResolvers()
  class Gain {
   constructor(value) { this.gain = { value, rampTo: next => { this.gain.value = next } } }
@@ -320,7 +320,12 @@ test('service handoff retains the incumbent through preparation and failure, wit
    gains.set(id, destination.gain)
    if (id === 'held') { entered.resolve(); await held.promise }
    if (id === 'failed') throw Error('fixture failure')
-   return [() => released.push(id), () => { scheduled.push(id); return () => {} }]
+   return [() => released.push(id), () => {
+    if (id === 'schedule-failure') throw Error('fixture scheduling failure')
+    scheduled.push(id)
+    activeSchedules.add(id)
+    return () => activeSchedules.delete(id)
+   }]
   } },
   '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
   '@/lib/offline-media': { readVerifiedOfflinePack: async () => ({ files: [], sampleIndex: {} }) },
@@ -345,6 +350,7 @@ test('service handoff retains the incumbent through preparation and failure, wit
   assert.equal(gains.get('current').value, level)
   assert.equal(await runtime.play(station('newest')), true)
   assert.equal(gains.get('newest').value, 0)
+  assert.deepEqual([...activeSchedules], ['current'])
   await runtime.commitStation('newest')
   assert.equal(gains.get('current').value, 0)
   assert.equal(gains.get('newest').value, level)
@@ -356,10 +362,34 @@ test('service handoff retains the incumbent through preparation and failure, wit
   assert.equal(await runtime.play(station('late')), true)
   const sequential = runtime.commitStation('late', true)
   assert.equal(gains.get('late').value, 0)
-  await runtime.stop('late')
-  await sequential
+  assert.deepEqual([...activeSchedules], ['newest'])
+  await Promise.all([runtime.stop('late'), runtime.stop('newest')])
+  assert.equal(await sequential, false)
   assert.equal(gains.get('late').value, 0)
+  assert.deepEqual([...activeSchedules], [])
   assert.deepEqual(released.slice(-2).sort(), ['late', 'newest'])
+
+  assert.equal(await runtime.play(station('rollback')), true)
+  await runtime.commitStation('rollback')
+  assert.equal(await runtime.play(station('cancel-during-fade')), true)
+  const cancelDuringFade = runtime.commitStation('cancel-during-fade', true)
+  await runtime.stop('cancel-during-fade')
+  assert.equal(await cancelDuringFade, false)
+  assert.deepEqual([...activeSchedules], ['rollback'])
+  assert.equal(gains.get('rollback').value, level)
+  assert.equal(gains.get('cancel-during-fade').value, 0)
+  assert.equal(await runtime.play(station('schedule-failure')), true)
+  await assert.rejects(runtime.commitStation('schedule-failure', true), /fixture scheduling failure/)
+  assert.deepEqual([...activeSchedules], ['rollback'], 'the incumbent schedule restarts after a failed sequential candidate')
+  assert.equal(runtime.activeStationId(), 'rollback')
+  assert.equal(gains.get('rollback').value, level)
+  await runtime.stop('schedule-failure')
+  assert.equal(await runtime.play(station('sequential-success')), true)
+  await runtime.commitStation('sequential-success', true, () => {
+    assert.deepEqual([...activeSchedules], ['sequential-success'], 'constrained scheduling never overlaps')
+    assert.equal(gains.get('rollback').value, 0)
+    assert.equal(gains.get('sequential-success').value, level)
+  })
  } finally { held.resolve(); await runtime.dispose() }
 })
 
@@ -384,7 +414,11 @@ test('the service document authorizes only matching prepared revisions and seria
     return true
    },
    async stop(id) { events.push(['retire', id]) },
-   async commitStation(id, sequential) { events.push(['publish', id, sequential]) },
+   async commitStation(id, sequential, onCommitted) {
+    events.push(['publish', id, sequential])
+    onCommitted()
+    return true
+   },
   }) },
  }, { window })
  const player = window.atmoNativeAudio
