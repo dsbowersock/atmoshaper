@@ -62,6 +62,18 @@ export async function startConcurrentWorkload(page, station, { movingBackground 
   await expect(page.getByLabel('Music visualizer')).toBeVisible()
   const backgroundDialog = page.getByRole('dialog', { name: 'Background' })
   await backgroundDialog.waitFor()
+  // A fresh visualizer has no selected ID, but its settings fall back to the
+  // default Lava Lamp. Selecting that same card can close the picker without
+  // mounting a background. Establish a real, accessible selection through the
+  // UI first, then select Lava Lamp from the reopened picker.
+  if (movingBackground) {
+    await centerCarouselItem(page, 'static-gradient', 'Next background')
+    await backgroundDialog.getByRole('button', { name: /^(Select|Selected) In Transition background$/ }).click()
+    await backgroundDialog.waitFor({ state: 'hidden' })
+    await expect(page.getByTestId('chimer-premium-background')).toHaveAttribute('data-background-id', 'static-gradient')
+    await page.getByRole('button', { name: 'Background', exact: true }).click()
+    await backgroundDialog.waitFor()
+  }
   // Keep prior aggregate-only runs comparable. The station-output stress hold
   // specifically requires the animated Lava Lamp renderer, not a static gradient.
   const backgroundId = movingBackground ? 'massage-lab-moving-gradient' : 'static-gradient'
