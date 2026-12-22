@@ -64,7 +64,7 @@ const stagedFixture = values['staged-samples'] && selected.length === 1
   ? await readStagedSampleFixture(values['staged-samples'], selected[0]) : null
 if (values['staged-samples'] && (!stagedFixture || values.unprepared || values['handoff-case'])) throw Error('A staged sample campaign requires one selected station and no competing index routes.')
 const controlRng = values['animalia-control-rng'] === undefined ? undefined : Number(values['animalia-control-rng'])
-if (controlRng !== undefined && (!stagedFixture || selected[0].pieceId !== 'animalia-chordata' || !Number.isFinite(controlRng) || controlRng < 0 || controlRng >= 1)) throw Error('A controlled Animalia comparison requires one valid staged fixture and RNG in [0, 1).')
+if (controlRng !== undefined && (selected.length !== 1 || selected[0].pieceId !== 'animalia-chordata' || values['handoff-case'] || !Number.isFinite(controlRng) || controlRng < 0 || controlRng >= 1)) throw Error('A controlled Animalia comparison requires one Animalia station and RNG in [0, 1).')
 const handoffCase = values['handoff-case']
 const handoffBefore = Boolean(values['handoff-before'])
 const handoffTarget = stations.find(station => station.id === values['handoff-target'])

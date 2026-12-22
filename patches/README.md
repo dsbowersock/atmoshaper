@@ -27,10 +27,12 @@ address defects recorded in the original station performance audit.
   `Math.round(rng() * 0.5)` expression for `[0, 1)` RNG values. Every source
   recording remains in the media manifest and verified packs. The short
   underwater substitution needs the existing 30-second Reverb response beyond
-  the three-second playback offset and a positive recurrence. A 9.3-second
-  render preserves the measured audible decay and gives approximately one second
-  between recurrences at the score’s upper rate and overlap bounds. Longer
-  source buffers retain the original render duration. The old baseline
+  the three-second playback offset and a positive recurrence. Recordings at
+  or below that offset are placed at three seconds before the unchanged effect,
+  then rendered to 12.3 seconds. Longer short recordings retain their timing
+  and are rendered to 9.3 seconds; source buffers of at least nine seconds
+  retain their original duration. Both short variants preserve the measured
+  audible decay without adding gain. The old baseline
   yielded silence; this correction requires its own listening qualification.
 
 Remove a patch only after confirming the replacement package corrects the defect

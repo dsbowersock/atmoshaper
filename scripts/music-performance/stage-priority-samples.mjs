@@ -11,9 +11,10 @@ import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
 import { downloadOfflinePack, mediaUrl } from '../../lib/offline-media.js'
 
 const { values } = parseArgs({ options: {
-  station: { type: 'string' }, metadata: { type: 'string' }, output: { type: 'string' }, ffmpeg: { type: 'string' }, 'source-fixture': { type: 'string' },
+  station: { type: 'string' }, metadata: { type: 'string' }, output: { type: 'string' }, ffmpeg: { type: 'string' }, 'source-fixture': { type: 'string' }, 'animalia-source-aligned': { type: 'boolean' },
 } })
 const piece = values.station
+assert.ok(!values['animalia-source-aligned'] || piece === 'animalia-chordata', 'Source alignment is only scoped to the short Animalia adaptation')
 assert.ok(['animalia-chordata', 'above-the-rain'].includes(piece), 'Choose a priority piece with rendered samples')
 assert.ok(values.metadata && values.output, 'Supply frozen public-format metadata and a new local output directory')
 const ffmpeg = values.ffmpeg ?? "ffmpeg"
@@ -90,7 +91,8 @@ if (piece === 'animalia-chordata') {
     const group = piece + '__whales-' + key
     for (const [ordinal, url] of [...ordered, ordered[0]].entries()) descriptors.push({
       group, ordinal, source: sourcePath(url), reverse: ordinal === ordered.length,
-      decay: 30, wet, shortSourceTail: true, minimumRenderDuration: 9.3, seed: seed + ordinal + (wet === .9 ? 100 : 0),
+      decay: 30, wet, shortSourceTail: true, minimumRenderDuration: values['animalia-source-aligned'] ? 12.3 : 9.3,
+      prependSeconds: values['animalia-source-aligned'] ? 3 : 0, seed: seed + ordinal + (wet === .9 ? 100 : 0),
     })
     descriptors.push({ group, ordinal: 0, source: sourcePath(ordered[0]), referenceOnly: 'original-no-tail',
       decay: 30, wet, shortSourceTail: false, seed: seed + (wet === .9 ? 100 : 0) })
@@ -141,11 +143,27 @@ await withToneFixture(new URL('./render-sample-page.js', import.meta.url), async
         const full = await readFile(join(dirname(priorFixtureFile), original.master.file))
         assert.equal(digest(full), original.master.sha256)
         const shortened = await readFile(join(directory, master.file))
-        assert.ok(shortened.length <= full.length)
-        assert.deepEqual(full.subarray(44, shortened.length), shortened.subarray(44), 'Direct render changed the retained Float32 prefix')
-        const removedPeak = shortened.length === full.length ? 0 : Math.max(0, ...original.result.peakEnvelope100ms.slice(Math.floor(detail.result.duration * 10)))
-        assert.ok(removedPeak < 1e-7, 'Removed PCM includes audible decay')
-        receipt.priorPrefixComparison = { previousMaster: original.master.sha256, exact: true, removedFrames: original.result.frames - detail.result.frames, removedPeak }
+        if (descriptor.prependSeconds && detail.sourceStats.duration <= 3) {
+          const sampleOffset = Math.round(descriptor.prependSeconds * detail.result.sampleRate) * detail.result.channels
+          assert.equal(shortened.length, full.length + sampleOffset * 4)
+          let preSourcePeak = 0, maxError = 0, sumError = 0, power = 0, candidatePower = 0, cross = 0
+          for (let i = 0; i < sampleOffset; i++) preSourcePeak = Math.max(preSourcePeak, Math.abs(shortened.readFloatLE(44 + i * 4)))
+          const count = (full.length - 44) / 4
+          for (let i = 0; i < count; i++) {
+            const x = full.readFloatLE(44 + i * 4), y = shortened.readFloatLE(44 + (i + sampleOffset) * 4)
+            const error = Math.abs(x - y)
+            maxError = Math.max(maxError, error); sumError += error * error; power += x*x; candidatePower += y*y; cross += x*y
+          }
+          receipt.priorShiftComparison = { previousMaster: original.master.sha256, sourceOffsetSeconds: descriptor.prependSeconds,
+            preSourcePeak, maxError, rmsError: Math.sqrt(sumError/count), correlation: cross / Math.sqrt(power*candidatePower) }
+          assert.ok(preSourcePeak < 1e-6 && receipt.priorShiftComparison.correlation > .999, 'Source alignment changed the exact Reverb response unexpectedly')
+        } else {
+          assert.ok(shortened.length <= full.length)
+          assert.deepEqual(full.subarray(44, shortened.length), shortened.subarray(44), 'Direct render changed the retained Float32 prefix')
+          const removedPeak = shortened.length === full.length ? 0 : Math.max(0, ...original.result.peakEnvelope100ms.slice(Math.floor(detail.result.duration * 10)))
+          assert.ok(removedPeak < 1e-7, 'Removed PCM includes audible decay')
+          receipt.priorPrefixComparison = { previousMaster: original.master.sha256, exact: true, removedFrames: original.result.frames - detail.result.frames, removedPeak }
+        }
       }
       if (!descriptor.referenceOnly) {
         const variants = {}

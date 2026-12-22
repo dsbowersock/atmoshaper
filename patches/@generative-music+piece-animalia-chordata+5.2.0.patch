@@ -10,7 +10,7 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +import { wrapActivate, renderBuffer, createBuffer } from '@generative-music/utilities';
 
  var sampleNames = [
-@@ -107,4 +107,61 @@
+@@ -107,4 +107,72 @@
  };
 
 +// The authored Math.round(rng() * 0.5) selects only ordinal zero for
@@ -22,18 +22,29 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +    if (ready.duration >= 9) return [ready];
 +    ready.dispose();
 +  }
-+  // The compatible underwater one-shots are shorter than the three-second
-+  // play offset. Also, 0.3 * 30s is the minimum duration needed for the
-+  // authored maximum playback rate and overlap. In the actual substitution
-+  // recordings the existing 30s Reverb signal has decayed well before 9s.
-+  // Use 9.3s for short sources, retaining that decay and bounding the added
-+  // silence while guaranteeing approximately one second at the fastest
-+  // recurrence after a possible single-frame codec roundoff.
++  // The compatible underwater one-shots are shorter than the authored
++  // three-second offset. Position those exact recordings at that offset
++  // before applying the original Reverb; preserve longer source timing.
++  // A 9.3s response retains the measured decay and maintains positive
++  // recurrence (maximum rate .3, maximum overlap 30s), with no added gain.
 +  var source = await createBuffer(await getSource());
 +  try {
++    var duration = source.duration < 9 ? 9.3 : source.duration;
++    if (source.duration <= 3) {
++      var original = source.get();
++      var offset = Math.round(3 * original.sampleRate);
++      var padded = context.createBuffer(original.numberOfChannels, original.length + offset, original.sampleRate);
++      for (var channel = 0; channel < original.numberOfChannels; channel++) {
++        padded.copyToChannel(original.getChannelData(channel), channel, offset);
++      }
++      var aligned = await createBuffer(padded);
++      source.dispose();
++      source = aligned;
++      duration = 12.3;
++    }
 +    return [await renderBuffer({
 +      buffer: source,
-+      duration: source.duration < 9 ? 9.3 : source.duration,
++      duration: duration,
 +      bufferSourceOptions: {},
 +      getDestination: function () { return new Reverb(30).set({ wet: wet }).toDestination().generate(); }
 +    })];
@@ -72,14 +83,14 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 +
  var activate =
  /*#__PURE__*/
-@@ -113,5 +170,5 @@
+@@ -113,5 +181,5 @@
    /*#__PURE__*/
    _regeneratorRuntime.mark(function _callee(_ref) {
 -    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 +    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 
      return _regeneratorRuntime.wrap(function _callee$(_context) {
-@@ -125,68 +182,14 @@
+@@ -125,68 +193,14 @@
            case 3:
              samples = _context.sent;
 +            _context.next = 23;
@@ -157,7 +168,7 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js 
 diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
 --- a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
 +++ b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
-@@ -115,4 +115,61 @@
+@@ -115,4 +115,72 @@
  };
 
 +// The authored Math.round(rng() * 0.5) selects only ordinal zero for
@@ -169,18 +180,29 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +    if (ready.duration >= 9) return [ready];
 +    ready.dispose();
 +  }
-+  // The compatible underwater one-shots are shorter than the three-second
-+  // play offset. Also, 0.3 * 30s is the minimum duration needed for the
-+  // authored maximum playback rate and overlap. In the actual substitution
-+  // recordings the existing 30s Reverb signal has decayed well before 9s.
-+  // Use 9.3s for short sources, retaining that decay and bounding the added
-+  // silence while guaranteeing approximately one second at the fastest
-+  // recurrence after a possible single-frame codec roundoff.
++  // The compatible underwater one-shots are shorter than the authored
++  // three-second offset. Position those exact recordings at that offset
++  // before applying the original Reverb; preserve longer source timing.
++  // A 9.3s response retains the measured decay and maintains positive
++  // recurrence (maximum rate .3, maximum overlap 30s), with no added gain.
 +  var source = await utilities.createBuffer(await getSource());
 +  try {
++    var duration = source.duration < 9 ? 9.3 : source.duration;
++    if (source.duration <= 3) {
++      var original = source.get();
++      var offset = Math.round(3 * original.sampleRate);
++      var padded = Tone.context.createBuffer(original.numberOfChannels, original.length + offset, original.sampleRate);
++      for (var channel = 0; channel < original.numberOfChannels; channel++) {
++        padded.copyToChannel(original.getChannelData(channel), channel, offset);
++      }
++      var aligned = await utilities.createBuffer(padded);
++      source.dispose();
++      source = aligned;
++      duration = 12.3;
++    }
 +    return [await utilities.renderBuffer({
 +      buffer: source,
-+      duration: source.duration < 9 ? 9.3 : source.duration,
++      duration: duration,
 +      bufferSourceOptions: {},
 +      getDestination: function () { return new Tone.Reverb(30).set({ wet: wet }).toDestination().generate(); }
 +    })];
@@ -219,14 +241,14 @@ diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js 
 +
  var activate =
  /*#__PURE__*/
-@@ -121,5 +178,5 @@
+@@ -121,5 +189,5 @@
    /*#__PURE__*/
    _regeneratorRuntime__default['default'].mark(function _callee(_ref) {
 -    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 +    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
 
      return _regeneratorRuntime__default['default'].wrap(function _callee$(_context) {
-@@ -133,68 +190,14 @@
+@@ -133,68 +201,14 @@
            case 3:
              samples = _context.sent;
 +            _context.next = 23;

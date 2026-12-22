@@ -120,7 +120,8 @@ window.animaliaRegression = async (distribution, mode = "source") => {
   await Tone.start()
   const context = Tone.getContext()
   const destination = new Tone.Gain(0).toDestination()
-  const sample = context.createBuffer(1, 26400, 48000)
+  const sourceSeconds = { atOffset: 3, offsetValid: 4, longSource: 9 }[mode] ?? 0.55
+  const sample = context.createBuffer(1, Math.round(sourceSeconds * 48000), 48000)
   const pcm = sample.getChannelData(0)
   for (let i = 0; i < pcm.length; i++) pcm[i] = 0.01 * Math.sin(i * 0.03)
   window.generativeMusic = { rng: () => 0.5 }
@@ -153,7 +154,16 @@ window.animaliaRegression = async (distribution, mode = "source") => {
       return scheduled.length
     }
     AudioBufferSourceNode.prototype.start = function (time, offset, duration) {
-      starts.push({ offset, duration, bufferDuration: this.buffer.duration, rate: this.playbackRate.value })
+      const row = { offset, duration, bufferDuration: this.buffer.duration, rate: this.playbackRate.value }
+      if (offset === 3) {
+        const values = this.buffer.getChannelData(0)
+        const frame = Math.round(offset * this.buffer.sampleRate)
+        let preOffsetPeak = 0, afterOffsetPeak = 0
+        for (let i = 0; i < frame; i++) preOffsetPeak = Math.max(preOffsetPeak, Math.abs(values[i]))
+        for (let i = frame; i < Math.min(values.length, frame + this.buffer.sampleRate); i++) afterOffsetPeak = Math.max(afterOffsetPeak, Math.abs(values[i]))
+        Object.assign(row, { preOffsetPeak, afterOffsetPeak })
+      }
+      starts.push(row)
       return start.call(this, time, offset, duration)
     }
     // Include two recurrences at the highest allowed playback rate; the

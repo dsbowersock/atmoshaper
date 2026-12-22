@@ -77,9 +77,25 @@ window.renderStationAsset = async descriptor => {
     source = await createBuffer(await decode(sourceUrl, context.rawContext))
     source.reverse = descriptor.reverse ?? false
     const sourceStats = statistics(source.get())
-    const extra = descriptor.shortSourceTail && source.duration < 9 ? (descriptor.minimumRenderDuration ?? 9.3) - source.duration : 0
+    // Preserve the original source waveform and authored three-second
+    // playback offset by positioning the short adaptation at that ordinal
+    // within the exact same Reverb render. Longer originals need no padding.
+    const sourceAligned = descriptor.prependSeconds && sourceStats.duration <= 3
+    if (sourceAligned) {
+      const buffer = source.get()
+      const frames = Math.round(descriptor.prependSeconds * buffer.sampleRate)
+      const padded = context.createBuffer(buffer.numberOfChannels, buffer.length + frames, buffer.sampleRate)
+      for (let channel = 0; channel < buffer.numberOfChannels; channel++) {
+        padded.copyToChannel(buffer.getChannelData(channel), channel, frames)
+      }
+      source.dispose()
+      source = await createBuffer(padded)
+    }
+    const duration = sourceAligned ? (descriptor.minimumRenderDuration ?? 12.3)
+      : descriptor.shortSourceTail && sourceStats.duration < 9 ? 9.3 : source.duration / selected.playbackRate
+    const extra = duration - source.duration / selected.playbackRate
     rendered = await renderBuffer({
-      buffer: source, duration: extra ? (descriptor.minimumRenderDuration ?? 9.3) : source.duration / selected.playbackRate,
+      buffer: source, duration,
       bufferSourceOptions: descriptor.originalExactNote ? {} : { playbackRate: selected.playbackRate },
       getDestination: () => {
         const effect = new Tone.Reverb(descriptor.decay).toDestination()
