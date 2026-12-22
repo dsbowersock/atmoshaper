@@ -182,10 +182,32 @@ focus, human listening and strict sustained continuity remain open. Both fixture
 restorations passed. Hosted Codex, CodeRabbit and CI coverage on the integrated
 source remain required.
 
-The engineering frontier is #288 web handoffs, the remaining locally unmet
-engineering dependency before #291 station-specific work. The later tickets
-retain their approved blocking edges. Quiet-interval classification and sustained
-concurrent-feature acceptance remain open.
+The #288 web handoff engineering work is locally integrated at
+`f8edfb23`; see the [web handoff report](qa/2026-12-22-music-performance-288-web-handoffs.md).
+The independently reviewed and measured ordinary web source `52c2defc`
+retains current identity and actual branch output while a pending station
+prepares. All eleven actual candidate scenarios passed independent branch
+checks. Seven met strict active-phase PCM coverage. The matched Drone to
+aisatsana held comparison improved from 11/23 to 0/24 below-threshold aggregate
+windows, with incumbent output above threshold at all 98 held branch polls.
+Actual retry, cancellation, supersession, Stop during preparation and active
+fade, route continuity, generator Transport scope and gain ramps were checked.
+The forced reported-4 GiB path terminally retires the incumbent before new
+scheduling and reconstructs the prior station after cancellation or late
+failure. The exclusive Little Bells handoff retained a measured quiet interval.
+The strict same-context Little Bells pair detected cold/warm signal at
+1.385/1.209 seconds, compared with frozen medians 7.884/21.664 seconds.
+All fifteen PCM snapshot prefixes and sixteen original-gain listening clip
+hashes were independently verified. The four paired frame anomalies, quiet
+or low-output intervals, owner listening, fidelity, physical device capacity
+and interruption, strict sustained continuity and hosted review/CI on #288
+remain open.
+
+The local engineering dependencies #288, #289 and #290 now admit #291
+station-specific work. Subsequent tickets retain their approved dependency
+edges. Supported additional hosted-review corrections to #286 and #290 remain
+in progress. Quiet-interval classification and sustained concurrent-feature
+acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)

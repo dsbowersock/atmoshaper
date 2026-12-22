@@ -585,8 +585,52 @@ saved packet gaps; the archived saved journey retains six. Concurrent graph
 memory and already ringing voices, exact fade/Stop timing, physical disconnect
 in the actual held journey, independent focus/physical calls/routes, owner
 listening, strict sustained continuity, fidelity and hosted correction-range
-review/CI remain open. #288 is the remaining local engineering dependency of
-#291. No provider, media publication or deployment action occurred.
+review/CI remain open. #288 was the remaining local engineering dependency of
+#291 at this checkpoint. No provider, media publication or deployment action occurred.
+
+The #288 web handoff branch `86ec9ab0` was independently verified and locally
+integrated at `f8edfb23` (27 changed paths). Independent implementation
+review covered `95c0d29d..aeebf584` and the bounded correction ranges through
+`61e38950` and `0ce98663`. The coordinator checked the harness-only
+`7483ad59..4eb4388d` and selected-index route fixture correction `52c2defc`.
+The clean measured source `52c2defc` and build `xYzgRY9UtWysGaZXIo_da`
+passed the production Browser QA builder, TypeScript and ten desktop/three
+mobile fixtures. Source comparison with `86ec9ab0` verified no change in the
+measured ordinary web handoff implementation and measurement harness during
+integration of the separately reviewed native change.
+
+Independent readback confirmed the two incorrectly served comparator attempts
+failed provenance before writing any PCM. Both verified before scenarios used
+immutable #286 build `bISnTYxbqaLCynNMngR7e` at `595ca88c` on its own port.
+The actual held success improved from 11/23 below-threshold windows (1.117 s,
+longest selection run 3.962 s) to 0/24, with incumbent branch output above
+threshold at all 98 held polls and 211/318 replacement polls after independent
+source observation. The seven strict active candidate cases and four
+incomplete captures are retained separately. The latter include paired
+128–768-frame capture-coordinate anomalies. The ordinary control comparator
+reduced the maximum adjacent sample change from 0.255962 to 0.006573, with no
+candidate clipping or large-adjacent-change flags across active cases.
+Real Stop during crossfade occurred 314 ms after fade onset and all 27 branch
+polls beginning at least 250 ms after Stop were exactly zero. Terminal
+exclusive disposal preceded replacement scheduling by 0.7 ms, yet the
+sampled below-threshold gap was 1.659 s. The exclusive cancellation and
+one-shot connection failure rebuilt the incumbent before retry; the real
+generator-to-generator handoff retained the shared Transport until final
+scope release. The aged Little Bells cold/warm pair remained strict and
+measured actual threshold onset at 1.385/1.209 seconds.
+
+Independent audit matched the six manifest/receipt/index hashes, all fifteen
+PCM snapshot-prefix hashes, every applicable raw file size and all sixteen
+original-gain clip hashes. The thirteen handoff/control raw files totaled
+104,258,560 bytes. The separate Little Bells shared raw was 12,615,680 bytes,
+with a 12,579,840-byte warm snapshot and preserved trailing window. All
+verified cases had zero recorded browser and probe errors. Physical output,
+confirmed device-capacity guidance, listening, fidelity, quiet-interval
+classification, native and physical interruptions, strict sustained capture and
+hosted correction-range review/CI remain open. #291 may proceed on the three
+locally integrated engineering dependencies. Additional supported hosted
+review findings on #286 and #290 have active correction work. No provider,
+media publication or deployment action occurred.
 
 ## 2026-12-21 — Continued music station baseline
 
