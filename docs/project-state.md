@@ -84,11 +84,30 @@ establish actual station music. The catalog selects 19 demanding stations for
 90-minute concurrent-feature acceptance, which remains outstanding.
 The three first-priority stations are Animalia Chordata, Pinwheels and Above
 the Rain (#291). The remaining frozen groups are #292 ranks 4–11, #294 12–19,
-#295 20–27, #293 28–35, #296 36–43, #298 44–51 and #297 52–58. #286 web
-preparation and #287 native preparation are the current engineering frontier.
-Later tickets retain their approved blocking edges. Strict capture,
-quiet-interval and remaining listening, native and physical-device acceptance,
-interruption and sustained concurrent-feature verification remain open.
+#295 20–27, #293 28–35, #296 36–43, #298 44–51 and #297 52–58.
+The #287 native preparation engineering work is locally integrated at
+`8bea758b`; see the [native preparation report](qa/2026-12-22-music-performance-287-native-preparation.md).
+The measured APK source `808ec3c8` overlaps two sample pipelines, bounds
+compressed admission and pristine retained source PCM to 16 MiB each, and
+keeps existing pack verification and playback ownership. All twelve candidate
+primary journeys observed readiness and a PCM threshold; all eleven comparable
+journeys reduced service preparation time, with zero strict primary captures.
+Strict same-service connected replay reduced readiness from 1,890.4 to
+993.5 ms and reused three source PCM buffers after fresh reads and hashes.
+Strict saved replay used the same verified local pack with three cache hits,
+zero requests and 502.3 ms service preparation; its earlier comparator failed
+before starting the mixer. An existing 11,237,510-byte Observable Streams pack
+retained its descriptor and actual offline playback across the candidate APK
+update. Both configured 25 Mbps cellular attempts observed PCM, while all
+four 5/1 Mbps attempts failed to reach readiness or observed music. Effective
+native bandwidth limits remain unproven. The focus interruption test failed
+at the same assertion on both APKs. Owner listening, physical acceptance,
+strict sustained capture, interruption, and hosted Codex, CodeRabbit and
+current integration CI remain open for the new source.
+The engineering frontier is #286 web preparation, #289 Android handoffs
+and #290 optional optimized download updates. The later tickets retain
+their approved blocking edges. Quiet-interval classification and sustained
+concurrent-feature acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)

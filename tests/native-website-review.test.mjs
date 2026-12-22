@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
+import * as nativePreparation from '../lib/native-station-preparation.js'
 
 /** Execute the authored runtime with a closed dependency set; no real audio,
  * device store, provider or production authority enters these regressions. */
@@ -11,6 +12,7 @@ async function loadRuntime(relative,mocks,globals={}){
  const source=await readFile(new URL(relative,import.meta.url),'utf8')
  const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true,jsx:ts.JsxEmit.ReactJSX}})
  const compiled={exports:{}}
+ if (relative.endsWith('/offline-audio-runtime.ts')) mocks['@/lib/native-station-preparation'] ??= nativePreparation
  new Function('require','module','exports',...Object.keys(globals),outputText)(name=>{assert.ok(name in mocks,'Unexpected dependency: '+name);return mocks[name]},compiled,compiled.exports,...Object.values(globals))
  return compiled.exports
 }
@@ -158,4 +160,146 @@ test('Forget during delayed startup verification releases free-tool readiness wi
   assert.equal(record.receipt,null);assert.equal(record.device,'replacement-device')
   assert.deepEqual(nativeChanges,['replacing:1','replaced:1','removing:2','removed:2'].map(event=>'fixture-document:'+event))
  }finally{for(const cleanup of cleanups)cleanup?.()}
+})
+
+test('native station replay prepares current verified bytes, reuses pristine source PCM, and keeps generated buffers local', async () => {
+ class Buffer {
+  constructor(channels = 1, length = 4, sampleRate = 48_000) {
+   this.numberOfChannels = channels; this.length = length; this.sampleRate = sampleRate
+   this.data = Array.from({ length: channels }, () => new Float32Array(length))
+  }
+  getChannelData(channel) { return this.data[channel] }
+  copyToChannel(data, channel) { this.data[channel].set(data) }
+ }
+ class Gain {
+  toDestination() { return this }
+  connect() { return this }
+  dispose() {}
+ }
+ const reads = [], decodes = [], observations = []
+ let prepared = 0, digest = 'original', mode = 'saved'
+ const urls = ['one', 'two']
+ const rawContext = {
+  createBuffer: (channels, length, rate) => new Buffer(channels, length, rate),
+  async decodeAudioData(bytes) {
+   const marker = new Uint8Array(bytes)[0]
+   decodes.push(marker)
+   const result = new Buffer()
+   result.getChannelData(0).fill(marker)
+   return result
+  },
+ }
+ const { createOfflineAudioRuntime } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
+  tone: { Gain, start: async () => {}, getContext: () => ({ rawContext }), Transport: { start() {} } },
+  '@generative-music/web-library': ({ provider }) => provider,
+  '@/lib/atmosphere/generative-fm-piece-loader': { loadGenerativeFmPieceModule: async () => async ({ sampleLibrary }) => {
+   assert.equal(await sampleLibrary.has(['generated']), false)
+   const [two, one, duplicate] = await sampleLibrary.request({}, ['two', 'one', 'one'])
+   observations.push([two.getChannelData(0)[0], one.getChannelData(0)[0]])
+   assert.equal(one, duplicate)
+   one.getChannelData(0)[0] = 99
+   await sampleLibrary.save([['generated', new Buffer()]])
+   assert.equal(await sampleLibrary.has(['generated']), true)
+   return [() => {}, () => () => {}]
+  } },
+  '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
+  '@/lib/offline-media': {}, '@/lib/native-station-preparation': nativePreparation,
+  '@/lib/offline-station-transport': { createStationTransportScope: () => ({ run: fn => fn(), stop() {} }) },
+ }, { AudioBuffer: Buffer, window: {} })
+ const runtime = createOfflineAudioRuntime({}, {
+  async prepareStationSamples() {
+   prepared++
+   const hashed = new Set()
+   return {
+    sampleIndex: {}, has: url => urls.includes(url),
+    size: () => 1,
+    savedSample: mode === 'saved' ? url => ({ url, revision: 'verified', sha256: digest }) : undefined,
+    cacheIdentity: url => mode === 'saved' || hashed.has(url)
+      ? `${mode}:verified:${url}:${url === 'one' ? digest : 'unchanged'}` : undefined,
+    async read(url) {
+     reads.push(url)
+     hashed.add(url)
+     return Uint8Array.of(url === 'two' ? 2 : digest === 'original' ? 1 : 3).buffer
+    },
+   }
+  },
+ })
+ const station = { id: 'fixture', kind: 'station', station: { runtime: { pieceId: 'fixture' } } }
+ try {
+  assert.equal(await runtime.play(station), true)
+  await runtime.stop(station.id)
+  assert.equal(await runtime.play(station), true)
+  await runtime.stop(station.id)
+  digest = 'replacement'
+  assert.equal(await runtime.play(station), true)
+  assert.equal(prepared, 3, 'reusing PCM never skips source verification')
+  assert.deepEqual(observations, [[2, 1], [2, 1], [2, 3]])
+  assert.deepEqual(reads, ['two', 'one', 'one'])
+  assert.deepEqual(decodes, [2, 1, 3])
+  await runtime.stop(station.id)
+  mode = 'connected'; digest = 'original'
+  assert.equal(await runtime.play(station), true)
+  await runtime.stop(station.id)
+  assert.equal(await runtime.play(station), true)
+  await runtime.stop(station.id)
+  digest = 'replacement'
+  assert.equal(await runtime.play(station), true)
+  assert.deepEqual(observations.slice(3), [[2, 1], [2, 1], [2, 3]])
+  assert.deepEqual(reads.slice(3), ['two', 'one', 'two', 'one', 'two', 'one'], 'connected reuse still loads and hashes each source')
+  assert.deepEqual(decodes.slice(3), [2, 1, 3], 'same connected bytes reuse only PCM in that trust domain')
+ } finally { await runtime.dispose() }
+})
+
+test('native replacement does not admit new reads until canceled active work settles, and skips obsolete queued samples', async () => {
+ class Gain {
+  toDestination() { return this }
+  connect() { return this }
+  dispose() {}
+ }
+ const held = Promise.withResolvers()
+ const admitted = Promise.withResolvers()
+ const reads = [], played = []
+ const rawContext = {
+  async decodeAudioData() { return { length: 1, numberOfChannels: 1 } },
+ }
+ const { createOfflineAudioRuntime } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
+  tone: { Gain, start: async () => {}, getContext: () => ({ rawContext }), Transport: { start() {} } },
+  '@generative-music/web-library': ({ provider }) => provider,
+  '@/lib/atmosphere/generative-fm-piece-loader': { loadGenerativeFmPieceModule: async id => async ({ sampleLibrary }) => {
+   await sampleLibrary.request({}, ['one', 'two', 'three'])
+   return [() => {}, () => { played.push(id); return () => {} }]
+  } },
+  '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
+  '@/lib/offline-media': {},
+  '@/lib/offline-station-transport': { createStationTransportScope: () => ({ run: fn => fn(), stop() {} }) },
+ }, { window: {} })
+ const runtime = createOfflineAudioRuntime({}, {
+  async prepareStationSamples(id) {
+   return {
+    sampleIndex: {}, has: () => true, size: () => 1,
+    async read(url) {
+     reads.push([id, url])
+     if (id === 'old') {
+      if (reads.length === 2) admitted.resolve()
+      await held.promise
+     }
+     return new ArrayBuffer(1)
+    },
+   }
+  },
+ })
+ const station = id => ({ id, kind: 'station', station: { runtime: { pieceId: id } } })
+ const old = assert.rejects(runtime.play(station('old')), { name: 'AbortError' })
+ try {
+  await admitted.promise
+  const latest = runtime.play(station('new'))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads, [['old', 'one'], ['old', 'two']])
+  assert.deepEqual(runtime.preparationStats().samples, { active: 2, activeBytes: 2, peakActive: 2, peakBytes: 2, pending: 3 })
+  held.resolve()
+  await old
+  assert.equal(await latest, true)
+  assert.deepEqual(played, ['new'])
+  assert.deepEqual(reads, [['old', 'one'], ['old', 'two'], ['new', 'one'], ['new', 'two'], ['new', 'three']])
+ } finally { held.resolve(); await runtime.dispose() }
 })

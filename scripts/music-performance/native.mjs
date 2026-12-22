@@ -135,6 +135,35 @@ async function connectivity(adb) {
   const setting = key => adb.shell('settings', 'get', 'global', key)
   return { airplane: await setting('airplane_mode_on'), wifi: await setting('wifi_on'), mobileData: await setting('mobile_data') }
 }
+/** Identify the system default network's transport without retaining addresses,
+ * subscription identifiers, or unrelated network state from dumpsys. */
+export function parseDefaultNetworkTransport(services) {
+  const networkId = services.match(/^\s*(?:Active|Current) default network:\s*(\d+)\b/im)?.[1]
+  if (!networkId) return null
+  const block = services.split(/(?=NetworkAgentInfo\{)/).find(entry =>
+    entry.startsWith('NetworkAgentInfo{') && entry.match(/\bnetwork\{(\d+)\}/)?.[1] === networkId)
+  const transports = block?.match(/\bTransports:\s*([A-Z_]+(?:[|,]\s*[A-Z_]+)*)\b/)?.[1]?.split(/[|,]\s*/)
+  return transports?.length ? { networkId: Number(networkId), transports } : null
+}
+
+async function requireCellularDefault(adb) {
+  const radios = await connectivity(adb)
+  if (radios.airplane !== '0' || radios.wifi !== '0' || radios.mobileData !== '1') {
+    throw new Error(`Cellular radio settings did not take effect: ${JSON.stringify(radios)}`)
+  }
+  let lastSelected, transportLabels
+  try {
+    return await waitFor('verified cellular default network', async () => {
+      const services = await adb.shell('dumpsys', 'connectivity')
+      lastSelected = parseDefaultNetworkTransport(services)
+      transportLabels = [...services.matchAll(/\bTransports:\s*([A-Z_]+(?:[|,]\s*[A-Z_]+)*)/g)].map(match => match[1])
+      return lastSelected?.transports?.length === 1 && lastSelected.transports[0] === 'CELLULAR' ? lastSelected : null
+    }, 30_000)
+  } catch (error) {
+    throw new Error(`${error.message}; default=${JSON.stringify(lastSelected ?? null)}; reported transports=${JSON.stringify(transportLabels ?? [])}`, { cause: error })
+  }
+}
+
 async function setConnectivity(adb, state) {
   await adb.shell('cmd', 'connectivity', 'airplane-mode', state.airplane === '1' ? 'enable' : 'disable')
   await adb.shell('svc', 'wifi', state.wifi === '1' ? 'enable' : 'disable')
@@ -162,12 +191,74 @@ async function chooseDownload(adb, station) {
   await adb.shell('input', 'text', `'${title}'`)
   await adb.tap(`native_download_${station.id}`, 'resource-id')
 }
-async function openSelection(adb, station, downloaded) {
+async function startSilentServiceLayer(adb) {
+  await adb.tap('Atmosphere sounds and noise')
+  await adb.tap('Play White noise')
+  const bounds = await waitFor('white noise volume slider', async () =>
+    (await adb.hierarchy()).find(node => node['content-desc'] === 'White noise volume')?.bounds, 20_000)
+  const [, x1, y1, x2, y2] = bounds.match(/^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$/) ?? []
+  if (!x1) throw new Error('White noise volume slider bounds are unavailable')
+  const y = String((Number(y1) + Number(y2)) >> 1)
+  await adb.shell('input', 'swipe', String((Number(x1) + Number(x2)) >> 1), y, String(Number(x1) + 2), y, '300')
+  await delay(500)
+  await verifySilentServiceLayer(adb)
+  await adb.tap('Atmosphere sounds and noise')
+}
+
+/** Keep the service alive using an ordinary generated mixer layer. A running,
+ * silent mix before each timed Play is required to attribute PCM to Music. */
+async function verifySilentServiceLayer(adb) {
+  const session = {}
+  let lastProbe, consecutive = 0
+  try {
+    const { page } = await playerPage(adb, session)
+    return await waitFor('running, silent service before station Play', async () => {
+      lastProbe = await page.evaluate(() => {
+        const prior = window.atmoNativeAudio?.preparationProbe?.()
+        const documentStart = performance.timeOrigin
+        return { ...window.atmoNativeAudio?.outputProbe(), documentStart,
+          preparationBeforePlay: { documentStart, monotonicBeforePlay: performance.now(),
+            revision: prior?.revision ?? null, startedAt: prior?.startedAt ?? null } }
+      })
+      if (lastProbe.state === 'running' && lastProbe.stationId === null && lastProbe.peak === 0) consecutive++
+      else consecutive = 0
+      // An analyser may initially return an empty buffer. Verify sustained
+      // digital silence before recording any candidate Music onset.
+      return consecutive >= 3 ? lastProbe : null
+    }, 12_000, 250)
+  } catch (error) {
+    throw new Error(`${error.message}; last output probe ${JSON.stringify(lastProbe ?? null)}`, { cause: error })
+  } finally { await disconnect(adb, session) }
+}
+
+async function inspectSavedSelection(adb, station) {
+  await chooseDownload(adb, station)
+  const status = await waitFor('settled saved selection after restart', async () => (await adb.hierarchy()).find(node =>
+    ['Ready offline', 'Not downloaded', 'Saved download is damaged. Download it again to repair it.', 'Could not read or save the download. Check device storage and try again.'].includes(node.text))?.text)
+  let metadata, metadataError
+  try { metadata = await savedPackMetadata(adb, station.id) }
+  catch (error) { metadataError = error.message }
+  return { status, metadata, metadataError }
+}
+
+async function openSelection(adb, station, downloaded, sameContext, evidence) {
   await home(adb)
-  if (downloaded) {
-    await chooseDownload(adb, station)
-    await adb.visible('Ready offline')
-  } else await chooseStation(adb, station)
+  if (downloaded && sameContext) {
+    // Prove the ordinary post-restart saved path before starting the service
+    // layer, then distinguish unavailable storage after that layer is alive.
+    evidence.beforeMixer = await inspectSavedSelection(adb, station)
+    if (evidence.beforeMixer.status !== 'Ready offline' || !evidence.beforeMixer.metadata?.bytes) throw new Error('Saved pack unavailable after restart before starting the mixer')
+    await adb.tap('Close')
+    await startSilentServiceLayer(adb)
+    evidence.afterMixer = await inspectSavedSelection(adb, station)
+    if (evidence.afterMixer.status !== 'Ready offline' || !evidence.afterMixer.metadata?.bytes) throw new Error('Saved pack unavailable while the mixer is running')
+  } else {
+    if (sameContext) await startSilentServiceLayer(adb)
+    if (downloaded) {
+      await chooseDownload(adb, station)
+      await adb.visible('Ready offline')
+    } else await chooseStation(adb, station)
+  }
 }
 
 async function playerPage(adb, session, url = playerUrl) {
@@ -266,7 +357,28 @@ async function snapshotResources(adb, phase) {
     foregroundAudioService: audioServiceDump.includes('isForeground=true'), audioPlayers: players,
     androidPlayerStarted: players.some(line => /state:started/i.test(line)) }
 }
-async function measure(adb, station, options, name, { duration, downloaded, priming = false } = {}) {
+/** Bind late phase counters and resource entries to this document and Play.
+ * Guest monotonic timestamps are compared inside one document; host dispatch
+ * and collection timestamps are compared only on the host clock. */
+export function matchNativeAttemptPreparation(snapshot, { stationId, previous, input, collectedAt, readinessDocument }) {
+  const { preparation, documentStart, network } = snapshot
+  if (!input || !Number.isFinite(input.dispatchedEpochMs) || !Number.isFinite(collectedAt) || collectedAt < input.dispatchedEpochMs ||
+    !Number.isFinite(documentStart) || (readinessDocument != null && readinessDocument !== documentStart) ||
+    preparation?.stationId !== stationId || !Number.isSafeInteger(preparation.revision) || preparation.revision <= 0 ||
+    !Number.isFinite(preparation.startedAt) || preparation.startedAt < 0) return null
+  if (previous?.documentStart === documentStart) {
+    if (previous.revision != null && preparation.revision <= previous.revision) return null
+    if (previous.startedAt != null && preparation.startedAt < previous.startedAt) return null
+    if (previous.monotonicBeforePlay != null && preparation.startedAt < previous.monotonicBeforePlay) return null
+  }
+  return {
+    preparation,
+    identity: { documentStart, revision: preparation.revision, startedAt: preparation.startedAt },
+    network: network.filter(entry => entry.startTime >= preparation.startedAt),
+  }
+}
+
+async function measure(adb, station, options, name, { duration, downloaded, priming = false, previousPreparation } = {}) {
   const session = {}
   const report = { stationId: station.id, condition: options.condition, priming,
     entryPoint: downloaded ? 'Home > Music > Downloads > Play saved audio' : 'Home > Music > Search stations > Play',
@@ -275,7 +387,9 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
   let capture, page, failure, sampling
   const samplingAbort = new AbortController()
   try {
+    if (options['same-context']) report.silentServiceBeforePlay = await verifySilentServiceLayer(adb)
     const point = await adb.point(downloaded ? 'Play saved audio' : 'Play')
+    if (options['network-route'] === 'cellular') report.activeNetworkBeforePlay = await requireCellularDefault(adb)
     if (options['grpc-port']) capture = startEmulatorPcm({ port: options['grpc-port'], file: path.join(options.output, `${name}.wav`), threshold: options.threshold, authToken: options.grpcAuthToken })
     else report.limitations.push('No emulator PCM feed configured; sparse waveform probe cannot certify continuous output or exact first sound.')
     report.resources.push(await snapshotResources(adb, 'pre-play'))
@@ -319,17 +433,70 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
     await sampling
     report.resources.push(await snapshotResources(adb, 'end-of-hold'))
     if (!report.resources.some(resource => resource.androidPlayerStarted && resource.foregroundAudioService)) throw new Error('Android did not report a started player for the app')
-    report.network = await page.evaluate(() => performance.getEntriesByType('resource').flatMap(entry => {
-      const url = new URL(entry.name)
-      if (url.origin !== 'https://media.atmoshaper.com') return []
-      return [{ path: url.pathname, duration: entry.duration, browserTransferSize: entry.transferSize || null, browserEncodedBodySize: entry.encodedBodySize || null }]
-    }))
-    report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Decode, render, local read and transferred-byte counters are unavailable at this seam.')
     report.playbackSecondsObserved = (performance.now() - playbackStartedAt) / 1000
+    if (options['network-route'] === 'cellular') {
+      report.activeNetworkAfterPlayback = await requireCellularDefault(adb)
+      if (report.activeNetworkAfterPlayback.networkId !== report.activeNetworkBeforePlay.networkId) {
+        report.limitations.push('The default cellular network changed during observation; throughput attribution remains open.')
+      }
+    }
     report.observationCompleted = true
   } catch (error) {
     failure = String(error?.message ?? error)
   } finally {
+    if (page) {
+      try {
+        const snapshot = await page.evaluate(() => ({
+          documentStart: performance.timeOrigin,
+          preparation: window.atmoNativeAudio?.preparationProbe?.() ?? null,
+          network: performance.getEntriesByType('resource').flatMap(entry => {
+            const url = new URL(entry.name)
+            if (url.origin !== 'https://media.atmoshaper.com') return []
+            return [{ path: url.pathname, startTime: entry.startTime, duration: entry.duration,
+              browserTransferSize: entry.transferSize || null, browserEncodedBodySize: entry.encodedBodySize || null }]
+          }),
+        }))
+        const previous = report.silentServiceBeforePlay?.preparationBeforePlay ?? previousPreparation
+        const matched = matchNativeAttemptPreparation(snapshot, {
+          stationId: station.id, previous, input: report.input, collectedAt: now(), readinessDocument: report.readiness?.documentStart,
+        })
+        if (matched) {
+          const { preparation, identity, network } = matched
+          report.preparation = preparation
+          report.preparationIdentity = identity
+          report.network = network
+          report.networkScope = 'attempt-after-preparation-start'
+          const phases = preparation.phases
+          report.counters.localReadBytes = phases['pack-store']?.bytes ?? null
+          report.counters.moduleLoadMs = phases.module?.elapsedMs ?? null
+          report.counters.decodeMs = phases.decode?.elapsedMs ?? null
+          report.counters.requestCount = (phases.index?.count ?? 0) + (phases.manifest?.count ?? 0) + (phases['sample-fetch']?.count ?? 0)
+          report.counters.deliveredBytes = (phases.index?.bytes ?? 0) + (phases.manifest?.bytes ?? 0) + (phases['sample-fetch']?.bytes ?? 0)
+          // Decoder output, PCM copied for reuse and pristine retained cache
+          // bytes are separately measured; none is total graph allocation.
+          report.counters.decodedAllocationBytes = phases.decode?.bytes ?? null
+          const cache = preparation.resources?.cache
+          report.counters.sourceReuseCopyBytes = cache ? (phases['source-cache-hit']?.bytes ?? 0) : null
+          report.counters.retainedSourcePcmBytes = cache?.retainedBytes ?? null
+          report.counters.peakRetainedSourcePcmBytes = cache?.peakBytes ?? null
+          report.counterScopes = {
+            decodedAllocationBytes: 'request-cumulative-decoder-output',
+            sourceReuseCopyBytes: 'request-cumulative-cache-playback-copies',
+            retainedSourcePcmBytes: 'runtime-occupancy-at-collection',
+            peakRetainedSourcePcmBytes: 'runtime-lifetime-high-water',
+            sampleQueueSnapshot: 'runtime-occupancy-at-collection-with-runtime-lifetime-peaks',
+          }
+        } else if (!snapshot.preparation && !previous && !options['same-context']) {
+          report.network = snapshot.network
+          report.networkScope = 'service-document-lifetime'
+          report.limitations.push('The installed source has no preparation observer. Resource timing cannot be scoped to a Play.')
+        } else {
+          report.networkScope = 'unattributed'
+          report.limitations.push('No preparation snapshot matched this Play; prior station counters and resource entries were excluded.')
+        }
+        report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Java wire bytes and isolated generator render time are unavailable.')
+      } catch (error) { report.limitations.push(`Preparation probe unavailable: ${error.message}`) }
+    }
     samplingAbort.abort()
     await sampling?.catch(error => { report.limitations.push(`Resource sampling failed: ${error.message}`) })
     if (capture) {
@@ -414,8 +581,14 @@ async function run(options) {
   const initial = await connectivity(adb)
   if (Object.values(initial).some(value => value !== '0' && value !== '1')) throw new Error('Cannot determine synthetic Android connectivity settings for restoration')
   const downloaded = options.condition.startsWith('downloaded-')
+  const networkRoute = options['network-route'] ?? 'wifi'
+  if (!['wifi', 'cellular'].includes(networkRoute) || (downloaded && networkRoute === 'cellular')) {
+    throw new Error('Select Wi-Fi or cellular for connected measurement; downloaded playback requires airplane mode.')
+  }
   const warm = options.condition.endsWith('warm') || options.condition === 'warm-replay'
+  if (options['same-context'] && !warm) throw new Error('Same-context comparison requires a warm condition')
   const summary = { runnerSourceRevision, build, device, profile: options.profile, station, condition: options.condition,
+    sameContextRequested: Boolean(options['same-context']), networkRoute: downloaded ? 'offline' : networkRoute,
     initialConnectivity: initial, runConnectivity: null, attemptsRequested: options.attempts, attempts: [], limitations: [], disposition: 'open' }
   try {
     if (options.condition === 'cached-media') {
@@ -439,30 +612,39 @@ async function run(options) {
       await adb.shell('am', 'force-stop', pkg)
       await setConnectivity(adb, { airplane: '1', wifi: '0', mobileData: '0' })
     } else {
-      await setConnectivity(adb, { airplane: '0', wifi: '1', mobileData: '0' })
+      const cellular = networkRoute === 'cellular'
+      await setConnectivity(adb, { airplane: '0', wifi: cellular ? '0' : '1', mobileData: cellular ? '1' : '0' })
       if (options['bandwidth-mbps']) {
         const kbps = options['bandwidth-mbps'] * 1000
         await adb.run('emu', 'network', 'speed', `${kbps}:${kbps}`)
         await adb.run('emu', 'network', 'delay', `${options['latency-ms']}:${options['latency-ms']}`)
       } else summary.limitations.push('No emulator network shaping selected. This is an uncontrolled engineering profile.')
       summary.networkEmulatorStatus = await adb.run('emu', 'network', 'status')
+      if (cellular) {
+        summary.activeNetwork = await requireCellularDefault(adb)
+      }
     }
     summary.runConnectivity = await connectivity(adb)
+    if (networkRoute === 'cellular' && (summary.runConnectivity.airplane !== '0' || summary.runConnectivity.wifi !== '0' || summary.runConnectivity.mobileData !== '1')) {
+      throw new Error('Cellular radio settings did not take effect')
+    }
     if (downloaded && (summary.runConnectivity.airplane !== '1' || summary.runConnectivity.wifi !== '0')) throw new Error('Airplane mode and disabled Wi-Fi did not take effect')
     for (let index = 0; index < options.attempts; index += 1) {
       const name = `attempt-${index + 1}`
       let prime, recording, stage = 'setup'
+      const selectionEvidence = {}
       try {
         await adb.shell('am', 'force-stop', pkg)
         if (options.condition === 'fresh-cold' && await adb.shell('pm', 'clear', pkg) !== 'Success') throw new Error('Unable to clear the disposable fixture data')
-        await openSelection(adb, station, downloaded)
+        await openSelection(adb, station, downloaded, options['same-context'], selectionEvidence)
         if (warm) {
           stage = 'prime'
           prime = await measure(adb, station, options, `${name}-prime`, { duration: 1, downloaded, priming: true })
           if (!prime.observationCompleted) throw new Error(`Warm replay priming failed: ${prime.failure}`)
         }
         stage = 'measurement'
-        recording = await measure(adb, station, options, name, { duration: options.duration, downloaded })
+        recording = await measure(adb, station, options, name, { duration: options.duration, downloaded,
+          previousPreparation: prime?.preparationIdentity })
       } catch (error) {
         recording = await recordFailure(options, station, name, error.message, stage)
       }
@@ -470,7 +652,13 @@ async function run(options) {
         pcmComplete: recording.signalCaptureCompleted ?? false, failure: recording.failure,
         readinessMs: recording.readiness?.upperBoundMillis ?? null, firstOutputSignal: recording.firstOutputSignal ?? null,
         initialAttachmentCovered: recording.signalInitialAttachmentCovered ?? null, resourceSummary: recording.resourceSummary ?? null,
+        ...(options['same-context'] ? { selectionEvidence } : {}),
+        ...(networkRoute === 'cellular' ? { activeNetworkBeforePlay: recording.activeNetworkBeforePlay,
+          activeNetworkAfterPlayback: recording.activeNetworkAfterPlayback } : {}),
         serviceSessionReused: warm && recording.observationCompleted ? Boolean(recording.readiness && prime?.readiness && recording.readiness.documentStart === prime.readiness.documentStart) : null })
+    }
+    if (options['same-context'] && summary.attempts.some(attempt => attempt.serviceSessionReused !== true)) {
+      summary.limitations.push('The requested silent mixer same-context comparison did not establish service reuse for every attempt.')
     }
     if (warm && summary.attempts.some(attempt => attempt.serviceSessionReused === false)) summary.limitations.push('Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.')
   } catch (error) {
@@ -502,7 +690,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     profile: { type: 'string' }, output: { type: 'string' }, duration: { type: 'string', default: '30' }, attempts: { type: 'string', default: '1' },
     threshold: { type: 'string', default: '0.0001' }, 'grpc-port': { type: 'string' }, 'bandwidth-mbps': { type: 'string' }, 'latency-ms': { type: 'string' }, 'grpc-registration': { type: 'string' }, 'apk-source-revision': { type: 'string' },
     apk: { type: 'string', default: path.join(root, 'output/android/AtmoShaper-preview.apk') },
-    proof: { type: 'string', default: path.join(root, 'output/android/build-proof.json') }, 'download-if-missing': { type: 'boolean' },
+    proof: { type: 'string', default: path.join(root, 'output/android/build-proof.json') },  'download-if-missing': { type: 'boolean' }, 'same-context': { type: 'boolean' }, 'network-route': { type: 'string', default: 'wifi' },
   } })
   for (const setting of ['duration', 'attempts', 'threshold', 'grpc-port', 'bandwidth-mbps', 'latency-ms']) {
     if (values[setting] !== undefined) values[setting] = Number(values[setting])
