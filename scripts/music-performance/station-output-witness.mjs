@@ -28,7 +28,82 @@ export function locateConcurrentWitnessInterval(aggregate, branch, holdSeconds) 
     startFrame, endFrame, sampleRate: rate,
     aggregateHoldSeconds: (endFrame - aggregateStart) / rate,
     stationHoldSeconds: (endFrame - branchStart) / rate,
+    stationStartFrameOffset: branch.interval.startFrameOffset + startFrame - branchStart,
+    stationEndFrameOffset: branch.interval.startFrameOffset + endFrame - branchStart,
     commonStartReceivedAt: Math.max(aggregate.interval.startReceivedAt, branch.interval.startReceivedAt),
+  }
+}
+
+/** Bind the playing layers at the start and keep their exact identity and
+ * committed transport state for every snapshot through the observed hold. */
+export function evaluateConcurrentMixStates(states, stationId, startAt, endAt) {
+  if (!Array.isArray(states) || !states.length || !Number.isFinite(startAt) || !Number.isFinite(endAt) || endAt < startAt ||
+    states.some((state, index) => !Number.isFinite(state.at) || (index > 0 && states[index - 1].at > state.at))) {
+    return { outcome: 'mix-state-unobserved' }
+  }
+  const startIndex = states.findLastIndex(row => row.at <= startAt)
+  if (startIndex < 0) return { outcome: 'mix-state-unobserved' }
+  const selected = states.slice(startIndex).filter(row => row.at <= endAt)
+  const playing = (row, kind, sourceId) => {
+    if (row.status !== 'playing' || !Array.isArray(row.layers)) return null
+    const matches = row.layers.filter(layer => layer.kind === kind && layer.sourceId === sourceId)
+    if (matches.length !== 1) return null
+    const layer = matches[0]
+    return typeof layer.id === 'string' && layer.id && layer.status === 'playing' && layer.muted === false &&
+      Number.isFinite(layer.volume) && layer.volume > 0 ? layer.id : null
+  }
+  const stationLayerId = playing(selected[0], 'station', stationId)
+  const noiseLayerId = playing(selected[0], 'noise', 'white-noise')
+  const loss = selected.find(state => !stationLayerId || !noiseLayerId ||
+    playing(state, 'station', stationId) !== stationLayerId || playing(state, 'noise', 'white-noise') !== noiseLayerId)
+  const detail = { stationLayerId, noiseLayerId, initialSnapshotAt: selected[0].at, snapshots: selected.length,
+    firstLossAt: loss?.at ?? null }
+  return { outcome: loss ? 'mix-state-lost-or-unproven' : 'mix-states-playing-observed', ...detail }
+}
+
+/** Describe complete probe windows within the exact shared raw-frame interval.
+ * Activity is a digital candidate, not a musical quality claim. Partial end
+ * windows remain unclassified because their per-frame activity is only in PCM. */
+export function summarizeStationOutputActivity(windows, contextId, common) {
+  const { stationStartFrameOffset: start, stationEndFrameOffset: end, sampleRate } = common
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end <= start || !Number.isSafeInteger(sampleRate) || sampleRate <= 0) return null
+  const groups = []
+  const windowFrames = { active: 0, belowThreshold: 0, zero: 0 }
+  const partialBoundaries = []
+  let aboveThresholdFrames = 0
+  for (const row of windows) {
+    if (row.contextId !== contextId || !row.witness) continue
+    const rowStart = row.witness.frameOffset
+    const rowEnd = rowStart + row.frames
+    if (rowEnd <= start || rowStart >= end) continue
+    const clippedStart = Math.max(rowStart, start)
+    const clippedEnd = Math.min(rowEnd, end)
+    if (clippedStart !== rowStart || clippedEnd !== rowEnd) {
+      partialBoundaries.push({ startFrameOffset: clippedStart, endFrameOffset: clippedEnd, frames: clippedEnd - clippedStart })
+      continue
+    }
+    if (!Number.isSafeInteger(row.aboveThresholdFrames) || row.aboveThresholdFrames < 0 || row.aboveThresholdFrames > row.frames ||
+      !Number.isFinite(row.peak) || row.peak < 0 || (row.aboveThresholdFrames && row.peak === 0)) return null
+    const classification = row.aboveThresholdFrames ? 'active' : row.peak === 0 ? 'zero' : 'belowThreshold'
+    windowFrames[classification] += row.frames
+    aboveThresholdFrames += row.aboveThresholdFrames
+    const previous = groups.at(-1)
+    if (previous?.classification === classification && previous.endFrameOffset === rowStart) {
+      previous.endFrameOffset = rowEnd
+      previous.frames += row.frames
+      previous.windows += 1
+    } else groups.push({ classification, startFrameOffset: rowStart, endFrameOffset: rowEnd, frames: row.frames, windows: 1 })
+  }
+  const classifiedFrames = Object.values(windowFrames).reduce((total, frames) => total + frames, 0)
+  const partialBoundaryFrames = partialBoundaries.reduce((total, row) => total + row.frames, 0)
+  if (classifiedFrames + partialBoundaryFrames !== end - start) return null
+  const belowThresholdFrames = classifiedFrames - aboveThresholdFrames
+  return {
+    startFrameOffset: start, endFrameOffset: end, sampleRate, aboveThresholdFrames, belowThresholdFrames,
+    aboveThresholdSeconds: aboveThresholdFrames / sampleRate, belowThresholdSeconds: belowThresholdFrames / sampleRate,
+    windowFrames, windowSeconds: Object.fromEntries(Object.entries(windowFrames).map(([key, frames]) => [key, frames / sampleRate])),
+    partialBoundaries, partialBoundaryFrames,
+    groups: groups.map(group => ({ ...group, seconds: group.frames / sampleRate })),
   }
 }
 
@@ -40,6 +115,14 @@ export function evaluateStationOutputWitness({ stationId, workload, seconds, obs
   if (!workload || !Number.isFinite(workload.visualizer?.at) || !Number.isFinite(observedEndAt)) return fail('workload-unobserved')
   const startAt = workload.visualizer.at
   if (!concurrentUi?.samples || concurrentUi.firstFailureAt !== null) return fail('concurrent-workload-ui-lost-or-unobserved')
+  // A separately identified synthetic two-source calibration has no app UI or
+  // mix controller. All real concurrent holds require this evidence.
+  const syntheticControlOnly = concurrentUi.syntheticControlOnly === true
+  if (!syntheticControlOnly && (workload.backgroundMotion !== 'playing' || concurrentUi.latest?.backgroundMotion !== 'playing' ||
+    !concurrentUi.latest?.clockVisible || !concurrentUi.latest?.visualizerVisible || !concurrentUi.latest?.clockText ||
+    !Number.isSafeInteger(concurrentUi.clockChanges) || concurrentUi.clockChanges <= 0)) return fail('clock-or-moving-background-unobserved')
+  const mixProof = syntheticControlOnly ? { outcome: 'synthetic-control-only' } : evaluateConcurrentMixStates(stationOutput?.mixStates, stationId, startAt, observedEndAt)
+  if (!syntheticControlOnly && mixProof.outcome !== 'mix-states-playing-observed') return fail('concurrent-mix-layer-lost-or-unobserved', { mixProof })
   const contexts = stationOutput?.contexts ?? []
   const context = contexts[0]
   if (contexts.length !== 1 || !context || context.stationId !== stationId || context.route !== 'mixer-station' ||
@@ -63,8 +146,11 @@ export function evaluateStationOutputWitness({ stationId, workload, seconds, obs
   const timing = { playAt: startAt, readinessAt: startAt, observationEndAt: observedEndAt }
   const aggregateProof = evaluateWitnessedCapture({ ...aggregate, ...timing, holdSeconds: common.aggregateHoldSeconds })
   const stationProof = evaluateWitnessedCapture({ ...stationInput, ...timing, holdSeconds: common.stationHoldSeconds })
-  const detail = { graphId: context.graphId, aggregateContextId: context.aggregateContextId, common, aggregateProof, stationProof }
+  const detail = { graphId: context.graphId, aggregateContextId: context.aggregateContextId, common, aggregateProof, stationProof, mixProof,
+    qualityDisposition: 'listening-and-artifact-classification-pending' }
   if (aggregateProof.outcome !== 'witnessed-contiguous' || stationProof.outcome !== 'witnessed-contiguous' ||
     observedEndAt - common.commonStartReceivedAt < seconds * 1000) return fail('independent-witness-or-common-hold-incomplete', detail)
-  return { outcome: 'station-output-witnessed-contiguous', ...detail }
+  const stationActivity = summarizeStationOutputActivity(stationOutput.windows, context.id, common)
+  if (!stationActivity) return fail('station-output-window-activity-unproven', detail)
+  return { outcome: 'station-output-witnessed-contiguous', ...detail, stationActivity }
 }

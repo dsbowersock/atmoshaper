@@ -156,7 +156,10 @@ async function measure(name) {
           await waitForMarker(probe.windows)
           const station = context.createGain()
           station.connect(master)
-          const detail = { graphId: 1, stationId, route: 'mixer-station', source: station, output: station }
+          // Exercise the exact native-node and pinned wrapper attachment forms.
+          // This wrapper shape is a synthetic control; real Tone is verified in the app smoke.
+          const output = name === 'wrapped-station' ? { _nativeAudioNode: station } : station
+          const detail = { graphId: 1, stationId, route: 'mixer-station', source: output, output }
           window.dispatchEvent(new CustomEvent('massagelab:atmosphere-station-output', { detail }))
           await waitForMarker(probe.stationOutput.windows)
           const rate = context.sampleRate
@@ -256,7 +259,7 @@ async function measure(name) {
 }
 
 const receipts = []
-for (const name of ['simultaneous-clean', 'silent-station', 'broken-branch-marker', 'retired-branch']) receipts.push(await measure(name))
+for (const name of ['simultaneous-clean', 'wrapped-station', 'silent-station', 'broken-branch-marker', 'retired-branch']) receipts.push(await measure(name))
 for (const receipt of receipts) {
   assert.equal(receipt.aggregateProof.outcome, 'witnessed-contiguous', receipt.name)
   assert.equal(receipt.probeErrors.length, 0, receipt.name)
@@ -268,12 +271,18 @@ for (const receipt of receipts) {
     assert.equal(receipt.knownStation.exact, true, `${receipt.name}: isolated station PCM differs`)
   }
 }
-assert.equal(receipts[0].stationProof.outcome, 'station-output-witnessed-contiguous')
-assert.equal(receipts[1].stationProof.reason, 'independent-station-or-aggregate-signal-unobserved')
-assert.ok(Number.isFinite(receipts[2].control.brokenAt))
-assert.equal(receipts[2].stationProof.stationProof?.reason, 'marker-or-signal-input-discontinuity')
-assert.ok(Number.isFinite(receipts[3].control.retiredAt))
-assert.equal(receipts[3].stationProof.reason, 'station-graph-unproven-or-retired')
-assert.equal(receipts[3].retiredComparison.stationBeforeRetirement.exact, true, 'retired station did not produce exact known signal before retirement')
-assert.equal(receipts[3].retiredComparison.maskAfterRetirement.exact, true, 'mask source did not continue after station retirement')
+for (const receipt of receipts.slice(0, 2)) {
+  assert.equal(receipt.stationProof.outcome, 'station-output-witnessed-contiguous')
+  assert.equal(receipt.stationProof.mixProof.outcome, 'synthetic-control-only')
+  assert.equal(receipt.stationProof.qualityDisposition, 'listening-and-artifact-classification-pending')
+  assert.equal(receipt.stationProof.stationActivity.windowFrames.zero, 0)
+  assert.equal(receipt.stationProof.stationActivity.windowFrames.belowThreshold, 0)
+}
+assert.equal(receipts[2].stationProof.reason, 'independent-station-or-aggregate-signal-unobserved')
+assert.ok(Number.isFinite(receipts[3].control.brokenAt))
+assert.equal(receipts[3].stationProof.stationProof?.reason, 'marker-or-signal-input-discontinuity')
+assert.ok(Number.isFinite(receipts[4].control.retiredAt))
+assert.equal(receipts[4].stationProof.reason, 'station-graph-unproven-or-retired')
+assert.equal(receipts[4].retiredComparison.stationBeforeRetirement.exact, true, 'retired station did not produce exact known signal before retirement')
+assert.equal(receipts[4].retiredComparison.maskAfterRetirement.exact, true, 'mask source did not continue after station retirement')
 console.log(JSON.stringify(receipts.map(({ name, knownAggregate, knownStation, retiredComparison, aggregateProof, stationProof }) => ({ name, knownAggregate, knownStation, retiredComparison, aggregateProof, stationProof }))))

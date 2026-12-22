@@ -12,7 +12,7 @@ import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { captureWitnessConfig } from './capture-witness.mjs'
 import { validateCaptureWitnessPacket, evaluateWitnessedCapture } from './capture-witness-report.mjs'
-import { evaluateStationOutputWitness } from './station-output-witness.mjs'
+import { evaluateConcurrentMixStates, evaluateStationOutputWitness } from './station-output-witness.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { readStagedSampleFixture } from './staged-sample-route.mjs'
@@ -353,7 +353,7 @@ async function observeConcurrentWitnessHold(session, workload, seconds) {
       const probe = window.__atmoPerformance
       const branch = probe.stationOutput
       const now = performance.now()
-      const observed = { observedEndAt: now, signal: null, stationSignal: null, witnessComplete: false }
+      const observed = { observedEndAt: now, signal: null, stationSignal: null, witnessComplete: false, mixStates: branch.mixStates }
       const findSignal = windows => windows.find(row => row.firstAudibleFrame !== null &&
         row.firstAudibleFrame * 1000 / row.sampleRate + row.clockOffsetMs >= afterAt)
       observed.signal = findSignal(probe.windows) ?? null
@@ -393,9 +393,11 @@ async function observeConcurrentWitnessHold(session, workload, seconds) {
     ui.latest = result.workloadUi
     if (lastClock !== null && ui.latest.clockText !== lastClock) ui.clockChanges += 1
     lastClock = ui.latest.clockText
-    if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || ui.latest.backgroundId !== workload.backgroundId ||
-      ui.latest.backgroundMotion !== workload.backgroundMotion || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
-    if (result.witnessComplete || result.unavailable || result.timedOut || ui.firstFailureAt !== null || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
+    if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || !ui.latest.clockText || ui.latest.backgroundId !== workload.backgroundId ||
+      ui.latest.backgroundMotion !== 'playing' || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
+    const mix = evaluateConcurrentMixStates(result.mixStates, workload.stationId, afterAt, result.observedEndAt)
+    if (result.witnessComplete || result.unavailable || result.timedOut || ui.firstFailureAt !== null ||
+      mix.outcome !== 'mix-states-playing-observed' || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
     await delay(1000)
   } while (true)
 }
@@ -534,7 +536,8 @@ async function captureRun(session, station, condition, name, play) {
     signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
     ...(captureWitness ? { witnessedCapture, witnessedWorkloadCapture } : {}),
     ...(stationOutputWitness ? { stationOutputWitness: { contexts: stationOutput.contexts, rawEvidence: stationOutput.rawEvidence,
-      errors: stationOutput.errors, firstSignal: stationOutput.firstSignal, signal: summarizeSignal(stationOutput.windows), concurrentUi: workloadHold?.concurrentUi, disposition: stationOutputDisposition } } : {}),
+      errors: stationOutput.errors, firstSignal: stationOutput.firstSignal, signal: summarizeSignal(stationOutput.windows), mixStates: stationOutput.mixStates,
+      concurrentUi: workloadHold?.concurrentUi, disposition: stationOutputDisposition } } : {}),
     rawFirstThresholdMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
     firstSignalMs: playAt !== null && firstSignalAt !== null && !prePlaySignal ? firstSignalAt - playAt : null,
     prePlaySignal,

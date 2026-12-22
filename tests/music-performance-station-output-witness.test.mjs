@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { captureWitnessConfig } from '../scripts/music-performance/capture-witness.mjs'
 import { locateCaptureWitnessInterval } from '../scripts/music-performance/capture-witness-report.mjs'
-import { evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
+import { evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
 import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph } from '../scripts/music-performance/provenance.mjs'
-import { buildWebProbe } from '../scripts/music-performance/web-probe.mjs'
+import { buildWebProbe, resolveStationOutputNode } from '../scripts/music-performance/web-probe.mjs'
 
 const rate = 128
 const stationGraph = { graphId: 7, aggregateContextId: 0, stationId: 'chosen', route: 'mixer-station' }
@@ -36,8 +36,13 @@ function input(audible = true) {
   const stationOutput = stream(7, 256, 3000, audible)
   Object.assign(stationOutput.contexts[0], stationGraph, { retiredAt: null })
   stationOutput.errors = []
-  return { stationId: 'chosen', workload: { visualizer: { at: 500 } }, seconds: 2,
-    observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null }, aggregate, stationOutput }
+  stationOutput.mixStates = [{ at: 450, status: 'playing', layers: [
+    { id: 'music', kind: 'station', sourceId: 'chosen', volume: .7, muted: false, status: 'playing' },
+    { id: 'mask', kind: 'noise', sourceId: 'white-noise', volume: .7, muted: false, status: 'playing' },
+  ] }]
+  return { stationId: 'chosen', workload: { visualizer: { at: 500 }, backgroundMotion: 'playing' }, seconds: 2,
+    observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1,
+      latest: { clockText: '12:02', clockVisible: true, visualizerVisible: true, backgroundMotion: 'playing' } }, aggregate, stationOutput }
 }
 
 test('a genuine station and aggregate must overlap for the full requested interval', () => {
@@ -45,7 +50,8 @@ test('a genuine station and aggregate must overlap for the full requested interv
   const proof = evaluateStationOutputWitness(data)
   assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
   assert.deepEqual(proof.common, { startFrame: 256, endFrame: 512, sampleRate: rate,
-    aggregateHoldSeconds: 3, stationHoldSeconds: 2, commonStartReceivedAt: 3000 })
+    aggregateHoldSeconds: 3, stationHoldSeconds: 2, stationStartFrameOffset: 0, stationEndFrameOffset: 256,
+    commonStartReceivedAt: 3000 })
   assert.equal(proof.aggregateProof.coveredSeconds, 3)
   assert.equal(proof.stationProof.coveredSeconds, 2)
 
@@ -70,6 +76,74 @@ test('aggregate noise cannot supply the missing station threshold', () => {
   const silent = input(false)
   assert.equal(silent.aggregate.windows[0].peak, 0.03)
   assert.equal(evaluateStationOutputWitness(silent).reason, 'independent-station-or-aggregate-signal-unobserved')
+})
+
+test('one audible packet cannot classify later exact-zero station PCM as musical continuity', () => {
+  const data = input()
+  const later = data.stationOutput.windows[1]
+  later.peak = 0
+  later.firstAudibleFrame = null
+  later.firstAudibleOffset = null
+  later.aboveThresholdFrames = 0
+  const proof = evaluateStationOutputWitness(data)
+  assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
+  assert.equal(proof.qualityDisposition, 'listening-and-artifact-classification-pending')
+  assert.deepEqual(proof.stationActivity.windowSeconds, { active: 1, belowThreshold: 0, zero: 1 })
+  assert.equal(proof.stationActivity.aboveThresholdFrames, 128)
+  assert.deepEqual(proof.stationActivity.groups, [
+    { classification: 'active', startFrameOffset: 0, endFrameOffset: 128, frames: 128, windows: 1, seconds: 1 },
+    { classification: 'zero', startFrameOffset: 128, endFrameOffset: 256, frames: 128, windows: 1, seconds: 1 },
+  ])
+})
+
+test('station activity retains exact below-threshold windows and unclassified partial common boundaries', () => {
+  const data = input()
+  data.aggregate = stream(0, 256, 3000, true, 64)
+  const below = data.stationOutput.windows[1]
+  below.peak = .000001
+  below.firstAudibleFrame = null
+  below.firstAudibleOffset = null
+  below.aboveThresholdFrames = 0
+  const proof = evaluateStationOutputWitness(data)
+  assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
+  assert.deepEqual(proof.stationActivity.windowFrames, { active: 0, belowThreshold: 128, zero: 0 })
+  assert.deepEqual(proof.stationActivity.partialBoundaries, [
+    { startFrameOffset: 64, endFrameOffset: 128, frames: 64 },
+    { startFrameOffset: 256, endFrameOffset: 320, frames: 64 },
+  ])
+  assert.equal(proof.stationActivity.partialBoundaryFrames, 128)
+  assert.equal(proof.stationActivity.endFrameOffset - proof.stationActivity.startFrameOffset,
+    Object.values(proof.stationActivity.windowFrames).reduce((total, value) => total + value, 0) + proof.stationActivity.partialBoundaryFrames)
+})
+
+test('a stopped or replaced layer fails even if music and masking PCM are present', () => {
+  const data = input()
+  const initial = data.stationOutput.mixStates[0]
+  assert.equal(evaluateConcurrentMixStates([initial], 'chosen', 500, 6000).outcome, 'mix-states-playing-observed')
+  for (const change of [layer => { layer.status = 'failed' }, layer => { layer.muted = true },
+    layer => { layer.volume = 0 }, layer => { layer.id = 'replacement' }, layer => { layer.sourceId = 'pink-noise' }]) {
+    const changed = structuredClone(initial)
+    changed.at = 3000
+    change(changed.layers[1])
+    data.stationOutput.mixStates = [initial, changed, { ...initial, at: 3100 }]
+    const proof = evaluateStationOutputWitness(data)
+    assert.equal(proof.reason, 'concurrent-mix-layer-lost-or-unobserved')
+    assert.equal(proof.mixProof.firstLossAt, 3000)
+  }
+  data.stationOutput.mixStates = []
+  assert.equal(evaluateStationOutputWitness(data).mixProof.outcome, 'mix-state-unobserved')
+})
+
+test('real workload needs moving background and Clock change; named synthetic control does not claim real UI', () => {
+  const data = input()
+  data.concurrentUi.clockChanges = 0
+  assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
+  data.concurrentUi.clockChanges = 1
+  data.workload.backgroundMotion = 'paused'
+  assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
+  data.concurrentUi = { samples: 1, firstFailureAt: null, syntheticControlOnly: true }
+  data.stationOutput.mixStates = []
+  assert.equal(evaluateStationOutputWitness(data).mixProof.outcome, 'synthetic-control-only')
 })
 
 test('lost graph identity, retirement, marker, raw frames and concurrent workload fail independently', () => {
@@ -105,6 +179,15 @@ test('host binding fixes the graph, context and station identity without a share
   assert.throws(() => assertStationOutputPacket({ ...payload, stationGraph: { ...stationGraph, stationId: 'other' } }, registered), /graph/i)
   assert.throws(() => assertStationOutputPacket(payload, undefined), /graph/i)
   assert.notEqual(checkedPcmDestination('/tmp/run', 'attempt', 7), checkedPcmDestination('/tmp/run', 'attempt-station-output', 7))
+})
+
+test('station tap accepts native nodes and the pinned wrapper native-node identity only', () => {
+  class NativeNode {}
+  const node = new NativeNode()
+  assert.equal(resolveStationOutputNode(node, NativeNode), node)
+  assert.equal(resolveStationOutputNode({ _nativeAudioNode: node }, NativeNode), node)
+  assert.equal(resolveStationOutputNode({ connect() {} }, NativeNode), null)
+  assert.equal(resolveStationOutputNode({ _nativeAudioNode: { connect() {} } }, NativeNode), null)
 })
 
 test('station witness is opt-in to witnessed raw capture and the generated probe is valid JavaScript', () => {

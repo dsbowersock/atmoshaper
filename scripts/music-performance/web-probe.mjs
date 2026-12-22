@@ -3,13 +3,21 @@ import { captureWitnessConfig, connectCaptureWitness, createCaptureWitnessState,
 import { locateCaptureWitnessInterval } from './capture-witness-report.mjs'
 import { locateConcurrentWitnessInterval } from './station-output-witness.mjs'
 
+/** Tone 14.9.17 uses standardized-audio-context GainNode wrappers. Their
+ * pinned `_nativeAudioNode` is the actual gain already connected to the mixer.
+ * Do not pass a wrapper (or a merely AudioNode-shaped object) to a native tap. */
+export function resolveStationOutputNode(node, NativeAudioNode) {
+  const native = node instanceof NativeAudioNode ? node : node?._nativeAudioNode
+  return native instanceof NativeAudioNode ? native : null
+}
+
 /** A silent parallel monitor samples the exact graph sent to WebAudio's device
  * destination. The production connection remains intact. No media replacement,
  * fake AudioContext, carrier interception, or forced activation is involved. */
 export function buildWebProbe({ threshold = 0.0001, raw = false, rawToken = null, witness = false, stationOutputWitness = null } = {}) {
   if (witness && !raw) throw Error('Capture witness requires raw PCM recording.')
   if (stationOutputWitness !== null && (!witness || typeof stationOutputWitness !== 'string' || !stationOutputWitness)) throw Error('Station output witness requires one station and raw witnessed capture.')
-  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken, witness: witness ? captureWitnessConfig : null, stationOutputWitness })}, ${JSON.stringify(buildCaptureWorkletSource(witness))}, ${witness ? `(${connectCaptureWitness.toString()}), (${locateCaptureWitnessInterval.toString()})` : 'null, null'}, ${stationOutputWitness ? `(${locateConcurrentWitnessInterval.toString()})` : 'null'})`
+  return `(${installProbe.toString()})(${JSON.stringify({ threshold, raw, rawToken, witness: witness ? captureWitnessConfig : null, stationOutputWitness })}, ${JSON.stringify(buildCaptureWorkletSource(witness))}, ${witness ? `(${connectCaptureWitness.toString()}), (${locateCaptureWitnessInterval.toString()})` : 'null, null'}, ${stationOutputWitness ? `(${locateConcurrentWitnessInterval.toString()}), (${resolveStationOutputNode.toString()})` : 'null, null'})`
 }
 
 /** Serialize the actual monitor processor for the isolated audio render scope. */
@@ -86,16 +94,19 @@ function registerCapture() {
   globalThis.registerProcessor('atmo-performance-monitor', CaptureProcessor)
 }
 
-function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness }, workletSource, connectWitness, locateWitnessInterval, locateConcurrentInterval) {
+function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness }, workletSource, connectWitness, locateWitnessInterval, locateConcurrentInterval, resolveOutputNode) {
   const documentId = crypto.randomUUID()
   const probe = window.__atmoPerformance = {
     documentId, timing: [], sampleDelivery: [], sampleCache: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
   const pendingWrites = new Set()
   if (stationOutputWitness) {
-    probe.stationOutput = { contexts: [], windows: [], errors: [] }
-    window.__massagelabStationOutputQa = { enabled: true }
+    probe.stationOutput = { contexts: [], windows: [], errors: [], mixStates: [] }
+    window.__massagelabStationOutputQa = { enabled: true, mixState: true }
     Object.defineProperty(probe, 'concurrentWitnessInterval', { value: locateConcurrentInterval })
+    window.addEventListener('massagelab:atmosphere-mix-state', ({ detail }) => {
+      probe.stationOutput.mixStates.push({ at: performance.now(), ...detail })
+    })
   }
   Object.defineProperty(probe, 'snapshot', { value: async () => {
     // Capture the frame counts and the corresponding pending disk writes in
@@ -206,9 +217,11 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
       if (disposed) return
       disposed = true
       context.removeEventListener('statechange', stateChanged)
-      marker?.dispose()
-      input.disconnect()
-      monitor?.disconnect()
+      try { marker?.dispose() }
+      finally {
+        try { input.disconnect() }
+        finally { monitor?.disconnect() }
+      }
     } }
   }
   function ensureMonitor(context) {
@@ -224,12 +237,13 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
     const branches = new Map()
     window.addEventListener('massagelab:atmosphere-station-output', ({ detail }) => {
       if (detail?.route !== 'mixer-station') return
+      const node = resolveOutputNode(detail.output, AudioNode)
       if (detail.stationId !== stationOutputWitness || !Number.isSafeInteger(detail.graphId) || detail.graphId <= 0 ||
-        branches.has(detail.graphId) || !(detail.output instanceof AudioNode) || !(detail.output.context instanceof AudioContext)) {
+        branches.has(detail.graphId) || !node || !(node.context instanceof AudioContext)) {
         station.errors.push('Unexpected mixer station graph.')
         return
       }
-      const context = detail.output.context
+      const context = node.context
       const aggregate = monitors.get(context)
       if (!aggregate) {
         station.errors.push('Mixer graph has no corresponding aggregate context.')
@@ -238,7 +252,7 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
       const stationGraph = { graphId: detail.graphId, stationId: detail.stationId, route: detail.route, aggregateContextId: aggregate.record.id }
       const record = { ...contextRecord(context, detail.graphId), ...stationGraph, retiredAt: null, events: [] }
       station.contexts.push(record)
-      const branch = { record, node: detail.output, recorder: null }
+      const branch = { record, node, recorder: null }
       branches.set(record.graphId, branch)
       // The host binds the actual QA graph to the verified page before any
       // separate PCM writes are permitted. Do not attach a retired graph.
@@ -264,6 +278,9 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
         try { branch.recorder.dispose() }
         catch (error) { station.errors.push(String(error)) }
       }
+      // Keep the graph's evidence and identity guard, but no retired audio node.
+      branch.node = null
+      branch.recorder = null
     })
   }
   AudioNode.prototype.connect = function (target, ...args) {

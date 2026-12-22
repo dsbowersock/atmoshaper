@@ -85,11 +85,13 @@ export function connectCaptureWitness(context, monitor, originalConnect, config)
   // Keep the marker lifecycle private; receipt spreads and structured clones
   // must contain only the timing proof, never audio nodes or a callback.
   Object.defineProperty(proof, 'dispose', { value: () => {
+    let firstError
     for (const source of sources) {
-      source.stop()
-      source.disconnect()
+      try { source.stop() } catch (error) { firstError ??= error }
+      try { source.disconnect() } catch (error) { firstError ??= error }
     }
-    merger.disconnect()
+    try { merger.disconnect() } catch (error) { firstError ??= error }
+    if (firstError) throw firstError
   } })
   return proof
 }
