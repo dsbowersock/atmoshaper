@@ -311,13 +311,6 @@ class NativeAudioService : Service() {
             return
         }
         cancelPending()
-        if (activeStation?.station?.id == id) {
-            // A new source choice for the same station cannot share its old
-            // runtime handle. Retire it before preparation, without stopping
-            // other mixer layers or replacing the foreground service.
-            engine?.stopStation(token)
-            activeStation = null
-        }
         val request = NativeAudio.allocateRequestRevision()
         stationRequest = StationRequest(request, choice, savedOnly)
         NativeAudio.publishPending(NativeStationPending(id, savedOnly, request))

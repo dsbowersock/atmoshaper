@@ -336,7 +336,10 @@ test('service handoff retains the incumbent through preparation and failure, wit
   '@/lib/offline-media': { readVerifiedOfflinePack: async () => ({ files: [], sampleIndex: {} }) },
   '@/lib/offline-station-transport': { createStationTransportScope: () => ({ run: fn => fn(), stop() {} }) },
  }, { window: {} })
- const runtime = createOfflineAudioRuntime({}, { continuousStations: true })
+ const runtime = createOfflineAudioRuntime({}, { continuousStations: true, async prepareStationSamples(_id, ownerKey) {
+  if (ownerKey === 'sequential-success#saved-fail') throw Error('saved source unavailable')
+  return { sampleIndex: {}, has: () => false, read: async () => { throw Error('unexpected sample') } }
+ } })
  const station = id => ({ id, kind: 'station', station: { runtime: { pieceId: id } } })
  try {
   assert.equal(await runtime.play(station('current')), true)
@@ -398,6 +401,19 @@ test('service handoff retains the incumbent through preparation and failure, wit
     assert.equal(gains.get('rollback').value, 0)
     assert.equal(gains.get('sequential-success').value, level)
   })
+  const sameStation = { id: 'sequential-success', kind: 'station', station: { runtime: { pieceId: 'saved-source' } } }
+  await assert.rejects(runtime.play(sameStation, undefined, undefined, undefined, 'sequential-success#saved-fail'), /saved source unavailable/)
+  assert.equal(runtime.activeStationId(), 'sequential-success')
+  assert.equal(runtime.activeStationKey(), 'sequential-success')
+  assert.deepEqual([...activeSchedules], ['sequential-success'])
+  assert.equal(gains.get('sequential-success').value, level)
+  assert.equal(await runtime.play(sameStation, undefined, undefined, undefined, 'sequential-success#saved'), true)
+  assert.deepEqual([...activeSchedules], ['sequential-success'])
+  assert.equal(gains.get('saved-source').value, 0)
+  await runtime.commitStation('sequential-success#saved', true)
+  assert.deepEqual([...activeSchedules], ['saved-source'])
+  assert.equal(runtime.activeStationId(), 'sequential-success')
+  assert.equal(runtime.activeStationKey(), 'sequential-success#saved')
  } finally { held.resolve(); await runtime.dispose() }
 })
 
@@ -418,9 +434,9 @@ test('the service document authorizes only matching prepared revisions and seria
   } },
   '@/lib/offline-media': { createOfflineMediaStore: () => ({}), mediaUrl, OfflinePackVerificationError },
   './offline-audio-runtime': { createOfflineAudioRuntime: (_store, options) => ({
-   async play(item, progress) {
+   async play(item, progress, _volume, _observe, ownerKey) {
     events.push(['prepare', item.id])
-    await options.prepareStationSamples(item.id)
+    await options.prepareStationSamples(item.id, ownerKey)
     progress(0.25)
     if (item.id === 'B') { entered.resolve(); await held.promise }
     return true
@@ -463,19 +479,19 @@ test('the service document authorizes only matching prepared revisions and seria
  assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
  player.play('C', 1, 5, true)
  await settle()
- assert.deepEqual(events.slice(-2), [['retire', 'C'], ['prepare', 'C']])
+ assert.deepEqual(events.slice(-2), [['publish', 'C', true], ['prepare', 'C']])
  assert.ok(messages.includes('station-ready:1:5'))
  assert.equal(messages.includes('station-already-active:1:5'), false)
  player.commitStation(1, 5)
  await settle()
- assert.deepEqual(events.at(-1), ['publish', 'C', false])
+ assert.deepEqual(events.at(-1), ['publish', 'C#saved', false])
  player.play('C', 1, 6, true)
  await settle()
  assert.ok(messages.includes('station-already-active:1:6'))
  player.stopStation(1)
  await settle()
  player.commitStation(1, 3)
- assert.deepEqual(events.at(-1), ['retire', 'C'])
+ assert.deepEqual(events.at(-1), ['retire', 'C#saved'])
  player.play('D', 1, 7)
  player.play('D', 1, 8, true)
  await settle()

@@ -12,6 +12,7 @@ import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
 type Handle = { stop(): Promise<void>; volume(value: number): void }
 type StationHandle = Handle & {
+  stationId: string
   startScheduling(): void; endScheduling(): void; fadeIn(): void; fadeOut(): Promise<void>
   probe(): { peak: number; gain: number; scheduled: boolean }
 }
@@ -39,8 +40,8 @@ const isDecodeFailure = (error: unknown) => error instanceof DOMException && err
 export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedOfflinePack>[1], options: {
   destination?: InputNode
   masterVolume?: number
-  prepareStationSamples?: (id: string) => Promise<StationSamples>
-  reportSavedDecodeFailure?: (id: string, sample: SavedSample) => Promise<void>
+  prepareStationSamples?: (id: string, ownerKey: string) => Promise<StationSamples>
+  reportSavedDecodeFailure?: (id: string, sample: SavedSample, ownerKey?: string) => Promise<void>
   prepareAmbientPack?: (id: string) => Promise<Awaited<ReturnType<typeof readVerifiedOfflinePack>>>
   /** The service must play this regional recording without an HTML media element. */
   bufferedAmbientRegionId?: string
@@ -91,23 +92,27 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
   }
   return {
     async play(item: { id: string; kind: string; station?: { runtime: { pieceId: string } } }, onProgress: (value: number) => void = () => {},
-      initialVolume = item.kind === "station" ? 0.75 : 0.5, observe?: PreparationObserver) {
+      initialVolume = item.kind === "station" ? 0.75 : 0.5, observe?: PreparationObserver, ownerKey = item.id) {
+      // The service may prepare a new source for the same logical station while
+      // its incumbent is still audible. Distinguish graph ownership without
+      // changing the catalog identity or source-cache key.
+      const key = options.continuousStations && item.kind === "station" ? ownerKey : item.id
       // Called directly by a user gesture before any IndexedDB/decode awaits.
-      if (disposed || (options.continuousStations && item.kind === "station" && activeStation === item.id)) return false
+      if (disposed || (options.continuousStations && item.kind === "station" && activeStation === key)) return false
       const activated = options.activate ? options.activate() : Tone.start()
       // Consume ownership synchronously before teardown/decode awaits. An older
       // start must never invalidate a newer request after its own await returns.
-      const previous = layers.get(item.id); layers.delete(item.id)
-      cancelPreparation(item.id)
+      const previous = layers.get(key); layers.delete(key)
+      cancelPreparation(key)
       const preparation = new AbortController()
-      if (item.kind === "station") preparing.set(item.id, preparation)
-      const generation = (generations.get(item.id) ?? 0) + 1
-      generations.set(item.id, generation)
+      if (item.kind === "station") preparing.set(key, preparation)
+      const generation = (generations.get(key) ?? 0) + 1
+      generations.set(key, generation)
       const replacing = item.kind === "station" && !options.continuousStations
       const oldStation = replacing && activeStation && activeStation !== item.id ? activeStation : null
       const retired = oldStation ? stop(oldStation) : Promise.resolve()
       if (replacing) activeStation = item.id
-      const isCurrent = () => !disposed && generations.get(item.id) === generation
+      const isCurrent = () => !disposed && generations.get(key) === generation
       await Promise.all([activated, previous?.stop(), retired])
       if (!isCurrent()) return false
       const pack = item.kind === "ambient" && options.prepareAmbientPack
@@ -123,7 +128,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         const finishModule = observe?.("module")
         const [pieceModule, source] = await Promise.all([
           loadGenerativeFmPieceModule(item.station!.runtime.pieceId).finally(() => finishModule?.()),
-          options.prepareStationSamples && sourcePreparation.run(() => options.prepareStationSamples!(item.id), 0, preparation.signal),
+          options.prepareStationSamples && sourcePreparation.run(() => options.prepareStationSamples!(item.id, key), 0, preparation.signal),
         ])
         const piece = pieceModule as (input: object) => Promise<[() => void, () => (() => void)]>
         if (!isCurrent()) return false
@@ -173,7 +178,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
             } catch (error) {
               const sample = source?.savedSample?.(url)
               if (isCurrent() && !preparation.signal.aborted && sample && isDecodeFailure(error)) {
-                await options.reportSavedDecodeFailure?.(item.id, sample)
+                await options.reportSavedDecodeFailure?.(item.id, sample, key)
               }
               throw error
             } finally {
@@ -227,7 +232,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
           if (released) return
           released = true
           preparation.abort()
-          if (preparing.get(item.id) === preparation) preparing.delete(item.id)
+          if (preparing.get(key) === preparation) preparing.delete(key)
           try { endScheduling() }
           finally {
             try { deactivate?.() }
@@ -248,6 +253,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
           if (isCurrent() && !options.continuousStations) startScheduling()
         } catch (error) { release(); throw error }
         const station: StationHandle = {
+          stationId: item.id,
           async stop() { release() },
           volume(value) { output.gain.rampTo(stationGain(value), STATION_FADE_SECONDS) },
           startScheduling,
@@ -322,7 +328,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         }
       }
       if (!isCurrent()) { await handle.stop(); return false }
-      layers.set(item.id, handle)
+      layers.set(key, handle)
       return true
     },
     /** Activate only the authorized prepared station. Sequential mode ends
@@ -375,11 +381,12 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       }
       return true
     },
-    activeStationId: () => activeStation,
+    activeStationId: () => activeStation === null ? null : stationHandle(layers.get(activeStation))?.stationId ?? null,
+    activeStationKey: () => activeStation,
     stationProbes() {
-      return [...layers, ...retiringStations].flatMap(([id, handle]) => {
+      return [...layers, ...retiringStations].flatMap(([, handle]) => {
         const station = stationHandle(handle)
-        return station ? [{ id, ...station.probe() }] : []
+        return station ? [{ id: station.stationId, ...station.probe() }] : []
       })
     },
     stop,
