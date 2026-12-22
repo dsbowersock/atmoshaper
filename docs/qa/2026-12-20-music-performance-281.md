@@ -519,6 +519,38 @@ Selected sample and capture diagnostics.
 
 The exclusive seven-campaign matrix held the reference lock with no other benchmark (admission 01:10:53.749 UTC at 15,933,524 KiB available). The campaign wrapper exited zero at 01:39:07.880 UTC. Recorded 170 host samples retain min/median available memory 11,979,212/13,998,412 KiB and aggregate CPU busy p50/max 14.16/18.46%. Exact phase start/end and host samples are archived under `homage-exclusive-telemetry/`. All 20 cold runs generated seven offline renders allocating 104,555,708 bytes (median summed 13.793 s), and all 20 warm runs generated six offline renders allocating 104,555,704 bytes (median summed 13.809 s) despite 34 sample-memory hits and zero warm decode events. Repeated expensive preparation and cached-media cold misses are consistent with the absent published rendered violin group; the measurements support preparing compatible renders ahead of playback and investigating retained prepared reuse while preserving reverb fidelity. All measured startup target misses remain recorded.
 
+#### Homage — installed native baseline
+
+Native API36 synthetic fixture (Android 16, WebView 133, `sdk_gphone64_x86_64`, 2 GiB configured AVD, default emulator auto-increased launch RAM to 2560 MiB, MemTotal:        2531832 kB, headless). The clean-source APK proof is from application revision `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. Connected playback uses configured emulator console 25 Mbps / 40 ms. Downloaded runs verify the pack, restart, airplane mode and disabled Wi-Fi and data. These short engineering attempts retain candidate brackets when complete output coverage is unavailable.
+
+| Native condition | Attempt / observed / complete PCM | Ready upper bound (s) | Candidate onset bracket (s) | Post-onset captured seconds | App PSS pre / peak / retained KiB | WebView PSS pre / peak / retained KiB | Verified pack bytes |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| fresh-cold | 1 / 1 / 0 | 31.539 | 33.006–33.059 | 8.736 | 68378 / 133351 / 129861 | — / 1071027 / — | — |
+| warm-replay | 1 / 1 / 0 | 20.457 | 21.932–21.973 | 8.757 | 149470 / 154925 / 140442 | — / 1071708 / — | — |
+| downloaded-cold | 1 / 1 / 0 | 19.149 | 20.537–20.608 | 8.688 | 158253 / 162343 / 119906 | 97414 / 1064600 / 1070929 | 5626766 |
+| downloaded-warm | 1 / 1 / 0 | 18.628 | 20.029–20.1 | 8.669 | 126163 / 132355 / 118681 | 94027 / 1088778 / 1078477 | 5626766 |
+| cached-media | 1 / 0 / 0 | — | —–— | — | — / — / — | — / — / — | — |
+
+Native measurement details.
+
+- `fresh-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 72 / 0, — / 104 / —. PCM attachment covered false, service session reused —, packet timestamp discontinuities 0, coverage reasons ['initial-coverage-missing'], failure —.
+- `warm-replay`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 40 / 0, — / 108 / —. PCM attachment covered false, service session reused false, packet timestamp discontinuities 2, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `downloaded-cold`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / 0, 0 / 104 / 0. PCM attachment covered false, service session reused —, packet timestamp discontinuities 5, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+- `downloaded-warm`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages 0 / 24 / 0, 0 / 104 / 0. PCM attachment covered false, service session reused false, packet timestamp discontinuities 1, coverage reasons ['initial-coverage-missing', 'timestamp-discontinuity'], failure —.
+  - Stop recreated the service WebView for one or more warm replays; those attempts do not establish same-audio-context cache reuse.
+- `cached-media`. Startup distribution p50/p95 seconds —/—, attempts 1, signal count 0, complete 0.
+  - App and WebView pre/peak/post CPU percentages — / — / —, — / — / —. PCM attachment covered —, service session reused —, packet timestamp discontinuities —, coverage reasons —, failure Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+  - Native intercepted media responses use Cache-Control: no-store. A retained media-cache condition is unavailable in this runtime.
+
+The persistent fixture config SHA-256 remained unchanged and actual guest MemTotal was 2,531,832 KiB. Verified saved Opus packs of 5,626,766 bytes match the manifest exactly, with both saved journeys in airplane mode and Wi-Fi/data disabled. All four conditions observed actual PCM, with incomplete initial attachment and packet gaps in three paths, no harness playback failure, and both warm attempts recreating their service audio document. Native preparation remains costly even offline, with candidate output ~20 seconds after Play and peak sampled WebView PSS exceeding 1,064,000 KiB in every condition. This supports comparing compatible prepared renders in the installed paths. The two prime and four condition recordings retain six lossless-verified indexes and 27 indexed original-gain clips. Complete native startup, physical route, full continuity, and service-warm acceptance remain open. Native sample request/transfer/read/decode/render counters are unavailable as recorded in the harness.
+
+Chromium renderer log entries at 01:41:24.784, 01:42:09.379 and 01:42:47.533 UTC follow the fresh, warm-prime and warm-replay last observed running probes (01:41:21.489, 01:42:07.083 and 01:42:44.547 UTC) and matching ActivityManager kills for `isolated not needed`. No playback failure or explicit attributable guest low-memory kill was recorded in these four candidate attempts; no larger-profile comparison is required by this evidence. Physical sustained and lifecycle behavior remain open.
+
 ## Remaining acceptance and resume checklist
 
 All six stations have one independently scheduled 1,800-second post-onset browser hold. The capture receipts and original-gain indexed listening excerpts are archived with SHA-256 lossless readback verification. The shared loopback build and APK provenance are immutable. The six selected web listening receipts are recorded above with exact WAV hashes. The startup and native engineering baseline is now resuming; #281 remains incomplete.
@@ -526,7 +558,7 @@ All six stations have one independently scheduled 1,800-second post-onset browse
 | Station | Pending modern startup/cache/network campaign | Pending Android campaign | Pending listening / physical / continuity items | Baseline disposition candidate |
 | --- | --- | --- | --- | --- |
 | Enough | Recorded paired 20×20/cache/network matrix and separate exclusive five-pair comparator | Recorded all four default native candidate paths and verified saved pack; strict PCM/reuse incomplete | Five selected web excerpts reviewed; remaining indexed events, complete frame and physical/device path | Source-only 0 offline renders, 1.836 s first signal in one observed hold; preserve linear attack, measure repeatability and actual route. |
-| Homage | Recorded exclusive 20×20/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
+| Homage | Recorded exclusive 20×20/cache/network matrix | Recorded all four default native candidate paths and verified saved pack; strict PCM/reuse incomplete | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Rendered violin fallback 7 offline renders/20.885 s activation; prioritize preparation and warm replay evidence, preserve long reverb. |
 | Nakaii | Recorded paired 20×20/cache/network matrix and separate exclusive five-pair comparator | Recorded all four default native candidate paths and verified saved pack; strict PCM/reuse incomplete | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | Source-only 0 offline renders, 4.455 s threshold and 3.324 s readiness; investigate delivery and expected authored timing. |
 | Soundtrack | Same matrix; use a documented extended readiness timeout and retain misses for heavy preparation; repeat variable outcomes | Same four Android paths, observe renderer failures and consider guarded larger guest if default failure warrants it | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | High-priority 90-minute concurrent test candidate: 130.000 s first signal, 128.777 s activation, 46 offline renders, 744 MB allocated render bytes, 4.445 GB peak sampled RSS. |
 | Spring Again | Same startup/cache/network matrix | Same four Android paths | Four selected web excerpts reviewed; remaining indexed events, coverage and physical paths | 14.879 s threshold, 13 offline renders, 8.762 s summed render; evaluate prerender fallback and delivery. |
