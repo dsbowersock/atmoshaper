@@ -11,6 +11,18 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NativeStationReselectionTest {
     @Test
+    fun retryOnlyMatchesTheCurrentFailedSelection() {
+        val failed = NativeStationPending("B", savedOnly = true, revision = 2, failed = true)
+        assertTrue(failed.matchesFailedRetry("B", 2))
+        assertFalse(failed.matchesFailedRetry(null, 2))
+        assertFalse(failed.matchesFailedRetry("C", 2))
+        assertFalse(failed.matchesFailedRetry("B", -1))
+        assertFalse(failed.copy(id = "C", revision = 3).matchesFailedRetry("B", 2))
+        assertFalse(failed.copy(revision = 3).matchesFailedRetry("B", 2))
+        assertFalse(failed.copy(failed = false).matchesFailedRetry("B", 2))
+    }
+
+    @Test
     fun reselectionDuringCommitFollowsTheActualIncumbentAndLatestIntent() {
         val state = NativeStationReselection()
         val a = NativeStationSelection("A", savedOnly = true)

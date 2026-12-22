@@ -39,7 +39,11 @@ internal enum class NativeAudioStatus(@get:StringRes val label: Int) {
 }
 
 internal data class NativeStationPlayback(val id: String, val status: NativeAudioStatus, val title: String? = null)
-internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val revision: Int, val progress: Int? = null, val failed: Boolean = false)
+internal data class NativeStationPending(val id: String, val savedOnly: Boolean, val revision: Int, val progress: Int? = null, val failed: Boolean = false) {
+    /** A queued Retry can only act on the exact failed selection it displayed. */
+    fun matchesFailedRetry(stationId: String?, requestRevision: Int): Boolean =
+        failed && id == stationId && revision == requestRevision
+}
 
 internal data class NativeStationSelection(val id: String, val savedOnly: Boolean)
 
@@ -96,6 +100,11 @@ internal object NativeAudio {
     val layers = mutableLayers.asStateFlow()
     private val mutableSavedPlayFailures = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val savedPlayFailures = mutableSavedPlayFailures.asSharedFlow()
+
+    // Failed pending state can survive foreground service destruction. Keep
+    // requests distinct across service instances while this process owns the UI.
+    private var nextRequest = 0
+    fun allocateRequestRevision(): Int = ++nextRequest
 
     fun publish(value: NativeAudioStatus) { mutableStatus.value = value }
     fun publishStation(id: String, value: NativeAudioStatus, title: String? = null) { mutableStation.value = NativeStationPlayback(id, value, title) }
@@ -156,7 +165,6 @@ class NativeAudioService : Service() {
     private var engine: NativeAudioEngine? = null
     private var engineReady = false
     private var token = 0
-    private var nextRequest = 0
     private var stationRequest: StationRequest? = null
     private var stationDispatched = false
     private var stationPrepared = false
@@ -225,7 +233,21 @@ class NativeAudioService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
-            NativeAudio.PLAY -> play(intent.getStringExtra(NativeAudio.EXTRA_STATION), NativeAudio.savedOnly(intent))
+            NativeAudio.PLAY -> {
+                val id = intent.getStringExtra(NativeAudio.EXTRA_STATION)
+                if (!intent.hasExtra(NativeAudio.EXTRA_REQUEST)) {
+                    play(id, NativeAudio.savedOnly(intent))
+                } else {
+                    val pending = NativeAudio.pending.value
+                    if (pending?.matchesFailedRetry(id, intent.getIntExtra(NativeAudio.EXTRA_REQUEST, -1)) == true) {
+                        play(pending.id, pending.savedOnly)
+                    } else if (!foreground && engine == null) {
+                        // A stale foreground-start command can reach a newly
+                        // created idle service. Do not leave it running.
+                        stopSelf(startId)
+                    }
+                }
+            }
             NativeAudio.RESUME -> resume()
             NativeAudio.PAUSE -> pause(NativeAudioStatus.Paused)
             NativeAudio.STOP -> finish(NativeAudioStatus.Idle)
@@ -282,7 +304,7 @@ class NativeAudioService : Service() {
             return
         }
         cancelPending()
-        val request = ++nextRequest
+        val request = NativeAudio.allocateRequestRevision()
         stationRequest = StationRequest(request, choice, savedOnly)
         NativeAudio.publishPending(NativeStationPending(id, savedOnly, request))
         if (!stationActive) publishStation(NativeAudioStatus.Loading)
@@ -294,7 +316,7 @@ class NativeAudioService : Service() {
 
     private fun playLayer(sound: NativeMixSound, savedOnly: Boolean) {
         if (status == NativeAudioStatus.Interrupted || layers[sound]?.phase in ACTIVE_LAYER_PHASES) return
-        val request = ++nextRequest
+        val request = NativeAudio.allocateRequestRevision()
         updateLayer(sound, NativeMixLayer(request, savedOnly = savedOnly))
         mainThread.postDelayed({
             val layer = layers[sound]

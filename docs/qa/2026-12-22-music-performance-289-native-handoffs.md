@@ -82,6 +82,34 @@ in place. A browser decoder or underlying OS connection operation that
 cannot settle immediately can keep its admission occupied until its actual
 settlement; the service retains the bounded incumbent-aware request policy.
 
+### Hosted review follow-up
+
+Review 6460108696 identified a stale Retry command that could supersede a newer
+selection. A Retry now matches the current failed station ID and request
+revision before reaching Play, and preserves the failed request's saved-only
+mode. Ordinary Play still takes the caller's station and mode. Request revisions
+remain distinct across service recreation in the same process because the failed
+pending record can outlive its original service. The focused Android regression
+covers mismatched IDs, revisions, and nonfailed requests. Installed verification
+of this correction remains open.
+
+The review also identified that the service document's `stationWork` waits for
+an invalidated activation to settle and retire before admitting another candidate.
+An upstream piece can still be performing an offline render after all source and
+sample permits are free, and its activation promise does not expose a general
+abort operation. Bypassing that wait would admit another potentially expensive
+activation alongside the obsolete candidate and incumbent. The existing
+deterministic held-activation regression intentionally requires serialization,
+and the constrained installed run observed at most two activated graphs and one
+active scheduler. The candidate admission rule remains in place. If a canceled
+activation outlasts the next selection's 60-second startup watchdog while another layer
+keeps the service document alive, the latest selection can fail without reaching
+preparation. The next stress acceptance campaign (#299) must retain this as an
+open latest-selection latency/cancellation case and distinguish time waiting for
+retirement from actual preparation. A further improvement requires evidence for
+a safe interruption boundary during third-party activation or admission of the
+additional working set on the applicable device profile.
+
 ## Connected engineering observation
 
 All installed runs were on the marker-bound synthetic API 36 emulator
