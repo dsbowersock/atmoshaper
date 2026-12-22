@@ -113,6 +113,10 @@ internal object NativeAudio {
     fun reportSavedPlayFailure(id: String) { mutableSavedPlayFailures.tryEmit(id) }
 
     fun send(context: Context, command: String, stationId: String? = null, savedOnly: Boolean = false, requestRevision: Int? = null) {
+        // A stale Retry must not reach the foreground-start failure handler
+        // with its old station identity. The service checks again on delivery.
+        if (command == PLAY && requestRevision != null &&
+            pending.value?.matchesFailedRetry(stationId, requestRevision) != true) return
         val intent = Intent(context, NativeAudioService::class.java).setAction(command)
         if (stationId != null) intent.putExtra(EXTRA_STATION, stationId)
         if (requestRevision != null) intent.putExtra(EXTRA_REQUEST, requestRevision)

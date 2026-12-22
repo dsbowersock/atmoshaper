@@ -90,8 +90,11 @@ revision before reaching Play, and preserves the failed request's saved-only
 mode. Ordinary Play still takes the caller's station and mode. Request revisions
 remain distinct across service recreation in the same process because the failed
 pending record can outlive its original service. The focused Android regression
-covers mismatched IDs, revisions, and nonfailed requests. Installed verification
-of this correction remains open.
+covers mismatched IDs, revisions, and nonfailed requests. The native command
+sender also rejects already-stale Retry callbacks before requesting foreground
+service startup, so a rejected launch cannot publish an obsolete station ID.
+A focused test exercises that failure path and ordinary Play dispatch. Installed
+verification of these corrections remains open.
 
 The review also identified that the service document's `stationWork` waits for
 an invalidated activation to settle and retire before admitting another candidate.
