@@ -5,6 +5,7 @@ import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import * as nativePreparation from '../lib/native-station-preparation.js'
+import { mediaUrl, OfflinePackVerificationError } from '../lib/offline-media.js'
 
 /** Execute the authored runtime with a closed dependency set; no real audio,
  * device store, provider or production authority enters these regressions. */
@@ -395,7 +396,8 @@ test('service handoff retains the incumbent through preparation and failure, wit
 
 test('the service document authorizes only matching prepared revisions and serializes canceled candidate retirement', async () => {
  const held = Promise.withResolvers(), entered = Promise.withResolvers()
- const messages = [], events = []
+ const messages = [], events = [], localFetches = []
+ const canonical = 'https://media.atmoshaper.com/atmosphere/generative-fm/fixture/sample.ogg'
  const window = { AtmoShaperAudioHost: { postMessage: value => messages.push(value) }, addEventListener() {} }
  class Gain { toDestination() { return this } dispose() {} }
  await loadRuntime('../native/web/native-audio-player.ts', {
@@ -404,11 +406,14 @@ test('the service document authorizes only matching prepared revisions and seria
   '@/lib/atmoshaper/production-catalog-runtime': {},
   '@/lib/native-ambient-source': {},
   '@/lib/native-station-catalog': { hasNativeStationPlayer: () => true },
-  '@/lib/native-station-sample-source': {},
-  '@/lib/offline-media': { createOfflineMediaStore: () => ({}) },
-  './offline-audio-runtime': { createOfflineAudioRuntime: () => ({
+  '@/lib/native-station-sample-source': { async prepareNativeStationSamples(_item, _store, options) {
+   await options.fetchImpl(canonical, { signal: options.signal })
+  } },
+  '@/lib/offline-media': { createOfflineMediaStore: () => ({}), mediaUrl, OfflinePackVerificationError },
+  './offline-audio-runtime': { createOfflineAudioRuntime: (_store, options) => ({
    async play(item, progress) {
     events.push(['prepare', item.id])
+    await options.prepareStationSamples(item.id)
     progress(0.25)
     if (item.id === 'B') { entered.resolve(); await held.promise }
     return true
@@ -420,7 +425,9 @@ test('the service document authorizes only matching prepared revisions and seria
     return true
    },
   }) },
- }, { window })
+ }, { window, fetch: async (url, options) => {
+  localFetches.push({ url: String(url), hasSignal: options.signal instanceof AbortSignal })
+ } })
  const player = window.atmoNativeAudio
  const settle = () => new Promise(resolve => setImmediate(resolve))
  player.play('A', 1, 1)
@@ -447,4 +454,8 @@ test('the service document authorizes only matching prepared revisions and seria
  await settle()
  player.commitStation(1, 3)
  assert.deepEqual(events.at(-1), ['retire', 'C'])
+ assert.deepEqual(localFetches, [1, 2, 3].map(revision => ({
+  url: canonical + '?atmoStationRequest=' + revision,
+  hasSignal: true,
+ })))
 })
