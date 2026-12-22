@@ -12,6 +12,7 @@ import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
+import { readStagedSampleFixture } from './staged-sample-route.mjs'
 import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, createMeasurementDocumentGuard } from './provenance.mjs'
 
 const profile = {
@@ -43,6 +44,8 @@ const { values } = parseArgs({ options: {
   'handoff-before': { type: 'boolean' },
   'handoff-reported-memory': { type: 'string' },
   'build-proof-directory': { type: 'string' },
+  'staged-samples': { type: 'string' },
+  'animalia-control-rng': { type: 'string' },
 } })
 const stations = stationInventory()
 if (values.station && new Set(values.station).size !== values.station.length) {
@@ -57,6 +60,11 @@ if (values.inventory) process.exit(0)
 const origin = new URL(values.origin)
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname) || origin.protocol !== 'http:') throw Error('Use an isolated loopback Music preview.')
 const selected = values.station ? values.station.map(id => stations.find(station => station.id === id) ?? (() => { throw Error(`Unknown station ${id}`) })()) : stations
+const stagedFixture = values['staged-samples'] && selected.length === 1
+  ? await readStagedSampleFixture(values['staged-samples'], selected[0]) : null
+if (values['staged-samples'] && (!stagedFixture || values.unprepared || values['handoff-case'])) throw Error('A staged sample campaign requires one selected station and no competing index routes.')
+const controlRng = values['animalia-control-rng'] === undefined ? undefined : Number(values['animalia-control-rng'])
+if (controlRng !== undefined && (selected.length !== 1 || selected[0].pieceId !== 'animalia-chordata' || values['handoff-case'] || !Number.isFinite(controlRng) || controlRng < 0 || controlRng >= 1)) throw Error('A controlled Animalia comparison requires one Animalia station and RNG in [0, 1).')
 const handoffCase = values['handoff-case']
 const handoffBefore = Boolean(values['handoff-before'])
 const handoffTarget = stations.find(station => station.id === values['handoff-target'])
@@ -97,8 +105,10 @@ const metadata = {
   claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
   handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
+  stagedSampleFixtureSha256: stagedFixture?.sha256 ?? null,
+  animaliaControlRng: controlRng ?? null,
   audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, setupTimeoutMs, startupTimeoutMs, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
-  limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.'],
+  limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.', ...(stagedFixture ? ['The selected station uses local immutable intercepted sample bytes; routing disables HTTP cache and does not measure live CDN throughput. Fixture-delivered bytes are recorded independently.'] : [])],
 }
 await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
 const browserErrors = []
@@ -123,12 +133,14 @@ async function sampleBrowserProcesses() {
 
 async function openPage(context, name, station) {
   const page = await context.newPage()
+  const stagedDeliveries = await stagedFixture?.install(page)
   page.on('pageerror', error => browserErrors.push(String(error)))
   const documentGuard = createMeasurementDocumentGuard()
   const rawToken = values.raw ? randomUUID() : null
   let authorizePcm
   const authorization = new Promise(resolve => { authorizePcm = resolve })
   await page.addInitScript({ content: buildWebProbe({ threshold, raw: values.raw, rawToken }) })
+  if (controlRng !== undefined) await page.addInitScript(value => { window.generativeMusic = { rng: () => value } }, controlRng)
   if (handoffCase) await page.addInitScript({ content: buildStationBranchProbe({ reportedMemoryGiB, injectLateFailureStationId: handoffCase === "late-failure" ? station.id : undefined }) })
   const handoffGate = handoffCase && handoffTarget ? await createHandoffIndexGate(page, handoffTarget) : null
   let releaseIndex
@@ -215,7 +227,7 @@ async function openPage(context, name, station) {
     throw error
   }
   await sampleResources()
-  return { page, requests, samples, unprepared, provenance, handoffGate,
+  return { page, requests, samples, unprepared, provenance, handoffGate, stagedDeliveries,
     assertDocument: documentGuard.assert,
     async sampleResources() {
       documentGuard.assert()
@@ -288,6 +300,7 @@ async function captureRun(session, station, condition, name, play) {
   }))
   session.assertDocument(before.documentId)
   const requestStart = condition === 'warm' ? requests.length : 0
+  const stagedStart = condition === 'warm' ? session.stagedDeliveries?.length : 0
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
@@ -410,6 +423,7 @@ async function captureRun(session, station, condition, name, play) {
     peak: Math.max(0, ...windows.map(reading => reading.peak)),
     clippedSamples: windows.reduce((sum, reading) => sum + reading.clippedSamples, 0),
     maxDelta: Math.max(0, ...windows.map(reading => reading.maxDelta)),
+    stagedDeliveries: session.stagedDeliveries?.slice(stagedStart) ?? null,
     network: { requests: rows.length, mediaRequests: media.length, mediaCacheHits: media.filter(row => row.cache).length, transferredBytes: rows.reduce((sum,row) => sum + (row.transferredBytes ?? 0), 0), mediaTransferredBytes: media.reduce((sum,row) => sum + (row.transferredBytes ?? 0), 0), unfinishedRequests: rows.filter(row => row.transferredBytes === undefined && !row.failed).length },
     decode: probe.decoding.filter(row => row.startedAt >= (condition === 'warm' ? before.at : 0)),
     render: probe.rendering.filter(row => row.startedAt >= (condition === 'warm' ? before.at : 0)),
@@ -444,7 +458,7 @@ try {
     const cold = [], warm = [], cached = []
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const prefix = `${station.id}-${String(attempt).padStart(2, '0')}`
-      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: 'allow' })
+      const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, serviceWorkers: stagedFixture ? 'block' : 'allow' })
       let session = null
       try {
         const coldResult = await measureCondition(station, `${prefix}-cold`, 'cold', async () => {

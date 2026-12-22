@@ -191,7 +191,7 @@ export async function chooseDownload(adb, station) {
   await adb.shell('input', 'text', `'${title}'`)
   await adb.tap(`native_download_${station.id}`, 'resource-id')
 }
-export async function startSilentServiceLayer(adb) {
+export async function startSilentServiceLayer(adb, evidence) {
   await adb.tap('Atmosphere sounds and noise')
   await adb.tap('Play White noise')
   const bounds = await waitFor('white noise volume slider', async () =>
@@ -201,7 +201,18 @@ export async function startSilentServiceLayer(adb) {
   const y = String((Number(y1) + Number(y2)) >> 1)
   await adb.shell('input', 'swipe', String((Number(x1) + Number(x2)) >> 1), y, String(Number(x1) + 2), y, '300')
   await delay(500)
-  await verifySilentServiceLayer(adb)
+  try {
+    await verifySilentServiceLayer(adb)
+  } catch (error) {
+    if (!evidence) throw error
+    // The exposed slider drag can settle just above zero. Keep the failed
+    // pre-Play observation and retry the exact minimum tap, using the same
+    // three zero waveform probes before any station PCM is attributed.
+    evidence.mixerSetupRetry = { firstFailure: error.message, tapX: Number(x1) + 2, tapY: Number(y) }
+    await adb.shell('input', 'tap', String(Number(x1) + 2), y)
+    await delay(500)
+    evidence.mixerSetupRetry.silentProbe = await verifySilentServiceLayer(adb)
+  }
   await adb.tap('Atmosphere sounds and noise')
 }
 
@@ -249,11 +260,11 @@ async function openSelection(adb, station, downloaded, sameContext, evidence) {
     evidence.beforeMixer = await inspectSavedSelection(adb, station)
     if (evidence.beforeMixer.status !== 'Ready offline' || !evidence.beforeMixer.metadata?.bytes) throw new Error('Saved pack unavailable after restart before starting the mixer')
     await adb.tap('Close')
-    await startSilentServiceLayer(adb)
+    await startSilentServiceLayer(adb, evidence)
     evidence.afterMixer = await inspectSavedSelection(adb, station)
     if (evidence.afterMixer.status !== 'Ready offline' || !evidence.afterMixer.metadata?.bytes) throw new Error('Saved pack unavailable while the mixer is running')
   } else {
-    if (sameContext) await startSilentServiceLayer(adb)
+    if (sameContext) await startSilentServiceLayer(adb, evidence)
     if (downloaded) {
       await chooseDownload(adb, station)
       await adb.visible('Ready offline')

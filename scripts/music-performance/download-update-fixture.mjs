@@ -12,7 +12,7 @@ import { getPlayableAtmosphereStations } from '../../lib/atmosphere/stations.js'
 import { downloadOfflinePack, mediaUrl, OFFLINE_MEDIA_DB } from '../../lib/offline-media.js'
 import { bindNativeBuildProof, selectSyntheticEmulator } from './native.mjs'
 
-const stationId = 'generative-fm-little-bells'
+const defaultStationId = 'generative-fm-little-bells'
 const serial = 'emulator-5592', avd = 'AtmoShaper_Music_Performance_API36'
 const pkg = 'com.atmoshaper.app.development'
 const activity = `${pkg}/com.atmoshaper.app.HomeActivity`
@@ -21,8 +21,6 @@ const hierarchyFile = '/data/local/tmp/atmoshaper-music-update-fixture.xml'
 const fixturePrefix = 'https://media.atmoshaper.com/atmosphere/generative-fm/little-bells/local-update-fixture-v1/'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const exec = promisify(execFile)
-const station = getPlayableAtmosphereStations().find(item => item.id === stationId)
-const item = { id: stationId, title: station.title, kind: 'station', station }
 
 function packSummary(pack) {
   return { version: pack.version, bytes: pack.bytes, revision: pack.revision, mediaRevision: pack.mediaRevision ?? null,
@@ -33,6 +31,9 @@ function packSummary(pack) {
  * identical recordings to isolate download revision compatibility from audio
  * optimization. Never publish the synthetic metadata reference or assets. */
 async function stage(directory) {
+  const stationId = defaultStationId
+  const station = getPlayableAtmosphereStations().find(item => item.id === stationId)
+  const item = { id: stationId, title: station.title, kind: 'station', station }
   await mkdir(directory, { recursive: false })
   const records = {}, local = new Map()
   async function saveData(url, bytes) {
@@ -160,7 +161,7 @@ async function verifyInstalled(adb, options) {
 
 /** Read only the exact station selected for this synthetic journey. Compare raw
  * file SHA-256 independently of the application's stored hash. */
-async function fixtureRow(page, action = 'read', expected = null) {
+async function fixtureRow(page, stationId, action = 'read', expected = null) {
   return page.evaluate(async ({ dbName, id, action, expected }) => {
     const snapshot = await new Promise((resolve, reject) => {
       const open = indexedDB.open(dbName, 2)
@@ -200,7 +201,7 @@ async function fixtureRow(page, action = 'read', expected = null) {
   }, { dbName: OFFLINE_MEDIA_DB, id: stationId, action, expected })
 }
 
-function assertRow(row, expected) {
+function assertRow(row, expected, stationId) {
   assert.deepEqual(row.pack, expected)
   assert.equal(row.metadata.id, stationId)
   assert.equal(row.metadata.bytes, expected.bytes)
@@ -211,8 +212,8 @@ function assertRow(row, expected) {
 
 /** Intercept all download-document fetches and serve only staged local bytes.
  * Never allow a test URL to reach a provider or the device's media network. */
-async function installResponses(page, payloads, reference, mode) {
-  await page.evaluate(({ payloads, reference, mode }) => {
+async function installResponses(page, payloads, reference, optimizedUrls, mode) {
+  await page.evaluate(({ payloads, reference, optimizedUrls, mode }) => {
     let held, requests = []
     window.updateFixtureRequests = () => requests
     window.updateFixtureRelease = () => held?.()
@@ -220,7 +221,7 @@ async function installResponses(page, payloads, reference, mode) {
       if (options?.credentials !== 'omit' || !Object.hasOwn(payloads, url)) throw new Error('Unexpected staged fixture request')
       requests.push(url)
       const bytes = Uint8Array.from(atob(payloads[url]), char => char.charCodeAt(0))
-      const audio = url.startsWith(reference.sampleIndex.url.replace('sample-index.json', 'sample-')) && url.endsWith('.ogg')
+      const audio = optimizedUrls.includes(url)
       if (mode === 'metadata' && url === reference.manifest.url) bytes[0] ^= 1
       if (mode === 'sample' && audio) bytes[5] ^= 1
       if (mode === 'hold' && audio && !held) await new Promise((resolve, reject) => {
@@ -230,13 +231,16 @@ async function installResponses(page, payloads, reference, mode) {
       })
       return new Response(bytes)
     }
-  }, { payloads, reference, mode })
+  }, { payloads, reference, optimizedUrls, mode })
 }
 
 async function exercise(options) {
   const fixtureBytes = await readFile(path.join(options.fixture, 'fixture.json'))
   const fixture = JSON.parse(fixtureBytes)
+  const stationId = options.station ?? defaultStationId
   assert.equal(fixture.stationId, stationId)
+  const station = getPlayableAtmosphereStations().find(item => item.id === stationId)
+  assert.ok(station, 'Unknown fixture station')
   const fixtureDigest = digest(fixtureBytes)
   if (options.mode !== 'seed') {
     const ownership = JSON.parse(await readFile(options['seed-receipt'], 'utf8'))
@@ -247,7 +251,13 @@ async function exercise(options) {
     assert.ok(ownership.completed || options.mode === 'cleanup', 'The earlier pack must have been successfully seeded')
   }
   const payloads = {}
+  const relevant = new Set([fixture.reference.sampleIndex.url, fixture.reference.manifest.url, ...fixture.legacy.files.map(file => file.url), ...fixture.optimized.files.map(file => file.url)])
+  const legacyRuntime = station.runtime
+  for (const url of [legacyRuntime.hostedSampleIndexFormatUrls?.opus, legacyRuntime.hostedManifestFormatUrls?.opus]) {
+    if (url) relevant.add(mediaUrl(url))
+  }
   for (const [url, record] of Object.entries(fixture.records)) {
+    if (!relevant.has(url)) continue
     assert.match(record.file, /^[a-f0-9]{64}\.bin$/)
     const bytes = await readFile(path.join(options.fixture, record.file))
     assert.equal(digest(bytes), record.sha256); assert.equal(bytes.length, record.bytes)
@@ -278,7 +288,7 @@ async function exercise(options) {
     await adb.shell('am', 'start', '-W', '-n', activity)
     await adb.tap('Music'); await adb.tap('Downloads')
     await adb.tap('native_download_query', 'resource-id')
-    await adb.shell('input', 'text', 'Little%sBells')
+    await adb.shell('input', 'text', station.title.replaceAll(' ', '%s'))
     await adb.tap(`native_download_${stationId}`, 'resource-id')
     const pid = await adb.shell('pidof', pkg)
     assert.match(pid, /^\d+$/)
@@ -289,8 +299,8 @@ async function exercise(options) {
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`, { timeout: 20_000, noDefaults: true })
     page = await waitFor('native Download document', () => browser.contexts().flatMap(context => context.pages()).find(target => target.url() === documentUrl))
   }
-  const verify = async expected => { assertRow(await fixtureRow(page), expected) }
-  const respond = mode => installResponses(page, payloads, fixture.reference, mode)
+  const verify = async expected => { assertRow(await fixtureRow(page, stationId), expected, stationId) }
+  const respond = mode => installResponses(page, payloads, fixture.reference, fixture.optimized.files.map(file => file.url), mode)
   const visible = adb.visible
   const update = async (mode, button = 'Retry update') => { await respond(mode); await adb.tap(button) }
   let journeyError
@@ -298,7 +308,7 @@ async function exercise(options) {
     await open(options.mode !== 'seed')
     if (options.mode === 'seed') {
       await visible('Not downloaded')
-      assert.deepEqual(await fixtureRow(page), { pack: null, metadata: null }, 'Refusing to replace a pre-existing synthetic station row')
+      assert.deepEqual(await fixtureRow(page, stationId), { pack: null, metadata: null }, 'Refusing to replace a pre-existing synthetic station row')
       await note('Test-owned station row was absent before seeding')
       await respond('normal'); await adb.tap('Download'); await visible('Ready offline')
       await verify(fixture.legacy)
@@ -349,13 +359,13 @@ async function exercise(options) {
       await note('Cancellation inside the strict transaction rolled back both rows')
       await update('hold')
       await waitFor('blocked replacement transfer', () => page.evaluate(() => window.updateFixtureRequests().some(url => url.endsWith('.ogg'))))
-      await fixtureRow(page, 'remove', fixture.legacy)
+      await fixtureRow(page, stationId, 'remove', fixture.legacy)
       try {
         await page.evaluate(() => window.updateFixtureRelease())
         await visible('Could not read or save the download. Check device storage and try again.')
-        assert.deepEqual(await fixtureRow(page), { pack: null, metadata: null })
+        assert.deepEqual(await fixtureRow(page, stationId), { pack: null, metadata: null })
         await note('Concurrent explicit fixture removal won over the stale in-flight replacement')
-      } finally { await fixtureRow(page, 'restore', fixture.legacy) }
+      } finally { await fixtureRow(page, stationId, 'restore', fixture.legacy) }
       await open(); await visible('Ready offline'); await verify(fixture.legacy)
       await update('normal', 'Update download'); await visible('Ready offline'); await verify(fixture.optimized)
       await note('Retry committed the exact optimized release proof and every staged sample', fixture.optimized)
@@ -381,14 +391,14 @@ async function exercise(options) {
       await visible('Ready offline'); await verify(fixture.optimized)
       await note('Previous APK read the committed legacy-compatible container after rollback', fixture.optimized)
     } else if (options.mode === 'cleanup') {
-      const row = await fixtureRow(page)
+      const row = await fixtureRow(page, stationId)
       if (row.pack) {
         const expected = [fixture.legacy, fixture.optimized].find(pack => pack.revision === row.pack.revision && pack.optimizedRevision === row.pack.optimizedRevision)
         assert.ok(expected, 'Refusing to remove an unrecognized fixture row')
-        assertRow(row, expected)
-        await fixtureRow(page, 'remove', expected)
+        assertRow(row, expected, stationId)
+        await fixtureRow(page, stationId, 'remove', expected)
       }
-      assert.deepEqual(await fixtureRow(page), { pack: null, metadata: null })
+      assert.deepEqual(await fixtureRow(page, stationId), { pack: null, metadata: null })
       await note('Only the test-created, checksum-matched station row was removed')
     } else throw new Error('Unknown fixture mode')
     receipt.completed = true
@@ -405,7 +415,7 @@ async function exercise(options) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values: options } = parseArgs({ options: {
-    mode: { type: 'string' }, fixture: { type: 'string' }, adb: { type: 'string' }, apk: { type: 'string' }, proof: { type: 'string' }, receipt: { type: 'string' }, 'seed-receipt': { type: 'string' },
+    mode: { type: 'string' }, station: { type: 'string' }, fixture: { type: 'string' }, adb: { type: 'string' }, apk: { type: 'string' }, proof: { type: 'string' }, receipt: { type: 'string' }, 'seed-receipt': { type: 'string' },
   } })
   if (!options.fixture) throw new Error('An explicit local fixture directory is required')
   if (options.mode === 'stage') await stage(options.fixture)
