@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, it } from "node:test"
+import { createAtmosphereRuntimeController } from "../lib/atmosphere/runtime-controller.js"
 import {
   createBoundedGenerativeFmWebProvider,
   createGenerativeFmProviderRequestStats,
@@ -468,4 +469,47 @@ it("does not dispatch any later exclusively owned URL after the first chunk fail
   await assert.rejects(provider.request(context, ["fail", "unused1", "unused2", "unused3", "unused4"]), /invalid media/)
   await new Promise((resolve) => setImmediate(resolve))
   assert.deepEqual(started, ["fail"])
+})
+
+it("preserves the controller's stale result when a newer Play lands during decoder completion microtasks", async () => {
+  const station = (id) => ({ id, runtime: { adapterId: "station" } })
+  let staleCount = 0
+  for (let interveningMicrotasks = 0; interveningMicrotasks <= 12; interveningMicrotasks += 1) {
+    let complete
+    let began
+    const entered = new Promise((resolve) => { began = resolve })
+    const controller = createAtmosphereRuntimeController({
+      adapters: {
+        station: async ({ station: requested, isCurrent, signal }) => {
+          if (requested.id === "new") return
+          const provider = createBoundedGenerativeFmWebProvider({
+            provider: {
+              request: async () => {
+                began()
+                return new Promise((resolve) => { complete = resolve })
+              },
+            },
+            isCurrent,
+            signal,
+          })
+          await provider.request({}, ["https://media.example/old"])
+        },
+      },
+    })
+
+    const old = controller.start(station("old"))
+    const result = old.then(
+      (value) => ({ value }),
+      (error) => ({ error }),
+    )
+    await entered
+    complete([{ length: 16, numberOfChannels: 1 }])
+    for (let i = 0; i < interveningMicrotasks; i += 1) await Promise.resolve()
+    await controller.start(station("new"))
+    const outcome = await result
+    assert.ifError(outcome.error)
+    if (outcome.value.status === "stale") staleCount += 1
+    assert.equal(controller.getActiveStationId(), "new")
+  }
+  assert.ok(staleCount > 0, "the timing matrix must exercise stale preparation")
 })
