@@ -324,12 +324,27 @@ async function measure(adb, station, options, name, { duration, downloaded, prim
       if (url.origin !== 'https://media.atmoshaper.com') return []
       return [{ path: url.pathname, duration: entry.duration, browserTransferSize: entry.transferSize || null, browserEncodedBodySize: entry.encodedBodySize || null }]
     }))
-    report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Decode, render, local read and transferred-byte counters are unavailable at this seam.')
+    report.limitations.push('Service WebView attaches after Play; resource timings may omit early requests and Java-intercepted transfer sizes can be zero. Java wire bytes and isolated generator render time are unavailable.')
     report.playbackSecondsObserved = (performance.now() - playbackStartedAt) / 1000
     report.observationCompleted = true
   } catch (error) {
     failure = String(error?.message ?? error)
   } finally {
+    if (page) {
+      try {
+        const preparation = await page.evaluate(() => window.atmoNativeAudio?.preparationProbe?.() ?? null)
+        if (preparation?.stationId === station.id) {
+          report.preparation = preparation
+          const phases = preparation.phases
+          report.counters.localReadBytes = phases['pack-store']?.bytes ?? null
+          report.counters.moduleLoadMs = phases.module?.elapsedMs ?? null
+          report.counters.decodeMs = phases.decode?.elapsedMs ?? null
+          report.counters.requestCount = (phases.index?.count ?? 0) + (phases.manifest?.count ?? 0) + (phases['sample-fetch']?.count ?? 0)
+          report.counters.deliveredBytes = (phases.index?.bytes ?? 0) + (phases.manifest?.bytes ?? 0) + (phases['sample-fetch']?.bytes ?? 0)
+          report.counters.decodedAllocationBytes = phases.decode?.bytes ?? null
+        }
+      } catch (error) { report.limitations.push(`Preparation probe unavailable: ${error.message}`) }
+    }
     samplingAbort.abort()
     await sampling?.catch(error => { report.limitations.push(`Resource sampling failed: ${error.message}`) })
     if (capture) {

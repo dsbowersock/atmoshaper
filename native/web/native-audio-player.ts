@@ -22,7 +22,33 @@ let runtime: ReturnType<typeof createOfflineAudioRuntime> | undefined
 let paused = false
 let transportRevision = 0
 let contextChange: Promise<void> = Promise.resolve()
-type StationRequest = { id: string; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean }
+type Phase = { count: number; active: number; peakActive: number; elapsedMs: number; bytes: number }
+type Preparation = { stationId: string; revision: number; startedAt: number; readyAt: number | null; phases: Record<string, Phase> }
+let latestPreparation: Preparation | undefined
+
+/** Service-document lifetime only. Record aggregate preparation counts and
+ * elapsed operation times without retaining URLs, media bytes or user data. */
+function beginPreparation(stationId: string, revision: number) {
+  const preparation: Preparation = { stationId, revision, startedAt: performance.now(), readyAt: null, phases: {} }
+  latestPreparation = preparation
+  return {
+    preparation,
+    observe(name: string) {
+      const phase = preparation.phases[name] ??= { count: 0, active: 0, peakActive: 0, elapsedMs: 0, bytes: 0 }
+      phase.count++
+      phase.active++
+      phase.peakActive = Math.max(phase.peakActive, phase.active)
+      const started = performance.now()
+      return (bytes = 0) => {
+        phase.active--
+        phase.elapsedMs += performance.now() - started
+        phase.bytes += bytes
+      }
+    },
+  }
+}
+
+type StationRequest = { id: string; controller: AbortController; ready: boolean; savedOnly: boolean; savedDecodeFailed?: boolean; observe: ReturnType<typeof beginPreparation>["observe"] }
 type MixRequest = { request: number; controller: AbortController; savedOnly: boolean; savedDecodeFailed?: boolean }
 let stationRequest: StationRequest | undefined
 const mix = new Map<string, MixRequest>()
@@ -54,6 +80,7 @@ function getRuntime() {
         return await prepareNativeStationSamples({ id, kind: "station", station: getAtmosphereStationById(id) }, store, {
           signal: request.controller.signal,
           isOnline: request.savedOnly ? false : undefined,
+          observe: request.observe,
         })
       } catch (error) {
         if (!request.savedOnly) throw error
@@ -108,17 +135,20 @@ const player = {
   async play(id: string, token: number, revision: number, savedOnly = false) {
     if (!ensureSession(token)) return
     const previous = clearStation()
-    const request: StationRequest = { id, controller: new AbortController(), ready: false, savedOnly }
+    const { preparation, observe } = beginPreparation(id, revision)
+    const request: StationRequest = { id, controller: new AbortController(), ready: false, savedOnly, observe }
     stationRequest = request
     try {
       await previous
       if (stationRequest !== request) return
       const station = getAtmosphereStationById(id)
       if (!hasNativeStationPlayer(station)) throw new Error("This station has no supported native engine.")
-      const played = await getRuntime().play({ kind: "station", id, station: { runtime: { pieceId: station.runtime.pieceId } } })
+      const played = await getRuntime().play({ kind: "station", id, station: { runtime: { pieceId: station.runtime.pieceId } } },
+        undefined, undefined, observe)
       if (stationRequest !== request) return
       if (!played) throw new Error("The station could not start.")
       request.ready = true
+      preparation.readyAt = performance.now()
       report(`station-playing:${token}:${revision}`)
     } catch (error) {
       if (stationRequest !== request) return
@@ -185,6 +215,8 @@ const player = {
 
   /** On-demand waveform evidence through the preview WebView debugger. This
    * taps the same gain feeding the device output and schedules no sound. */
+  preparationProbe() { return latestPreparation ?? null },
+
   outputProbe() {
     const context = Tone.getContext()
     const result = {

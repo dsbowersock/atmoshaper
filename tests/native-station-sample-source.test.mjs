@@ -8,6 +8,7 @@ test("station Play requests metadata first, then only the samples used by the ge
   const second = base + "two.ogg"
   const bytes = "OggS test"
   const calls = []
+  const phases = []
   const source = await prepareNativeStationSamples({
     id: "station", kind: "station", station: { runtime: {
       hostedSampleIndexFormatUrls: { opus: base + "sample-index.opus.json" },
@@ -16,6 +17,7 @@ test("station Play requests metadata first, then only the samples used by the ge
     } },
   }, { get: async () => undefined }, {
     isOnline: true,
+    observe(phase) { return bytes => phases.push({ phase, bytes }) },
     fetchImpl: async url => {
       calls.push(url)
       if (url.endsWith("sample-index.opus.json")) return Response.json({ piano: { C4: first, D4: second } })
@@ -30,6 +32,8 @@ test("station Play requests metadata first, then only the samples used by the ge
   assert.equal(new TextDecoder().decode(a), bytes)
   assert.deepEqual(a, b)
   assert.deepEqual(calls, [base + "sample-index.opus.json", base + "manifest.opus.json", first])
+  assert.deepEqual(phases.map(entry => entry.phase).sort(), ["index", "manifest", "pack-store", "sample-fetch", "sample-hash"])
+  assert.equal(phases.find(entry => entry.phase === "sample-fetch").bytes, bytes.length)
 })
 
 test("canceling Play rejects late payloads and never requests queued samples", async () => {

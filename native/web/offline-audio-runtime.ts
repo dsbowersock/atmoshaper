@@ -4,7 +4,7 @@ import { loadGenerativeFmPieceModule } from "@/lib/atmosphere/generative-fm-piec
 import { createAmbientAtmoShaperAdapter } from "@/lib/atmoshaper/ambient-audio-runtime"
 import type { AtmoShaperProductionSource } from "@/lib/atmoshaper/production-catalog-runtime"
 import { createGeneratedAtmoShaperAdapter } from "@/lib/atmoshaper/generated-audio-runtime"
-import { mediaUrl, readVerifiedOfflinePack } from "@/lib/offline-media"
+import { mediaUrl, readVerifiedOfflinePack, type PreparationObserver } from "@/lib/offline-media"
 import { createStationTransportScope } from "@/lib/offline-station-transport"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
@@ -49,7 +49,7 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
   }
   return {
     async play(item: { id: string; kind: string; station?: { runtime: { pieceId: string } } }, onProgress: (value: number) => void = () => {},
-      initialVolume = item.kind === "station" ? 0.75 : 0.5) {
+      initialVolume = item.kind === "station" ? 0.75 : 0.5, observe?: PreparationObserver) {
       // Called directly by a user gesture before any IndexedDB/decode awaits.
       if (disposed) return false
       const activated = options.activate ? options.activate() : Tone.start()
@@ -74,8 +74,9 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
       if (item.kind === "station") {
         // Imports allocate no audio graph. Failed imports can be retried without
         // leaving an unreachable gain connected to the app mixer.
+        const finishModule = observe?.("module")
         const [pieceModule, source] = await Promise.all([
-          loadGenerativeFmPieceModule(item.station!.runtime.pieceId),
+          loadGenerativeFmPieceModule(item.station!.runtime.pieceId).finally(() => finishModule?.()),
           options.prepareStationSamples?.(item.id),
         ])
         const piece = pieceModule as (input: object) => Promise<[() => void, () => (() => void)]>
@@ -94,18 +95,25 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
               if (!isCurrent()) throw new Error("Playback was stopped.")
               if (!decoded.has(url)) {
                 const bytes = source?.read(url) ?? Promise.resolve(files.get(url))
-                decoded.set(url, bytes.then(data => {
+                decoded.set(url, bytes.then(async data => {
                   if (!isCurrent()) throw new Error("Playback was stopped.")
                   if (!data) throw new Error("A required sample is missing. Download the station again.")
-                  return raw.decodeAudioData(data.slice(0)).catch(async error => {
+                  const finishDecode = observe?.("decode")
+                  let buffer: AudioBuffer | undefined
+                  try {
+                    buffer = await raw.decodeAudioData(data.slice(0))
+                    return buffer
+                  } catch (error) {
                     const sample = source?.savedSample?.(url)
                     if (isCurrent() && sample && isDecodeFailure(error)) {
                       await options.reportSavedDecodeFailure?.(item.id, sample)
                     }
                     throw error
-                  })
+                  } finally {
+                    finishDecode?.(buffer ? buffer.length * buffer.numberOfChannels * 4 : 0)
+                  }
                 }))
-              }
+              } else observe?.("graph-sample-hit")()
               result.push(await decoded.get(url)!)
             }
             return result
@@ -127,7 +135,9 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
         }
         try {
           const library = createWebLibrary({ sampleIndex: source?.sampleIndex ?? pack.sampleIndex, provider })
+          const finishActivation = observe?.("piece-activation")
           const result = await piece({ context: Tone.getContext(), destination: output, sampleLibrary: library, onProgress })
+            .finally(() => finishActivation?.())
           deactivate = result[0]
           if (isCurrent()) { unschedule = transport.run(result[1]); Tone.Transport.start() }
         } catch (error) { release(); throw error }
