@@ -104,11 +104,11 @@ native bandwidth limits remain unproven. The focus interruption test failed
 at the same assertion on both APKs. Owner listening, physical acceptance,
 strict sustained capture and interruption remain open. Hosted Codex completed
 at `5c4bd3a5`, CodeRabbit reviewed `66480e9e..5c4bd3a5` with all ten
-nonprose paths included, trusted review coverage and both Android jobs passed.
-The browser CI run remained in progress at the #286 integration checkpoint.
-Two supported native review findings are assigned to #289 (obsolete
-preparation cancellation and permit lifetime) and #290 (prompt failure of
-independent download metadata work).
+nonprose paths included, and trusted review coverage, all browser QA lanes,
+aggregate QA and both Android jobs passed. The supported obsolete-preparation
+cancellation and permit-lifetime finding is assigned to #289. The independent
+download metadata failure/retry finding is corrected in #290 and requires
+hosted correction-range review.
 
 The #286 web preparation engineering work is locally integrated at
 `453ea8b3`; see the [web sample-delivery report](qa/2026-12-22-music-performance-286-web-sample-delivery.md).
@@ -133,9 +133,33 @@ original-gain listening excerpts remain pending owner disposition.
 Physical output, fidelity, target certification, 30/90-minute stress,
 and hosted Codex, CodeRabbit and CI coverage on the new web source remain open.
 
-The engineering frontier is #288 web handoffs, #289 Android handoffs and
-#290 optional optimized download updates. The later tickets retain their
-approved blocking edges. Quiet-interval classification and sustained
+The #290 optional optimized download engineering work is locally integrated
+at `32420cda`; see the [installed update and rollback report](qa/2026-12-22-music-performance-290-offline-revisions.md).
+The independent Codex source and specification review covered the exact
+`27195023..d07f2a3d` 14-path delta with 25 focused tests passing. The measured
+engineering application source `560e0b67` adds opt-in versioned Opus references,
+whole replacement verification/decode, conditional atomic publication, and
+explicit update and retry UI alongside saved Play. The fixture-only APK source
+`d17ed9bab` is excluded from the integration. All 16 locally staged Little Bells
+recordings (1,201,099 bytes per pack) are byte-identical between revisions.
+The installed ten-outcome update matrix, earlier-to-candidate-to-earlier APK
+journey, and bounded failed-update playback/retry all completed. Force-stop,
+cancel, altered metadata and sample, failed write, transaction cancellation and
+concurrent removal retained the expected pack/storage state. Five cold airplane
+saved Play journeys observed PCM, including after a rejected replacement and
+after rollback to the earlier reader. All five have incomplete initial attachment
+and three have timestamp gaps. This verifies saved revision compatibility and
+actual output; further fidelity, startup-target and continuity measurements
+remain open. All 129 evidence hashes (85,737,252 bytes) were independently
+verified and the fixture was restored and stopped at 11:02:33 UTC. Owner
+listening remains pending for five original-gain excerpts and their five fixed
++48 dB listening aids. Physical-device acceptance, sustained stress, and hosted
+Codex, CodeRabbit and CI on the new source remain open. No production catalog
+successor is activated.
+
+The engineering frontier is #288 web handoffs and #289 Android handoffs; both
+remain required before #291 station-specific work. The later tickets retain
+their approved blocking edges. Quiet-interval classification and sustained
 concurrent-feature acceptance remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
