@@ -132,12 +132,13 @@ test("mapped metadata reaches bounded playback provider requests in the same fal
   const context = {}
   const buffers = await provider.request(context, urls)
   assert.deepEqual(batches, [
-    [branded + "/samples/C%234.opus?version=one#segment", branded + "/samples/E4.opus"],
+    [branded + "/samples/C%234.opus?version=one#segment"],
+    [branded + "/samples/E4.opus"],
     [branded + "/samples/pad-G3.opus"],
   ])
   assert.deepEqual(buffers.map((buffer) => buffer.url), urls)
   await provider.request(context, urls)
-  assert.equal(batches.length, 2)
+  assert.equal(batches.length, 3)
 })
 
 /**

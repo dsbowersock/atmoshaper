@@ -165,9 +165,14 @@ export async function startGenerativeFmPiece({
   reportLoadProgress(onLoadProgress, 0.32)
 
   const providerRequestStats = createGenerativeFmProviderRequestStats()
+  // Mixer previews already supply ownership predicates. Limit that predicate
+  // to preparation, since the active graph can still fade out after ownership
+  // transfers and retains its source leases until deactivation.
+  let preparing = true
   const provider = createBoundedGenerativeFmWebProvider({
     provider: createWebProvider(),
     signal,
+    isCurrent: () => !preparing || isCurrent(),
     retainUntilRelease: true,
     privateSourceUrls: graphOwnedMutableSourceUrls(prepared),
     stats: providerRequestStats,
@@ -217,6 +222,7 @@ export async function startGenerativeFmPiece({
     releaseProvider()
     return createSilentGenerativeFmHandle()
   }
+  preparing = false
   const activatedAt = performance.now()
   reportLoadProgress(onLoadProgress, 0.9)
 
