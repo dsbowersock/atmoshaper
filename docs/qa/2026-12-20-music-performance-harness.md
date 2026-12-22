@@ -288,6 +288,55 @@ Use the actual verified local preview origin and build proof directory for
 the isolated campaign. The additional mode requires one cold raw attempt per
 station, supports the existing concurrent workload, and requires the clean
 source build proof. The ordinary default probe does not instantiate marker
-sources or emit witness metadata. Actual calibration and first witnessed
-station verification are pending and are required before the additional
+sources or emit witness metadata. Actual calibration is recorded below.
+First witnessed station verification remains pending before the additional
 coverage result can be used for #299.
+
+#### December 22 actual capture witness calibration
+
+The clean witness source `b8f8825cff2693787218b1fc91a244727c09edaa`
+ran both documented commands on DAKS, Chromium 148.0.7778.96 and Node
+24.22.3, under the exclusive reference lock from 14:43:45 UTC to the
+validated completion at 14:49:05 UTC. Both commands exited successfully.
+The six raw receipts, their signal rows and resource samples, execution
+logs and source provenance are retained under
+`test-results/music-performance-275/witness/`. All 21 files in the
+retained `SHA256SUMS` manifest verified, with manifest SHA-256
+`d0df82216a5ec46b1906e8ccf7021d8c46c7aacb057d99a61c66a8a1b60dfbf3`.
+
+| Control | Exact source frames (stereo, 44.1 kHz) | Raw bytes | Coordinate missing/overlap | Original strict post-onset seconds | Witness outcome |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 8 s marker disabled | 352,800 | 3,333,120 | 256/256 | 3.165, incomplete | Disabled |
+| 8 s marker enabled | 352,800 | 3,333,120 | 640/128 | 6.935, incomplete | Contiguous 8 s |
+| 8 s marker disconnected | 352,800 | 3,333,120 | 512/0 | 8.053, complete | Incomplete, packet 19 |
+| 120 s marker disabled | 5,292,000 | 42,864,640 | 256/256 | 79.965, incomplete | Disabled |
+| 120 s marker enabled | 5,292,000 | 42,864,640 | 384/384 | 3.673, incomplete | Contiguous 120 s |
+| 120 s campaign negative control (8 s) | 352,800 | 3,333,120 | 128/128 | 8.041, complete | Incomplete, packet 19 |
+
+All six actual captures matched every expected source sample, had zero
+unexpected nonzero frames outside the source and had exact raw lengths
+and zero probe errors. Both 120-second active source hashes were
+`e2a2d9ea5a7870cf138879be990345bc3d5dd0c065f13a018f2a9b14ed2d0dce`.
+Their complete padded raw files also matched byte for byte (SHA-256
+`7eebe0d7a20473c6dd2aad2481bea65b1cd65b3dd44380f8dfbdb1c70c2403dd`).
+The four 8-second active source hashes were identical
+(`041e1cd42e9ae90ac317da7c676da7989321d4405a8599fdb8bbdfc2f7dfb62b`).
+The two positive witness runs had zero excluded post-onset frames and
+93 and 1,196 ordered, committed packets respectively. The two real marker
+disconnections were executed and each returned
+`marker-or-signal-input-discontinuity` although the source PCM remained
+exact. This verifies the intended separation between capture-coordinate
+anomalies and witnessed raw source continuity on the deterministic control.
+
+For the 120-second disabled/enabled runs, measured observed browser CPU
+was 17.28/16.97 seconds, renderer task duration 8.09/7.97 seconds, sampled
+peak aggregate browser RSS 490.45/492.92 MB, and sampled peak JS heap
+9.41/8.11 MB. The short pair observed CPU 1.96/1.93 seconds and sampled
+peak aggregate browser RSS 457.35/456.86 MB. This single synthetic pair
+per duration indicates no material resource increase in these controls.
+The 120-second enabled run's peak aggregate RSS was about 2.47 MB higher.
+The sample does not establish a general performance distribution or
+station workload behavior. Actual fixture audio was deterministic calibration
+PCM rather than musical material. No station acceptance, human listening,
+physical playback route test, or historical strict-outcome reclassification
+is inferred from this result.
