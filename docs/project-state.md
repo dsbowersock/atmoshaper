@@ -309,6 +309,33 @@ the verified evidence manifest are in the [harness report](qa/2026-12-20-music-p
 Station-level witnessed holds and physical audio, fidelity, owner listening
 and legacy strict capture dispositions remain distinct acceptance evidence.
 Hosted review and CI of the new witness source remain open.
+The shared local preparation recipe tooling is integrated through `7a5d5a8f`.
+Its [calibration report](qa/2026-12-22-music-station-recipe-calibration.md)
+records actual pinned Tone render controls, including measured Freeverb
+numerical repeat variation, exact seeded Reverb repeats, independent
+waveform/codec comparisons and the sealed Spring Again representative
+successor (7,732,785 legacy bytes and 6,061,820 candidate bytes). This
+enables the remaining cohort-specific local preparation without changing
+the original #291 fixture path. Direct media copies retain frozen
+source-object identities and exact current payload hashes. Actual score
+playback, listening and separate publishing approval remain required.
+
+The exact #291 remote head `df322e31` completed CodeRabbit review 6462458227
+(`98af6951..df322e31`, 27 selected files). Android CI 51086872268 passed
+both jobs after the Home emulator disappeared during the first attempt and
+the unchanged job was retried. Browser build and offline browser passed;
+code quality failed five focused native runtime fixture tests importing the
+new sample-index dependency. That test fixture now imports the actual helper,
+and the focused suite passes. Hosted Codex receipt and remaining browser
+CI are pending. Two supported architectural findings are independently
+corrected in merge `669d6492` from `3d91e6a9` and `2453bc84`. An explicit
+saved-only handoff now distinguishes source mode and preserves the incumbent
+while the same logical station's candidate prepares. Deferred selection,
+graph ownership and callbacks honor the requested mode. Previous Tools uses
+the verified pack's matching decode-failure marker to reject a damaged
+incumbent before an optional update. Four native website contract files,
+the download regression file and targeted lint passed. Installed mode-switch
+confirmation and the new source range's hosted reviews/CI remain open.
 Media publication, provider writes and deployment require separate
 authorization. The #278 treatment-room starter engineering baseline is integrated at
 `d158e8c9` for all nine stations. The [cohort report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md)

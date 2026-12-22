@@ -789,6 +789,45 @@ and legacy capture disposition. Focused tests and lint passed on integration.
 No earlier recording was reclassified. Actual witnessed station holds,
 musical fidelity and hosted correction-range verification remain open.
 
+The shared generic local preparation tool changes `4f13e638` and `74a3417c`
+were independently reviewed and integrated through `a1a0200a`; the actual
+calibration report is integrated at `7a5d5a8f`. The original exact Freeverb
+repeat assertion failed despite identical geometry and a peak difference
+of 3.234e-6. Four actual repeat profiles established the tested Chromium
+numerics. The generic recipe renderer now directly invokes the pinned
+utility per role and applies the calibrated Freeverb-only tolerance while
+keeping exact Reverb PCM equality, finite/nonzero and shape checks. Scale,
+frame-displacement and malformed waveform controls fail as expected.
+The actual Spring Again representative successor completed all eleven
+rendered roles, 24 direct source roles per existing format and all four
+codec comparisons. All 197 sealed URL records passed verification. The
+legacy pack measured 7,732,785 bytes and the prepared pack 6,061,820 bytes.
+All 24 independently read old Opus direct sources matched their staged
+counterparts by hash. The local immutable sealed fixture SHA-256 is
+`ff195c6d7bcd1e44833cecbc50ea10fda4b1a45b6feb039c8a78995b79fe5b8d`.
+No production media changed.
+
+CodeRabbit completed review 6462458227 at `df322e31`, exact range
+`98af6951..df322e31` with 27 files selected. Two supported source-mode and
+download-eligibility architecture findings were corrected in a separate
+review worktree. The initial source-mode correction was revised after
+independent review to retain the incumbent throughout a same-station
+source-mode handoff. The runtime uses a separate bounded graph ownership key
+while the logical identity and source cache remain stable. Existing
+commit/cancel/retirement semantics apply, including failed candidate
+retention. Previous Tools verifies the pack and its matching decode-failure
+marker from the same stored snapshot before allowing an update. The mock
+runtime dependency missing from the #291 test imports was also corrected.
+The exact independent-reviewed correction deltas `3d91e6a9` and `2453bc84`
+merged at `669d6492`. Focused native contract tests (four files), download
+regressions and lint passed, including source verification failure preserving
+the incumbent and a successful sequential same-station commit. Android
+CI 51086872268 passed both jobs after a bounded unchanged Home retry
+because the original test emulator disappeared. CI 51086872311 code quality
+failed the five native fixture import assertions before this correction;
+browser build and offline browser passed. Hosted reviews, current browser
+lanes and additional installed playback evidence remain pending.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
