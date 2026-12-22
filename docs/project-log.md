@@ -671,6 +671,22 @@ its measured APK. Corrected installed verification and hosted correction
 review/CI remain open. No provider, media publication or deployment action
 occurred.
 
+The combined #286/#290 pushed exact head `20d37c82` passed hosted Codex,
+CodeRabbit and trusted review coverage 51048790994 after the free review
+quota reset. CodeRabbit review 6459069047 completed `5c4bd3a5..20d37c82`,
+37 selected paths including all 31 non-prose paths. All four browser QA lanes,
+aggregate QA, code quality, build, offline background and both native Android
+jobs passed (CI 51046505809, Android 51046505684).
+The supported review findings were grouped and independently integrated in
+#286 correction merge `ca7d6f57` (per-URL admission release and declined
+center dwell retry) and #290 correction merge `75a16184` (ordinary Save,
+immutable suffix admission, cancel/decode ownership, legacy content-aware
+CAS, independent fixture restoration). The correction source and new
+integration handoff source require their exact next hosted review and CI.
+The original measured app evidence is preserved under its original source
+identities; corrected integrated installed playback and remaining quality
+acceptance will be measured on the corrected source.
+
 ## 2026-12-21 — Continued music station baseline
 
 Expand/Collapse completed its scheduled browser hold (first detected signal
