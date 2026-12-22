@@ -1,0 +1,34 @@
+diff --git a/node_modules/@generative-music/piece-drones-2/dist/esm.js b/node_modules/@generative-music/piece-drones-2/dist/esm.js
+--- a/node_modules/@generative-music/piece-drones-2/dist/esm.js
++++ b/node_modules/@generative-music/piece-drones-2/dist/esm.js
+@@ -152,4 +152,6 @@
+                 }
+               }).connect(droneDestination);
++              // Keep playing and scheduled voices owned until retirement or natural end.
++              activeSources.push(source);
+               source.start('+1');
+             };
+@@ -197,5 +199,5 @@
+               startDrone('C5', filter, 60 + window.generativeMusic.rng() * 60);
+               return function () {
+-                activeSources.forEach(function (source) {
++                activeSources.splice(0).forEach(function (source) {
+                   return source.dispose();
+                 });
+diff --git a/node_modules/@generative-music/piece-drones-2/dist/cjs.js b/node_modules/@generative-music/piece-drones-2/dist/cjs.js
+--- a/node_modules/@generative-music/piece-drones-2/dist/cjs.js
++++ b/node_modules/@generative-music/piece-drones-2/dist/cjs.js
+@@ -159,4 +159,6 @@
+                 }
+               }).connect(droneDestination);
++              // Keep playing and scheduled voices owned until retirement or natural end.
++              activeSources.push(source);
+               source.start('+1');
+             };
+@@ -204,5 +206,5 @@
+               startDrone('C5', filter, 60 + window.generativeMusic.rng() * 60);
+               return function () {
+-                activeSources.forEach(function (source) {
++                activeSources.splice(0).forEach(function (source) {
+                   return source.dispose();
+                 });

@@ -46,6 +46,17 @@ address defects recorded in the original station performance audit.
 Remove a patch only after confirming the replacement package corrects the defect
 and passing `npm run music:performance:priority-regression` on both distributions.
 
+## Drones II 5.2.0
+
+The pinned score already has a list of playing voices and a retirement routine,
+but newly scheduled sources were never added to that list. Both distributions
+now track each source until its natural end and drain the list once when the
+stage retires. This leaves its existing schedule, sample selection, modulation
+and media unchanged. Verify the deterministic installed-package lifecycle test
+and `node scripts/music-performance/rank-297-regression.mjs` with real Tone in
+both distributions before accepting the patch. Revisit it when upgrading the
+package.
+
 ## Tone.js 14.9.17 native audio worklet
 
 The Android asset build keeps `script-src 'self'`. Tone's FeedbackCombFilter
