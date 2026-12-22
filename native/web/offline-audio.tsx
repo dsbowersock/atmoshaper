@@ -1,8 +1,8 @@
 import { memo, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import catalogJson from "@/data/atmoshaper/production-audio-catalog.json"
-import { createOfflineMediaStore, downloadOfflinePack, offlinePackExpectation, offlineAudioCatalog, OfflinePackVerificationError, optimizedOfflineMedia, readVerifiedOfflinePack } from "@/lib/offline-media"
-import { createDownloadDecoder } from "@/lib/native-audio-downloads"
+import { createOfflineMediaStore, downloadOfflinePack, offlinePackExpectation, offlineAudioCatalog, OfflinePackVerificationError, optimizedOfflineMedia } from "@/lib/offline-media"
+import { createDownloadDecoder, readOfflinePackForUpdate } from "@/lib/native-audio-downloads"
 import styles from "./offline-core.module.css"
 import type { createOfflineAudioRuntime } from "./offline-audio-runtime"
 
@@ -51,7 +51,7 @@ export const OfflineAudio = memo(function OfflineAudio({ downloadOnly = false }:
       const selected = packs.find(pack => pack.id === item.id)
       let expected = offlinePackExpectation(undefined)
       if (update) {
-        const existing = await readVerifiedOfflinePack(item.id, store, { signal: controller.signal })
+        const existing = await readOfflinePackForUpdate(item.id, store, controller.signal)
         if (!release || existing.revision !== selected?.revision || existing.optimizedRevision !== selected?.optimizedRevision || existing.commitToken !== selected?.commitToken || release.revision <= (existing.mediaRevision ?? 0)) {
           throw new Error("The saved download changed. Reopen Downloads and try again.")
         }

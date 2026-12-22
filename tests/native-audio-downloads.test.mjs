@@ -1,6 +1,6 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { createNativeAudioDownloads } from "../lib/native-audio-downloads.js"
+import { createNativeAudioDownloads, readOfflinePackForUpdate } from "../lib/native-audio-downloads.js"
 import { readVerifiedOfflinePack, sha256 } from "../lib/offline-media.js"
 import { prepareNativeStationSamples } from "../lib/native-station-sample-source.js"
 
@@ -13,6 +13,27 @@ const item = {
     sha256: await sha256(bytes), contentType: "audio/ogg",
   }] }] },
 }
+
+test("Previous Tools rejects a verified incumbent with a matching saved decode failure", async () => {
+  let saved, failure
+  const store = {
+    get: async () => saved,
+    put: async pack => { saved = pack },
+    getWithDecodeFailure: async () => ({ pack: saved, failure }),
+  }
+  const downloads = createNativeAudioDownloads({ items: [item], store, report() {}, fetchImpl: async () => new Response(bytes) })
+  await downloads.download(item.id, 1)
+  assert.equal(await readOfflinePackForUpdate(item.id, store), saved)
+
+  failure = { revision: saved.revision, url: saved.files[0].url, sha256: saved.files[0].sha256 }
+  await assert.rejects(readOfflinePackForUpdate(item.id, store), /damaged/)
+  failure = { ...failure, revision: "0".repeat(64) }
+  assert.equal(await readOfflinePackForUpdate(item.id, store), saved)
+  failure = { ...failure, revision: saved.revision, sha256: "0".repeat(64) }
+  assert.equal(await readOfflinePackForUpdate(item.id, store), saved)
+  failure = { ...failure, url: "https://media.atmoshaper.com/other.ogg", sha256: saved.files[0].sha256 }
+  assert.equal(await readOfflinePackForUpdate(item.id, store), saved)
+})
 
 test("only explicit download publishes a ready pack, and status detects damage without fetching", async () => {
   let saved, requests = 0

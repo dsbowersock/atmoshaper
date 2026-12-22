@@ -5,6 +5,7 @@ import ts from 'typescript'
 import React from 'react'
 import {renderToStaticMarkup} from 'react-dom/server'
 import * as nativePreparation from '../lib/native-station-preparation.js'
+import * as sampleIndex from '../lib/atmosphere/generative-fm-sample-index.js'
 import { mediaUrl, OfflinePackVerificationError } from '../lib/offline-media.js'
 
 /** Execute the authored runtime with a closed dependency set; no real audio,
@@ -13,7 +14,10 @@ async function loadRuntime(relative,mocks,globals={}){
  const source=await readFile(new URL(relative,import.meta.url),'utf8')
  const {outputText}=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true,jsx:ts.JsxEmit.ReactJSX}})
  const compiled={exports:{}}
- if (relative.endsWith('/offline-audio-runtime.ts')) mocks['@/lib/native-station-preparation'] ??= nativePreparation
+ if (relative.endsWith('/offline-audio-runtime.ts')) {
+  mocks['@/lib/native-station-preparation'] ??= nativePreparation
+  mocks['@/lib/atmosphere/generative-fm-sample-index'] ??= sampleIndex
+ }
  new Function('require','module','exports',...Object.keys(globals),outputText)(name=>{assert.ok(name in mocks,'Unexpected dependency: '+name);return mocks[name]},compiled,compiled.exports,...Object.values(globals))
  return compiled.exports
 }
@@ -410,7 +414,7 @@ test('the service document authorizes only matching prepared revisions and seria
   '@/lib/native-ambient-source': {},
   '@/lib/native-station-catalog': { hasNativeStationPlayer: () => true },
   '@/lib/native-station-sample-source': { async prepareNativeStationSamples(_item, _store, options) {
-   await options.fetchImpl(canonical, { signal: options.signal })
+   if (options.isOnline !== false) await options.fetchImpl(canonical, { signal: options.signal })
   } },
   '@/lib/offline-media': { createOfflineMediaStore: () => ({}), mediaUrl, OfflinePackVerificationError },
   './offline-audio-runtime': { createOfflineAudioRuntime: (_store, options) => ({
@@ -457,10 +461,29 @@ test('the service document authorizes only matching prepared revisions and seria
  await settle()
  assert.ok(messages.includes('station-already-active:1:4'))
  assert.deepEqual(events.slice(-2), [['prepare', 'C'], ['publish', 'C', true]])
+ player.play('C', 1, 5, true)
+ await settle()
+ assert.deepEqual(events.slice(-2), [['retire', 'C'], ['prepare', 'C']])
+ assert.ok(messages.includes('station-ready:1:5'))
+ assert.equal(messages.includes('station-already-active:1:5'), false)
+ player.commitStation(1, 5)
+ await settle()
+ assert.deepEqual(events.at(-1), ['publish', 'C', false])
+ player.play('C', 1, 6, true)
+ await settle()
+ assert.ok(messages.includes('station-already-active:1:6'))
  player.stopStation(1)
  await settle()
  player.commitStation(1, 3)
  assert.deepEqual(events.at(-1), ['retire', 'C'])
+ player.play('D', 1, 7)
+ player.play('D', 1, 8, true)
+ await settle()
+ assert.ok(messages.includes('station-ready:1:8'))
+ assert.equal(messages.includes('station-ready:1:7'), false)
+ assert.deepEqual(events.at(-1), ['prepare', 'D'])
+ player.cancelStation(1, 8)
+ await settle()
  assert.deepEqual(localFetches, [1, 2, 3].map(revision => ({
   url: canonical + '?atmoStationRequest=' + revision,
   hasSignal: true,

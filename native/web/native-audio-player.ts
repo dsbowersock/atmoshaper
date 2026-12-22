@@ -164,8 +164,13 @@ const player = {
     if (!ensureSession(token)) return
     clearPending()
     if (activeStation?.id === id) {
-      report(`station-already-active:${token}:${revision}`)
-      return
+      if (activeStation.savedOnly === savedOnly) {
+        report(`station-already-active:${token}:${revision}`)
+        return
+      }
+      // A source-mode change for this station must retire its keyed runtime
+      // handle before the next preparation can verify the requested source.
+      clearStation()
     }
     const { preparation, observe } = beginPreparation(id, revision)
     const request: StationRequest = { id, revision, preparation, controller: new AbortController(), ready: false, savedOnly, observe }
