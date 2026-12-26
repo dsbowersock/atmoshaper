@@ -5,6 +5,7 @@ import { join } from 'node:path'
  * filesystem path, or arbitrary page text in its exception. */
 export function diagnosticFailure(error) {
   const message = String(error)
+  if (message === 'Error: Playback failed before readiness.') return 'playback failed'
   if (/Target crashed/i.test(message)) return 'Target crashed'
   if (/Timeout|timed out/i.test(message)) return 'Timeout'
   if (/closed/i.test(message)) return 'closed'
