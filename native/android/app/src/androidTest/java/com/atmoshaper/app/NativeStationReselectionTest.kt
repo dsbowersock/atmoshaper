@@ -4,7 +4,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.session.MediaSession
+import android.os.Handler
+import android.os.Looper
+import android.os.Message
+import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
@@ -441,6 +447,123 @@ class NativeStationReselectionTest {
         assertEquals(target.id, terminalFailure.id)
         assertTrue(terminalFailure.failed && terminalFailure.savedOnly && terminalFailure.revision > unconfirmed)
     }
+
+    @Test
+    fun lostCommitAcknowledgmentFailsSharedPlaybackAndFencesLateReplies() =
+        withCommitWatchdog { service, incumbent, candidate, expire ->
+            val layers = NativeAudio.layers.value
+            val retry = candidate.copy(failed = true)
+            expire.run()
+
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.status.value)
+            assertEquals(incumbent.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.station.value.status)
+            assertEquals(layers.mapValues { it.value.copy(phase = NativeMixPhase.Failed) }, NativeAudio.layers.value)
+            assertEquals(retry, NativeAudio.pending.value)
+            assertTrue(retry.matchesFailedRetry(candidate.id, candidate.revision))
+            assertNull(serviceField(service, "activeStation"))
+            assertNull(serviceField(service, "stationRequest"))
+            assertNull(serviceField(service, "authorizedCommit"))
+            assertEquals(false, serviceField(service, "ownsFocusRequest"))
+            assertFalse((serviceField(service, "session") as MediaSession).isActive)
+            assertEquals(1, serviceField(service, "token"))
+
+            // Even a successful reply for the exact expired revision belongs
+            // to the revoked document. It cannot consume the saved-only Retry.
+            engineMessage(service, "station-committed", candidate.revision)
+            assertEquals(retry, NativeAudio.pending.value)
+            assertEquals(incumbent.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.status.value)
+            assertNull(serviceField(service, "activeStation"))
+        }
+
+    @Test
+    fun acknowledgedFailurePreservesIncumbentAndDisarmsCommitWatchdog() =
+        withCommitWatchdog { service, incumbent, candidate, expire ->
+            val layers = NativeAudio.layers.value
+            engineMessage(service, "station-failed", candidate.revision)
+            expire.run()
+
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.status.value)
+            assertEquals(incumbent.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.station.value.status)
+            assertEquals(layers, NativeAudio.layers.value)
+            assertEquals(candidate.copy(failed = true), NativeAudio.pending.value)
+            assertNull(serviceField(service, "authorizedCommit"))
+            assertEquals(true, serviceField(service, "ownsFocusRequest"))
+            assertTrue((serviceField(service, "session") as MediaSession).isActive)
+        }
+
+    @Test
+    fun staleCommitWatchdogCannotFailCommittedStation() =
+        withCommitWatchdog { service, _, candidate, expire ->
+            val layers = NativeAudio.layers.value
+            engineMessage(service, "station-committed", candidate.revision)
+            expire.run()
+            assertEquals(candidate.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.status.value)
+            assertEquals(layers, NativeAudio.layers.value)
+            assertNull(NativeAudio.pending.value)
+        }
+
+    @Test
+    fun stopDuringCommitRevokesWatchdogAndLateAcknowledgment() =
+        withCommitWatchdog { service, _, candidate, expire ->
+            service.onStartCommand(Intent(NativeAudio.STOP), 0, 1)
+            expire.run()
+            engineMessage(service, "station-committed", candidate.revision)
+            assertEquals(NativeAudioStatus.Idle, NativeAudio.status.value)
+            assertTrue(NativeAudio.layers.value.isEmpty())
+            assertNull(NativeAudio.pending.value)
+        }
+
+    /** Capture the actual delayed authorization callback on the main thread.
+     * A fresh detached service starts at document token zero. Seed the focus
+     * request for cleanup without requesting system focus or creating a WebView. */
+    private fun withCommitWatchdog(
+        test: (NativeAudioService, NativeStation, NativeStationPending, Runnable) -> Unit,
+    ) = withDetachedService { service, context ->
+        val (incumbent, target) = NativeStationCatalog.read(context).filter { it.playable }.take(2)
+        val active = stationRequest(NativeAudio.allocateRequestRevision(), incumbent, false)
+        val candidate = NativeStationPending(target.id, true, NativeAudio.allocateRequestRevision())
+        val request = stationRequest(candidate.revision, target, candidate.savedOnly)
+        val callbacks = mutableListOf<Pair<Long, Runnable>>()
+        val handler = object : Handler(Looper.getMainLooper()) {
+            override fun sendMessageAtTime(message: Message, uptimeMillis: Long): Boolean {
+                callbacks.add(uptimeMillis to checkNotNull(message.callback))
+                return true
+            }
+        }
+        setServiceField(service, "mainThread", handler)
+        setServiceField(service, "audio", context.getSystemService(AudioManager::class.java))
+        setServiceField(service, "focus", AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).build())
+        setServiceField(service, "ownsFocusRequest", true)
+        (serviceField(service, "session") as MediaSession).isActive = true
+        setServiceField(service, "activeStation", active)
+        setServiceField(service, "stationRequest", request)
+        setServiceField(service, "stationDispatched", true)
+        NativeAudio.publish(NativeAudioStatus.Playing)
+        NativeAudio.publishStation(incumbent.id, NativeAudioStatus.Playing)
+        NativeAudio.publishLayers(mapOf(
+            NativeMixSound.WhiteNoise to NativeMixLayer(NativeAudio.allocateRequestRevision(), NativeMixPhase.Playing),
+        ))
+        NativeAudio.publishPending(candidate)
+        val before = SystemClock.uptimeMillis()
+        engineMessage(service, "station-ready", candidate.revision)
+        val (deadline, expire) = callbacks.single()
+        assertTrue(deadline in (before + 10_000L)..(SystemClock.uptimeMillis() + 10_000L))
+        assertEquals(candidate.copy(transitioning = true), NativeAudio.pending.value)
+        assertEquals(request, serviceField(service, "authorizedCommit"))
+        test(service, incumbent, candidate, expire)
+    }
+
+    private fun engineMessage(service: NativeAudioService, result: String, revision: Int) {
+        NativeAudioService::class.java.getDeclaredMethod("handleEngineMessage", Int::class.javaPrimitiveType!!,
+            String::class.java).apply { isAccessible = true }.invoke(service, 0, "$result:0:$revision")
+    }
+
+    private fun serviceField(service: NativeAudioService, name: String): Any? =
+        NativeAudioService::class.java.getDeclaredField(name).apply { isAccessible = true }.get(service)
 
     /** Seed only the service's actual command and acknowledgment state, without
      * acquiring focus, starting its foreground service, or launching audio. */

@@ -405,6 +405,27 @@ No foreground service, focus or audio engine is started by these deterministic
 regressions. The four-file native website contract suite passed. Actual hosted
 instrumentation and installed focus/transport acceptance remain pending.
 
+### Missing commit acknowledgment
+
+During preparation or after a reported station failure, the incumbent and
+playing mixer layers continue. Once authorized, the replacement may already
+have started its ramp. If no terminal reply arrives within ten seconds, the
+service cannot establish which graph owns playback. It closes the shared
+WebView, releases focus and deactivates the media session. The station and
+all mixer layers show Failed. The pending station retains its revision and
+saved-only choice for manual Retry. Restart mixer layers separately.
+
+`NativeStationReselectionTest` captures the scheduled watchdog on a detached
+service and runs it directly. The cases check the deadline, failure of shared
+playback, Retry identity, rejection of a late commit, and preservation of
+playback after a reported failure or successful commit. Stop during Switching
+also leaves the service idle when the callback and reply arrive late.
+These cases exercise service state with a seeded mixer layer and require
+instrumentation execution. No lost acknowledgment was observed in the
+measured journeys.
+
+## Local evidence
+
 The two local evidence roots are
 `/home/derrick/atmoshaper/test-results/music-performance-275/289/final-55d4b2b3/`
 and
