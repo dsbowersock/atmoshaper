@@ -71,6 +71,13 @@ const stationOutputWitness = Boolean(values['station-output-witness'])
 if (stationOutputWitness && (!captureWitness || !values.concurrent || values.station?.length !== 1)) {
   throw Error('Station output witness requires one selected station and a concurrent raw witnessed cold hold.')
 }
+const alternateShell = values['alternate-chromium-shell']
+const diagnostic = values['renderer-diagnostic']
+const browserChannel = values['full-chromium'] ? 'chromium' : null
+// Reject incompatible profiles before inventory can return without a browser.
+if (alternateShell && (values.inventory || values.headed || browserChannel || diagnostic !== undefined || !stationOutputWitness)) {
+  throw Error('The alternate shell requires an exclusive headless dual-witness profile.')
+}
 const output = resolve(values.output)
 await makeRunDirectory(output)
 await writeFile(join(output, 'catalog.json'), JSON.stringify({
@@ -120,19 +127,12 @@ const localBuildId = await readFile(join(proofDirectory, 'BUILD_ID'), 'utf8').th
 const buildProof = await readFile(join(proofDirectory, 'music-performance-build-proof.json'), 'utf8').then(JSON.parse, () => null)
 if (!localBuildId) throw Error('Build the isolated browser-QA artifact before measuring it.')
 const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim()
-// The default remains Playwright's historical Chromium headless shell. The
-// explicit channel selects its pinned full Chromium browser for a separate
-// measured profile after an actual headless-shell target crash.
-const browserChannel = values['full-chromium'] ? 'chromium' : null
-const diagnostic = values['renderer-diagnostic']
-const alternateShell = values['alternate-chromium-shell']
 // The early station receipt and its fallback share a bounded failure category.
 // Keep ordinary benchmark details outside the renderer diagnostic profile.
 const captureFailure = stationOutputWitness ? diagnosticFailure : String
 const restrictBrowserDetails = diagnostic || alternateShell
 const browserFailure = restrictBrowserDetails ? diagnosticFailure : String
-if (alternateShell && (diagnostic || browserChannel || values.headed || !stationOutputWitness ||
-  !runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
+if (alternateShell && (!runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
   bindBuildProof(localBuildId, localBuildId, buildProof).provenSourceRevision !== 'b2969ca4f693bec785831b0ffbaf1b36a46987dc')) {
   throw Error('The alternate shell requires the exact ordinary build and an exclusive dual-witness profile.')
 }
