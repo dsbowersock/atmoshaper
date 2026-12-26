@@ -1,5 +1,27 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — A Viable System replay and Stratospheric quantum V2
+
+[A Viable System run01](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-reference)
+produced 45 verified playback receipts with network and signal records
+and five original-gain excerpts. Observed signal p95 was 2.038 seconds cold and 12.386 seconds
+warm. Strict coverage completed in 18/20 of each. The separate raw warm
+hold reached 7.347 seconds of strict coverage. Warm 06, 10, 15 and 17
+showed delayed onset after scheduling. The eight isolated traces showed
+missed initial callbacks with injected negative registration in both
+distributions. The diagnostic exited 1. Natural replay causality and
+owner listening remain open.
+
+[Stratospheric quantum V2](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-quantum-v2)
+matched the gap 2 split and fresh onset in both direct trials. The
+registration comparison rejected the pair. The observation leaves the
+mechanism unresolved.
+
+[Three plain controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-split-controls)
+replayed gap 2 without a pulse. Only B matched the hold's split and
+fresh onset. Its first voice ended and disconnected 128 frames earlier
+than in A and C. All three missed the registration guard.
+
 ## 2026-12-26 — Android recovery and Substrate reference
 
 Independent review cleared the [#289 correction](qa/2026-12-22-music-performance-289-native-handoffs.md#acknowledged-loss-of-both-station-graphs)

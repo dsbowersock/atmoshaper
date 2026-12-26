@@ -661,6 +661,158 @@ the SHA-256 values are
 - `receipt.json` `de780e071406e194fac9484972cc1ea361fa00598069fce067afa884f9b08d30`
 - `index.json` `264952e3d4015492c0205bae32e2127ea27b1c44c5cf8a079692ccf739958451`
 
+## December 26 A Viable System reference
+
+Prepared Opus run01 used source `b2969ca4f693`, runner `c02d0f1c39f5`
+and headless Chromium 148. All 45 starts crossed the 0.0001 digital
+threshold. The five-second reference gives these Play-relative results.
+
+| Condition | Observed signal p95 | Observed readiness p95 | Within 1 s | Within 3 s | Strict complete |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Cold | 2.038 s | 0.838 s | 0/20 | 20/20 | 18/20 |
+| Warm | 12.386 s | 0.126 s | 0/20 | 16/20 | 18/20 |
+
+Strict capture was incomplete on cold 11 and 14 and warm 03 and 12.
+Both full-denominator strict p95 values remain unavailable. The
+separate cache screen completed all three captures. Signal arrived at 1.925 s cold,
+1.240 s warm and 1.689 s on the media-cached navigation.
+
+CDP configured 25 Mbps in both directions and 30 ms latency. Each of
+22 cold pages requested eight nonselected Opus indexes outside the
+selected fixture route. All 176 responses returned HTTP 200 with no
+cache or service worker indication. Header completion took 50.533–210.509
+ms. These requests reflect page prewarm. Their timing includes upstream
+work and cannot isolate the effect of throttling.
+
+Each cold page received 53 local fixture responses, including the
+selected index and 52 sample payloads. Selected index headers completed
+in 2.839–11.184 ms across the 23 navigations. The local Music document
+took 31.710–32.503 ms. Routing disabled HTTP caching and the runner
+blocked service workers. The media-cached case opened a new page in
+the same context. It dispatched 40 sample URLs with zero decoded
+memory hits. Only the selected index reached the fixture route. CDP
+reported zero media cache hits and no nonselected index requests on
+that page. The routed reload leaves the payload cache source unverified.
+The configured profile supplies no measured CDN throughput for the
+intercepted bytes.
+
+All warm starts reported 40 memory hits and zero sample dispatches.
+Four reference replays showed a long delay after scheduling. Each
+completed its strict post-onset hold. Times are milliseconds from Play.
+The last column counts missing and overlapping coordinates separately
+before the threshold window.
+
+| Warm | Scheduled | Playing observed | First signal | Prior peak | Missing / overlapping |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 06 | 17.3 | 121.2 | 11668.4 | 0 | 128 / 128 |
+| 10 | 14.6 | 119.8 | 12220.0 | 1.72 × 10⁻³⁵ | 128 / 128 |
+| 15 | 18.0 | 119.5 | 12713.9 | 1.98 × 10⁻³⁵ | 256 / 256 |
+| 17 | 14.8 | 120.7 | 12385.9 | 0 | 256 / 256 |
+
+The separate 30-second raw pair reached signal at 1.894 s cold and
+1.248 s warm. Strict coverage reached 30.042 of 30.334 observed seconds
+cold and 7.347 of 30.517 warm. Both cold excerpts had clear coordinates.
+Warm opening window 87 reported 256 missing and 256 overlapping frames.
+Warm middle window 145 and timing windows 203 and 210 each reported
+128 of each. Exact fault positions and audibility remain open. The five
+clips cover this raw pair only. Owner listening remains pending.
+
+Under `test-results/music-performance-275/292/` the run directory is
+`combined-a-viable-system-prepared-b2969ca4f693-c02d0f1c39f5-run01`.
+Readback verified all 166 manifest entries, all 45 playback receipts
+and their network and signal files, and seven files in the adjacent
+`-listening` directory. All five original-gain WAV payloads matched
+their shared stereo Float32 PCM slices byte for byte.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Run `SHA256SUMS` | `fcb6e05cf8b9d6883b551b1bd97c0b5a8df7e73b81a0cc288734fe0b6e3bbdf3` |
+| Run `summary.json` | `1e1ebc97627f4c3192e3548b35141fc2a97c8ff3324ec07e825faff80980141f` |
+| Shared raw PCM | `47cd50120dd1184a6d59b1f4135c4dd148d8a4118f3538be61f08d7c8f60264d` |
+| Listening `receipt.json` | `73d2f75f61ee0119d1a9eb245194fd3b13a2045bd23c958c27ea017ac5ea1074` |
+| Listening `index.json` | `abe452ef1bbad7a26dfd584491535856b55a5c46d8f5fb0908011c35a2a6e921` |
+
+### Isolated repeat registration
+
+The seeded synthetic diagnostic at `7826ebe1` saved eight raw traces
+across ESM and CJS. Both negative trials injected −8 × machine epsilon
+seconds during registration. All three omitted repeat starts landed at
+tick −1. Restart at tick zero scheduled the first children at ticks
+4576, 6121 and 7146. All three initial callbacks were absent. The
+first invocation was the violin successor. The pre-effect tap first
+reported signal 12.938 s after restart and the final tap at 12.944 s.
+The pre-effect channel was absent during the initial wait.
+
+All six zero, positive and explicit-zero controls invoked all three
+initial callbacks at tick zero. Final threshold crossings took
+1.018–1.067 s after restart. The runner exited 1. Seven cases failed
+the pre-effect continuity assertion. The ESM zero case failed the
+first attack timing assertion and also recorded tap gaps. The measured
+onsets remain diagnostic observations.
+
+All 12 files in `output/music-performance-275-292-viable-diagnostic-v2-run02/`
+matched `SHA256SUMS` with SHA-256
+`8c6e03a16d6c83b712739edec32cebd37ad6db057e6e1a6ff7b6b733cae3a6d7`.
+The four application replays lack the registration, invocation and
+source-start traces needed to establish their cause. A natural replay
+comparison needs continuous capture through the first attacks and
+successors on the prepared Music route.
+
+## December 26 Stratospheric quantum V2
+
+Direct A and B used phase 126, late registration and the full gap 2
+interval. Their silent inputs lasted 128 and 256 frames respectively.
+Both aggregates reproduced the hold's 20 returned frames followed by
+370 zero frames. Joining the 2,048 frames before the long gap to the
+20 returned frames matched the hold byte for byte. The next 2,048
+fresh frames also matched at +264 from the scheduled second start.
+
+Native start frames aligned to the phase V2 first-voice origin differed
+in both trials. The silent input connection and start also differed
+by 384 frames within each trial.
+
+| Trial | Dusty 9 native start | Coil 3 native start |
+| --- | ---: | ---: |
+| Phase V2 late | 58752 | 1512192 |
+| Direct A | 59264 | 1513216 |
+| Direct B | 58880 | 1512832 |
+
+The runner exited 0 with disposition `direct-unpaired-registration`.
+The full common window and restored comparison failed. Both captures
+also recorded legacy coordinate flags. The observed split leaves the
+effect of pulse duration, the mechanism and audibility unresolved.
+
+All seven files under `test-results/music-performance-275/292/stratospheric-quantum-v2/`
+matched `SHA256SUMS` with SHA-256
+`9aeb1976b8d4c6a3b944ff7a0ec455213c57c20d807b1d8f6682ff84a1fae1eb`.
+The `summary.json` SHA-256 is
+`9fef3788ce609ad21af7c5e4353db6a8b25e91c321d40be9d6ee4eae86b0ad67`.
+
+## December 26 Stratospheric split controls
+
+Three plain trials repeated gap 2 at phase 126 with late registration,
+compression and no silent pulse. Plain B reproduced the hold's split
+with 661,888 zero frames, 20 returned frames and 370 more zero frames.
+The 2,048 frames preceding the gap joined to the 20 returned frames
+matched the hold byte for byte. The first 2,048 fresh frames also
+matched at +264 frames from the scheduled second start.
+
+Plain A and C each showed 662,259 contiguous zero frames with the
+return at +265. The first voice's end and disconnect events occurred
+244 frames after its nominal end in B and 372 frames after it in A
+and C. The difference was one 128-frame render quantum.
+
+All three trials missed the registration guard. A and B shared native
+start frames for both voices, while C registered the second voice
+896 frames later. The observed lifecycle difference leaves causality
+and audibility open.
+
+All ten entries in `test-results/music-performance-275/292/stratospheric-split-v1/`
+matched `SHA256SUMS` with SHA-256
+`2c9a0c761fc9e986a9a2dd84ab8635ea23cc99b0a2c4c8bd2eaab47c2e78730d`.
+The `summary.json` SHA-256 is
+`a87fe16ccef968354a2f051c5e2a3850862625cad8007f1d087e5d300ea729d2`.
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.

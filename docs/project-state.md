@@ -2,6 +2,24 @@
 
 ## December 26 music performance review
 
+The [A Viable System reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-reference)
+reached digital signal within three seconds in 20/20 cold and 16/20
+warm starts. No warm start met one second. Warm 06, 10, 15 and 17
+took 11.668–12.714 seconds despite 40 memory hits each. The isolated
+negative-start control missed all three initial callbacks. The diagnostic
+failed attack timing and continuity checks. The application
+cause remains open. Five verified excerpts await owner listening.
+
+[Stratospheric quantum V2](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-quantum-v2)
+reproduced the gap 2 return of 20 frames followed by 370 silent frames
+in both direct trials. Native registration differed across trials and
+from phase V2. The cause and audibility remain open.
+
+In the [Stratospheric split controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-split-controls),
+plain B reproduced the split without a silent pulse. A and C showed
+one continuous silent interval. All three missed the registration
+guard, leaving the cause unresolved.
+
 The [Substrate reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-substrate-reference)
 reached signal within three seconds in all 40 prepared starts. Strict
 coverage completed in 15/20 cold and 17/20 warm starts. Both raw holds
