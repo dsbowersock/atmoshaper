@@ -534,7 +534,11 @@ class NativeAudioService : Service() {
                     return
                 }
                 "station-recovery-failed" -> {
-                    authorizedCommit = null
+                    if (parts.size == 3 && stationActive) retireFailedStations(request)
+                    else finish(NativeAudioStatus.Failed)
+                    return
+                }
+                "station-ownership-failed" -> {
                     finish(NativeAudioStatus.Failed)
                     return
                 }
@@ -587,6 +591,25 @@ class NativeAudioService : Service() {
                 settleStatus()
             }
         }
+    }
+
+    /** Both station graphs are gone. Keep the shared document for independent
+     * layers and resolve only the failed revision or a newer selection. */
+    private fun retireFailedStations(request: Int) {
+        authorizedCommit = null
+        engine?.retireStationRequests(request)
+        publishStation(NativeAudioStatus.Failed)
+        activeStation = null
+        if (stationRequest?.revision == request) {
+            cancelPending(failed = true)
+        } else {
+            if (stationRequest != null) publishStation(NativeAudioStatus.Loading)
+            resolveReselection()
+        }
+        settleStatus(NativeAudioStatus.Failed)
+        // During resume the status is already Loading, but the session must
+        // immediately drop the retired station's media identity.
+        if (resumePending) publish(status)
     }
 
     /** Resolve an accepted Play against the acknowledged graph. A focus loss

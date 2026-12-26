@@ -323,6 +323,7 @@ test('native replacement does not admit new reads until canceled active work set
 
 test('service handoff retains the incumbent through preparation and failure, with candidate publication separately authorized', async () => {
  const gains = new Map(), scheduled = [], released = [], activeSchedules = new Set()
+ const mix = []
  const held = Promise.withResolvers(), entered = Promise.withResolvers()
  class Gain {
   constructor(value) { this.gain = { value, rampTo: next => { this.gain.value = next } } }
@@ -330,21 +331,31 @@ test('service handoff retains the incumbent through preparation and failure, wit
   connect() { return this }
   dispose() {}
  }
- const { createOfflineAudioRuntime } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
+ const { createOfflineAudioRuntime, StationRecoveryFailure } = await loadRuntime('../native/web/offline-audio-runtime.ts', {
   tone: { Gain, immediate: () => 0, start: async () => {}, getContext: () => ({ rawContext: {} }), Transport: { start() {} } },
   '@generative-music/web-library': () => ({}),
   '@/lib/atmosphere/generative-fm-piece-loader': { loadGenerativeFmPieceModule: async id => async ({ destination }) => {
    gains.set(id, destination.gain)
    if (id === 'held') { entered.resolve(); await held.promise }
    if (id === 'failed') throw Error('fixture failure')
-   return [() => released.push(id), () => {
-    if (id === 'schedule-failure') throw Error('fixture scheduling failure')
+   return [() => {
+    released.push(id)
+    if (id === 'cleanup-failure') throw Error('fixture cleanup failure')
+   }, () => {
+    if (id === 'schedule-failure' || id === 'cleanup-failure' || (id.startsWith('unrecoverable') && scheduled.includes(id))) {
+     throw Error('fixture scheduling failure')
+    }
     scheduled.push(id)
     activeSchedules.add(id)
     return () => activeSchedules.delete(id)
    }]
   } },
-  '@/lib/atmoshaper/ambient-audio-runtime': {}, '@/lib/atmoshaper/generated-audio-runtime': {},
+  '@/lib/atmoshaper/ambient-audio-runtime': {},
+  '@/lib/atmoshaper/generated-audio-runtime': { createGeneratedAtmoShaperAdapter: () => ({
+   async fadeIn() { mix.push('start') },
+   async fadeOutAndDispose() { mix.push('stop') },
+   async update(layer) { mix.push(layer.volume) },
+  }) },
   '@/lib/offline-media': { readVerifiedOfflinePack: async () => ({ files: [], sampleIndex: {} }) },
   '@/lib/offline-station-transport': { createStationTransportScope: () => ({ run: fn => fn(), stop() {} }) },
  }, { window: {} })
@@ -426,12 +437,34 @@ test('service handoff retains the incumbent through preparation and failure, wit
   assert.deepEqual([...activeSchedules], ['saved-source'])
   assert.equal(runtime.activeStationId(), 'sequential-success')
   assert.equal(runtime.activeStationKey(), 'sequential-success#saved')
+
+  await runtime.play({ kind: 'generated', id: 'noise:white' })
+  await runtime.play(station('unrecoverable'))
+  await runtime.commitStation('unrecoverable')
+  await runtime.play(station('schedule-failure'))
+  await assert.rejects(runtime.commitStation('schedule-failure', true), StationRecoveryFailure)
+  assert.equal(runtime.activeStationKey(), null)
+  assert.deepEqual([...activeSchedules], [])
+  assert.deepEqual(released.slice(-2).sort(), ['schedule-failure', 'unrecoverable'])
+  runtime.volume('noise:white', 0.25)
+  assert.deepEqual(mix, ['start', 0.25])
+
+  // Missing active ownership alone is insufficient when retirement throws.
+  await runtime.play(station('unrecoverable-again'))
+  await runtime.commitStation('unrecoverable-again')
+  await runtime.play(station('cleanup-failure'))
+  await assert.rejects(runtime.commitStation('cleanup-failure', true), /fixture cleanup failure/)
+  assert.equal(runtime.activeStationKey(), null)
+  assert.deepEqual(released.slice(-2).sort(), ['cleanup-failure', 'unrecoverable-again'])
  } finally { held.resolve(); await runtime.dispose() }
 })
 
 test('the service document authorizes only matching prepared revisions and serializes canceled candidate retirement', async () => {
  const held = Promise.withResolvers(), entered = Promise.withResolvers()
  const messages = [], events = [], localFetches = []
+ const recovery = Promise.withResolvers()
+ class StationRecoveryFailure extends AggregateError {}
+ let activeKey = null
  const canonical = 'https://media.atmoshaper.com/atmosphere/generative-fm/fixture/sample.ogg'
  const window = { AtmoShaperAudioHost: { postMessage: value => messages.push(value) }, addEventListener() {} }
  class Gain { toDestination() { return this } dispose() {} }
@@ -445,7 +478,8 @@ test('the service document authorizes only matching prepared revisions and seria
    if (options.isOnline !== false) await options.fetchImpl(canonical, { signal: options.signal })
   } },
   '@/lib/offline-media': { createOfflineMediaStore: () => ({}), mediaUrl, OfflinePackVerificationError },
-  './offline-audio-runtime': { createOfflineAudioRuntime: (_store, options) => ({
+  './offline-audio-runtime': { StationRecoveryFailure, createOfflineAudioRuntime: (_store, options) => ({
+   activeStationKey: () => activeKey,
    async play(item, progress, _volume, _observe, ownerKey) {
     events.push(['prepare', item.id])
     await options.prepareStationSamples(item.id, ownerKey)
@@ -456,6 +490,16 @@ test('the service document authorizes only matching prepared revisions and seria
    async stop(id) { events.push(['retire', id]) },
    async commitStation(id, sequential, onCommitted) {
     events.push(['publish', id, sequential])
+    if (id === 'E') {
+     activeKey = null
+     await recovery.promise
+     throw new StationRecoveryFailure([])
+    }
+    if (id === 'F') {
+     activeKey = null
+     throw Error('Unknown ownership')
+    }
+    activeKey = id
     onCommitted()
     return true
    },
@@ -516,4 +560,28 @@ test('the service document authorizes only matching prepared revisions and seria
   url: canonical + '?atmoStationRequest=' + revision,
   hasSignal: true,
  })))
+
+ player.play('D', 1, 9, true)
+ await settle()
+ player.commitStation(1, 9)
+ await settle()
+ player.play('E', 1, 10, true)
+ await settle()
+ player.commitStation(1, 10, true)
+ player.play('F', 1, 11, true)
+ await settle()
+ assert.equal(messages.includes('station-ready:1:11'), false)
+ recovery.resolve()
+ await settle()
+ assert.deepEqual(messages.slice(-3), ['station-recovery-failed:1:10', 'station-progress:1:11:25', 'station-ready:1:11'])
+ player.cancelStation(1, 11)
+ player.play('G', 1, 12, true)
+ await settle()
+ player.commitStation(1, 12)
+ await settle()
+ player.play('F', 1, 13, true)
+ await settle()
+ player.commitStation(1, 13, true)
+ await settle()
+ assert.equal(messages.at(-1), 'station-ownership-failed:1:13')
 })

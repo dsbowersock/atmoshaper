@@ -478,6 +478,147 @@ class NativeStationReselectionTest {
         }
 
     @Test
+    fun retiredStationsLeaveMixerPlayingAndPreserveExactSavedRetry() =
+        withCommitWatchdog { service, incumbent, candidate, expire ->
+            val layers = NativeAudio.layers.value
+            val session = serviceField(service, "session") as MediaSession
+            val retry = candidate.copy(failed = true)
+            engineMessage(service, "station-recovery-failed", candidate.revision - 1)
+            assertEquals(candidate.copy(transitioning = true), NativeAudio.pending.value)
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            expire.run()
+            engineMessage(service, "station-committed", candidate.revision)
+
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.status.value)
+            assertEquals(layers, NativeAudio.layers.value)
+            assertEquals(incumbent.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.station.value.status)
+            assertEquals(retry, NativeAudio.pending.value)
+            assertTrue(retry.matchesFailedRetry(candidate.id, candidate.revision))
+            assertNull(serviceField(service, "activeStation"))
+            assertNull(serviceField(service, "authorizedCommit"))
+            assertNull(serviceField(service, "stationRequest"))
+            assertEquals(true, serviceField(service, "ownsFocusRequest"))
+            assertEquals(0, serviceField(service, "token"))
+            assertTrue(session.isActive)
+            val metadata = checkNotNull(session.controller.metadata)
+            assertNull(metadata.getString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID))
+            assertEquals(service.getString(R.string.native_audio_mix_title),
+                metadata.getString(android.media.MediaMetadata.METADATA_KEY_TITLE))
+        }
+
+    @Test
+    fun recoveryDuringResumeDropsRetiredMediaWithoutCompletingResume() =
+        withCommitWatchdog { service, _, candidate, expire ->
+            service.onStartCommand(Intent(NativeAudio.PAUSE), 0, 1)
+            setServiceField(service, "ownsFocusRequest", true)
+            setServiceField(service, "engineReady", true)
+            service.onStartCommand(Intent(NativeAudio.RESUME), 0, 2)
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            expire.run()
+
+            assertEquals(NativeAudioStatus.Loading, NativeAudio.status.value)
+            assertEquals(true, serviceField(service, "resumePending"))
+            val session = serviceField(service, "session") as MediaSession
+            assertNull(checkNotNull(session.controller.metadata).getString(android.media.MediaMetadata.METADATA_KEY_MEDIA_ID))
+            engineMessage(service, "playing", serviceField(service, "transportRevision") as Int)
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.status.value)
+            assertNull(NativeAudio.pending.value)
+        }
+
+    @Test
+    fun recoveryFailureWithoutLayersStopsTransportAndKeepsRetry() =
+        withCommitWatchdog { service, incumbent, candidate, expire ->
+            NativeAudio.publishLayers(emptyMap())
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            expire.run()
+
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.status.value)
+            assertEquals(incumbent.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.station.value.status)
+            assertEquals(candidate.copy(failed = true), NativeAudio.pending.value)
+            assertFalse((serviceField(service, "session") as MediaSession).isActive)
+            assertEquals(false, serviceField(service, "ownsFocusRequest"))
+            assertEquals(1, serviceField(service, "token"))
+        }
+
+    @Test
+    fun recoveryFailureCannotReplaceNewerPreparationOrRetireItsGraph() =
+        withCommitWatchdog { service, _, candidate, expire ->
+            val newer = NativeStationCatalog.read(service).filter { it.playable }.drop(2).first()
+            val pending = NativeStationPending(newer.id, false, NativeAudio.allocateRequestRevision())
+            val request = stationRequest(pending.revision, newer, false)
+            setServiceField(service, "stationRequest", request)
+            setServiceField(service, "stationPrepared", true)
+            NativeAudio.publishPending(pending)
+            val layers = NativeAudio.layers.value
+
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            expire.run()
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            assertEquals(pending.copy(transitioning = true), NativeAudio.pending.value)
+            assertEquals(request, serviceField(service, "authorizedCommit"))
+            assertEquals(newer.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Loading, NativeAudio.station.value.status)
+            assertEquals(layers, NativeAudio.layers.value)
+
+            engineMessage(service, "station-committed", pending.revision)
+            assertEquals(request, serviceField(service, "activeStation"))
+            assertNull(NativeAudio.pending.value)
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.station.value.status)
+        }
+
+    @Test
+    fun recoveryFailureAfterPauseKeepsMixerPausedAndDoesNotRestoreCanceledPlay() =
+        withCommitWatchdog { service, _, candidate, expire ->
+            val layers = NativeAudio.layers.value
+            service.onStartCommand(Intent(NativeAudio.PAUSE), 0, 1)
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            expire.run()
+
+            assertEquals(NativeAudioStatus.Paused, NativeAudio.status.value)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.station.value.status)
+            assertNull(NativeAudio.pending.value)
+            assertEquals(layers, NativeAudio.layers.value)
+            assertEquals(false, serviceField(service, "ownsFocusRequest"))
+            assertTrue((serviceField(service, "session") as MediaSession).isActive)
+        }
+
+    @Test
+    fun interruptedRecoveryPreservesLatestDeferredSelectionAndMixer() =
+        withCommitWatchdog { service, incumbent, candidate, expire ->
+            val layers = NativeAudio.layers.value
+            service.onStartCommand(Intent(NativeAudio.PLAY).putExtra(NativeAudio.EXTRA_STATION, incumbent.id)
+                .putExtra("savedOnly", true), 0, 1)
+            NativeAudioService::class.java.getDeclaredMethod("interruptPlayback", Boolean::class.javaPrimitiveType!!).apply {
+                isAccessible = true
+            }.invoke(service, true)
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            expire.run()
+
+            assertEquals(NativeAudioStatus.Interrupted, NativeAudio.status.value)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.station.value.status)
+            val retry = checkNotNull(NativeAudio.pending.value)
+            assertEquals(incumbent.id, retry.id)
+            assertTrue(retry.failed && retry.savedOnly && retry.revision > candidate.revision)
+            assertEquals(layers, NativeAudio.layers.value)
+            assertEquals(true, serviceField(service, "resumeOnFocusGain"))
+        }
+
+    @Test
+    fun unresolvedOwnershipFailureStillStopsSharedPlayback() =
+        withCommitWatchdog { service, _, candidate, expire ->
+            engineMessage(service, "station-ownership-failed", candidate.revision)
+            expire.run()
+            engineMessage(service, "station-recovery-failed", candidate.revision)
+            assertEquals(NativeAudioStatus.Failed, NativeAudio.status.value)
+            assertEquals(candidate.copy(failed = true), NativeAudio.pending.value)
+            assertEquals(NativeMixPhase.Failed, NativeAudio.layers.value.getValue(NativeMixSound.WhiteNoise).phase)
+            assertEquals(1, serviceField(service, "token"))
+            assertFalse((serviceField(service, "session") as MediaSession).isActive)
+        }
+
+    @Test
     fun acknowledgedFailurePreservesIncumbentAndDisarmsCommitWatchdog() =
         withCommitWatchdog { service, incumbent, candidate, expire ->
             val layers = NativeAudio.layers.value

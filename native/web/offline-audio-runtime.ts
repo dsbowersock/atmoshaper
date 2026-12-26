@@ -10,6 +10,9 @@ import { createStationTransportScope } from "@/lib/offline-station-transport"
 import { createNativePreparationQueue, createNativeDecodedSampleCache } from "@/lib/native-station-preparation"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
+/** Both station graphs retired after sequential scheduling and recovery failed. */
+export class StationRecoveryFailure extends AggregateError {}
+
 type Handle = { stop(): Promise<void>; volume(value: number): void }
 type StationHandle = Handle & {
   stationId: string
@@ -368,8 +371,10 @@ export function createOfflineAudioRuntime(store: Parameters<typeof readVerifiedO
               incumbent.fadeIn()
             } catch (recoveryError) {
               activeStation = null
-              await stop(previous)
-              throw new AggregateError([error, recoveryError], "Incumbent schedule recovery failed.")
+              // Only acknowledge station loss once both handles have retired.
+              // A cleanup rejection leaves the shared document unsafe to reuse.
+              await Promise.all([stop(previous), stop(id)])
+              throw new StationRecoveryFailure([error, recoveryError], "Incumbent schedule recovery failed.")
             }
             throw error
           }

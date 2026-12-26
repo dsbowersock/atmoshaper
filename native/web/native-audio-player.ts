@@ -5,7 +5,7 @@ import { prepareNativeAmbientPack } from "@/lib/native-ambient-source"
 import { hasNativeStationPlayer } from "@/lib/native-station-catalog"
 import { prepareNativeStationSamples } from "@/lib/native-station-sample-source"
 import { createOfflineMediaStore, mediaUrl, OfflinePackVerificationError } from "@/lib/offline-media"
-import { createOfflineAudioRuntime } from "./offline-audio-runtime"
+import { createOfflineAudioRuntime, StationRecoveryFailure } from "./offline-audio-runtime"
 
 const regionalAmbientId = "moodist-heavy-rain"
 type AudioPlayerWindow = Window & {
@@ -220,17 +220,27 @@ const player = {
       report(`station-committed:${token}:${revision}`)
     }).then(committed => {
       if (!committed) report(`station-canceled:${token}:${revision}`)
-    }).catch(async () => {
+    }).catch(async error => {
       if (stationRequest === request) {
         stationRequest = undefined
         request.controller.abort()
-        await runtime?.stop(request.ownerKey).catch(() => undefined)
+        try {
+          await runtime!.stop(request.ownerKey)
+        } catch {
+          report(`station-ownership-failed:${token}:${revision}`)
+          return
+        }
       }
-      if (activeStation && runtime?.activeStationKey() !== activeStation.ownerKey) {
+      const owner = runtime!.activeStationKey()
+      if (error instanceof StationRecoveryFailure && activeStation && owner === null) {
+        activeStation.controller.abort()
         activeStation = undefined
         report(`station-recovery-failed:${token}:${revision}`)
-      } else {
+      } else if (owner === (activeStation?.ownerKey ?? null)) {
         report(`station-failed:${token}:${revision}`)
+      } else {
+        // A missing or unexpected key alone cannot prove both graphs retired.
+        report(`station-ownership-failed:${token}:${revision}`)
       }
     })
     stationWork = Promise.allSettled([stationWork, transition]).then(() => undefined)

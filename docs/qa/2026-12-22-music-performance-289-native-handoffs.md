@@ -434,6 +434,27 @@ listener. The loopback retry succeeded. The SHA-256 of
 `1edbfa405fb8c6623d05fe650bbe36566d499aa414a69d6ded98169382f7301e`.
 These detached service tests leave installed playback and focus open.
 
+### Acknowledged loss of both station graphs
+
+CodeRabbit review 6511923071 identified that a failed sequential switch
+and failed incumbent restart could also stop unrelated mixer layers.
+The runtime now retires both station handles before reporting that outcome.
+A missing station key alone cannot establish safe retirement. Cleanup errors,
+ambiguous ownership and missing acknowledgments still fail shared playback.
+
+For a matching acknowledgment, the service releases those station media
+requests, marks the incumbent Failed and keeps the exact saved-only or
+connected Retry for the current candidate. A superseding Play retains its
+own revision and preparation. Pause clears canceled intent, and interruption
+preserves a deferred selection for Retry. With mixer layers remaining, the
+service keeps their transport state and removes the retired station from
+the media session. Without remaining work, it releases the service.
+
+The focused Node fixtures passed for double scheduling failure, a cleanup
+exception, continued mixer control and delayed acknowledgment during a newer
+Play. Seven detached Android cases cover these ownership and transport
+boundaries. Android instrumentation remains pending.
+
 ## Local evidence
 
 The two local evidence roots are

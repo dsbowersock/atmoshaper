@@ -117,6 +117,17 @@ internal class NativeAudioEngine(
         if (pendingRequest == request) pendingRequest = null
     }
 
+    /** The document already retired both graphs. Revoke their media reads
+     * without issuing a station-wide Stop that could cancel a newer Play. */
+    fun retireStationRequests(request: Int) {
+        activeRequest?.let(mediaRequests::cancel)
+        activeRequest = null
+        if (pendingRequest == request) {
+            mediaRequests.cancel(request)
+            pendingRequest = null
+        }
+    }
+
     fun cancelStation(token: Int, request: Int) {
         if (pendingRequest != request) return
         mediaRequests.cancel(request)
