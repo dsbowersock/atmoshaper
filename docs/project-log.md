@@ -28,7 +28,7 @@ warm excerpts each for Stream of Consciousness and Soundtrack, and three
 original-gain Stratospheric excerpts. The owner preferred the original
 high-bitrate Stream brushes. The Stratospheric comparison covered both cold
 openings and the corrected continuous warm slice starting one second after
-signal. Later listening and physical audibility remain open.
+signal. Physical audibility remains open.
 [#292 listening](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
 
 The owner heard no issues in the five fixed +48 dB Little Bells download
@@ -92,6 +92,17 @@ and 41 paired excerpts. MP3 yielded the lowest score RMS error in both
 controls. Ten fixed −12 dB listening aids preserve the relative levels.
 Owner listening and application playback remain pending.
 [#294 evidence](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
+
+The installed Pulse-code Modulation trial verified a version 1 seed of
+43 files totaling 7,161,893 bytes. After the airplane-mode restart,
+legacy cold showed `Not downloaded` before Play. The setup failure blocked
+six subsequent stages. Saved-pack readback remains pending.
+[#292 trial](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-pulse-code-modulation-saved-pack)
+
+The owner heard no issues in three later original-gain Stratospheric
+excerpts and described the quiet change as smooth. The corrected warm
+excerpt began 15 seconds after signal. Both cold excerpts began at
+22 seconds. [#292 listening](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
 
 ## 2026-12-22 — Continued catalog measurement and listening evidence
 

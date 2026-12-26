@@ -339,7 +339,29 @@ after signal in a continuous slice beyond the flagged onset. The original
 cold hold also had incomplete capture. The six-slice index
 `combined-stratospheric-listening/index.json` has SHA-256
 `0777a44235f66ddbe15117a4320268853b9c1c5d7b084c4b350e5427d112aec7`.
-Later slices and the quiet interval still need listening review.
+The owner heard no issues in the three later original-gain excerpts on
+the same speakers and described the change through the quiet passage as
+smooth. The corrected warm clip began 15 s after first signal. The corrected
+and earlier cold clips each began 22 s after first signal. All three
+eight-second WAV hashes matched `owner-2026-12-26-stratospheric-later.json`
+(SHA-256 `a725a4d3bbdb52de6c207a6515da187ec3e25323233100474568520e4c06a595`).
+The earlier cold and corrected warm holds retain their incomplete capture
+outcomes.
+
+## December 26 Pulse-code Modulation saved pack
+
+The installed Android trial on `b2969ca4` used
+`test-results/music-performance-275/292/integrated-b2969ca4f693/pulse-code-modulation/native/saved-v1/`.
+The earlier APK saved a version 1 pack of 43 files totaling 7,161,893 bytes.
+The campaign verified `seed.json` (SHA-256
+`1ed6ff32201d4b1e0b415b09846c358bb993d18e825c7b8888db59ad72640adf`).
+
+After the airplane-mode restart, the legacy cold setup reported
+`Station pack is Not downloaded` before Play. The single attempt recorded
+no playback observation or PCM. The failure blocked the six remaining
+stages. The receipt `legacy-cold/run.json` has SHA-256
+`fad999aa28f1c97f1fb1557304932be7f2e1056363fe4a35d9d28ae659f7e953`.
+Readback of the saved pack remains pending.
 
 ## Remaining source-bound campaign
 

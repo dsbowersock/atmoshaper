@@ -40,9 +40,14 @@ cold and 15/20 warm starts. All warm starts exceeded one second.
 
 The owner heard no issues in the installed Spring Again +36 dB aids or the
 original-gain Stream of Consciousness, Soundtrack and Stratospheric excerpts.
-The owner preferred the original high-bitrate Stream brushes. Later
-Stratospheric listening and native audibility remain open.
+The owner preferred the original high-bitrate Stream brushes. The later
+Stratospheric excerpts sounded smooth through the quiet change. Long-form
+listening and native audibility remain open.
 [#292 evidence](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
+
+The [installed Pulse-code Modulation trial](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-pulse-code-modulation-saved-pack)
+verified the 43-file seed. The legacy cold check showed `Not downloaded`
+before Play and blocked six subsequent stages. Saved-pack readback is pending.
 
 The #299 Little Bells diagnostic on runner `eb633224` reproduced renderer
 crash 133 after a Clock click in pinned Chromium. Alternate Chromium 159
