@@ -535,8 +535,8 @@ async function captureRun(session, station, condition, name, play) {
     await delay(250)
   }
   await session.sampleResources()
-  const probe = await page.evaluate(final => window.__atmoPerformance.snapshot(final), stationOutputWitness)
-  if (stationOutputWitness) session.sealPcm()
+  const probe = await page.evaluate(final => window.__atmoPerformance.snapshot(final), captureWitness)
+  if (captureWitness) session.sealPcm()
   session.assertDocument(probe.documentId)
   if (handoffCase) {
     const branchProbe = await page.evaluate(() => window.__atmoHandoffProbe?.snapshot() ?? null)
@@ -631,16 +631,19 @@ async function captureRun(session, station, condition, name, play) {
     signalStatus: prePlaySignal ? 'preexisting-digital-signal' : signal ? 'observed-digital-threshold' : 'not-observed-within-capture',
     listenerDisposition: 'open',
   }
-  if (stationOutput) {
-    const fileError = await session.verifyStationOutputFiles(report)
-    report.stationOutputWitness.runDisposition = evaluateStationOutputRun(report, fileError)
+  if (captureWitness) {
     // The legacy signal sidecar begins at the attempt boundary. The aggregate
     // witness validates packet order from zero, including pre-Play packets.
     const aggregate = `${name}-aggregate-witness-signal.json`
-    const branch = `${name}-station-output-signal.json`
     await writeFile(join(output, aggregate), JSON.stringify(probe.windows))
+    report.aggregateWitnessLedger = aggregate
+  }
+  if (stationOutput) {
+    const fileError = await session.verifyStationOutputFiles(report)
+    report.stationOutputWitness.runDisposition = evaluateStationOutputRun(report, fileError)
+    const branch = `${name}-station-output-signal.json`
     await writeFile(join(output, branch), JSON.stringify(stationOutput.windows))
-    report.stationOutputWitness.ledgers = { aggregate, branch }
+    report.stationOutputWitness.ledgers = { aggregate: report.aggregateWitnessLedger, branch }
   }
   await writeFile(join(output, `${name}-signal.json`), JSON.stringify(windows))
   await writeFile(join(output, `${name}-network.json`), JSON.stringify(rows))
