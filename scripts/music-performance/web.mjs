@@ -46,6 +46,7 @@ const { values } = parseArgs({ options: {
   headed: { type: 'boolean' },
   'full-chromium': { type: 'boolean' },
   'alternate-chromium-shell': { type: 'boolean' },
+  'alternate-station-diagnostic': { type: 'boolean' },
   'renderer-diagnostic': { type: 'string' },
   concurrent: { type: 'boolean' },
   switches: { type: 'string', default: '0' },
@@ -75,7 +76,27 @@ const alternateShell = values['alternate-chromium-shell']
 const diagnostic = values['renderer-diagnostic']
 const browserChannel = values['full-chromium'] ? 'chromium' : null
 // Reject incompatible profiles before inventory can return without a browser.
-if (alternateShell && (values.inventory || values.headed || browserChannel || diagnostic !== undefined || !stationOutputWitness)) {
+const stationDiagnostic = values['alternate-station-diagnostic']
+let stagedFixture = null
+if (stationDiagnostic) {
+  // Only the two sealed #295 crash comparisons can use the single witness.
+  // Keep the ordinary alternate shell restricted to concurrent dual capture.
+  const seals = new Map([
+    ['generative-fm-didgeridoobeats', '309676707ceca838b8ce261bf62ebee85b9a82168f815acca82dfc210e226f2e'],
+    ['generative-fm-buttafingers', '78e54dc4632a413b40b42764ac85e52bc677d7a94dddff121f6d6f30ae55627d'],
+  ])
+  const id = values.station?.[0]
+  if (!alternateShell || values.inventory || values.headed || browserChannel || diagnostic !== undefined ||
+    !captureWitness || values.concurrent || values.unprepared || values.station?.length !== 1 ||
+    !seals.has(id) || !values['staged-samples'] || values.seconds !== '30' || values.bandwidth !== '25' ||
+    values['animalia-control-rng'] !== undefined || values['handoff-before'] ||
+    values['handoff-target'] !== undefined || values['handoff-third'] !== undefined ||
+    values['handoff-reported-memory'] !== undefined) {
+    throw Error('An alternate station diagnostic requires one prepared staged #295 cold raw witness at 25 Mbps for 30 seconds.')
+  }
+  stagedFixture = await readStagedSampleFixture(values['staged-samples'], stations.find(station => station.id === id))
+  if (stagedFixture.sha256 !== seals.get(id)) throw Error('The alternate station diagnostic requires the exact #295 fixture seal.')
+} else if (alternateShell && (values.inventory || values.headed || browserChannel || diagnostic !== undefined || !stationOutputWitness)) {
   throw Error('The alternate shell requires an exclusive headless dual-witness profile.')
 }
 const output = resolve(values.output)
@@ -87,8 +108,9 @@ if (values.inventory) process.exit(0)
 const origin = new URL(values.origin)
 if (!['127.0.0.1', 'localhost', '[::1]'].includes(origin.hostname) || origin.protocol !== 'http:') throw Error('Use an isolated loopback Music preview.')
 const selected = values.station ? values.station.map(id => stations.find(station => station.id === id) ?? (() => { throw Error(`Unknown station ${id}`) })()) : stations
-const stagedFixture = values['staged-samples'] && selected.length === 1
-  ? await readStagedSampleFixture(values['staged-samples'], selected[0]) : null
+if (!stagedFixture && values['staged-samples'] && selected.length === 1) {
+  stagedFixture = await readStagedSampleFixture(values['staged-samples'], selected[0])
+}
 if (values['staged-samples'] && (!stagedFixture || values.unprepared || values['handoff-case'])) throw Error('A staged sample campaign requires one selected station and no competing index routes.')
 const controlRng = values['animalia-control-rng'] === undefined ? undefined : Number(values['animalia-control-rng'])
 if (controlRng !== undefined && (selected.length !== 1 || selected[0].pieceId !== 'animalia-chordata' || values['handoff-case'] || !Number.isFinite(controlRng) || controlRng < 0 || controlRng >= 1)) throw Error('A controlled Animalia comparison requires one Animalia station and RNG in [0, 1).')
@@ -129,12 +151,12 @@ if (!localBuildId) throw Error('Build the isolated browser-QA artifact before me
 const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim()
 // The early station receipt and its fallback share a bounded failure category.
 // Keep ordinary benchmark details outside the renderer diagnostic profile.
-const captureFailure = stationOutputWitness ? diagnosticFailure : String
+const captureFailure = stationOutputWitness || stationDiagnostic ? diagnosticFailure : String
 const restrictBrowserDetails = diagnostic || alternateShell
 const browserFailure = restrictBrowserDetails ? diagnosticFailure : String
 if (alternateShell && (!runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
   bindBuildProof(localBuildId, localBuildId, buildProof).provenSourceRevision !== 'b2969ca4f693bec785831b0ffbaf1b36a46987dc')) {
-  throw Error('The alternate shell requires the exact ordinary build and an exclusive dual-witness profile.')
+  throw Error('The alternate shell requires the exact ordinary build and a clean runner.')
 }
 if (diagnostic && (!['pinned', 'alternate'].includes(diagnostic) || !stationOutputWitness ||
   selected[0].id !== 'generative-fm-little-bells' || browserChannel || values.headed || seconds !== 5 ||
@@ -666,6 +688,10 @@ try {
   if (diagnostic) {
     metadata.rendererDiagnostic = { diagnostic, executablePath: executablePath ?? null, args, acceptance: false }
     metadata.limitations.push('Short renderer diagnostic only. Exclude from acceptance and performance comparisons.')
+  }
+  if (stationDiagnostic) {
+    metadata.rendererDiagnostic = { diagnostic: 'alternate-station', acceptance: false }
+    metadata.limitations.push('Short #295 renderer diagnostic only. Exclude from acceptance and performance comparisons.')
   }
   if (stationOutputWitness) metadata.limitations.push('The additional independent station witness observes the post-private-gain mixer foundation before the master; aggregate capture and actual listening remain required.')
   await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))

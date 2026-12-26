@@ -215,6 +215,48 @@ test('alternate shell rejects incompatible profiles before allocating receipts',
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test('alternate station diagnostics require one prepared staged #295 cold raw witness', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'music-performance-alternate-station-'))
+  try {
+    const output = join(root, 'campaign')
+    const fixture = join(root, 'missing-fixture.json')
+    const run = flags => spawnSync(process.execPath, [
+      'scripts/music-performance/web.mjs', '--output', output, '--alternate-chromium-shell',
+      '--alternate-station-diagnostic', '--attempts', '1', '--condition', 'cold', '--raw',
+      '--capture-witness', '--seconds', '30', '--bandwidth', '25', ...flags,
+    ], { encoding: 'utf8' })
+    const staged = ['--staged-samples', fixture]
+    const station = ['--station', 'generative-fm-didgeridoobeats']
+    for (const flags of [
+      station, staged, [...staged, '--station', 'generative-fm-little-bells'],
+      ...[['--concurrent'], ['--unprepared'], ['--headed'], ['--full-chromium'], ['--inventory'],
+        ['--renderer-diagnostic', 'alternate'], ['--seconds', '5'], ['--bandwidth', '1'],
+        ['--station', 'generative-fm-buttafingers']].map(extra => [...staged, ...station, ...extra]),
+    ]) {
+      const result = run(flags)
+      assert.notEqual(result.status, 0)
+      assert.match(result.stderr, /alternate station diagnostic|capture witness requires/i)
+      await assert.rejects(access(output))
+    }
+    // A missing fixture stops the allowed profile before any browser launch.
+    for (const piece of ['didgeridoobeats', 'buttafingers']) {
+      const result = run([...staged, '--station', 'generative-fm-' + piece])
+      assert.notEqual(result.status, 0)
+      assert.match(result.stderr, /ENOENT.*missing-fixture.json/)
+      await assert.rejects(access(output))
+    }
+    const stationId = station[1]
+    const candidate = stationInventory().find(row => row.id === stationId)
+    const sampleIndex = { url: 'index.json', sha256: '0'.repeat(64) }
+    const references = Object.fromEntries(Object.keys(candidate.sampleIndexes).map(format => [format, { sampleIndex }]))
+    await writeFile(fixture, JSON.stringify({ stationId, references, records: { 'index.json': sampleIndex } }))
+    const wrongSeal = run([...staged, ...station])
+    assert.notEqual(wrongSeal.status, 0)
+    assert.match(wrongSeal.stderr, /exact #295 fixture seal/)
+    await assert.rejects(access(output))
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test('duplicate station requests are refused before allocating measurement receipts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'music-performance-duplicate-'))
   try {
