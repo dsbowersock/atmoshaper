@@ -14,7 +14,7 @@ import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { captureWitnessConfig } from './capture-witness.mjs'
 import { validateCaptureWitnessPacket, evaluateWitnessedCapture } from './capture-witness-report.mjs'
-import { observeConcurrentWitnessHold, evaluateStationOutputWitness } from './station-output-witness.mjs'
+import { observeConcurrentWitnessHold, evaluateStationOutputWitness, evaluateStationOutputRun, verifyStationOutputFiles } from './station-output-witness.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { readStagedSampleFixture } from './staged-sample-route.mjs'
@@ -230,6 +230,7 @@ async function openPage(context, name, station) {
   const pcmOffsets = new Map()
   const witnessWrites = new Map()
   const stationGraphs = new Map()
+  let pcmSealed = false
   if (stationOutputWitness) await page.exposeBinding('__atmoRegisterStationOutput', async (source, payload) => {
     if (!verifyPcmSource(source, page, origin.origin) || payload?.token !== rawToken || !await authorization ||
       !verifyPcmSource(source, page, origin.origin)) throw Error('Unverified station-output graph source.')
@@ -246,6 +247,7 @@ async function openPage(context, name, station) {
     if (!await authorization || !verifyPcmSource(source, page, origin.origin)) throw Error('Unverified PCM recording source.')
     documentGuard.assert(payload.documentId)
     const { contextId, fileFrameOffset, frames } = payload
+    if (pcmSealed) throw Error('PCM recording already sealed.')
     const branch = payload.stationGraph !== undefined
     if (branch) {
       if (!stationOutputWitness) throw Error('Station-output PCM is not enabled.')
@@ -324,7 +326,9 @@ async function openPage(context, name, station) {
       documentGuard.assert()
       await sampleResources()
       documentGuard.assert()
-    }, async rawEvidence(contexts, branch = false) {
+    }, sealPcm() { pcmSealed = true },
+    verifyStationOutputFiles: report => verifyStationOutputFiles(output, pcmWrites, report),
+    async rawEvidence(contexts, branch = false) {
     if (!values.raw) return []
     await Promise.allSettled([...pcmWrites.values()])
     return Promise.all(contexts.map(async context => {
@@ -531,7 +535,8 @@ async function captureRun(session, station, condition, name, play) {
     await delay(250)
   }
   await session.sampleResources()
-  const probe = await page.evaluate(() => window.__atmoPerformance.snapshot())
+  const probe = await page.evaluate(final => window.__atmoPerformance.snapshot(final), stationOutputWitness)
+  if (stationOutputWitness) session.sealPcm()
   session.assertDocument(probe.documentId)
   if (handoffCase) {
     const branchProbe = await page.evaluate(() => window.__atmoHandoffProbe?.snapshot() ?? null)
@@ -597,7 +602,7 @@ async function captureRun(session, station, condition, name, play) {
     reportedConnection: before.reportedConnection, reportedDeviceMemoryGiB: before.reportedDeviceMemoryGiB,
     signalObservationTimeoutSeconds: firstSignalWait, stationObservationEndedAt, stationHoldSeconds, capture, workloadCapture, rawEvidence,
     ...(captureWitness ? { witnessedCapture, witnessedWorkloadCapture } : {}),
-    ...(stationOutputWitness ? { stationOutputWitness: { contexts: stationOutput.contexts, rawEvidence: stationOutput.rawEvidence,
+    ...(stationOutputWitness ? { workloadSeconds: seconds, stationOutputWitness: { contexts: stationOutput.contexts, rawEvidence: stationOutput.rawEvidence,
       errors: stationOutput.errors, firstSignal: stationOutput.firstSignal, signal: summarizeSignal(stationOutput.windows), mixStates: stationOutput.mixStates,
       concurrentUi: workloadHold?.concurrentUi, disposition: stationOutputDisposition } } : {}),
     rawFirstThresholdMs: playAt !== null && firstSignalAt !== null ? firstSignalAt - playAt : null,
@@ -626,10 +631,20 @@ async function captureRun(session, station, condition, name, play) {
     signalStatus: prePlaySignal ? 'preexisting-digital-signal' : signal ? 'observed-digital-threshold' : 'not-observed-within-capture',
     listenerDisposition: 'open',
   }
-  await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2))
+  if (stationOutput) {
+    const fileError = await session.verifyStationOutputFiles(report)
+    report.stationOutputWitness.runDisposition = evaluateStationOutputRun(report, fileError)
+    // The legacy signal sidecar begins at the attempt boundary. The aggregate
+    // witness validates packet order from zero, including pre-Play packets.
+    const aggregate = `${name}-aggregate-witness-signal.json`
+    const branch = `${name}-station-output-signal.json`
+    await writeFile(join(output, aggregate), JSON.stringify(probe.windows))
+    await writeFile(join(output, branch), JSON.stringify(stationOutput.windows))
+    report.stationOutputWitness.ledgers = { aggregate, branch }
+  }
   await writeFile(join(output, `${name}-signal.json`), JSON.stringify(windows))
-  if (stationOutput) await writeFile(join(output, `${name}-station-output-signal.json`), JSON.stringify(stationOutput.windows))
   await writeFile(join(output, `${name}-network.json`), JSON.stringify(rows))
+  await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2))
   console.log(JSON.stringify({ stationId: station.id, condition, outcome, firstSignalMs: report.firstSignalMs, readinessMs: report.readinessMs, peak: report.peak, windows: report.captureWindowCount, error, probeErrors: report.probeErrors }))
   return report
 }

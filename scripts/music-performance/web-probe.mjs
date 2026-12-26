@@ -100,6 +100,7 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
     documentId, timing: [], sampleDelivery: [], sampleCache: [], contexts: [], windows: [], controls: [], decoding: [], rendering: [], errors: [],
   }
   const pendingWrites = new Set()
+  let sealed = false
   if (stationOutputWitness) {
     probe.stationOutput = { contexts: [], windows: [], errors: [], mixStates: [] }
     window.__massagelabStationOutputQa = { enabled: true, mixState: true }
@@ -108,7 +109,10 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
       probe.stationOutput.mixStates.push({ at: performance.now(), ...detail })
     })
   }
-  Object.defineProperty(probe, 'snapshot', { value: async () => {
+  Object.defineProperty(probe, 'snapshot', { value: async (final = false) => {
+    // The dual-witness run ends after Stop. Seal both streams in this task
+    // before awaiting writes so late worklet messages cannot extend either file.
+    if (stationOutputWitness && final) sealed = true
     // Capture the frame counts and the corresponding pending disk writes in
     // the same browser task, so later render windows cannot overtake the proof.
     const value = structuredClone(probe)
@@ -179,6 +183,7 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
         ...(witness ? { numberOfInputs: 2, channelCount: 2, channelCountMode: 'explicit', channelInterpretation: 'discrete' } : {}),
       })
       monitor.port.onmessage = ({ data }) => {
+        if (sealed) return
         const { pcm, ...reading } = data
         const timestamp = context.getOutputTimestamp?.()
         const validTimestamp = timestamp?.performanceTime > 0

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import { EventEmitter } from 'node:events'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { diagnosticFailure, diagnosticPath, traceRenderer } from '../scripts/music-performance/renderer-diagnostic.mjs'
@@ -8,6 +8,7 @@ import assert from 'node:assert/strict'
 import { captureWitnessConfig } from '../scripts/music-performance/capture-witness.mjs'
 import { locateCaptureWitnessInterval } from '../scripts/music-performance/capture-witness-report.mjs'
 import { observeConcurrentWitnessHold, evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
+import { evaluateStationOutputRun, verifyStationOutputFiles } from '../scripts/music-performance/station-output-witness.mjs'
 import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph, launchAlternateShell } from '../scripts/music-performance/provenance.mjs'
 import { buildWebProbe, resolveStationOutputNode } from '../scripts/music-performance/web-probe.mjs'
 
@@ -346,6 +347,132 @@ test('station tap accepts native nodes and the pinned wrapper native-node identi
 test('station witness is opt-in to witnessed raw capture and the generated probe is valid JavaScript', () => {
   assert.throws(() => buildWebProbe({ stationOutputWitness: 'chosen' }), /station output witness/i)
   assert.doesNotThrow(() => new Function(buildWebProbe({ raw: true, witness: true, stationOutputWitness: 'chosen' })))
+})
+
+test('final dual snapshot waits for both streams and excludes all later worklet packets', async () => {
+  const monitors = []
+  class AudioNode { connect() {} disconnect() {} start() {} }
+  class AudioDestinationNode extends AudioNode {}
+  class AudioContext extends EventTarget {
+    destination = new AudioDestinationNode()
+    state = 'running'
+    sampleRate = 44100
+    currentTime = 0
+    audioWorklet = { addModule: async () => {} }
+    createGain() { return new AudioNode() }
+    createChannelMerger() { return new AudioNode() }
+    createBufferSource() { return new AudioNode() }
+    createBuffer(_, length) { return { getChannelData: () => new Float32Array(length) } }
+  }
+  class AudioWorkletNode extends AudioNode {
+    port = {}
+    constructor() { super(); monitors.push(this) }
+  }
+  const writes = []
+  const window = Object.assign(new EventTarget(), {
+    __atmoRegisterStationOutput: async () => {},
+    __atmoWritePCM: payload => {
+      const pending = Promise.withResolvers()
+      writes.push({ ...pending, contextId: payload.contextId })
+      return pending.promise
+    },
+  })
+  const globals = { window, document: new EventTarget(), MutationObserver: class { observe() {} },
+    AudioNode, AudioDestinationNode, AudioContext, AudioWorkletNode, BaseAudioContext: class {}, OfflineAudioContext: class {} }
+  const source = buildWebProbe({ raw: true, witness: true, stationOutputWitness: 'chosen' })
+  new Function(...Object.keys(globals), source)(...Object.values(globals))
+  const context = new AudioContext()
+  const output = Object.assign(new AudioNode(), { context })
+  output.connect(context.destination)
+  window.dispatchEvent(new CustomEvent('massagelab:atmosphere-station-output', { detail: { ...stationGraph, output } }))
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(monitors.length, 2)
+  const packet = { data: { frames: 128, startFrame: 0, pcm: new Float32Array(256) } }
+  await window.__atmoPerformance.snapshot()
+  for (const monitor of monitors) monitor.port.onmessage(packet)
+  let finished = false
+  const snapshot = window.__atmoPerformance.snapshot(true).then(value => { finished = true; return value })
+  for (const monitor of monitors) monitor.port.onmessage(packet)
+  assert.deepEqual(writes.map(row => row.contextId), [0, 7])
+  writes[0].resolve()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(finished, false)
+  writes[1].reject(Error('write failed'))
+  const result = await snapshot
+  assert.equal(result.contexts[0].capturedFrames, 128)
+  assert.equal(result.stationOutput.contexts[0].capturedFrames, 128)
+  assert.deepEqual(result.stationOutput.errors, ['Error: write failed'])
+})
+
+test('sealed files require both committed streams, exact lengths and no unknown PCM', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'music-witness-files-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  const { aggregate, stationOutput } = input()
+  const report = { captureContexts: aggregate.contexts, rawEvidence: aggregate.rawEvidence, stationOutputWitness: stationOutput }
+  const writes = new Map()
+  for (const stream of [aggregate, stationOutput]) {
+    const raw = stream.rawEvidence[0]
+    raw.file = join(output, raw.contextId + '.f32le')
+    writes.set(raw.file, writeFile(raw.file, Buffer.alloc(raw.expectedBytes)))
+  }
+  const verify = () => verifyStationOutputFiles(output, writes, report)
+  assert.equal(await verify(), null)
+  const [raw] = aggregate.rawEvidence
+  const [branch] = stationOutput.rawEvidence
+  await rm(branch.file)
+  assert.equal(await verify(), 'unexpected-raw-files')
+  await writeFile(branch.file, Buffer.alloc(branch.expectedBytes))
+  raw.witnessPacketsWritten++
+  assert.equal(await verify(), 'raw-stream-unproven')
+  raw.witnessPacketsWritten--
+  await appendFile(raw.file, Buffer.alloc(8))
+  assert.equal(await verify(), 'raw-file-size-mismatch')
+  await writeFile(raw.file, Buffer.alloc(raw.expectedBytes - 8))
+  assert.equal(await verify(), 'raw-file-size-mismatch')
+  await writeFile(raw.file, Buffer.alloc(raw.expectedBytes))
+  await writeFile(join(output, 'unknown.f32le'), Buffer.alloc(8))
+  assert.equal(await verify(), 'unexpected-raw-files')
+  writes.set(raw.file, Promise.reject(Error('write failed')))
+  assert.equal(await verify(), 'raw-write-failed')
+})
+
+test('separate run disposition preserves a measured legacy gap and rejects incomplete guards', () => {
+  const data = input()
+  const witness = { outcome: 'witnessed-contiguous' }
+  const report = {
+    outcome: 'workload-capture-incomplete', error: null, browserErrors: [], probeErrors: [],
+    capture: { outcome: 'completed' }, witnessedCapture: witness, witnessedWorkloadCapture: witness,
+    workloadSeconds: data.seconds, workloadCapture: { outcome: 'capture-incomplete', capturedHoldSeconds: 1, observedHoldSeconds: 3 },
+    stationOutputWitness: { ...data.stationOutput, disposition: evaluateStationOutputWitness(data),
+      concurrentUi: { ...data.concurrentUi, latest: { ...data.concurrentUi.latest, playbackState: 'playing' },
+        witnessCompleteAt: 6000, observedEndAt: 6000 } },
+    stoppedAt: 6100, controls: [{ label: 'Stop', observedAt: 6100 }, { label: 'state:stopped', observedAt: 6200 }],
+  }
+  report.stationOutputWitness.contexts[0].retiredAt = 6300
+  const original = structuredClone(report)
+  assert.deepEqual(evaluateStationOutputRun(report, null), { outcome: 'station-output-run-witnessed-contiguous',
+    legacyWorkloadOutcome: 'capture-incomplete', qualityDisposition: 'listening-and-artifact-classification-pending' })
+  assert.deepEqual(report, original)
+  for (const corrupt of [
+    row => { row.error = 'failed' },
+    row => { row.probeErrors.push('error') },
+    row => { row.browserErrors.push('error') },
+    row => { row.capture.outcome = 'capture-incomplete' },
+    row => { row.witnessedCapture = null },
+    row => { row.witnessedWorkloadCapture = null },
+    row => { row.workloadCapture.observedHoldSeconds = 1 },
+    row => { row.stationOutputWitness.disposition = null },
+    row => { row.stationOutputWitness.concurrentUi.witnessCompleteAt = null },
+    row => { row.stationOutputWitness.concurrentUi.latest.playbackState = 'paused' },
+    row => { row.stationOutputWitness.contexts[0].retiredAt = null },
+    row => { row.stationOutputWitness.contexts[0].retiredAt = 5900 },
+    row => { row.controls.pop() },
+  ]) {
+    const copy = structuredClone(report)
+    corrupt(copy)
+    assert.equal(evaluateStationOutputRun(copy, null).outcome, 'station-output-run-incomplete', corrupt.toString())
+  }
+  assert.equal(evaluateStationOutputRun(report, 'raw-file-size-mismatch').outcome, 'station-output-run-incomplete')
 })
 
 test('renderer receipts retain crash and packet evidence without free-form browser messages', async t => {

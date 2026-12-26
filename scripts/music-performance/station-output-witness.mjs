@@ -1,4 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
+import { readdir, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { evaluateWitnessedCapture, locateCaptureWitnessInterval } from './capture-witness-report.mjs'
 
 /** Compare two independent marker/raw offsets in their shared native audio
@@ -195,4 +197,65 @@ export function evaluateStationOutputWitness({ stationId, workload, seconds, obs
   const stationActivity = summarizeStationOutputActivity(stationOutput.windows, context.id, common)
   if (!stationActivity) return fail('station-output-window-activity-unproven', detail)
   return { outcome: 'station-output-witnessed-contiguous', ...detail, stationActivity }
+}
+
+/** Finalize the sealed dual recording without loading a long PCM file into
+ * memory. A valid witnessed prefix alone cannot account for extra raw data. */
+export async function verifyStationOutputFiles(output, writes, report) {
+  const streams = [
+    { contexts: report.captureContexts, evidence: report.rawEvidence },
+    { contexts: report.stationOutputWitness.contexts, evidence: report.stationOutputWitness.rawEvidence },
+  ]
+  const settled = await Promise.allSettled(writes.values())
+  if (settled.some(result => result.status === 'rejected')) return 'raw-write-failed'
+  const entries = await readdir(output).catch(() => null)
+  if (!entries) return 'raw-directory-unverified'
+  const files = new Set(entries.filter(file => file.endsWith('.f32le')).map(file => join(output, file)))
+  if (files.size !== streams.length || writes.size !== files.size) return 'unexpected-raw-files'
+  for (const { contexts, evidence } of streams) {
+    if (contexts.length !== 1 || evidence.length !== 1) return 'raw-stream-unproven'
+    const [context] = contexts
+    const [raw] = evidence
+    const bytes = context.capturedFrames * 8
+    if (!writes.has(raw.file) || !files.delete(raw.file) || raw.contextId !== context.id ||
+      !Number.isSafeInteger(bytes) || bytes <= 0 || raw.expectedBytes !== bytes || raw.availableBytes !== bytes ||
+      raw.witnessFramesWritten !== context.capturedFrames || !Number.isSafeInteger(raw.witnessPacketsWritten) ||
+      raw.witnessPacketsWritten <= 0 || raw.witnessPacketsWritten !== context.witness?.packetCount) {
+      return 'raw-stream-unproven'
+    }
+    const final = await stat(raw.file).catch(() => null)
+    if (!final?.isFile() || final.size !== bytes) return 'raw-file-size-mismatch'
+  }
+  return null
+}
+
+/** The concurrent transport verdict supplements the legacy currentFrame
+ * verdict. Only a measured legacy frame gap can coexist with a complete
+ * witnessed run. Listening and artifact classification remain separate. */
+export function evaluateStationOutputRun(report, fileError) {
+  const fail = reason => ({ outcome: 'station-output-run-incomplete', reason })
+  const { stationOutputWitness: station, workloadCapture: legacy, controls, stoppedAt } = report
+  if (report.error !== null || report.probeErrors.length || report.browserErrors.length || station.errors.length) {
+    return fail('capture-error')
+  }
+  if (report.capture.outcome !== 'completed' || report.witnessedCapture?.outcome !== 'witnessed-contiguous' ||
+    report.witnessedWorkloadCapture?.outcome !== 'witnessed-contiguous' ||
+    station.disposition?.outcome !== 'station-output-witnessed-contiguous') return fail('capture-proof-incomplete')
+  const measuredGap = report.outcome === 'workload-capture-incomplete' && legacy?.outcome === 'capture-incomplete' &&
+    Number.isFinite(report.workloadSeconds) && report.workloadSeconds > 0 && Number.isFinite(legacy.capturedHoldSeconds) &&
+    legacy.capturedHoldSeconds >= 0 && legacy.capturedHoldSeconds < report.workloadSeconds &&
+    Number.isFinite(legacy.observedHoldSeconds) && legacy.observedHoldSeconds >= report.workloadSeconds
+  if (!measuredGap && (report.outcome !== 'completed' || legacy?.outcome !== 'completed')) return fail('legacy-workload-unproven')
+  const ui = station.concurrentUi
+  if (!Number.isFinite(ui?.witnessCompleteAt) || ui.witnessCompleteAt > ui.observedEndAt ||
+    ui.witnessCompleteAt < ui.firstSampleAt || ui.latest?.playbackState !== 'playing' ||
+    !Number.isFinite(ui.observedEndAt) || ui.syntheticControlOnly) return fail('workload-observation-incomplete')
+  const stop = controls.find(row => row.label === 'Stop' && row.observedAt >= ui.observedEndAt)
+  const retiredAt = station.contexts[0]?.retiredAt
+  if (!stop || !Number.isFinite(stoppedAt) || stoppedAt < stop.observedAt ||
+    !controls.some(row => row.label === 'state:stopped' && row.observedAt >= stop.observedAt) ||
+    !Number.isFinite(retiredAt) || retiredAt < stop.observedAt) return fail('stop-or-retirement-unobserved')
+  if (fileError !== null) return fail(fileError)
+  return { outcome: 'station-output-run-witnessed-contiguous', legacyWorkloadOutcome: legacy.outcome,
+    qualityDisposition: 'listening-and-artifact-classification-pending' }
 }
