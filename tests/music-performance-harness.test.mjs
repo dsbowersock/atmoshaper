@@ -160,7 +160,45 @@ test('calibration requires uninterrupted known control frames independently of p
 })
 
 import { spawnSync } from 'node:child_process'
-import { access } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { chromium } from 'playwright'
+
+test('runner closes the browser on startup failure and preserves the first error and receipts', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'music-performance-startup-'))
+  const argv = process.argv
+  t.after(async () => {
+    process.argv = argv
+    await rm(root, { recursive: true, force: true })
+  })
+  await writeFile(join(root, 'BUILD_ID'), 'test-build')
+  for (const stage of ['launch', 'profile', 'cdp']) {
+    const output = join(root, stage)
+    const failure = Error(stage)
+    const close = t.mock.fn(async () => { throw Error('close failed') })
+    const launch = t.mock.method(chromium, 'launch', async () => {
+      if (stage === 'launch') throw failure
+      // Force the profile write to fail after the runner claims its directory.
+      if (stage === 'profile') await mkdir(join(output, 'profile.json'))
+      return {
+        version: () => 'test-browser',
+        newBrowserCDPSession: async () => { throw failure },
+        close,
+      }
+    })
+    process.argv = [process.execPath, 'web.mjs', '--output', output, '--build-proof-directory', root]
+    const run = import(`../scripts/music-performance/web.mjs?${stage}`)
+    await assert.rejects(run, stage === 'profile' ? /profile\.json/ : error => error === failure)
+    assert.equal(launch.mock.callCount(), 1)
+    launch.mock.restore()
+    assert.equal(close.mock.callCount(), stage === 'launch' ? 0 : 1)
+    assert.equal(JSON.parse(await readFile(join(output, 'catalog.json'))).webCount, 58)
+    if (stage === 'cdp') {
+      const profile = JSON.parse(await readFile(join(output, 'profile.json')))
+      assert.equal(profile.browserVersion, 'test-browser')
+      assert.equal(profile.expectedLocalBuildId, 'test-build')
+    }
+  }
+})
 
 test('alternate shell rejects incompatible profiles before allocating receipts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'music-performance-alternate-'))

@@ -147,32 +147,9 @@ const executablePath = diagnostic === 'alternate'
   : undefined
 const args = ['--no-sandbox']
 if (diagnostic) args.push('--enable-logging=stderr', '--v=1')
-const alternate = alternateShell ? await launchAlternateShell(chromium, playwright.version) : null
-const browser = alternateShell ? alternate.browser : await chromium.launch({
-  headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), executablePath, args,
-})
-const browserProfile = alternate?.profile ?? { browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default' }
-const metadata = {
-  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, ...browserProfile,
-  viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
-  handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
-  entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
-  stagedSampleFixtureSha256: stagedFixture?.sha256 ?? null,
-  animaliaControlRng: controlRng ?? null,
-  audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, setupTimeoutMs, startupTimeoutMs, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
-  ...(captureWitness ? { captureWitness: captureWitnessConfig } : {}),
-  ...(stationOutputWitness ? { stationOutputWitness: { route: 'mixer-station', isolatedPostPrivateGain: true } } : {}),
-  limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.', ...(stagedFixture ? ['The selected station uses local immutable intercepted sample bytes; routing disables HTTP cache and does not measure live CDN throughput. Fixture-delivered bytes are recorded independently.'] : [])],
-}
-if (captureWitness) metadata.limitations.push('Opt-in silent marker adds render work. Witnessed capture proves concurrent PCM delivery to the probe and leaves physical output and audio artifact disposition open.')
-if (diagnostic) {
-  metadata.rendererDiagnostic = { diagnostic, executablePath: executablePath ?? null, args, acceptance: false }
-  metadata.limitations.push('Short renderer diagnostic only. Exclude from acceptance and performance comparisons.')
-}
-if (stationOutputWitness) metadata.limitations.push('The additional independent station witness observes the post-private-gain mixer foundation before the master; aggregate capture and actual listening remain required.')
-await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
 const browserErrors = []
-const browserCdp = await browser.newBrowserCDPSession()
+let browser
+let browserCdp
 let rendererTrace
 
 /** CDP identifies browser-owned processes, including audio/utility processes.
@@ -666,7 +643,34 @@ async function measureCondition(station, name, condition, operation) {
   catch (error) { return failedReceipt(station, name, condition, error) }
 }
 
+let runFailed = false
 try {
+  const alternate = alternateShell ? await launchAlternateShell(chromium, playwright.version) : null
+  browser = alternateShell ? alternate.browser : await chromium.launch({
+    headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), executablePath, args,
+  })
+  const browserProfile = alternate?.profile ?? { browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default' }
+  const metadata = {
+    claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, ...browserProfile,
+    viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
+    handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
+    entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
+    stagedSampleFixtureSha256: stagedFixture?.sha256 ?? null,
+    animaliaControlRng: controlRng ?? null,
+    audibleThreshold: threshold, attempts, seconds, firstSignalWaitSeconds: firstSignalWait, setupTimeoutMs, startupTimeoutMs, headed: Boolean(values.headed), startedAt: new Date().toISOString(),
+    ...(captureWitness ? { captureWitness: captureWitnessConfig } : {}),
+    ...(stationOutputWitness ? { stationOutputWitness: { route: 'mixer-station', isolatedPostPrivateGain: true } } : {}),
+    limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.', ...(stagedFixture ? ['The selected station uses local immutable intercepted sample bytes; routing disables HTTP cache and does not measure live CDN throughput. Fixture-delivered bytes are recorded independently.'] : [])],
+  }
+  if (captureWitness) metadata.limitations.push('Opt-in silent marker adds render work. Witnessed capture proves concurrent PCM delivery to the probe and leaves physical output and audio artifact disposition open.')
+  if (diagnostic) {
+    metadata.rendererDiagnostic = { diagnostic, executablePath: executablePath ?? null, args, acceptance: false }
+    metadata.limitations.push('Short renderer diagnostic only. Exclude from acceptance and performance comparisons.')
+  }
+  if (stationOutputWitness) metadata.limitations.push('The additional independent station witness observes the post-private-gain mixer foundation before the master; aggregate capture and actual listening remain required.')
+  await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
+  browserCdp = await browser.newBrowserCDPSession()
+
   for (const station of selected) {
     const cold = [], warm = [], cached = []
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
@@ -700,7 +704,15 @@ try {
       await writeFile(join(output, `${station.id}-distribution.json`), JSON.stringify({ cold: summarizeStartup(cold), warm: summarizeStartup(warm), mediaCached: summarizeStartup(cached) }, null, 2))
     }
   }
+} catch (error) {
+  runFailed = true
+  throw error
 } finally {
-  try { await browser.close() }
-  finally { await rendererTrace?.finish() }
+  // Finalize diagnostics even if close fails, preserving the original run error.
+  try {
+    try { await browser?.close() }
+    finally { await rendererTrace?.finish() }
+  } catch (error) {
+    if (!runFailed) throw error
+  }
 }
