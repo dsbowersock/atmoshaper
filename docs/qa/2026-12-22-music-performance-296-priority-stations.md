@@ -71,6 +71,20 @@ observation still needs its own matched comparison. Under
 `d60faad6ab8973411f3e164ca23588b612d6844bc00b8303946fc80e957f7d36`.
 The retained raw SHA-256 is
 `c6a838792af1ce1ca3fba22a65048df62d3fda7c856bf97d99d89b88e0f5ce26`.
+
+V4 repeated the current seed 8 cold diagnostic on `b2969ca4`. All 32
+sampler starts matched distinct attacks. The response and decoded PCM
+digests for all 30 roles matched V3. The nine starts before the first
+sampler registration comprised five browser compatibility checks, one
+128-frame constant-one Tone CrossFade loop and three silent two-frame
+WaveShaper loops.
+
+Strict capture covered 2.048 of 32.818 observed seconds. Windows starting
+at frames 468,608, 1,821,568 and 1,879,808 each reported 128 missing and
+128 overlapping frames. The cold capture remained incomplete. The
+independent receipt `observable-current-seed8-v4setup-independent.json`
+has SHA-256
+`13493a89e79167cbe7534ce05433e26bb8900c810ee0628f427f52c7df69c1b3`.
 Current and prior seed pairs, listening and quality disposition remain open.
 
 ## Actual local preparation and exact keyed proof — December 22

@@ -356,12 +356,22 @@ The earlier APK saved a version 1 pack of 43 files totaling 7,161,893 bytes.
 The campaign verified `seed.json` (SHA-256
 `1ed6ff32201d4b1e0b415b09846c358bb993d18e825c7b8888db59ad72640adf`).
 
-After the airplane-mode restart, the legacy cold setup reported
+During the legacy cold preflight, the Downloads screen reported
 `Station pack is Not downloaded` before Play. The single attempt recorded
 no playback observation or PCM. The failure blocked the six remaining
 stages. The receipt `legacy-cold/run.json` has SHA-256
 `fad999aa28f1c97f1fb1557304932be7f2e1056363fe4a35d9d28ae659f7e953`.
-Readback of the saved pack remains pending.
+
+On a separate derivative, the same APK showed `Not downloaded` in all
+five checks from 00:59:15.203 to 00:59:23.423 UTC. The selected station
+had no saved Play control. The Downloads WebView returned null pack,
+metadata and version fields and an empty file list. This establishes
+absence in that view after restart. The point of loss remains unknown.
+
+The sibling `readback-v1/observation.json` has SHA-256
+`0d3c278019c7f52e34228e6a3a9b2220b036eccdf22e7f382ffcfaae1646a0fc`.
+The `readback-v1/campaign.jsonl` SHA-256 is
+`17419f151cda7d37472371f2f625045a8d15a8080740700972f7218a235a7eec`.
 
 ## Remaining source-bound campaign
 

@@ -94,15 +94,25 @@ Owner listening and application playback remain pending.
 [#294 evidence](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
 
 The installed Pulse-code Modulation trial verified a version 1 seed of
-43 files totaling 7,161,893 bytes. After the airplane-mode restart,
-legacy cold showed `Not downloaded` before Play. The setup failure blocked
-six subsequent stages. Saved-pack readback remains pending.
+43 files totaling 7,161,893 bytes. During the legacy cold preflight,
+Downloads showed `Not downloaded` before Play. The setup failure blocked
+six subsequent stages. On a separate derivative, five checks in the
+Downloads WebView showed `Not downloaded`. The readback returned null
+pack and metadata and no files. The point of loss remains unknown.
 [#292 trial](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-pulse-code-modulation-saved-pack)
 
 The owner heard no issues in three later original-gain Stratospheric
 excerpts and described the quiet change as smooth. The corrected warm
 excerpt began 15 seconds after signal. Both cold excerpts began at
 22 seconds. [#292 listening](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
+
+The current Observable Streams seed 8 V4 cold diagnostic matched all
+32 sampler starts to attacks and confirmed the V3 body and decoded PCM
+digests for all 30 roles. Five browser checks, one constant-one Tone
+CrossFade loop and three silent WaveShaper loops accounted for the nine
+setup starts. Three windows each showed 128 missing and 128 overlapping
+frames. Strict coverage ended at 2.048 of 32.818 observed seconds.
+[#296 evidence](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
 
 ## 2026-12-22 — Continued catalog measurement and listening evidence
 

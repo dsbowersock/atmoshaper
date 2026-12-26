@@ -20,6 +20,8 @@ encoded scores exceeded unity before user gain. Listening remains pending.
 The [Observable Streams seed 8 diagnostic](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
 failed cold. Independent opening readback found first digital signal at
 4.010 seconds and a stronger window at 13.889 seconds near piano entry.
+V4 matched all 32 sampler starts to attacks and attributed nine earlier
+starts to setup. Strict coverage reached 2.048 of 32.818 observed seconds.
 The matched current and prior cold and warm comparisons remain open.
 
 The [Little Bells concurrent smoke](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
@@ -47,7 +49,9 @@ listening and native audibility remain open.
 
 The [installed Pulse-code Modulation trial](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-pulse-code-modulation-saved-pack)
 verified the 43-file seed. The legacy cold check showed `Not downloaded`
-before Play and blocked six subsequent stages. Saved-pack readback is pending.
+before Play and blocked six subsequent stages. A separate readback showed
+the same state five times. Both pack and metadata were absent in the
+Downloads WebView. The persistence boundary remains open.
 
 The #299 Little Bells diagnostic on runner `eb633224` reproduced renderer
 crash 133 after a Clock click in pinned Chromium. Alternate Chromium 159
