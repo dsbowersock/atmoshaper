@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import { traceRenderer } from './renderer-diagnostic.mjs'
 import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -41,6 +42,7 @@ const { values } = parseArgs({ options: {
   unprepared: { type: 'boolean' },
   headed: { type: 'boolean' },
   'full-chromium': { type: 'boolean' },
+  'renderer-diagnostic': { type: 'string' },
   concurrent: { type: 'boolean' },
   switches: { type: 'string', default: '0' },
   condition: { type: 'string', default: 'all' },
@@ -118,7 +120,19 @@ const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--un
 // explicit channel selects its pinned full Chromium browser for a separate
 // measured profile after an actual headless-shell target crash.
 const browserChannel = values['full-chromium'] ? 'chromium' : null
-const browser = await chromium.launch({ headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), args: ['--no-sandbox'] })
+const diagnostic = values['renderer-diagnostic']
+if (diagnostic && (!['pinned', 'alternate'].includes(diagnostic) || !stationOutputWitness ||
+  selected[0].id !== 'generative-fm-little-bells' || browserChannel || values.headed || seconds !== 5 ||
+  !runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
+  buildProof?.sourceRevision !== 'b2969ca4f693bec785831b0ffbaf1b36a46987dc')) {
+  throw Error('Renderer diagnostics require the exact ordinary build and one five-second Little Bells dual-witness hold.')
+}
+const executablePath = diagnostic === 'alternate'
+  ? '/home/derrick/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'
+  : undefined
+const args = ['--no-sandbox']
+if (diagnostic) args.push('--enable-logging=stderr', '--v=1')
+const browser = await chromium.launch({ headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), executablePath, args })
 const metadata = {
   claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default', viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
   handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
@@ -131,10 +145,15 @@ const metadata = {
   limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.', ...(stagedFixture ? ['The selected station uses local immutable intercepted sample bytes; routing disables HTTP cache and does not measure live CDN throughput. Fixture-delivered bytes are recorded independently.'] : [])],
 }
 if (captureWitness) metadata.limitations.push('Opt-in silent marker adds render work. Witnessed capture proves concurrent PCM delivery to the probe and leaves physical output and audio artifact disposition open.')
+if (diagnostic) {
+  metadata.rendererDiagnostic = { diagnostic, executablePath: executablePath ?? null, args, acceptance: false }
+  metadata.limitations.push('Short renderer diagnostic only. Exclude from acceptance and performance comparisons.')
+}
 if (stationOutputWitness) metadata.limitations.push('The additional independent station witness observes the post-private-gain mixer foundation before the master; aggregate capture and actual listening remain required.')
 await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
 const browserErrors = []
 const browserCdp = await browser.newBrowserCDPSession()
+let rendererTrace
 
 /** CDP identifies browser-owned processes, including audio/utility processes.
  * Linux procfs RSS is a sampled sum and may count shared pages more than once. */
@@ -155,6 +174,7 @@ async function sampleBrowserProcesses() {
 
 async function openPage(context, name, station) {
   const page = await context.newPage()
+  if (diagnostic) rendererTrace = await traceRenderer(page, context, browserCdp, output)
   const stagedDeliveries = await stagedFixture?.install(page)
   page.on('pageerror', error => browserErrors.push(String(error)))
   const documentGuard = createMeasurementDocumentGuard()
@@ -217,6 +237,7 @@ async function openPage(context, name, station) {
     if (captureWitness) {
       witnessRecord = witnessWrites.get(path) ?? { progress: undefined, framesWritten: 0, packetsWritten: 0 }
       witnessProgress = validateCaptureWitnessPacket(payload, witnessRecord.progress)
+      rendererTrace?.packet(branch, contextId, witnessProgress)
       witnessRecord.progress = witnessProgress
       witnessWrites.set(path, witnessRecord)
     }
@@ -229,7 +250,7 @@ async function openPage(context, name, station) {
     pcmWrites.set(path, pending)
     return pending
   })
-  const cdp = await context.newCDPSession(page)
+  const cdp = rendererTrace?.cdp ?? await context.newCDPSession(page)
   await cdp.send('Page.enable')
   cdp.on('Page.frameNavigated', ({ frame }) => { if (!frame.parentId) documentGuard.noteNavigation() })
   await cdp.send('Network.enable')
@@ -433,6 +454,7 @@ async function captureRun(session, station, condition, name, play) {
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
   let capturePhase = 'play-and-readiness'
+  rendererTrace?.phase(capturePhase)
   let handoff = null
   let handoffStartAt = null
   let handoffEndAt = null
@@ -453,6 +475,7 @@ async function captureRun(session, station, condition, name, play) {
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
     capturePhase = 'station-hold'
+    rendererTrace?.phase(capturePhase)
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
     if (stationHold?.signal && handoffCase) {
       handoffStartAt = await page.evaluate(() => performance.now())
@@ -463,13 +486,16 @@ async function captureRun(session, station, condition, name, play) {
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if ((stationHold?.complete || (captureWitness && stationHold?.witnessComplete)) && values.concurrent) {
       capturePhase = 'concurrent-workload-setup'
+      rendererTrace?.phase(capturePhase)
       workload = await startConcurrentWorkload(page, station, { movingBackground: stationOutputWitness })
       capturePhase = 'concurrent-workload-hold'
+      rendererTrace?.phase(capturePhase)
       workloadHold = stationOutputWitness ? await observeConcurrentWitnessHold(session, workload, seconds)
         : await observeHold(session, workload.visualizer.at, seconds)
     }
   } catch (caught) {
     error = String(caught)
+    rendererTrace?.failure(error)
     // A crashed target can also throw during Stop or the final snapshot. Keep
     // the original failure and last completed observations before any further
     // browser calls. This receipt does not certify partial waveform data.
@@ -645,4 +671,7 @@ try {
       await writeFile(join(output, `${station.id}-distribution.json`), JSON.stringify({ cold: summarizeStartup(cold), warm: summarizeStartup(warm), mediaCached: summarizeStartup(cached) }, null, 2))
     }
   }
-} finally { await browser.close() }
+} finally {
+  try { await browser.close() }
+  finally { await rendererTrace?.finish() }
+}
