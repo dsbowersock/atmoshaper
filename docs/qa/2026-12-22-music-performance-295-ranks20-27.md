@@ -2,6 +2,69 @@
 
 Status: cohort engineering and measurements in progress. The [frozen ranking](music-performance-285-ranking.json) assigns these eight stable IDs. The original baseline, measured against `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`, remains immutable. This report records current-source diagnosis separately from staged-media and final acceptance evidence. The [cohort plan](../superpowers/plans/2026-12-22-music-ranks20-27.md) specifies the local preparation and source-compatible test seams.
 
+## December 26 web pilot and renderer diagnostics
+
+The pilot used source `b2969ca4`, runner `c02d0f1c` and one cold/warm
+pair per route at 25 Mbps with five-second holds. Staged interception
+bypassed provider throughput and disabled HTTP cache.
+
+| Station and route | Cold result | Warm result |
+| --- | --- | --- |
+| Didgeridoobeats staged | 83 deliveries, signal at 2.723 s, strict complete | Signal at 2.394 s, strict incomplete at 3.143 s |
+| Didgeridoobeats ordinary | Nine sample requests failed with `net::ERR_INSUFFICIENT_RESOURCES`. Readiness timed out after 180 s. | No established session |
+| Buttafingers staged | 21 deliveries, signal at 1.591 s, strict complete | Signal at 1.314 s, strict complete |
+| Buttafingers ordinary | Carousel failed to settle with no geometry samples before Play | No established session |
+
+The staged Buttafingers reference `ref01` stopped with exit 130
+during the planned 20-pair run. The three recorded cold attempts
+failed on slide settlement, carousel readiness and a target crash
+during a click. All three warm records lacked an established session.
+The browser closed before the next context opened. The status file
+contains only its header and the block has no completed readback.
+
+All four `trace01` reports identify Buttafingers. The launcher formed
+the output directory from the requested station before its fixture
+checks reused the shell variable `piece`. The loop left it set to
+`buttafingers`, so even the two directories labeled `didgeridoobeats`
+record Buttafingers. The observer only clicked Play for Didgeridoobeats.
+These four diagnostics recorded no playback.
+
+| Chromium | Both Buttafingers diagnostics |
+| --- | --- |
+| 148.0.7778.96 | Renderer crashed during carousel navigation with target error 133 before any media requests. |
+| 159.0.8154.6 | Selection succeeded. Both snapshots showed zero delivered and decoded samples and playback off. |
+
+The observed difference leaves the crash cause open. The planned
+reference and ordinary delivery failures still need follow-up.
+
+The corrected launcher kept the requested station read-only and used
+a separate fixture loop variable. Both `trace02` reports identify
+Didgeridoobeats. Chromium 148 crashed during carousel navigation with
+target error 133 and zero media requests. Chromium 159 recorded HTTP
+200 for the index and 82 sample requests. After Play, the toolbar
+reported `playing` with 118 delivery events and 71 decode records.
+This diagnostic collected no PCM or first-signal measurement.
+Audibility and strict capture remain open.
+
+Evidence is under `test-results/music-performance-275/295/` with
+directory prefix `web-b2969ca4f693-c02d0f1c39f5-`. The pilot's
+`SHA256SUMS` included a stale hash of itself. The separate
+`/tmp/music-295-pilot01-verified.sha256` matched all 67 payloads
+and the final manifest. All 25 `ref01` files and all 56 files listed
+in the four renderer manifests matched their recorded hashes. Both
+`trace02` manifests also verified.
+
+| Directory suffix | SHA-256 of manifest or report |
+| --- | --- |
+| `initial-pilot01/SHA256SUMS` | `c2407ac323b1be9df2daa75ee61c3923f4591edb6aa16ee35446620258e244b1` |
+| `reference-buttafingers-staged-ref01/SHA256SUMS` | `7acffb4aad3afa9add947c9439e8c29ecf3a236d294c33a269a4b949a1c58733` |
+| `renderer-148-buttafingers-trace01/diagnostic.json` | `241a06e1b48c35160bf3045d9da559f93ca39fdabf952d3c93db2d7644cd6d77` |
+| `renderer-148-didgeridoobeats-trace01/diagnostic.json` | `12799fe0d81305ac89ec9f54199ea6eea38d7ced6f4e3a79a4a687c43c87d903` |
+| `renderer-159-buttafingers-trace01/diagnostic.json` | `ef4d93e01e7c823ef758d34ebb814b9089805fe678110d1cc60ea13988bfae5f` |
+| `renderer-159-didgeridoobeats-trace01/diagnostic.json` | `5d4f37fa8215c3401a131794b0403e8246cbb62d61eddc29a673104341a205eb` |
+| `renderer-148-didgeridoobeats-trace02/diagnostic.json` | `33323a99d260e0775c54307f433eeb2c7848b496ff308c7d0c31751acb18e0ac` |
+| `renderer-159-didgeridoobeats-trace02/diagnostic.json` | `08ebef7a19d8e48c60438a6755b403a11db37ce2d033b2e22bbd98234bbcecfd` |
+
 ## Frozen comparison
 
 Nearest-rank observed p95 first threshold and readiness in seconds. The native default column counts original observed UI journeys / main digital threshold candidates; no initial native catch of those conditions was strictly complete. Each original station hold exceeded 1,800 wall seconds, but strict legacy frame continuity remained incomplete.
