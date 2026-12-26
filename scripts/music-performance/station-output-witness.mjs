@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { evaluateWitnessedCapture, locateCaptureWitnessInterval } from './capture-witness-report.mjs'
 
 /** Compare two independent marker/raw offsets in their shared native audio
@@ -59,6 +60,36 @@ export function evaluateConcurrentMixStates(states, stationId, startAt, endAt) {
   const detail = { stationLayerId, noiseLayerId, initialSnapshotAt: selected[0].at, snapshots: selected.length,
     firstLossAt: loss?.at ?? null }
   return { outcome: loss ? 'mix-state-lost-or-unproven' : 'mix-states-playing-observed', ...detail }
+}
+
+/** Hold both concurrent streams in one observation. Neither the noise-filled
+ * aggregate nor two nonoverlapping recordings can satisfy the station hold. */
+export async function observeConcurrentWitnessHold(workload, firstSignalWait, sample, wait = delay) {
+  const afterAt = workload.visualizer.at
+  const deadline = Date.now() + firstSignalWait * 1000
+  const ui = { samples: 0, clockChanges: 0, firstFailureAt: null, latest: null }
+  do {
+    const result = await sample()
+    ui.firstSampleAt ??= result.observedEndAt
+    ui.observedEndAt = result.observedEndAt
+    if (result.witnessComplete) ui.witnessCompleteAt ??= result.observedEndAt
+    ui.samples += 1
+    if (ui.latest && ui.latest.clockText !== result.workloadUi.clockText) {
+      ui.clockChanges += 1
+      ui.firstClockChangeAt ??= result.observedEndAt
+    }
+    ui.latest = result.workloadUi
+    if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || !ui.latest.clockText || ui.latest.backgroundId !== workload.backgroundId ||
+      ui.latest.backgroundMotion !== 'playing' || !ui.latest.movingBackgroundActive || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
+    const mix = evaluateConcurrentMixStates(result.mixStates, workload.stationId, afterAt, result.observedEndAt)
+    // The default Clock hides seconds. Allow one minute plus polling slack
+    // from the first sample, independently of the PCM acquisition deadlines.
+    const clockExpired = ui.observedEndAt - ui.firstSampleAt >= 65_000
+    const finished = result.witnessComplete && (ui.clockChanges > 0 || clockExpired)
+    if (finished || result.unavailable || (!result.witnessComplete && result.timedOut) || ui.firstFailureAt !== null ||
+      mix.outcome !== 'mix-states-playing-observed' || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
+    await wait(1000)
+  } while (true)
 }
 
 /** Describe complete probe windows within the exact shared raw-frame interval.

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { captureWitnessConfig } from '../scripts/music-performance/capture-witness.mjs'
 import { locateCaptureWitnessInterval } from '../scripts/music-performance/capture-witness-report.mjs'
-import { evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
+import { observeConcurrentWitnessHold, evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
 import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph } from '../scripts/music-performance/provenance.mjs'
 import { buildWebProbe, resolveStationOutputNode } from '../scripts/music-performance/web-probe.mjs'
 
@@ -40,10 +40,82 @@ function input(audible = true) {
     { id: 'music', kind: 'station', sourceId: 'chosen', volume: .7, muted: false, status: 'playing' },
     { id: 'mask', kind: 'noise', sourceId: 'white-noise', volume: .7, muted: false, status: 'playing' },
   ] }]
-  return { stationId: 'chosen', workload: { visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds: 2,
+  return { stationId: 'chosen', workload: { stationId: 'chosen', visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds: 2,
     observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1,
       latest: { clockText: '12:02', clockVisible: true, visualizerVisible: true, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', movingBackgroundActive: true } }, aggregate, stationOutput }
 }
+
+/** Drive the runner with one sample per simulated second, including the
+ * pre-existing PCM deadline even when the original interval is complete. */
+async function observeSamples(update) {
+  const data = input()
+  let elapsed = 0
+  const sample = () => {
+    assert.ok(elapsed <= 65_000, 'observation must finish within the clock budget')
+    const result = {
+      observedEndAt: data.workload.visualizer.at + elapsed,
+      workloadUi: { ...data.concurrentUi.latest, playbackState: 'playing', clockText: '12:01' },
+      mixStates: data.stationOutput.mixStates, common: {}, witnessComplete: elapsed >= 5000, timedOut: elapsed > 10_000,
+    }
+    update(result, elapsed)
+    return result
+  }
+  const result = await observeConcurrentWitnessHold(data.workload, 45, sample, ms => { elapsed += ms })
+  return { elapsed, result, proof: evaluateStationOutputWitness({ ...data, ...result,
+    stationOutput: { ...data.stationOutput, mixStates: result.mixStates } }) }
+}
+
+test('a short concurrent hold waits for the next minute after both PCM streams complete', async () => {
+  const { elapsed, result, proof } = await observeSamples((sample, ms) => {
+    if (ms >= 60_000) sample.workloadUi.clockText = '12:02'
+  })
+  assert.equal(elapsed, 60_000)
+  assert.equal(result.concurrentUi.clockChanges, 1)
+  assert.equal(result.concurrentUi.witnessCompleteAt, 5500)
+  assert.equal(result.concurrentUi.firstClockChangeAt, result.observedEndAt)
+  assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
+  assert.equal(proof.common.endFrame, 512)
+})
+
+test('an earlier minute change adds no extra wait to the requested PCM interval', async () => {
+  const { elapsed, proof } = await observeSamples((sample, ms) => {
+    if (ms >= 1000) sample.workloadUi.clockText = '12:02'
+  })
+  assert.equal(elapsed, 5000)
+  assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
+})
+
+test('a frozen Clock expires without passing the concurrent witness', async () => {
+  const { elapsed, proof } = await observeSamples(() => {})
+  assert.equal(elapsed, 65_000)
+  assert.equal(proof.reason, 'clock-or-moving-background-unobserved')
+})
+
+test('the Clock allowance never extends incomplete PCM acquisition', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const missing = await observeSamples((sample, ms) => {
+    t.mock.timers.setTime(ms)
+    sample.common = null
+    sample.witnessComplete = false
+    sample.timedOut = false
+  })
+  assert.equal(missing.elapsed, 45_000)
+  const stalled = await observeSamples(sample => { sample.witnessComplete = false })
+  assert.equal(stalled.elapsed, 11_000)
+})
+
+test('a lost UI or mixer layer ends observation during the extra Clock wait', async () => {
+  const ui = await observeSamples((sample, ms) => {
+    if (ms >= 7000) sample.workloadUi.visualizerVisible = false
+  })
+  assert.equal(ui.elapsed, 7000)
+  assert.equal(ui.proof.reason, 'concurrent-workload-ui-lost-or-unobserved')
+  const mix = await observeSamples((sample, ms) => {
+    if (ms >= 7000) sample.mixStates.push({ at: sample.observedEndAt, status: 'paused', layers: [] })
+  })
+  assert.equal(mix.elapsed, 7000)
+  assert.equal(mix.proof.outcome, 'station-output-witness-incomplete')
+})
 
 test('a genuine station and aggregate must overlap for the full requested interval', () => {
   const data = input()
@@ -151,7 +223,7 @@ test('real workload needs moving background and Clock change; named synthetic co
   assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
   const { observedEndAt: observationEndAt, aggregate, stationOutput, stationId, seconds } = data
   stationOutput.mixStates = []
-  const control = evaluateStationOutputWitness({ stationId, seconds, workload: { visualizer: { at: 500 } },
+  const control = evaluateStationOutputWitness({ stationId, seconds, workload: { stationId: 'chosen', visualizer: { at: 500 } },
     observedEndAt: observationEndAt, concurrentUi: { samples: 1, firstFailureAt: null, syntheticControlOnly: true }, aggregate, stationOutput })
   assert.equal(control.outcome, 'station-output-witnessed-contiguous')
   assert.equal(control.mixProof.outcome, 'synthetic-control-only')

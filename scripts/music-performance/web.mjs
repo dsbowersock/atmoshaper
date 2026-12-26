@@ -13,7 +13,7 @@ import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { captureWitnessConfig } from './capture-witness.mjs'
 import { validateCaptureWitnessPacket, evaluateWitnessedCapture } from './capture-witness-report.mjs'
-import { evaluateConcurrentMixStates, evaluateStationOutputWitness } from './station-output-witness.mjs'
+import { observeConcurrentWitnessHold, evaluateStationOutputWitness } from './station-output-witness.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { readStagedSampleFixture } from './staged-sample-route.mjs'
@@ -365,17 +365,13 @@ async function observeHold(session, afterAt, holdSeconds) {
   } while (true)
 }
 
-/** Hold both concurrent streams in one observation. Neither the noise-filled
- * aggregate nor two nonoverlapping recordings can satisfy the station hold. */
-async function observeConcurrentWitnessHold(session, workload, seconds) {
+/** Sample the real UI and both PCM streams together, using the same page
+ * clock for each observation and the final witness checks. */
+async function observeWorkloadHold(session, workload, seconds) {
   const afterAt = workload.visualizer.at
-  const deadline = Date.now() + firstSignalWait * 1000
-  let result
-  const ui = { samples: 0, clockChanges: 0, firstFailureAt: null, latest: null }
-  let lastClock = null
-  do {
+  return observeConcurrentWitnessHold(workload, firstSignalWait, async () => {
     await session.sampleResources()
-    result = await session.page.evaluate(({ afterAt, seconds }) => {
+    return session.page.evaluate(({ afterAt, seconds }) => {
       const probe = window.__atmoPerformance
       const branch = probe.stationOutput
       const now = performance.now()
@@ -420,17 +416,7 @@ async function observeConcurrentWitnessHold(session, workload, seconds) {
       observed.common = common
       return observed
     }, { afterAt, seconds })
-    ui.samples += 1
-    ui.latest = result.workloadUi
-    if (lastClock !== null && ui.latest.clockText !== lastClock) ui.clockChanges += 1
-    lastClock = ui.latest.clockText
-    if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || !ui.latest.clockText || ui.latest.backgroundId !== workload.backgroundId ||
-      ui.latest.backgroundMotion !== 'playing' || !ui.latest.movingBackgroundActive || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
-    const mix = evaluateConcurrentMixStates(result.mixStates, workload.stationId, afterAt, result.observedEndAt)
-    if (result.witnessComplete || result.unavailable || result.timedOut || ui.firstFailureAt !== null ||
-      mix.outcome !== 'mix-states-playing-observed' || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
-    await delay(1000)
-  } while (true)
+  })
 }
 
 async function captureRun(session, station, condition, name, play) {
@@ -490,7 +476,8 @@ async function captureRun(session, station, condition, name, play) {
       workload = await startConcurrentWorkload(page, station, { movingBackground: stationOutputWitness })
       capturePhase = 'concurrent-workload-hold'
       rendererTrace?.phase(capturePhase)
-      workloadHold = stationOutputWitness ? await observeConcurrentWitnessHold(session, workload, seconds)
+      workloadHold = stationOutputWitness
+        ? await observeWorkloadHold(session, workload, seconds)
         : await observeHold(session, workload.visualizer.at, seconds)
     }
   } catch (caught) {
