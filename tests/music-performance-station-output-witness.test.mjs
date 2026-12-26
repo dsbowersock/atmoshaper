@@ -1,4 +1,9 @@
 import test from 'node:test'
+import { EventEmitter } from 'node:events'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { diagnosticFailure, diagnosticPath, traceRenderer } from '../scripts/music-performance/renderer-diagnostic.mjs'
 import assert from 'node:assert/strict'
 import { captureWitnessConfig } from '../scripts/music-performance/capture-witness.mjs'
 import { locateCaptureWitnessInterval } from '../scripts/music-performance/capture-witness-report.mjs'
@@ -11,9 +16,9 @@ const stationGraph = { graphId: 7, aggregateContextId: 0, stationId: 'chosen', r
 
 /** Independent marker starts in the same audio context. Use raw frame offsets
  * rather than the worklet's legacy currentFrame numbering for overlap. */
-function stream(id, markerFrame, receivedAt, audible = true, warmup = 0) {
+function stream(id, markerFrame, receivedAt, audible = true, warmup = 0, packetCount = 5) {
   const frames = 128
-  const windows = Array.from({ length: 5 }, (_, ordinal) => {
+  const windows = Array.from({ length: packetCount }, (_, ordinal) => {
     const fileFrameOffset = ordinal * frames
     const startFrame = markerFrame + warmup + fileFrameOffset
     const firstAudibleFrame = audible ? startFrame : null
@@ -31,31 +36,31 @@ function stream(id, markerFrame, receivedAt, audible = true, warmup = 0) {
   return { windows, contexts: [context], rawEvidence, firstSignal: audible ? windows[0] : null, probeErrors: [] }
 }
 
-function input(audible = true) {
-  const aggregate = stream(0, 128, 2000)
-  const stationOutput = stream(7, 256, 3000, audible)
+function input(audible = true, seconds = 2) {
+  const aggregate = stream(0, 128, 2000, true, 0, seconds + 3)
+  const stationOutput = stream(7, 256, 3000, audible, 0, seconds + 3)
   Object.assign(stationOutput.contexts[0], stationGraph, { retiredAt: null })
   stationOutput.errors = []
   stationOutput.mixStates = [{ at: 450, status: 'playing', layers: [
     { id: 'music', kind: 'station', sourceId: 'chosen', volume: .7, muted: false, status: 'playing' },
     { id: 'mask', kind: 'noise', sourceId: 'white-noise', volume: .7, muted: false, status: 'playing' },
   ] }]
-  return { stationId: 'chosen', workload: { stationId: 'chosen', visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds: 2,
-    observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1,
+  return { stationId: 'chosen', workload: { stationId: 'chosen', visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds,
+    observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1, firstSampleAt: 500, firstClockChangeAt: 1500,
       latest: { clockText: '12:02', clockVisible: true, visualizerVisible: true, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', movingBackgroundActive: true } }, aggregate, stationOutput }
 }
 
 /** Drive the runner with one sample per simulated second, including the
  * pre-existing PCM deadline even when the original interval is complete. */
-async function observeSamples(update) {
-  const data = input()
+async function observeSamples(update, holdMs = 5000) {
+  const data = input(true, holdMs / 1000 - 3)
   let elapsed = 0
   const sample = () => {
-    assert.ok(elapsed <= 65_000, 'observation must finish within the clock budget')
+    assert.ok(elapsed <= Math.max(holdMs, 65_000), 'observation must finish within the applicable deadline')
     const result = {
       observedEndAt: data.workload.visualizer.at + elapsed,
       workloadUi: { ...data.concurrentUi.latest, playbackState: 'playing', clockText: '12:01' },
-      mixStates: data.stationOutput.mixStates, common: {}, witnessComplete: elapsed >= 5000, timedOut: elapsed > 10_000,
+      mixStates: data.stationOutput.mixStates, common: {}, witnessComplete: elapsed >= holdMs, timedOut: elapsed > holdMs + 5000,
     }
     update(result, elapsed)
     return result
@@ -89,6 +94,35 @@ test('a frozen Clock expires without passing the concurrent witness', async () =
   const { elapsed, proof } = await observeSamples(() => {})
   assert.equal(elapsed, 65_000)
   assert.equal(proof.reason, 'clock-or-moving-background-unobserved')
+})
+
+test('a delayed poll cannot certify a Clock change observed beyond the deadline', async () => {
+  const late = await observeSamples((sample, ms) => {
+    if (ms === 65_000) {
+      sample.observedEndAt += 1000
+      sample.workloadUi.clockText = '12:02'
+    }
+  })
+  assert.equal(late.proof.reason, 'clock-or-moving-background-unobserved')
+  const onTime = await observeSamples((sample, ms) => {
+    if (ms === 65_000) sample.workloadUi.clockText = '12:02'
+  })
+  assert.equal(onTime.proof.outcome, 'station-output-witnessed-contiguous')
+})
+
+test('an expired Clock cannot shorten a long PCM hold or be rescued by a later change', async () => {
+  const { elapsed, result, proof } = await observeSamples((sample, ms) => {
+    if (ms >= 66_000) sample.workloadUi.clockText = '12:02'
+  }, 80_000)
+  assert.equal(elapsed, 80_000)
+  assert.equal(result.witnessComplete, true)
+  assert.equal(result.concurrentUi.firstClockChangeAt, 66_500)
+  assert.equal(proof.reason, 'clock-or-moving-background-unobserved')
+  const long = input(true, 77)
+  const onTime = evaluateStationOutputWitness({ ...long, observedEndAt: result.observedEndAt,
+    concurrentUi: { ...result.concurrentUi, firstClockChangeAt: 60_500 } })
+  assert.equal(onTime.stationProof.coveredSeconds, 77)
+  assert.equal(onTime.aggregateProof.coveredSeconds, 78)
 })
 
 test('the Clock allowance never extends incomplete PCM acquisition', async t => {
@@ -276,4 +310,43 @@ test('station tap accepts native nodes and the pinned wrapper native-node identi
 test('station witness is opt-in to witnessed raw capture and the generated probe is valid JavaScript', () => {
   assert.throws(() => buildWebProbe({ stationOutputWitness: 'chosen' }), /station output witness/i)
   assert.doesNotThrow(() => new Function(buildWebProbe({ raw: true, witness: true, stationOutputWitness: 'chosen' })))
+})
+
+test('renderer receipts retain crash and packet evidence without free-form browser messages', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'music-renderer-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  const page = new EventEmitter()
+  const cdp = new EventEmitter()
+  const browser = new EventEmitter()
+  cdp.send = async () => ({ targetInfo: { targetId: 'selected' } })
+  browser.send = async () => {}
+  const trace = await traceRenderer(page, { newCDPSession: async () => cdp }, browser, output)
+  const marker = 'private-test-value'
+  trace.failure(`Target crashed at https://example.invalid/${marker}`)
+  page.emit('pageerror', new Error(marker))
+  page.emit('console', { type: () => 'error', text: () => `WebGL ${marker}` })
+  cdp.emit('Page.lifecycleEvent', { name: marker })
+  trace.packet(true, 7, { ordinal: 10, frameOffset: 1280 })
+  browser.emit('Target.targetCrashed', { targetId: 'selected', status: marker, errorCode: 5 })
+  await trace.finish()
+  for (const file of ['renderer-first-crash.json', 'renderer-final.json']) {
+    const receipt = await readFile(join(output, file), 'utf8')
+    assert.ok(!receipt.includes(marker))
+    const { events, packets } = JSON.parse(receipt)
+    assert.equal(events.find(event => event.kind === 'failure').category, 'Target crashed')
+    assert.equal(events.find(event => event.kind === 'console').category, 'WebGL')
+    assert.equal(events.find(event => event.kind === 'Target.targetCrashed').errorCode, 5)
+    assert.equal(packets[0].frameOffset, 1280)
+  }
+})
+
+test('diagnostic error and request categories exclude arbitrary paths, queries and message text', () => {
+  const url = new URL('https://example.invalid/private-test-value?key=private-test-value')
+  assert.equal(diagnosticFailure(new Error(`Timeout at ${url}`)), 'Timeout')
+  assert.equal(diagnosticFailure(new Error(`Target crashed at ${url}`)), 'Target crashed')
+  assert.equal(diagnosticFailure(`AudioWorklet: ${url}`), 'audio')
+  assert.equal(diagnosticFailure(url), 'other')
+  assert.equal(diagnosticPath(url, false), 'other')
+  assert.equal(diagnosticPath(url, true), 'media')
+  assert.equal(diagnosticPath(new URL('/music?key=private-test-value', url), false), '/music')
 })

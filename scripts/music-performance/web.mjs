@@ -1,5 +1,5 @@
 import { chromium } from 'playwright'
-import { traceRenderer } from './renderer-diagnostic.mjs'
+import { diagnosticFailure, diagnosticPath, traceRenderer } from './renderer-diagnostic.mjs'
 import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -121,6 +121,10 @@ const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--un
 // measured profile after an actual headless-shell target crash.
 const browserChannel = values['full-chromium'] ? 'chromium' : null
 const diagnostic = values['renderer-diagnostic']
+// The early station receipt and its fallback share a bounded failure category.
+// Keep ordinary benchmark details outside the renderer diagnostic profile.
+const captureFailure = stationOutputWitness ? diagnosticFailure : String
+const browserFailure = diagnostic ? diagnosticFailure : String
 if (diagnostic && (!['pinned', 'alternate'].includes(diagnostic) || !stationOutputWitness ||
   selected[0].id !== 'generative-fm-little-bells' || browserChannel || values.headed || seconds !== 5 ||
   !runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
@@ -176,7 +180,7 @@ async function openPage(context, name, station) {
   const page = await context.newPage()
   if (diagnostic) rendererTrace = await traceRenderer(page, context, browserCdp, output)
   const stagedDeliveries = await stagedFixture?.install(page)
-  page.on('pageerror', error => browserErrors.push(String(error)))
+  page.on('pageerror', error => browserErrors.push(browserFailure(error)))
   const documentGuard = createMeasurementDocumentGuard()
   const rawToken = values.raw ? randomUUID() : null
   let authorizePcm
@@ -263,17 +267,18 @@ async function openPage(context, name, station) {
   const inFlight = new Map()
   cdp.on('Network.requestWillBeSent', event => {
     const url = new URL(event.request.url)
-    const request = { path: url.origin + url.pathname, observedAt: event.timestamp, media: /\/(?:audio\/)?atmosphere\//i.test(url.pathname) }
+    const media = /\/(?:audio\/)?atmosphere\//i.test(url.pathname)
+    const request = { path: diagnostic ? diagnosticPath(url, media) : url.origin + url.pathname, observedAt: event.timestamp, media }
     inFlight.set(event.requestId, request)
     requests.push(request)
   })
   cdp.on('Network.requestServedFromCache', event => { const row = inFlight.get(event.requestId); if (row) row.cache = true })
   cdp.on('Network.responseReceived', event => {
     const row = inFlight.get(event.requestId)
-    if (row) Object.assign(row, { status: event.response.status, cache: Boolean(row.cache || event.response.fromDiskCache), serviceWorker: event.response.fromServiceWorker, mimeType: event.response.mimeType, responseTiming: event.response.timing ?? null, headersReceivedAt: event.timestamp })
+    if (row) Object.assign(row, { status: event.response.status, cache: Boolean(row.cache || event.response.fromDiskCache), serviceWorker: event.response.fromServiceWorker, mimeType: diagnostic ? undefined : event.response.mimeType, responseTiming: event.response.timing ?? null, headersReceivedAt: event.timestamp })
   })
   cdp.on('Network.loadingFinished', event => { const row = inFlight.get(event.requestId); if (row) Object.assign(row, { transferredBytes: event.encodedDataLength, finishedAt: event.timestamp }); inFlight.delete(event.requestId) })
-  cdp.on('Network.loadingFailed', event => { const row = inFlight.get(event.requestId); if (row) row.failed = event.errorText; inFlight.delete(event.requestId) })
+  cdp.on('Network.loadingFailed', event => { const row = inFlight.get(event.requestId); if (row) row.failed = browserFailure(event.errorText); inFlight.delete(event.requestId) })
   const samples = []
   async function sampleResources() {
     const { metrics } = await cdp.send('Performance.getMetrics')
@@ -309,7 +314,7 @@ async function openPage(context, name, station) {
     return Promise.all(contexts.map(async context => {
       if (branch) {
         try { assertStationOutputPacket({ stationGraph: context, contextId: context.id, sampleRate: context.sampleRate }, stationGraphs.get(context.id)) }
-        catch (error) { return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: 0, graphError: String(error) } }
+        catch (error) { return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: 0, graphError: browserFailure(error) } }
       }
       const path = checkedPcmDestination(output, branch ? `${name}-station-output` : name, context.id)
       const witnessProof = captureWitness ? {
@@ -481,10 +486,10 @@ async function captureRun(session, station, condition, name, play) {
         : await observeHold(session, workload.visualizer.at, seconds)
     }
   } catch (caught) {
-    error = String(caught)
-    rendererTrace?.failure(error)
+    error = captureFailure(caught)
+    rendererTrace?.failure(caught)
     // A crashed target can also throw during Stop or the final snapshot. Keep
-    // the original failure and last completed observations before any further
+    // the failure category and last completed observations before any further
     // browser calls. This receipt does not certify partial waveform data.
     if (stationOutputWitness) {
       await writeFile(join(output, `${name}-capture-error.json`), JSON.stringify({
@@ -542,7 +547,7 @@ async function captureRun(session, station, condition, name, play) {
   const readyEvent = probe.controls.slice(before.controlCount).find(control => control.label === 'state:playing')
   readinessObservedAt = readyEvent?.observedAt ?? readinessObservedAt
   const rawEvidence = await session.rawEvidence(probe.contexts)
-  const probeErrors = [...probe.errors]
+  const probeErrors = probe.errors.map(browserFailure)
   if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
   const actualHandoffInputs = probe.controls.filter(control => handoffStartAt !== null && control.observedAt >= handoffStartAt)
   const actualStopAt = actualHandoffInputs.find(control => /^Stop$/i.test(control.label))?.observedAt ?? stoppedAt
@@ -558,7 +563,10 @@ async function captureRun(session, station, condition, name, play) {
   const witnessedWorkloadCapture = captureWitness && workload ? evaluateWitnessedCapture({ ...witnessInput, playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt }) : null
   const stationOutput = stationOutputWitness ? { ...probe.stationOutput,
     rawEvidence: await session.rawEvidence(probe.stationOutput.contexts, true), firstSignal: workloadHold?.stationSignal ?? null } : null
-  if (stationOutput) stationOutput.errors.push(...stationOutput.rawEvidence.filter(row => row.graphError).map(row => row.graphError))
+  if (stationOutput) {
+    stationOutput.errors = stationOutput.errors.map(browserFailure)
+    stationOutput.errors.push(...stationOutput.rawEvidence.filter(row => row.graphError).map(row => row.graphError))
+  }
   const stationOutputDisposition = stationOutputWitness ? evaluateStationOutputWitness({ stationId: station.id, workload, seconds,
     observedEndAt: workloadHold?.observedEndAt, concurrentUi: workloadHold?.concurrentUi,
     aggregate: { ...witnessInput, firstSignal: workloadHold?.signal }, stationOutput }) : null
@@ -613,7 +621,7 @@ async function captureRun(session, station, condition, name, play) {
 /** Persist every attempted condition even when setup or capture fails. A cold
  * failure cannot establish that a later run has a fully prepared warm context. */
 async function failedReceipt(station, name, condition, error) {
-  const report = { stationId: station.id, condition, outcome: 'failed', claimedRunnerRevision: revision, expectedLocalBuildId: localBuildId, servedBuildId: null, provenSourceRevision: null, firstSignalMs: null, readinessMs: null, error: String(error), listenerDisposition: 'open' }
+  const report = { stationId: station.id, condition, outcome: 'failed', claimedRunnerRevision: revision, expectedLocalBuildId: localBuildId, servedBuildId: null, provenSourceRevision: null, firstSignalMs: null, readinessMs: null, error: captureFailure(error), listenerDisposition: 'open' }
   await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report))
   return report

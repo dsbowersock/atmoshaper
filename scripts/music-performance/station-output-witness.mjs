@@ -62,6 +62,10 @@ export function evaluateConcurrentMixStates(states, stationId, startAt, endAt) {
   return { outcome: loss ? 'mix-state-lost-or-unproven' : 'mix-states-playing-observed', ...detail }
 }
 
+// The default Clock hides seconds. Allow one minute plus polling slack
+// from the first sample, independently of the PCM acquisition deadlines.
+const clockObservationMs = 65_000
+
 /** Hold both concurrent streams in one observation. Neither the noise-filled
  * aggregate nor two nonoverlapping recordings can satisfy the station hold. */
 export async function observeConcurrentWitnessHold(workload, firstSignalWait, sample, wait = delay) {
@@ -82,9 +86,9 @@ export async function observeConcurrentWitnessHold(workload, firstSignalWait, sa
     if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || !ui.latest.clockText || ui.latest.backgroundId !== workload.backgroundId ||
       ui.latest.backgroundMotion !== 'playing' || !ui.latest.movingBackgroundActive || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
     const mix = evaluateConcurrentMixStates(result.mixStates, workload.stationId, afterAt, result.observedEndAt)
-    // The default Clock hides seconds. Allow one minute plus polling slack
-    // from the first sample, independently of the PCM acquisition deadlines.
-    const clockExpired = ui.observedEndAt - ui.firstSampleAt >= 65_000
+    // Keep late changes as evidence, but finish the requested PCM interval
+    // even when the Clock deadline has already elapsed.
+    const clockExpired = ui.observedEndAt - ui.firstSampleAt >= clockObservationMs
     const finished = result.witnessComplete && (ui.clockChanges > 0 || clockExpired)
     if (finished || result.unavailable || (!result.witnessComplete && result.timedOut) || ui.firstFailureAt !== null ||
       mix.outcome !== 'mix-states-playing-observed' || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
@@ -153,7 +157,10 @@ export function evaluateStationOutputWitness({ stationId, workload, seconds, obs
     workload.backgroundMotion !== 'playing' || concurrentUi.latest?.backgroundId !== workload.backgroundId || concurrentUi.latest?.backgroundMotion !== 'playing' ||
     concurrentUi.latest?.movingBackgroundActive !== true ||
     !concurrentUi.latest?.clockVisible || !concurrentUi.latest?.visualizerVisible || !concurrentUi.latest?.clockText ||
-    !Number.isSafeInteger(concurrentUi.clockChanges) || concurrentUi.clockChanges <= 0)) return fail('clock-or-moving-background-unobserved')
+    !Number.isSafeInteger(concurrentUi.clockChanges) || concurrentUi.clockChanges <= 0 ||
+    !Number.isFinite(concurrentUi.firstSampleAt) || concurrentUi.firstSampleAt < startAt ||
+    !Number.isFinite(concurrentUi.firstClockChangeAt) || concurrentUi.firstClockChangeAt <= concurrentUi.firstSampleAt ||
+    concurrentUi.firstClockChangeAt > observedEndAt || concurrentUi.firstClockChangeAt - concurrentUi.firstSampleAt > clockObservationMs)) return fail('clock-or-moving-background-unobserved')
   const mixProof = syntheticControlOnly ? { outcome: 'synthetic-control-only' } : evaluateConcurrentMixStates(stationOutput?.mixStates, stationId, startAt, observedEndAt)
   if (!syntheticControlOnly && mixProof.outcome !== 'mix-states-playing-observed') return fail('concurrent-mix-layer-lost-or-unobserved', { mixProof })
   const contexts = stationOutput?.contexts ?? []
