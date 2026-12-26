@@ -43,7 +43,7 @@ function input(audible = true, seconds = 2) {
   stationOutput.errors = []
   stationOutput.mixStates = [{ at: 450, status: 'playing', layers: [
     { id: 'music', kind: 'station', sourceId: 'chosen', volume: .7, muted: false, status: 'playing' },
-    { id: 'mask', kind: 'noise', sourceId: 'white-noise', volume: .7, muted: false, status: 'playing' },
+    { id: 'mask', kind: 'noise', sourceId: 'noise:white', volume: .55, muted: false, status: 'playing' },
   ] }]
   return { stationId: 'chosen', workload: { stationId: 'chosen', visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds,
     observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1, firstSampleAt: 500, firstClockChangeAt: 1500,
@@ -222,12 +222,24 @@ test('station activity retains exact below-threshold windows and unclassified pa
     Object.values(proof.stationActivity.windowFrames).reduce((total, value) => total + value, 0) + proof.stationActivity.partialBoundaryFrames)
 })
 
+test('the mixer requires the exact white noise source from the first playing snapshot', () => {
+  const data = input()
+  const initial = data.stationOutput.mixStates[0]
+  assert.equal(evaluateConcurrentMixStates([initial], 'chosen', 500, 6000).noiseLayerId, 'mask')
+  for (const sourceId of ['white-noise', 'noise:pink', 'noise:unknown']) {
+    initial.layers[1].sourceId = sourceId
+    const proof = evaluateStationOutputWitness(data)
+    assert.equal(proof.reason, 'concurrent-mix-layer-lost-or-unobserved')
+    assert.equal(proof.mixProof.firstLossAt, initial.at)
+  }
+})
+
 test('a stopped or replaced layer fails even if music and masking PCM are present', () => {
   const data = input()
   const initial = data.stationOutput.mixStates[0]
   assert.equal(evaluateConcurrentMixStates([initial], 'chosen', 500, 6000).outcome, 'mix-states-playing-observed')
   for (const change of [layer => { layer.status = 'failed' }, layer => { layer.muted = true },
-    layer => { layer.volume = 0 }, layer => { layer.id = 'replacement' }, layer => { layer.sourceId = 'pink-noise' }]) {
+    layer => { layer.volume = 0 }, layer => { layer.id = 'replacement' }, layer => { layer.sourceId = 'noise:pink' }]) {
     const changed = structuredClone(initial)
     changed.at = 3000
     change(changed.layers[1])

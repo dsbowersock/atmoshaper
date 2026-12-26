@@ -54,9 +54,11 @@ export function evaluateConcurrentMixStates(states, stationId, startAt, endAt) {
       Number.isFinite(layer.volume) && layer.volume > 0 ? layer.id : null
   }
   const stationLayerId = playing(selected[0], 'station', stationId)
-  const noiseLayerId = playing(selected[0], 'noise', 'white-noise')
+  // The sound library emits noise:<color> in committed mixer snapshots.
+  const whiteNoiseSourceId = 'noise:white'
+  const noiseLayerId = playing(selected[0], 'noise', whiteNoiseSourceId)
   const loss = selected.find(state => !stationLayerId || !noiseLayerId ||
-    playing(state, 'station', stationId) !== stationLayerId || playing(state, 'noise', 'white-noise') !== noiseLayerId)
+    playing(state, 'station', stationId) !== stationLayerId || playing(state, 'noise', whiteNoiseSourceId) !== noiseLayerId)
   const detail = { stationLayerId, noiseLayerId, initialSnapshotAt: selected[0].at, snapshots: selected.length,
     firstLossAt: loss?.at ?? null }
   return { outcome: loss ? 'mix-state-lost-or-unproven' : 'mix-states-playing-observed', ...detail }
