@@ -1,5 +1,21 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Android recovery and Substrate reference
+
+Independent review cleared the [#289 correction](qa/2026-12-22-music-performance-289-native-handoffs.md#acknowledged-loss-of-both-station-graphs)
+for local fast-forward from `6625b343` to `8de1903f`. All 22 detached
+service tests passed on the isolated API 36 clone. The catalog-only
+fixture exercised service state without audio. CodeRabbit 6511923071
+covered 18 paths in `6d5773e8..95ada139`. The correction awaits its own
+hosted reviews and CI. HTTP admission intentionally tracks physical
+settlement. No permit leak was verified. Tests for blocked restart and
+release, installed playback and acceptance remain open.
+
+[Substrate](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-substrate-reference)
+reached signal in all 40 prepared starts. Strict coverage completed in
+15/20 cold and 17/20 warm starts. The raw pair stopped at 25.866 and
+25.963 seconds of strict coverage. Six verified clips await listening.
+
 ## 2026-12-26 — Stratospheric V8 and draft PR #300 review
 
 [Stratospheric V8](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v8-controls)

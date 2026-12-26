@@ -453,7 +453,42 @@ the media session. Without remaining work, it releases the service.
 The focused Node fixtures passed for double scheduling failure, a cleanup
 exception, continued mixer control and delayed acknowledgment during a newer
 Play. Seven detached Android cases cover these ownership and transport
-boundaries. Android instrumentation remains pending.
+boundaries. Independent review cleared the seven-path range
+`6625b343..8de1903f` for local integration. CodeRabbit 6511923071
+covered the earlier 18 paths in `6d5773e8..95ada139`. Hosted review
+and CI for this correction remain due.
+
+At `8de1903f`, offline Gradle assembled the debug and Android test
+APKs in 52 seconds with all 70 tasks executed. The fixture packaged
+the station catalog for detached service tests. All 22
+`NativeStationReselectionTest` methods matched the source by name and
+each recorded one start and one success. The runner reported
+`OK (22 tests)` in 2.116 seconds and exited zero. The private API 36
+clone had loopback only. Both installed APKs matched their assemblies,
+the embedded catalog matched its generated file and the seven original
+fixture files matched their pre-run hashes. The emulator and its ADB
+daemon stopped. This run exercised service state without audio. Audible
+continuity, installed playback and acceptance remain open.
+
+Evidence under `test-results/music-performance-275/289/ack-8de1903f/`
+has these SHA-256 values.
+
+| File | SHA-256 |
+| --- | --- |
+| `runner.sh` | `494adf18dbcae1862780d1594243107aaa872e14743a6aaf6263f801fb7b2869` |
+| `result.txt` | `703ce90025b08975fbbebc2e9f287a66aefd3c88e25f739499166a2bf3fc5c26` |
+| Station catalog | `f1e58fda2fb8ded4f770ef4931991b538d52ad92e8788f6223fd19db223e366b` |
+| Debug APK | `0d9b9d354e8df969d12ea124f25452715f33609671bc319b4ebaaf0b20013dba` |
+| Test APK | `ec149bac4fb2fb8096067e7b7f163a4ba6e4e7d4d2544940fef3328e5d2c7664` |
+
+### HTTP admission after Stop
+
+A canceled setup or read retains its permit until connection failure
+or stream closure. This deliberate process-wide limit of two physical
+reads can delay the next selection after Stop. Review found no verified
+permit leak. Stronger tests need to hold both reads across Stop, measure
+the wait for a new selection, then verify admission as each read settles
+and full capacity after both releases.
 
 ## Local evidence
 

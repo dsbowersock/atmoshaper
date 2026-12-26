@@ -637,6 +637,30 @@ The verified manifests and listening index have these SHA-256 values.
 | Combined run03 `SHA256SUMS` | 166 | `80cbff620f1ccd9dfa507597a02b376c6c4351f6dce9f98b09c56e501e62ab55` |
 | Combined run03 `-listening/index.json` | 5 WAVs | `0214f8914b4a2ffe6a145f30d061d00643b2bf75b7974b4bdf3cb04d6e3427a9` |
 
+## December 26 Substrate reference
+
+Prepared Substrate on source `b2969ca4f693` with runner `c02d0f1c39f5`
+reached digital signal within three seconds in all 40 reference starts.
+Observed p95 was 1.764 seconds cold and 1.186 seconds warm. Strict
+coverage completed in 15/20 cold and 17/20 warm starts.
+
+The separate raw pair reached signal at 1.670 seconds cold and 1.183
+seconds warm. Strict coverage stopped at 25.866 of 30.095 observed
+seconds cold and 25.963 of 30.511 warm. One cold timing window, one
+warm opening window and three warm timing windows each reported 128
+missing and 128 overlapping render-frame coordinates. Their exact
+positions and audibility remain open.
+
+Readback verified all 42 receipt hashes, the shared raw file hash and
+all six WAV hashes. Each original-gain WAV payload matched its PCM
+slice byte for byte. Owner listening and sustained playback acceptance
+remain open. Under
+`test-results/music-performance-275/292/combined-substrate-prepared-b2969ca4f693-c02d0f1c39f5-run01-listening/`,
+the SHA-256 values are
+
+- `receipt.json` `de780e071406e194fac9484972cc1ea361fa00598069fce067afa884f9b08d30`
+- `index.json` `264952e3d4015492c0205bae32e2127ea27b1c44c5cf8a079692ccf739958451`
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.

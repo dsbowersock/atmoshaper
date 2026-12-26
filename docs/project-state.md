@@ -2,6 +2,11 @@
 
 ## December 26 music performance review
 
+The [Substrate reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-substrate-reference)
+reached signal within three seconds in all 40 prepared starts. Strict
+coverage completed in 15/20 cold and 17/20 warm starts. Both raw holds
+were incomplete. Six verified excerpts await owner listening.
+
 The [Western Medicine reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-western-medicine-reference)
 reached signal within three seconds in all 40 prepared starts. Strict
 coverage completed in 17/20 cold and 12/20 warm starts. The raw cold
@@ -28,11 +33,13 @@ and 51885431248 passed, along with
 [CI 51880293485](https://github.com/dsbowersock/atmoshaper/actions/runs/51880293485)
 and [Android 51880293480](https://github.com/dsbowersock/atmoshaper/actions/runs/51880293480).
 
-Two pre-existing architecture findings are under independent review.
-Native acceptance still needs to measure whether unrelated mixer layers
-survive a reported recovery failure and how long a new selection waits
-after Stop while both process-wide HTTP permits remain occupied. The
-two-permit cap holds until actual settlement. A leak remains unproven.
+The [#289 recovery correction](qa/2026-12-22-music-performance-289-native-handoffs.md#acknowledged-loss-of-both-station-graphs)
+is locally integrated at `8de1903f` after independent review. All 22
+detached Android tests passed. Hosted review and CI for this correction
+remain due. Native acceptance still requires audible mixer continuity
+and restart latency evidence after Stop. The two HTTP permits deliberately
+remain occupied until settlement. Review found no verified leak. Stronger
+tests must exercise both occupied permits and their eventual release.
 
 Local merge `7830b2ca` integrated `483a642a` and `103796b2`.
 The [runner](qa/2026-12-20-music-performance-harness.md#runner-startup-cleanup) closes the browser on startup failure and preserves the
