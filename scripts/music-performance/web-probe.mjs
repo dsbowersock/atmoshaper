@@ -110,9 +110,9 @@ function installProbe({ threshold, raw, rawToken, witness, stationOutputWitness 
     })
   }
   Object.defineProperty(probe, 'snapshot', { value: async (final = false) => {
-    // The dual-witness run ends after Stop. Seal both streams in this task
-    // before awaiting writes so late worklet messages cannot extend either file.
-    if (stationOutputWitness && final) sealed = true
+    // Seal every witnessed stream in this task before awaiting writes so
+    // late worklet messages cannot extend the recorded raw file.
+    if (witness && final) sealed = true
     // Capture the frame counts and the corresponding pending disk writes in
     // the same browser task, so later render windows cannot overtake the proof.
     const value = structuredClone(probe)

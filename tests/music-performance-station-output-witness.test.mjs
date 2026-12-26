@@ -349,7 +349,10 @@ test('station witness is opt-in to witnessed raw capture and the generated probe
   assert.doesNotThrow(() => new Function(buildWebProbe({ raw: true, witness: true, stationOutputWitness: 'chosen' })))
 })
 
-test('final dual snapshot waits for both streams and excludes all later worklet packets', async () => {
+test('final aggregate snapshot includes pre-Play packets and seals the writer before waiting', () => checkFinalSnapshot(false))
+test('final dual snapshot waits for both streams and excludes all later worklet packets', () => checkFinalSnapshot(true))
+
+async function checkFinalSnapshot(dual) {
   const monitors = []
   class AudioNode { connect() {} disconnect() {} start() {} }
   class AudioDestinationNode extends AudioNode {}
@@ -379,30 +382,39 @@ test('final dual snapshot waits for both streams and excludes all later worklet 
   })
   const globals = { window, document: new EventTarget(), MutationObserver: class { observe() {} },
     AudioNode, AudioDestinationNode, AudioContext, AudioWorkletNode, BaseAudioContext: class {}, OfflineAudioContext: class {} }
-  const source = buildWebProbe({ raw: true, witness: true, stationOutputWitness: 'chosen' })
+  const source = buildWebProbe({ raw: true, witness: true, stationOutputWitness: dual ? 'chosen' : null })
   new Function(...Object.keys(globals), source)(...Object.values(globals))
   const context = new AudioContext()
   const output = Object.assign(new AudioNode(), { context })
   output.connect(context.destination)
-  window.dispatchEvent(new CustomEvent('massagelab:atmosphere-station-output', { detail: { ...stationGraph, output } }))
+  if (dual) window.dispatchEvent(new CustomEvent('massagelab:atmosphere-station-output', { detail: { ...stationGraph, output } }))
   await new Promise(resolve => setImmediate(resolve))
-  assert.equal(monitors.length, 2)
+  assert.equal(monitors.length, dual ? 2 : 1)
   const packet = { data: { frames: 128, startFrame: 0, pcm: new Float32Array(256) } }
+  if (!dual) {
+    monitors[0].port.onmessage(packet)
+    writes[0].resolve()
+  }
   await window.__atmoPerformance.snapshot()
   for (const monitor of monitors) monitor.port.onmessage(packet)
   let finished = false
   const snapshot = window.__atmoPerformance.snapshot(true).then(value => { finished = true; return value })
   for (const monitor of monitors) monitor.port.onmessage(packet)
-  assert.deepEqual(writes.map(row => row.contextId), [0, 7])
+  assert.deepEqual(writes.map(row => row.contextId), dual ? [0, 7] : [0, 0])
   writes[0].resolve()
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(finished, false)
   writes[1].reject(Error('write failed'))
   const result = await snapshot
-  assert.equal(result.contexts[0].capturedFrames, 128)
+  assert.equal(result.contexts[0].capturedFrames, dual ? 128 : 256)
+  if (!dual) {
+    assert.deepEqual(result.windows.map(row => row.fileFrameOffset), [0, 128])
+    assert.deepEqual(result.errors, ['Error: write failed'])
+    return
+  }
   assert.equal(result.stationOutput.contexts[0].capturedFrames, 128)
   assert.deepEqual(result.stationOutput.errors, ['Error: write failed'])
-})
+}
 
 test('sealed files require both committed streams, exact lengths and no unknown PCM', async t => {
   const output = await mkdtemp(join(tmpdir(), 'music-witness-files-'))
