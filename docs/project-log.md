@@ -1,5 +1,28 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Stratospheric V8 and draft PR #300 review
+
+[Stratospheric V8](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v8-controls)
+verified 65 files from 14 trials. The gap 2 aggregate matched the
+joined hold ending byte for byte. Gaps 7 and 4 had contiguous endings
+with close fits. The isolated aggregate ended 28 frames before the
+post-compressor tap for gaps 2 and 7. The shorter silent-input trials
+retained the 264-frame shift. Four phase V2 trials kept the full gap.
+Late registration displaced 156 frames at phase 6 and 148 at phase
+126. Both joined tails matched their early controls. Fresh audio at
+an offset of 264 frames matched the hold at phase 126 only. The
+20-frame split remains unresolved.
+
+At remote head `95ada139`, CodeRabbit 6511923071 and hosted Codex
+8081851086 completed review. CodeRabbit covered all 18 paths in
+`6d5773e8..95ada139`. Trusted coverage 51885444493 and 51885431248,
+CI 51880293485 and Android 51880293480 passed. Independent review
+continues on two pre-existing findings. A reported recovery failure
+can stop unrelated mixer layers. Stop can leave both HTTP permits
+occupied until settlement. The two-permit limit remains in force.
+Layer continuity and restart latency under these conditions remain
+open for acceptance.
+
 ## 2026-12-26 — Western Medicine, Stratospheric controls and alternate Chromium
 
 [Western Medicine](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-western-medicine-reference)

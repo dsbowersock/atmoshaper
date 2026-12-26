@@ -8,35 +8,38 @@ coverage completed in 17/20 cold and 12/20 warm starts. The raw cold
 hold stopped at 19.023 seconds of strict coverage. Five verified
 excerpts await owner listening.
 
-The [Stratospheric V5 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v5-controls)
-reproduced the original gap 2 ending as 2,068 contiguous frames in
-both aggregate recordings. The pre-compressor witness failed. The
-delayed tail's origin remains open.
-
-The [Stratospheric V7 partial readback](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v7-partial-readback)
-measured a 264-frame post-compressor lag at gap 2 and zero lag with
-direct bypass. The isolated ending stopped 156 frames early in the
-aggregate. The silent-input control remains open.
+The [Stratospheric V8 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v8-controls)
+kept the endings contiguous across gaps 2, 7 and 4 with both voices
+scheduled. Compression shifted the endings and returns by 264 frames.
+Direct bypass showed zero shift. The coil 6 source and pinned master
+end at nonzero levels.
+Phase V2 moved 156 or 148 frames with late registration. The hold's
+20-frame returns and the audible cutoff remain open.
 
 The [#295 alternate station diagnostic](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
 has a reviewed single-station guard at `a97861bb`. The first Chromium
 159 launch exited before preview verification. The revised launcher
 awaits separate capture authorization.
 
-Draft PR #300 remains open at `6d5773e8`. Hosted Codex review 8080782520
-reported no issues there. CodeRabbit review 6511585614 covered all 16
-paths in `495a5651..6d5773e8`. Trusted coverage 51878031938 and
-51878017178 passed. [CI 51874366786](https://github.com/dsbowersock/atmoshaper/actions/runs/51874366786)
-passed all jobs including aggregate QA. Both Android jobs passed in
-[51874366814](https://github.com/dsbowersock/atmoshaper/actions/runs/51874366814).
+Draft PR #300 remains open at remote head `95ada139`. CodeRabbit
+review 6511923071 covered 18 paths in `6d5773e8..95ada139`. Hosted
+Codex review 8081851086 completed there. Trusted coverage 51885444493
+and 51885431248 passed, along with
+[CI 51880293485](https://github.com/dsbowersock/atmoshaper/actions/runs/51880293485)
+and [Android 51880293480](https://github.com/dsbowersock/atmoshaper/actions/runs/51880293480).
+
+Two pre-existing architecture findings are under independent review.
+Native acceptance still needs to measure whether unrelated mixer layers
+survive a reported recovery failure and how long a new selection waits
+after Stop while both process-wide HTTP permits remain occupied. The
+two-permit cap holds until actual settlement. A leak remains unproven.
 
 Local merge `7830b2ca` integrated `483a642a` and `103796b2`.
 The [runner](qa/2026-12-20-music-performance-harness.md#runner-startup-cleanup) closes the browser on startup failure and preserves the
 original error. Independent Codex review cleared the cleanup, with
 43 focused tests and lint passing. The [Android watchdog regressions](qa/2026-12-22-music-performance-289-native-handoffs.md#missing-commit-acknowledgment)
 cover a lost commit reply that forces shared playback to stop. All 15
-synthetic guest tests passed, including four new cases. Hosted review
-and CI for the local changes remain open.
+synthetic guest tests passed, including four new cases.
 
 At `495a5651`, hosted Codex review 8079940778
 reported no issues. CodeRabbit review 6511206337 covered all 22 paths in
