@@ -42,8 +42,10 @@ local runner correction `156b9256` passed 36 focused tests. The
 verified 1,579 packets across both streams and 70 seconds of common
 witnessed coverage. Strict coverage reached 57.6 seconds. The owner
 answered “No” to hearing clicks, sudden breaks or distortion in the
-earlier first flagged pair and quiet station clip. Flags 3 and 4 and
-concurrent acceptance remain open.
+earlier first flagged pair and quiet station clip. The owner reported
+“No issues heard” for clicks or breaks in the pairs for flags 3 and 4.
+Both listening results cover only `d8a095c1` excerpts. Concurrent
+acceptance remains open.
 
 The separate [Android fixture build](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
 passed lint, assembly and asset readback. All 810 URL entries and 744

@@ -10,8 +10,9 @@ The [corrected Little Bells smoke](qa/2026-12-20-music-performance-harness.md#co
 verified both raw hashes and 1,579 packets on `156b9256`. Common marker
 coverage reached 70 seconds. Strict capture remained incomplete at 57.6
 seconds. For the earlier `d8a095c1` run, the owner heard no clicks, breaks
-or distortion in the first flagged pair and quiet station clip. Flags 3
-and 4 remain open.
+or distortion in the first flagged pair and quiet station clip. The owner
+reported “No issues heard” for clicks or breaks in the pairs for flags 3
+and 4. Both listening results cover only `d8a095c1` excerpts.
 
 The [Observable Streams V5 comparison](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-cold-controls)
 matched 30 role digests across four cold controls. Marker coverage reached

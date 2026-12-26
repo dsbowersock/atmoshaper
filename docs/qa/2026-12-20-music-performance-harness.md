@@ -435,10 +435,18 @@ has SHA-256
 For the earlier `d8a095c1` smoke, the owner answered “No” to hearing
 clicks, sudden breaks or distortion in the first flagged mix and station
 pair and the quiet station clip on the Dell laptop 25 built-in speakers.
-Flags 3 and 4, fade assessment and overall quality remain open.
+Fade assessment and overall quality remain open.
 The receipt `test-results/music-performance-275/299/owner-2026-12-26-little-bells-mix-first-flag.json`
 has SHA-256
 `f2ce3ca94743213b5d4a43693b7e4e9486ef6b0ea293475ed6701b375278a702`.
+
+On the same speakers, the owner reported “No issues heard” for clicks or
+unexpected breaks in the original-gain mix and isolated station pairs
+for flags 3 and 4. Both listening receipts cover only `d8a095c1` excerpts.
+The four later WAV hashes matched the receipt
+`test-results/music-performance-275/299/owner-2026-12-26-little-bells-mix-later-flags.json`
+with SHA-256
+`a2e1e7d1af6b9154c984dfc4b8333dd910435d127c677d5f99a4bf1cfa25b9e6`.
 
 ### Single-station witness sealing
 
