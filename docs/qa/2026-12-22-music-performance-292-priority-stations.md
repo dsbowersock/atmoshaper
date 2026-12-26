@@ -971,10 +971,9 @@ The markers covered all frames without faults. Legacy coordinates
 flagged 256 missing and 256 overlapping frames in ESM explicit zero
 and 128 of each in CJS negative.
 
-Local candidate `5c79d55f` anchors only A Viable System's initial
-implicit web repeats to numeric zero on a stopped, nonadvancing
-Transport. Live replay must still verify callback delivery, signal
-timing and witness coverage on the candidate.
+The [stopped-origin candidate](#december-26-a-viable-system-stopped-origin-candidate)
+applies the explicit-zero control to A Viable System's initial implicit
+web repeats on a stopped, nonadvancing Transport.
 
 The original directories retain the logs, exit receipts and manifests.
 Replay paths are under `test-results/music-performance-275/292/` with
@@ -988,6 +987,49 @@ are under `output/music-performance-275-292-`.
 | `viable-diagnostic-v4-run01/SHA256SUMS` | `2af6b0a5067b19c24bb1e717bc202136e36d11a10bcddf16cd8f816481d58e51` |
 | `viable-replay-v2-readback01/results.json` | `4cecc0b9cd8449490e38f503863dab519a60e856f537bf78534bb5b0798ed07c` |
 | `viable-diagnostic-v4-readback01/results.json` | `b901fa703d48d667002f19ecda67e480172654e9fa9c4b48dcd0b1a6ea7aa546` |
+
+## December 26 A Viable System stopped-origin candidate
+
+The V2 trace above linked the 12.411-second warm delay to three missed
+initial callbacks. Both V4 module formats reproduced the misses with
+negative residue and delivered all three callbacks with explicit zero.
+The correction in `5c79d55f6d76d8d5d698609a423f561f75504952` uses
+numeric zero for these repeats. All 13 transport owner tests passed,
+including the recorded intervals, recursive and explicit starts, paused
+and advancing clocks, and scoped cleanup.
+
+Local merge `6ffc94f434a5c516e3f8c8fd70651d608d1748f8` combined
+`03da69b0` and `5c79d55f`. Only documentation diverged on the
+integration side since `2396791c`. The merge added exactly
+`lib/atmosphere/generative-fm-transport-owner.js` and
+`tests/generative-fm-transport-owner.test.mjs` changes. The integrated
+source and tests match the measured candidate.
+
+Runner `52532744348dd9c15a658d42a624d960a949fdc9` completed ten
+prepared cold and same-document warm pairs on Chromium 148 at 25 Mbps.
+Each start delivered all three initial callbacks once. All 60 callbacks
+fired. Digital signal followed a native start in each arm.
+
+| Starts | First signal from Play | Within target | Over 3 s | Legacy continuous |
+| --- | --- | --- | --- | --- |
+| Cold | 1.794–1.953 s | 10/10 within 2 s | 0/10 | 7/10 |
+| Warm | 1.234–1.250 s | 0/10 within 1 s | 0/10 | 4/10 |
+
+The independent witness covered five contiguous seconds after signal
+on all 20 starts with zero excluded frames. The runner exited 0.
+Both shared locks were released. CI, hosted Codex and CodeRabbit reviews,
+physical listening, the full 20-pair campaign and sustained holds remain
+open.
+
+Both manifests passed strict checksum verification under
+`test-results/music-performance-275/292/` with directory prefix
+`viable-candidate-5c79d55f6d76-`.
+
+| Directory suffix and file | SHA-256 |
+| --- | --- |
+| `v1-build-retry2/SHA256SUMS` | `c00ed7844dfef07d9dcac93f342aeb6bdb41366671b3f5d6c44fbb6cb89a4516` |
+| `52532744348d-v1-retry2-run01/SHA256SUMS` | `ab6cb8da3d5100640a673c2724a12b4f5721427a0d4dc595b0b06d805ecd07f5` |
+| `52532744348d-v1-retry2-run01/replay/verified-pairs.json` | `8907cda17dd0e840c1561595c787ea3252b93a47b79ad8b1fe798b1454edc5a8` |
 
 ## December 26 Stratospheric taper diagnostic
 

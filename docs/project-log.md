@@ -1,5 +1,16 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — A Viable System stopped-origin correction
+
+Merged `5c79d55f` into `03da69b0` locally as `6ffc94f4`. The
+integration parent had only documentation changes since `2396791c`.
+The merge added the transport owner correction and its tests. All 13
+transport tests passed. The [candidate readback](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-stopped-origin-candidate)
+confirmed 60/60 initial callbacks and five contiguous witnessed seconds
+on all 20 starts. Ten cold starts met two seconds. All ten warm starts
+missed one second and met three seconds. CI, hosted reviews, physical
+listening, the full 20-pair campaign and sustained holds remain open.
+
 ## 2026-12-26 — Replay timing, listening and Android review
 
 The [A Viable System V2 replay and V4 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-replay-v2-and-clock-v4)
@@ -7,8 +18,8 @@ showed a warm replay with all three implicit repeats at tick −1.
 The first successor preceded digital signal at 12.411 seconds.
 The V2 replay and V4 diagnostic exited 1. Offline readback accounted for
 fractional ticks and checked all eight control traces. Local
-`5c79d55f` anchors stopped initial repeats at zero. Live verification
-remains open.
+`5c79d55f` anchors stopped initial repeats at zero. The subsequent
+candidate run is recorded above.
 
 The owner heard no issues in three Western Medicine cold clips or
 four Substrate opening and timing clips. In the [Stratospheric taper diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-taper-diagnostic)

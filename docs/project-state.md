@@ -10,11 +10,14 @@ while its warm arm stopped at 3.631 seconds of strict coverage.
 The raw cold hold reached 10.481 seconds. Calibrated marker coverage
 and owner listening remain open.
 
-The [A Viable System V2 replay and V4 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-replay-v2-and-clock-v4)
-showed three missed initial callbacks at tick −1 in one natural warm
-replay. Signal arrived at 12.411 seconds. The V2 and V4 runners
-exited 1. Local candidate `5c79d55f` anchors initial implicit repeats
-at stopped tick zero. Live candidate verification remains open.
+The [A Viable System stopped-origin candidate](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-stopped-origin-candidate)
+is integrated locally in `6ffc94f4`. The V2 warm replay missed three
+callbacks at tick −1 and reached signal at 12.411 seconds. With
+`5c79d55f`, all 60 initial callbacks fired across ten prepared pairs.
+All cold starts met two seconds. All warm starts took 1.234–1.250 seconds,
+above the one-second target. All 20 starts had five contiguous witnessed
+seconds. CI, hosted reviews, physical listening, the full 20-pair
+campaign and sustained holds remain open.
 
 The [Stratospheric middle excerpt](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-representative-listening)
 sounded like an abrupt instrument change to the owner. Opening and late
