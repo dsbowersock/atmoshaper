@@ -1,6 +1,36 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSignalWindow, readSignalFrames } from '../scripts/music-performance/signal.mjs'
+import { runInNewContext } from 'node:vm'
+import { playbackTerminal } from '../scripts/music-performance/web-probe.mjs'
+
+test('startup observes the first terminal transition after the measured Play', () => {
+  const controls = []
+  const observe = (label, observedAt) => controls.push({ label, observedAt })
+  const poll = (state, controlCount = 0) => runInNewContext(
+    `(${playbackTerminal})(controlCount)`,
+    { controlCount, window: { __atmoPerformance: { controls } }, document: {
+      querySelector: () => ({ getAttribute: () => state }),
+    } },
+  )
+  observe('state:failed', 1)
+  observe('Play Didgeridoobeats', 5409.6)
+  assert.equal(poll('failed'), false)
+  observe('state:loading', 5428.3)
+  assert.equal(poll('loading'), false)
+  observe('state:failed', 5500.8)
+  assert.deepEqual({ ...poll('failed') }, { label: 'state:failed', observedAt: 5500.8 })
+  observe('Stop', 5600)
+  observe('state:stopped', 5601)
+  assert.equal(poll('stopped', 4), false)
+  assert.equal(poll('stopped').label, 'state:failed')
+
+  observe('Play', 6000)
+  assert.equal(poll('playing', 4), false)
+  observe('state:playing', 6010)
+  assert.equal(poll('playing', 4).observedAt, 6010)
+  assert.equal(poll('playing', 8), false)
+})
 
 test('signal capture distinguishes silence, quiet music and damaged controls across frame boundaries', () => {
   const window = createSignalWindow(0)

@@ -518,6 +518,7 @@ test('renderer receipts retain crash and packet evidence without free-form brows
 test('diagnostic error and request categories exclude arbitrary paths, queries and message text', () => {
   const url = new URL('https://example.invalid/private-test-value?key=private-test-value')
   assert.equal(diagnosticFailure(new Error(`Timeout at ${url}`)), 'Timeout')
+  assert.equal(diagnosticFailure(new Error('Playback failed before readiness.')), 'playback failed')
   assert.equal(diagnosticFailure(new Error(`Target crashed at ${url}`)), 'Target crashed')
   assert.equal(diagnosticFailure(`AudioWorklet: ${url}`), 'audio')
   assert.equal(diagnosticFailure(url), 'other')
