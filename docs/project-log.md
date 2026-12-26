@@ -12,8 +12,24 @@ The [corrected Stratospheric diagnostic](qa/2026-12-22-music-performance-292-pri
 invoked both initial events at tick zero in all six cold/warm pairs. The
 early seed produced warm signal at 1.207–1.222 seconds, with three incomplete
 captures across cold and warm. The delayed seed skipped both initial voices
-and produced warm signal at 13.506–13.548 seconds. Unseeded replay and
-installed Spring listening remain open.
+and produced warm signal at 13.506–13.548 seconds.
+
+The combined unseeded Stratospheric web reference on `b2969ca4` reached
+signal in all 40 attempts. Cold and warm p95 were 1.642 and 1.228 seconds.
+Strict captures completed in 13/20 cold and 15/20 warm starts. The warm
+goal of one second was missed in all 20 attempts. All three cache sequence
+captures completed. The separate raw pair had a complete cold hold and
+an incomplete warm hold with 128 missing frames in the onset window.
+[#292 playback](qa/2026-12-22-music-performance-292-priority-stations.md#combined-unseeded-stratospheric-playback)
+
+The owner heard no issues on the Dell laptop 25 built-in speakers in two
+installed Spring Again saved warm +36 dB diagnostic aids, three original-gain
+warm excerpts each for Stream of Consciousness and Soundtrack, and three
+original-gain Stratospheric excerpts. The owner preferred the original
+high-bitrate Stream brushes. The Stratospheric comparison covered both cold
+openings and the corrected continuous warm slice starting one second after
+signal. Later listening and physical audibility remain open.
+[#292 listening](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
 
 The owner heard no issues in the five fixed +48 dB Little Bells download
 excerpts on the Dell laptop 25 built-in speakers. Original-gain audibility
@@ -32,7 +48,26 @@ hidden seconds can delay visible change until the minute boundary. The
 trivial architecture note concerns same-document listeners accessing live
 nodes in opt-in loopback Browser QA. Ordinary releases exclude that access.
 Corrections and their review remain open. Trusted coverage 51870352117
-and 51870613812 and both Android jobs in 51869497371 passed.
+and 51870613812 and both Android jobs in 51869497371 passed. CI 51869497456
+passed Code quality, Browser build and Offline background browser. All four
+Browser QA lanes remain pending.
+
+The #299 Little Bells concurrent diagnostics used runner `eb633224` against
+ordinary build `b2969ca4`. Under `test-results/music-performance-275/299/combined-build-b2969ca4f693-ordinary/`,
+the `little-bells-renderer-diagnostic-pinned-clock-eb633224e81e` receipt
+records renderer crash 133 at 00:32:28.746 UTC after the Clock click succeeded
+at 00:32:28.589. The `little-bells-renderer-diagnostic-alternate-clock-eb633224e81e`
+receipt records Chromium 159 reaching the visualizer with White noise and
+Little Bells playing. The initial aggregate capture covered 3.068 seconds.
+The concurrent sample recorded one UI observation and zero Clock changes.
+The runner returned `clock-or-moving-background-unobserved` and the workload
+capture remained incomplete.
+
+Three playing snapshots identified the white noise source as `noise:white`.
+The runner expected `white-noise`, which would also reject those snapshots
+after the Clock check. Reviewed local correction `cc288a75` uses the committed
+source identifier. All 32 focused tests passed. The diagnostic and tests
+leave concurrent acceptance open.
 
 ## 2026-12-22 — Continued catalog measurement and listening evidence
 

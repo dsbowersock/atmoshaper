@@ -10,15 +10,29 @@ hidden. The trivial architecture note concerns same-document access to
 live nodes in explicitly opted-in loopback Browser QA. Ordinary releases
 exclude that access. Corrections and their review remain in progress.
 Trusted coverage 51870352117 and 51870613812 and both Android jobs in
-51869497371 passed.
+51869497371 passed. CI 51869497456 passed Code quality, Browser build
+and Offline background browser. All four Browser QA lanes remain pending.
 
 The separate [Android fixture build](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
 passed lint, assembly and asset readback. All 810 URL entries and 744
 unique bodies verified. The [corrected Stratospheric diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-corrected-stratospheric-playback)
 invoked both initial events at tick zero in all 12 stages. The delayed
 seed still skipped both voices by design. Three early captures were
-incomplete, all warm thresholds exceeded one second and the unseeded
-matrix remains open. Installed Spring listening is pending.
+incomplete. The combined unseeded Stratospheric reference reached signal
+in all 40 starts within two seconds. Strict capture completed in 13/20
+cold and 15/20 warm starts. All warm starts exceeded one second.
+
+The owner heard no issues in the installed Spring Again +36 dB aids or the
+original-gain Stream of Consciousness, Soundtrack and Stratospheric excerpts.
+The owner preferred the original high-bitrate Stream brushes. Later
+Stratospheric listening and native audibility remain open.
+[#292 evidence](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
+
+The #299 Little Bells diagnostic on runner `eb633224` reproduced renderer
+crash 133 after a Clock click in pinned Chromium. Alternate Chromium 159
+reached both playing layers, but one UI sample showed no Clock change.
+The reviewed local runner `cc288a75` corrects the white noise identifier
+to `noise:white`. All 32 focused tests passed. Concurrent acceptance remains open.
 
 The owner heard no issues in the five +48 dB Little Bells download
 excerpts. In the original-gain Observable Streams cold03 excerpt, the
