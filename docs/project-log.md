@@ -1,5 +1,31 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Replay timing, listening and Android review
+
+The [A Viable System V2 replay and V4 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-replay-v2-and-clock-v4)
+showed a warm replay with all three implicit repeats at tick −1.
+The first successor preceded digital signal at 12.411 seconds.
+The V2 replay and V4 diagnostic exited 1. Offline readback accounted for
+fractional ticks and checked all eight control traces. Local
+`5c79d55f` anchors stopped initial repeats at zero. Live verification
+remains open.
+
+The owner heard no issues in three Western Medicine cold clips or
+four Substrate opening and timing clips. In the [Stratospheric taper diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-taper-diagnostic)
+the short fade sounded natural. The cutoff clips end before the next
+voice. The failed onset check excludes the trial from acceptance.
+
+The [#295 listening and percussion comparison](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-chromium-159-listening-and-percussion-timing)
+recorded no audible issues in Buttafingers. The owner disliked the
+Didgeridoobeats drum rhythm and heard no clicks, distortion or breaks.
+Different patterns, samples and browser versions limit the timing
+comparison.
+
+[CodeRabbit 6512195815](qa/2026-12-22-music-performance-289-native-handoffs.md#december-26-hosted-review)
+covered all 17 paths in `95ada139..cd2ccc7b` without inline comments.
+Trusted gate 51892793973 passed. Shared shutdown remains deliberate
+when graph ownership is uncertain and can interrupt mixer layers.
+
 ## 2026-12-26 — Chromium 159 station witnesses
 
 The two approved [#295 recordings](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)

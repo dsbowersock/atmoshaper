@@ -624,7 +624,11 @@ original-gain WAVs to the listening index and PCM slices. The opening
 and late excerpts cover both starts. The six-second cold timing excerpt
 contains one window with 128 missing and 128 overlapping render-frame
 coordinates. Its exact fault position and audibility remain open.
-Owner listening is pending.
+The owner heard no issues in the three cold excerpts and described
+the opening and later music as natural. The flagged window was about
+3.02 seconds into the timing excerpt. Both warm clips await listening.
+The `owner-2026-12-26-western-cold.json` SHA-256 is
+`e718ad5926cac93808deb53c2f8ecd120f339c03bf277de7a724ff6386a1c717`.
 
 Under `test-results/music-performance-275/292/`, the run directories
 use `{combined,probe}-western-medicine-prepared-b2969ca4f693-c02d0f1c39f5-runNN`.
@@ -653,8 +657,12 @@ positions and audibility remain open.
 
 Readback verified all 42 receipt hashes, the shared raw file hash and
 all six WAV hashes. Each original-gain WAV payload matched its PCM
-slice byte for byte. Owner listening and sustained playback acceptance
-remain open. Under
+slice byte for byte. The owner heard no issues in the four cold and
+warm opening and timing excerpts. Both late clips and sustained
+playback acceptance remain open. The
+`owner-2026-12-26-substrate-openings-timing.json` SHA-256 is
+`aff0a988a153aaad1818557e310e1f2cb19cca062363c41fee9ca2ec9a175cf7`.
+Under
 `test-results/music-performance-275/292/combined-substrate-prepared-b2969ca4f693-c02d0f1c39f5-run01-listening/`,
 the SHA-256 values are
 
@@ -886,7 +894,7 @@ and callback times. Both positive trials differed at floating-point
 precision. Exact time comparisons failed in those four cases. Zero and
 explicit-zero failed the gap assertion with four gaps per tap in ESM
 and two in CommonJS. Only CommonJS negative recorded zero gaps.
-The observations leave natural application replay causality open.
+The later V2 replay below records natural application timing.
 
 All 12 files in `output/music-performance-275-292-viable-diagnostic-v3-run01/`
 matched `SHA256SUMS` with SHA-256
@@ -928,6 +936,84 @@ both cuts occur at 1.500 s. A includes the next phrase. B ends in
 recorded silence. Owner listening remains open. The `index.json`
 SHA-256 is
 `0fa7759f12491d045fe252bc61f42763d173fe13d4adec5abf6f9a7de9301d9f`.
+
+## December 26 A Viable System replay V2 and clock V4
+
+The prepared Music route on `b2969ca4f693` reused the document,
+Transport and audio context across Stop and replay. V2 reached signal
+at 2.014 s cold and 12.411 s warm. Each arm had five contiguous
+witnessed seconds after signal. Cold legacy capture remained incomplete
+with 384 missing and 384 overlapping coordinates. Warm legacy capture
+completed.
+
+Cold registered all three implicit repeats at tick zero and invoked all
+three initial callbacks. Warm registered each at −1.776 × 10⁻¹⁵ seconds,
+which floored to tick −1. Restart at zero skipped all three initial
+callbacks. The first successor fired at tick 4311. Signal followed the first
+native start by 1,557 frames. The next successor
+fired at tick 7110. Tick 7410 lay beyond the trace. This sequence
+explains the delay in this replay. The four earlier slow reference
+starts lack equivalent traces.
+
+Both original replay runners exited 1. V1 rejected an event check and
+V2 compared invocation time directly to the integer tick. Offline V2
+readback at `8cac3926` accounted for the fractional child and parent
+ticks separately under Tone 14.9.17. Both timing residuals stayed below
+10⁻¹² seconds. The original rejection and capture outcomes stand.
+
+The V4 synthetic ESM and CJS controls both skipped three initial
+callbacks with a negative residue and reached signal at 12.944 s.
+Zero, positive and explicit-zero controls delivered all three and
+reached signal in 1.026–1.055 s. The original runner exited 1 with two
+summaries. Six strict clock comparisons differed by about 10⁻¹⁶ s.
+Offline readback at `22fe1a14` checked all eight traces within 10⁻¹² s.
+The markers covered all frames without faults. Legacy coordinates
+flagged 256 missing and 256 overlapping frames in ESM explicit zero
+and 128 of each in CJS negative.
+
+Local candidate `5c79d55f` anchors only A Viable System's initial
+implicit web repeats to numeric zero on a stopped, nonadvancing
+Transport. Live replay must still verify callback delivery, signal
+timing and witness coverage on the candidate.
+
+The original directories retain the logs, exit receipts and manifests.
+Replay paths are under `test-results/music-performance-275/292/` with
+prefix `viable-replay-b2969ca4f693-`. The V4 run and both readbacks
+are under `output/music-performance-275-292-`.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `74c5f435caab-v1-run01/SHA256SUMS` | `7427158b4a590d14f9b23ebecc69c749e4a8393d83328379fe27846862488146` |
+| `0b156f0e199c-v2-run01/SHA256SUMS` | `7ac6b9f18d76b86be4f40b2da2a1a97539504ad2cc79fc12ede55a725016723d` |
+| `viable-diagnostic-v4-run01/SHA256SUMS` | `2af6b0a5067b19c24bb1e717bc202136e36d11a10bcddf16cd8f816481d58e51` |
+| `viable-replay-v2-readback01/results.json` | `4cecc0b9cd8449490e38f503863dab519a60e856f537bf78534bb5b0798ed07c` |
+| `viable-diagnostic-v4-readback01/results.json` | `b901fa703d48d667002f19ecda67e480172654e9fa9c4b48dcd0b1a6ea7aa546` |
+
+## December 26 Stratospheric taper diagnostic
+
+The taper V2 runner exited 1 before sealing. Its first aggregate onset
+check measured 265 frames against 264 expected. The excluded readback
+verified 16 streams, four original V8 endpoints and 22 decoded roles.
+The diagnostic applied a cosine taper to the last 165 source frames
+of a private copy. Aggregate endpoint steps fell by more than 99.99%
+in the two listening pairs. Both aggregate prefixes differed. Coil 10
+onset matched exactly. Coil 6 used the tapped trial and its aggregate
+onset differed. Both next-attack windows matched in those selected
+pairs. The direct coil 6 pair missed initial onset by a frame and the
+tapped coil 10 pair differed at the next attack.
+
+The owner heard a natural short fade and said the next note sounded
+right on the two original-gain cutoff pairs. Each 2.5-second clip
+places the ending at 1.5 seconds and excludes the following voice.
+The clips therefore cover the first voice only. Coil 10 uses estimated
+phrase spacing and coil 6 uses witnessed silence. Registration lead
+and end callbacks varied across contexts. Full graph parity, the
+original transition and acceptance remain open.
+
+Under `test-results/music-performance-275/292/`, the SHA-256 values are
+
+- `stratospheric-taper-v2-excluded-diagnostic/index.json` `eace6303f33332e9bc56a11c6fcf3ddda5cd5977d8197adb3415b187ed89f014`
+- `owner-2026-12-26-strato-taper-diagnostic.json` `cbdb02bc3e10bd69c6d21835303dfa1e6c2eef70517dcb3b11b1d15f5daa0598`
 
 ## Remaining source-bound campaign
 

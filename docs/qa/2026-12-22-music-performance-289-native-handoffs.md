@@ -455,8 +455,8 @@ exception, continued mixer control and delayed acknowledgment during a newer
 Play. Seven detached Android cases cover these ownership and transport
 boundaries. Independent review cleared the seven-path range
 `6625b343..8de1903f` for local integration. CodeRabbit 6511923071
-covered the earlier 18 paths in `6d5773e8..95ada139`. Hosted review
-and CI for this correction remain due.
+covered the earlier 18 paths in `6d5773e8..95ada139`. The later
+review below includes the correction.
 
 At `8de1903f`, offline Gradle assembled the debug and Android test
 APKs in 52 seconds with all 70 tasks executed. The fixture packaged
@@ -490,6 +490,18 @@ permit leak. Stronger tests need to hold both reads across Stop, measure
 the wait for a new selection, then verify admission as each read settles
 and full capacity after both releases.
 
+### December 26 hosted review
+
+CodeRabbit review 6512195815 covered 17 of 17 changed paths in
+`95ada139..cd2ccc7b` on draft PR #300. Trusted coverage gate
+51892793973 passed. The review left no inline comments.
+
+The service deliberately shuts down shared playback when cleanup or
+acknowledgment leaves graph ownership uncertain. That can interrupt
+unrelated mixer layers and require separate restarts. Confirmed
+retirement preserves those layers. Audible continuity and the
+restart delay while HTTP permits remain occupied still need live checks.
+
 ## Local evidence
 
 The two local evidence roots are
@@ -522,6 +534,6 @@ where safe, with exact sample comparison and no clipping. The original
 clip bytes were verified against the raw source frames. Ringtone-contaminated
 and failed focus captures are not represented as music-listening excerpts.
 
-Local engineering coverage is recorded; the parent specification's hosted
-Codex/CodeRabbit coverage, integration review, further station characterization
-and acceptance gates remain pending.
+The parent specification still requires full hosted Codex and CodeRabbit
+coverage, integration review, further station characterization and
+acceptance evidence.

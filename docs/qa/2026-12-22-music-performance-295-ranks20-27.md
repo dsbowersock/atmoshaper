@@ -86,7 +86,44 @@ checks port availability and ext4 temporary storage and retains startup
 logs in fresh output directories. Its SHA-256 is
 `980ba4870272099963e22ee7cd18efa34286a676f0bb5f29b9d675f382320add`.
 Automatic approval review rejected the launch outside the preparation
-scope. Both sequential captures await separate authorization.
+scope. Both sequential captures received separate authorization for V2.
+
+## December 26 Chromium 159 listening and percussion timing
+
+The approved V2 staged cold captures each had 30 continuous witnessed
+seconds after signal. Legacy coverage stopped at 15.769 s for
+Didgeridoobeats and reached 30.089 s for Buttafingers. Didgeridoobeats
+packet 229 covered all 4,480 frames despite the legacy coordinate
+flag in the middle excerpt.
+
+The owner listened to the opening, middle and boundary excerpts at
+original gain on the Dell laptop speakers at volume 25. Buttafingers
+sounded fine. The owner heard no clicks, distortion or sudden breaks
+in Didgeridoobeats and disliked the uneven drum pace and rhythm.
+
+The first 30 seconds of the #283 original and #295 staged recordings
+both show a repeating motif with uneven spacing. Matched snare landmarks
+gave mean 32-step periods of 4.151 and 3.436 seconds, respectively.
+The first matched kick followed the reference snare by 260–341 ms
+in the original and 536–548 ms in the staged recording. The score
+draws one tempo per section and randomizes hits and sounds. The two
+recordings used different samples, patterns and Chromium versions.
+Original render continuity is uncertain. These file-relative
+measurements leave the cause of timing variation open.
+
+A matched comparison needs identical draws, browser, device, rate and
+workload across original, current ordinary and staged delivery. Record
+callback and requested and resolved start times against PCM before
+considering any musical change.
+
+The owner receipts under `test-results/music-performance-275/295/`
+and the timing report have these SHA-256 values.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| `owner-2026-12-26-didgeridoobeats-witness-159.json` | `dcf0b5fd2307b17b701e8e082ff0a5a95f8685de9474d8429eee982f18f3e31a` |
+| `owner-2026-12-26-buttafingers-witness-159.json` | `60cb84aea5dbefab6ac361230f73c84948d7d441b4f64db0ae448d738ac7f8a8` |
+| `output/music-performance-275-295-percussion-timing.md` | `f97e095a2ebf12f9ebf804e763119871b0e0de6493965961acd1e890d174fe9a` |
 
 ## Frozen comparison
 

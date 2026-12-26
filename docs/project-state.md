@@ -10,28 +10,32 @@ while its warm arm stopped at 3.631 seconds of strict coverage.
 The raw cold hold reached 10.481 seconds. Calibrated marker coverage
 and owner listening remain open.
 
-The [A Viable System clock V3 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-clock-v3)
-again missed three initial callbacks in each injected negative trial.
-The diagnostic exited 1 on exact timing and tap continuity checks.
-Natural replay causality remains open.
+The [A Viable System V2 replay and V4 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-replay-v2-and-clock-v4)
+showed three missed initial callbacks at tick −1 in one natural warm
+replay. Signal arrived at 12.411 seconds. The V2 and V4 runners
+exited 1. Local candidate `5c79d55f` anchors initial implicit repeats
+at stopped tick zero. Live candidate verification remains open.
 
 The [Stratospheric middle excerpt](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-representative-listening)
 sounded like an abrupt instrument change to the owner. Opening and late
 sounded fine. Waveform matching placed the sample 10 cutoff at
-1.524 seconds and sample 5 onset at 2.531 seconds. Fade behavior
-and owner listening to the paired cuts remain open.
+1.524 seconds and sample 5 onset at 2.531 seconds. The owner heard
+a natural fade in the [excluded taper diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-taper-diagnostic).
+The onset guard failed and the cutoff clips end before the next voice.
+The original transition remains unresolved.
 
 Draft PR #300 head `cd2ccc7b` passed web CI 51887634576 and Android
-51887634681. Hosted Codex review 8083085006 completed. The CodeRabbit
-request 8083729549 remains pending.
+51887634681. Hosted Codex review 8083085006 completed. CodeRabbit
+6512195815 covered all 17 paths in `95ada139..cd2ccc7b` without
+inline comments. Trusted coverage gate 51892793973 passed.
 
 The [A Viable System reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-reference)
 reached digital signal within three seconds in 20/20 cold and 16/20
 warm starts. No warm start met one second. Warm 06, 10, 15 and 17
 took 11.668–12.714 seconds despite 40 memory hits each. The isolated
 negative-start control missed all three initial callbacks. The diagnostic
-failed attack timing and continuity checks. The application
-cause remains open. Five verified excerpts await owner listening.
+failed attack timing and continuity checks. These four replays lack
+event traces. Five verified excerpts await owner listening.
 
 [Stratospheric quantum V2](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-quantum-v2)
 reproduced the gap 2 return of 20 frames followed by 370 silent frames
@@ -46,13 +50,14 @@ guard, leaving the cause unresolved.
 The [Substrate reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-substrate-reference)
 reached signal within three seconds in all 40 prepared starts. Strict
 coverage completed in 15/20 cold and 17/20 warm starts. Both raw holds
-were incomplete. Six verified excerpts await owner listening.
+were incomplete. The owner heard no issues in the four opening
+and timing clips. Both late clips await listening.
 
 The [Western Medicine reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-western-medicine-reference)
 reached signal within three seconds in all 40 prepared starts. Strict
 coverage completed in 17/20 cold and 12/20 warm starts. The raw cold
-hold stopped at 19.023 seconds of strict coverage. Five verified
-excerpts await owner listening.
+hold stopped at 19.023 seconds of strict coverage. The owner heard
+no issues in three cold clips. Both warm clips await listening.
 
 The [Stratospheric V8 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v8-controls)
 kept the endings contiguous across gaps 2, 7 and 4 with both voices
@@ -66,9 +71,12 @@ The [#295 alternate station diagnostic](qa/2026-12-22-music-performance-295-rank
 produced two approved Chromium 159 recordings. Didgeridoobeats and
 Buttafingers each had 30 seconds of contiguous witnessed audio.
 Legacy coverage reached 15.769 and 30.089 seconds respectively.
-Six original-gain excerpts await owner listening.
+The owner heard no issues in Buttafingers and disliked the drum
+rhythm in Didgeridoobeats without hearing clicks, distortion or
+breaks. The [timing comparison](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-chromium-159-listening-and-percussion-timing)
+leaves the cause of spacing variation open.
 
-Draft PR #300 remains open at remote head `95ada139`. CodeRabbit
+At the earlier draft PR #300 head `95ada139`, CodeRabbit
 review 6511923071 covered 18 paths in `6d5773e8..95ada139`. Hosted
 Codex review 8081851086 completed there. Trusted coverage 51885444493
 and 51885431248 passed, along with
@@ -77,8 +85,9 @@ and [Android 51880293480](https://github.com/dsbowersock/atmoshaper/actions/runs
 
 The [#289 recovery correction](qa/2026-12-22-music-performance-289-native-handoffs.md#acknowledged-loss-of-both-station-graphs)
 is locally integrated at `8de1903f` after independent review. All 22
-detached Android tests passed. Hosted review and CI for this correction
-remain due. Native acceptance still requires audible mixer continuity
+detached Android tests passed. Shared shutdown deliberately interrupts
+mixer layers when graph ownership remains uncertain. Native acceptance
+still requires audible mixer continuity
 and restart latency evidence after Stop. The two HTTP permits deliberately
 remain occupied until settlement. Review found no verified leak. Stronger
 tests must exercise both occupied permits and their eventual release.
