@@ -48,9 +48,10 @@ hidden seconds can delay visible change until the minute boundary. The
 trivial architecture note concerns same-document listeners accessing live
 nodes in opt-in loopback Browser QA. Ordinary releases exclude that access.
 Corrections and their review remain open. Trusted coverage 51870352117
-and 51870613812 and both Android jobs in 51869497371 passed. CI 51869497456
-passed Code quality, Browser build and Offline background browser. All four
-Browser QA lanes remain pending.
+and 51870613812 and both Android jobs in 51869497371 passed.
+[CI 51869497456](https://github.com/dsbowersock/atmoshaper/actions/runs/51869497456)
+passed all seven jobs at `495a5651`, including all four Browser QA lanes
+and aggregate QA.
 
 The #299 Little Bells concurrent diagnostics used runner `eb633224` against
 ordinary build `b2969ca4`. Under `test-results/music-performance-275/299/combined-build-b2969ca4f693-ordinary/`,
@@ -68,6 +69,29 @@ The runner expected `white-noise`, which would also reject those snapshots
 after the Clock check. Reviewed local correction `cc288a75` uses the committed
 source identifier. All 32 focused tests passed. The diagnostic and tests
 leave concurrent acceptance open.
+
+The corrected Little Bells runner `cc288a75` stopped before a final
+receipt. The subsequent `d8a095c1` alternate Chromium smoke retained
+3,087,000 common frames with 71 UI samples and one Clock change. The
+legacy workload failed at 18.996825 seconds. Readback verified all 12
+original-gain excerpts. The missing aggregate ledger prefix and extra
+107,520 bytes prevent complete file verification. Reviewed correction
+`156b9256` passed 36 focused tests. A fresh smoke and listening remain
+pending. [#299 evidence](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
+
+The Observable Streams seed 8 timeout and pinned renderer crash preceded
+the failed alternate cold diagnostic. Independent opening readback placed
+the first digital threshold at 4.010 seconds, after cor anglais entry.
+The first window peaking at or above .005 appeared at 13.889 seconds near
+piano entry. The violin fell outside the verified opening. Matched
+comparison remains open. [#296 evidence](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
+
+The Townsend repeat mismatch prompted two master controls per start.
+The second run verified 16 actual 45-second scores, 116 decoded inputs
+and 41 paired excerpts. MP3 yielded the lowest score RMS error in both
+controls. Ten fixed −12 dB listening aids preserve the relative levels.
+Owner listening and application playback remain pending.
+[#294 evidence](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
 
 ## 2026-12-22 — Continued catalog measurement and listening evidence
 

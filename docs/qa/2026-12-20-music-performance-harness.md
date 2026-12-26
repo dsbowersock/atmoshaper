@@ -289,8 +289,8 @@ the isolated campaign. The additional mode requires one cold raw attempt per
 station, supports the existing concurrent workload, and requires the clean
 source build proof. The ordinary default probe does not instantiate marker
 sources or emit witness metadata. Actual calibration is recorded below.
-First witnessed station verification remains pending before the additional
-coverage result can be used for #299.
+See the [December 26 Little Bells concurrent smoke](#december-26-little-bells-concurrent-smoke)
+for the first dual-stream diagnostic and its remaining verification gaps.
 
 #### December 22 actual capture witness calibration
 
@@ -355,3 +355,63 @@ and excluded fixture assets. The receipt
 has SHA-256 `9e582f6bc856e5e349829092ce928505acbb1c620612bf2b9be49021a4363f3b`.
 This verifies packaging. Installed playback and #299 workload acceptance
 remain open.
+
+## December 26 Little Bells concurrent smoke
+
+The retained files are under
+`test-results/music-performance-275/299/combined-build-b2969ca4f693-ordinary/`.
+Runner `eb633224` encountered renderer crash 133 after the Clock click
+in pinned Chromium 148. Alternate Chromium 159 reached both playing
+layers but recorded only one UI sample and no Clock change. Runner
+`cc288a75` corrected the White noise identifier to `noise:white`.
+The worker then ended without a final report. The interrupted manifest
+records 11,504,640 aggregate and 7,383,040 station bytes. All eight
+listed files verified against
+`little-bells-renderer-diagnostic-alternate-clock-cc288a75c5cf-interrupted.json`
+with SHA-256
+`7fd37be65c75dab93701bc77c3b5c57065750b02d87c7856da4e893ebfb5312c`.
+That partial recording establishes no validated hold.
+
+The 70-second smoke used runner `d8a095c1` and alternate Chromium 159.
+The directory `little-bells-dual-witness-smoke-alternate-d8a095c1795e/`
+contains `generative-fm-little-bells-01-cold.json` with SHA-256
+`68856dac53fee893544b9ce5809eb41aef3dcfa7ec9c512387316d6db49f5298`.
+The concurrent observer recorded 71 UI samples, one Clock change and
+no reported loss of the playing layers. The latest sample showed the
+visualizer, visible Clock and moving gradient.
+
+The legacy outcome was `workload-capture-incomplete`. Timestamp coverage
+ended at 18.996825 seconds of 70.454 observed. The common interval had
+four aggregate and five station timestamp flags. The first aggregate
+flag reported 128 missing and 128 overlapping frames in one window.
+These coordinates require listening and artifact classification.
+
+Both marker streams reported continuous waveform coverage across the
+common 3,087,000 frames at 44.1 kHz, with zero excluded frames after
+signal. The saved raw ranges below use inclusive starts and exclusive ends.
+
+| Stream | Common raw frames | Peak | Clipped samples | Total bytes | Reported bytes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Aggregate | 586,880–3,673,880 | .036314 | 0 | 30,248,960 | 30,141,440 |
+| Station | 110,208–3,197,208 | .040228 | 0 | 26,199,040 | 26,199,040 |
+
+The aggregate signal sidecar starts at packet 33, file frame 147,840.
+It omits the initial 33 packets of the 841 reported. The station ledger
+contains all 731 packets from zero. The aggregate file also contains
+107,520 bytes beyond the reported prefix. Both defects lie outside the
+common interval. The available ledgers and raw files support the common
+waveform observation, but complete recording verification remains open.
+
+Independent readback verified the raw hashes, common ranges, extra tail
+and all 12 WAV hashes and exact PCM slices in the adjacent
+`little-bells-dual-witness-smoke-alternate-d8a095c1795e-listening/index.json`.
+Its SHA-256 is
+`4b87edfab48e907555e8c296c853f08ab99c452a3cec0a50e9c2f13a63569dda`.
+Six original-gain pairs cover representative, quiet, flagged and late
+peak intervals. Listening and quality disposition remain pending.
+
+Reviewed local correction `156b9256` passed 36 focused tests. It seals
+PCM writes, checks exact file sizes and packet counts, saves both full
+ledgers from packet zero and reports a separate concurrent run disposition
+alongside the legacy result. A fresh smoke must exercise the corrected
+runner. Workload acceptance and physical playback remain open.
