@@ -533,6 +533,66 @@ with SHA-256
 The adjacent `stratospheric-isolation-v7.log` has SHA-256
 `c10a691d9511c69c20032a66d04417dba193bc84a5906de65bec5f053688ae60`.
 
+## December 26 Stratospheric V8 controls
+
+Fourteen trials covered gaps 2, 7 and 4 at 44.1 kHz. With both
+voices scheduled, the aggregate kept each ending contiguous. The
+pre-compressor tap showed zero shift. The post-compressor tap and
+aggregate shifted both the ending and the return by 264 frames.
+Direct bypass showed zero shift throughout.
+
+| Gap | First voice | Silent frames | Aggregate ending compared with hold |
+| --- | --- | ---: | --- |
+| 2 | dusty 9 | 662,258 | Exact match to the joined 2,068 frames |
+| 7 | coil 2 | 1,000,946 | Close fit to the joined 2,068 frames |
+| 4 | coil 6 | 282,542 | Close fit to the last 2,048 frames |
+
+Adding taps changed two samples each in gaps 2 and 7. Gap 4 stayed
+byte-identical. With the first voice alone, the aggregate ended 236
+frames after the nominal end for gaps 2 and 7, 28 frames before
+the post-compressor tap. Both ended at +264 for gap 4. The
+silent-input controls used shorter 44,146-frame intervals and
+retained the full +264 shift.
+The original 20-frame delayed returns remain unexplained.
+
+The four phase V2 controls kept the full gap 2 interval. Early
+registration gave contiguous endings at both source phases. Late
+registration moved the final 156 frames at phase 6 and 148 frames
+at phase 126 to the end of the gap. After those frames came 114
+and 242 silent frames respectively. The hold had 20 returned
+frames and 370 silent frames. None of the four trials reproduced
+that geometry.
+
+Joining the late tails reproduced the corresponding early 2,068
+frames byte for byte. The fresh onset remained at +264 frames.
+At that offset, the first 2,048 fresh frames matched the hold at
+phase 126 only. The late summaries use the first nonzero return
+for `freshLag`, so the fresh comparison used the PCM at +264.
+
+The pinned coil 6 source ended at (.047472, −.047005) and its
+same-length master at (.118703, .016758). The recorded browser Opus
+decode ended at .111847 maximum absolute amplitude. The render used
+a 30-second reverb decay with zero added tail. This establishes a
+nonzero endpoint before encoding. The contribution of each playback
+stage to the audible edge remains open.
+
+Readback verified all 65 files (334,622,585 bytes), all 36 PCM
+endings and the silent spans. Legacy timestamp flags remain separate
+from the PCM comparisons. Under `test-results/music-performance-275/292/`,
+`stratospheric-isolation-v8/SHA256SUMS` has SHA-256
+`6c25965823fc46c3d5345d5788cebc20ca58af765d82850c052fbe2538e7257a`.
+The adjacent `stratospheric-isolation-v8-readback.json` has SHA-256
+`bb43c9e9fed82df8b0b043bff37dc92032617405ad47d21967434642695549b0`.
+The endpoint comparison uses the sealed `render-progress.json` under
+`output/music-performance-275-292-stage/stratospheric-exact-v1/` with
+SHA-256 `686fc31d11255db4f3e86758c466b2d0fdfe07d0c55575e4e362be36ee758627`.
+
+All 13 files under `test-results/music-performance-275/292/stratospheric-phase-v2/`
+matched `SHA256SUMS` with SHA-256
+`56486c13f351c1d6e5ab6dd6892b397447f85bbd5be5c6fe571923fffacc7363`.
+The `summary.json` SHA-256 is
+`a204de42874aea292cfe22031b355740d7ec981022f9d89302ed61acf913bba0`.
+
 ## December 26 Western Medicine reference
 
 The local prepared fixture used source `b2969ca4`, runner `c02d0f1c`,
