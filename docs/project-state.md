@@ -10,8 +10,24 @@ hidden. The trivial architecture note concerns same-document access to
 live nodes in explicitly opted-in loopback Browser QA. Ordinary releases
 exclude that access. Corrections and their review remain in progress.
 Trusted coverage 51870352117 and 51870613812 and both Android jobs in
-51869497371 passed. CI 51869497456 passed Code quality, Browser build
-and Offline background browser. All four Browser QA lanes remain pending.
+51869497371 passed. [CI 51869497456](https://github.com/dsbowersock/atmoshaper/actions/runs/51869497456)
+passed all jobs at `495a5651`, including all four Browser QA lanes and aggregate QA.
+
+The [Townsend score comparison](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
+found the lowest RMS error with MP3 in both controls. The master and
+encoded scores exceeded unity before user gain. Listening remains pending.
+
+The [Observable Streams seed 8 diagnostic](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
+failed cold. Independent opening readback found first digital signal at
+4.010 seconds and a stronger window at 13.889 seconds near piano entry.
+The matched current and prior cold and warm comparisons remain open.
+
+The [Little Bells concurrent smoke](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
+preserved 70 seconds of common waveform coverage. Legacy timestamp
+coverage stopped at 18.996825 seconds. The aggregate ledger lacks 33
+initial packets and the file contains 107,520 extra bytes. The reviewed
+local runner correction `156b9256` passed 36 focused tests. A new smoke,
+listening and concurrent acceptance remain pending.
 
 The separate [Android fixture build](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
 passed lint, assembly and asset readback. All 810 URL entries and 744

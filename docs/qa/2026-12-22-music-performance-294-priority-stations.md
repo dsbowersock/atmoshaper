@@ -51,6 +51,89 @@ Townsend needs additional codec fidelity verification. Its pinned guitar Freever
 
 Moment also warrants a targeted listening comparison. The lowest Opus correlation is 0.982905 on the first hum group's E4 role, with RMS error 0.013431 against master RMS 0.072653. The second hum group has similar measured differences. Both pinned hum groups retain their original source selection and separate rendering. Evaluate the worst matching lossless and encoded musical excerpts at the original gain before qualifying the representation.
 
+### December 26 Townsend score comparison
+
+The first run at `c45e15d3` stopped on a master repeat mismatch. The
+second run at `64d31f7e90a70b8e98f4ab83217c8105132af9b6` completed
+00:48:05–00:49:28 UTC. Both evidence sets remain under
+`test-results/music-performance-275/294/townsend-score-{c45e15d38123,64d31f7e90a7}/`.
+
+Each of the 16 actual 45-second stereo Float32 renders at 44.1 kHz used
+the pinned guitar Limiter, fade gain, wrapper gain 2.5 and compressor.
+The two independent starts each held RNG and the guitar/flute schedule
+fixed across the master, repeat, guitar-only and all-role variants.
+All 116 decoded inputs had stable fingerprints. Each of the 29 master
+PCM hashes matched its staged WAV payload. Independent readback checked
+length, finite samples, hashes, peak, full-scale counts, RMS, error
+coordinates against both masters and all 41 paired 12-second slices.
+
+Each row uses the same first master for the comparison. Full-scale counts
+include individual channel samples with absolute value ≥1. These are digital
+score peaks ahead of the application's user and transition gains.
+
+| First chord | Input | Peak | ≥1 | Correlation | RMS error | Maximum error |
+|---|---|---:|---:|---:|---:|---:|
+| 5 | Master | 1.272616 | 3136 | 1 | 0 | 0 |
+| 5 | Repeat | 1.272616 | 3136 | .999999986 | .000051288 | .010519 |
+| 5 | Opus guitar | 1.275528 | 3085 | .995534 | .028583 | .225187 |
+| 5 | AAC guitar | 1.301557 | 3036 | .995656 | .028185 | .410017 |
+| 5 | MP3 guitar | 1.282606 | 2669 | .998332 | .017688 | .206068 |
+| 5 | Opus all | 1.276120 | 3095 | .995531 | .028594 | .224805 |
+| 5 | AAC all | 1.300986 | 3035 | .995643 | .028224 | .410935 |
+| 5 | MP3 all | 1.283017 | 2666 | .998326 | .017726 | .203348 |
+| 12 | Master | 1.137852 | 91 | 1 | 0 | 0 |
+| 12 | Repeat | 1.137852 | 91 | .999999999999947 | 6.006e-9 | 5.364e-7 |
+| 12 | Opus guitar | 1.133442 | 79 | .993170 | .022009 | .301510 |
+| 12 | AAC guitar | 1.178052 | 70 | .992380 | .023234 | .516021 |
+| 12 | MP3 guitar | 1.119086 | 71 | .996558 | .015807 | .260295 |
+| 12 | Opus all | 1.133371 | 80 | .993134 | .022067 | .301501 |
+| 12 | AAC all | 1.178137 | 70 | .992261 | .023412 | .516212 |
+| 12 | MP3 all | 1.119297 | 71 | .996455 | .016169 | .260196 |
+
+The ordinal 5 repeat excursion recurred at frame 1,977,507. Its magnitude
+was .0105193 with RMS error .000051288 across the full render. The two
+controls had exact input PCM and schedules. The specific source of this
+render variance is still undetermined. Every codec produced a substantially
+larger error. Comparing against the second master changed the absolute RMS
+error by less than 1.4e-7 across all 12 variants. Guitar-only variants already
+account for nearly all the full-variant error magnitude.
+
+The ordinal 5 prepared guitar had a peak of 1.269554 and 156 full-scale
+values. Opus had 1.259823 and 157, AAC .964951 and zero, MP3 exactly 1
+and 76. The ordinal 12 input values were 1.007087 and two for the master,
+.993009 and zero for Opus, 1.025739 and two for AAC, and .983704 and zero
+for MP3. MP3 produced the lowest aggregate RMS error in both score controls.
+The exactly full-scale ordinal 5 MP3 input requires listening consideration
+alongside its lower score error. Retain the original staged alternatives.
+
+The second run's `output/receipt.json` SHA-256 is
+`8974ce913c63e031260e4e73f9492b08bf9b8058f1c87fe7eff378bf6517ec61`.
+The `readback.json` SHA-256 is
+`9f161c4fe429bfe452c3910af60ccfafc096e7fc2ea1483f47690af7bcb1a82e`.
+The `campaign.log` SHA-256 is
+`c25d58115e5e2d894eb05e4d9c5de89282cd8a7849bd0950b2b00deec7dfe38d`.
+
+#### Listening controls
+
+The raw `output/{5,12}-opus-all-{first-chord,peak-error,rms-error}-{master,candidate}.float.wav`
+pairs may exceed unity. The ten `headroom-minus12db/{5,12}-{master,repeat,opus-all,aac-all,mp3-all}.wav`
+aids use a fixed −12 dB projection of the app's maximum user gain.
+Independent Float32 multiplication verified all 10,584,000 channel
+samples. The largest projected peak was .326793.
+
+- Ordinal 5 frames 1,455,300–1,984,499 (33–45 s) cover the 38.73 s
+  master peak, strongest AAC 100 ms error and late repeat excursion.
+  Master peak 1.272616 with 1,589 over-range samples projects to .319667.
+  Projected Opus, AAC and MP3 RMS errors are .008346, .009340 and .005229.
+- Ordinal 12 frames 330,750–859,949 (7.5–19.5 s) cover the initial
+  chord, 9.73 s master peak and 9.62 s largest Opus error. Master peak
+  1.137852 with 42 over-range samples projects to .285815. Projected
+  Opus, AAC and MP3 RMS errors are .006207, .006328 and .004311.
+
+The `headroom-minus12db/index.json` SHA-256 is
+`669b78bb55263afb369000b6476062d947031ddf8fce9cb88324cf9ccf94c4b5`.
+Owner listening, actual app playback and representation selection remain open.
+
 ### Outstanding actual acceptance
 
 No final clean source-bound candidate web or Android build, primary after matrix, current ordinary-source screen, 30-minute witnessed hold, actual installed connected/saved journey or owner listening acceptance has been recorded in this cohort yet. The original baseline receipts remain valid for historical comparison. Final candidate measurements must incorporate the shared secure worklet change and preserve old pack contents and playback ability. Physical route availability and media publication remain governed by the project-wide acceptance and authorization requirements.

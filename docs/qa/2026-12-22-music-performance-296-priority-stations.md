@@ -34,6 +34,45 @@ Use matched seeds to trace the cor anglais, piano and violin against actual
 output on cold and same-service warm starts. Compare the authored timing and
 envelopes with each role's measured onset before considering any change.
 
+## December 26 Observable Streams seed 8
+
+The current-source cold diagnostic used ordinary Opus, 25 Mbps and
+original gain. The first retry timed out at 360 seconds with 152,320
+zero setup frames and no proven Play. V2 on pinned Chromium 148 crashed
+253 ms after the Play click. The final event trace records 12 distinct
+piano responses, a failed request followed by a successful retry and
+seven blocked neighboring index requests. Its SHA-256 is
+`24daa9bf09b0ccad333412711f2295314e270a315f0e694c64fb1e2546bf03d9`.
+Neither attempt established a role comparison.
+
+V3 on alternate Chromium 159.0.8154.6 served build `b2969ca4`. The
+cold assertion required a sample and attack for every native start.
+Independent readback matched 32 sampler starts to attacks and found
+nine unclassified starts before the first sampler registration. It
+verified the response and decoded PCM identities for all 30 roles.
+The cold result remains failed. Strict capture covered 27.860 seconds
+of 32.889 observed. The first flagged window at frame 1,606,528 reported
+128 missing and 128 overlapping frames. Warm comparison did not run.
+
+| Opening event | Seconds after Play | Evidence |
+| --- | ---: | --- |
+| Readiness | 2.299 | Runtime event |
+| Cor anglais E4 | 3.463 | Scheduled start with nonzero pre-volume evidence |
+| First digital threshold | 4.010 | Window peak .0001443 |
+| Piano A3 | 13.883 | Scheduled start with nonzero pre-volume evidence |
+| First window peaking at or above .005 | 13.889 | Peak .024698 |
+| Violin B4 | 35.573 | Scheduled start outside the verified opening |
+
+The opening supports a quiet interval before piano entry for this seed.
+The .005 cutoff describes digital level. The separate cold03 owner
+observation still needs its own matched comparison. Under
+`test-results/music-performance-275/296/`, the independent
+`observable-current-seed8-alternate-opening.json` SHA-256 is
+`d60faad6ab8973411f3e164ca23588b612d6844bc00b8303946fc80e957f7d36`.
+The retained raw SHA-256 is
+`c6a838792af1ce1ca3fba22a65048df62d3fda7c856bf97d99d89b88e0f5ce26`.
+Current and prior seed pairs, listening and quality disposition remain open.
+
 ## Actual local preparation and exact keyed proof — December 22
 
 Local stage-only measured source `66ee8a7e6b2bdd7e94028869685b00b4471a0e4d` on integration base `9eb9a34bd60c339ae9955cf0783f9b04a06f8951` combines the independently reviewed shared generic recipe correction `dc76bb5f600123564747a8f0457c9149b6e66361` and unique rank source `dc1218691519f205e9de94d97c6338a112c05232`. Metadata receipt for 64 original JSON files matched SHA-256 `6965feb9b267eca3e9d10d6b9326e8fef3eb960854e03edd74715643bcb25dce` and exact source bytes; recipe SHA-256 `568a176a0e8c43577e3d39abdb5567b3a29ec0126bd7b471aaeb8b0e0a38a04a`. Private pinned-dependency readback was shared with #293 in `test-results/music-performance-275/293/stage-shared-dependency-receipt.txt` SHA-256 `b2ede121acc60a4dc01f5209c14c91a881d936a80f5da4e7f9eb9033077b4f4e`. The other source branches remain independent.
