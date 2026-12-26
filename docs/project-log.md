@@ -1,5 +1,28 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Western Medicine, Stratospheric controls and alternate Chromium
+
+[Western Medicine](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-western-medicine-reference)
+stopped before selection in run01. Run02 established signal in both
+starts. Run03 reached signal in all 40 reference starts with observed
+p95 of 2.315 seconds cold and 2.048 seconds warm. The separate raw
+pair completed strict coverage warm only. Five clips await listening.
+
+[Stratospheric V5](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v5-controls)
+at `25201397` attributed the extra decode to a silent support probe.
+Both gap 2 aggregate endings matched the joined original tail. The
+tapped trial stopped on the pre-compressor witness assertion.
+
+[Stratospheric V7](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v7-partial-readback)
+verified 18 files from four gap 2 trials. The isolated aggregate ended
+at +108 frames while the post-compressor tap ended at +264. The
+silent-input trial stopped at the Tone connection.
+
+The [#295 guard](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
+merged at `bbe37356` after independent review of `a97861bb`. The
+Chromium 159 Didgeridoobeats workspace launch exited 1 before preview
+verification. The revised launcher reached preparation only.
+
 ## 2026-12-26 — Witnessed hold, matched restarts and watchdog tests
 
 CodeRabbit 6511585614 covered all 16 paths in `495a5651..6d5773e8`.

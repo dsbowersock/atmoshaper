@@ -487,6 +487,96 @@ and WAV hashes. Their SHA-256 values in excerpt order are
 - `a208c6e4c3b923453b56d9c66218e959999fe0242e6497a36ad008b930725088`
 - `909d585ae56ab24e4f28c5bbfb5fef15e8aedaa3eaf9c3ee268794e0e2adb619`
 
+## December 26 Stratospheric V5 controls
+
+The gap 2 controls at `25201397` replayed dusty 9 into coil 3 with
+662,258 frames between the nominal end and next start. Both traces
+bound 22 source decodes and a separate 48-byte silent WAV from
+`testPromiseSupport`. The probe decoded to one zero stereo frame.
+
+The aggregate-only trial passed witness validation. In the tapped trial
+the aggregate and post-compressor streams had zero witness faults. The
+pre-compressor witness failed at `assess` line 103. Its first window
+reported 11 signal-fault quanta and 4,224 fault frames. The trial
+stopped before the tapped summary. The upstream trace cannot establish
+where the delay arose.
+
+Both aggregate files contained 2,068 contiguous final frames before
+662,258 zero frames. Their endings matched the original hold's joined
+2,048 frames before gap 2 and 20 frames after it byte for byte. All
+three slices had SHA-256
+`780ee0a26c8f83c9f64daf1612ac6561f16f8b6e72e4f555b466e73f9227ac05`.
+The controls did not reproduce the split. Raw files and capture traces
+are under `/tmp/atmo-292-stratospheric-control-v5/`. The adjacent
+`.log` has SHA-256
+`1adac47d01e971a25c066f7de7f6d8eb09f671f7332f4f4cae35e9eb74fbaece`.
+
+## December 26 Stratospheric V7 partial readback
+
+Four gap 2 trials produced 18 files. The aggregate-only and tapped
+trials matched the joined hold ending with a +264-frame shift. The
+tapped trial measured zero lag before the compressor and +264 frames
+after it. Direct bypass measured zero lag throughout.
+
+With the first piece alone, the post-compressor tap ended at +264
+frames. The aggregate lag was also +264 frames, but its last signal
+ended at +108 frames, 156 frames short of the post-compressor ending.
+
+The silent-input trial stopped before capture. The source passed the
+Tone gain input to `connect` at the wrong endpoint. The adapter failed
+its node lookup. The effect of silent input remains unresolved.
+
+The 18 files matched the manifest in
+`test-results/music-performance-275/292/stratospheric-isolation-v7-partial-readback.json`
+with SHA-256
+`cccece6f2ede29b62aa9f5341076b24d73612e655f419e01f202f679c10869de`.
+The adjacent `stratospheric-isolation-v7.log` has SHA-256
+`c10a691d9511c69c20032a66d04417dba193bc84a5906de65bec5f053688ae60`.
+
+## December 26 Western Medicine reference
+
+The local prepared fixture used source `b2969ca4`, runner `c02d0f1c`,
+Chromium 148 and 25 Mbps. Run01 stopped with exit 130 after a renderer
+failure before station selection. The first cold attempt timed out
+waiting for the stations region. The next lost its page. Neither
+established a warm session.
+
+Run02 used private ext4 temporary storage for a single five-second pair.
+First signal arrived at 2.330 s cold and 1.008 s warm. Strict coverage
+ended at 0.589 s cold and completed warm.
+
+Run03 used the original launcher with private ext4 temporary storage.
+All 40 five-second reference starts reached signal within three seconds.
+
+| Condition | Observed signal p95 | Observed readiness p95 | Within 1 s | Strict complete |
+| --- | ---: | ---: | ---: | ---: |
+| Cold | 2.315 s | 1.255 s | 0/20 | 17/20 |
+| Warm | 2.048 s | 0.958 s | 2/20 | 12/20 |
+
+Both full-denominator strict p95 values remain unavailable. The separate
+cache screen reached signal at 1.374 s cold, 1.084 s warm and 1.183 s
+media-cached. Strict capture completed cold and media-cached.
+
+The 30-second raw pair reached signal at 1.392 s cold and 1.997 s warm.
+Strict coverage stopped at 19.023 s cold and reached 30.087 s warm.
+Readback matched both receipts, the shared raw file and all five
+original-gain WAVs to the listening index and PCM slices. The opening
+and late excerpts cover both starts. The six-second cold timing excerpt
+contains one window with 128 missing and 128 overlapping render-frame
+coordinates. Its exact fault position and audibility remain open.
+Owner listening is pending.
+
+Under `test-results/music-performance-275/292/`, the run directories
+use `{combined,probe}-western-medicine-prepared-b2969ca4f693-c02d0f1c39f5-runNN`.
+The verified manifests and listening index have these SHA-256 values.
+
+| Evidence | Files checked | SHA-256 |
+| --- | ---: | --- |
+| Combined run01 `SHA256SUMS` | 17 | `cbad672571f72840656534bd36ea313116ff748075057f2a152c9c1cfee58d20` |
+| Probe run02 `SHA256SUMS` | 24 | `70e82440a3f286f5d0ef8d8f78ba4f044dfe8dab178055e003213ddb7f46191a` |
+| Combined run03 `SHA256SUMS` | 166 | `80cbff620f1ccd9dfa507597a02b376c6c4351f6dce9f98b09c56e501e62ab55` |
+| Combined run03 `-listening/index.json` | 5 WAVs | `0214f8914b4a2ffe6a145f30d061d00643b2bf75b7974b4bdf3cb04d6e3427a9` |
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.

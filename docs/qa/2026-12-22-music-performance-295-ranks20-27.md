@@ -65,6 +65,29 @@ in the four renderer manifests matched their recorded hashes. Both
 | `renderer-148-didgeridoobeats-trace02/diagnostic.json` | `33323a99d260e0775c54307f433eeb2c7848b496ff308c7d0c31751acb18e0ac` |
 | `renderer-159-didgeridoobeats-trace02/diagnostic.json` | `08ebef7a19d8e48c60438a6755b403a11db37ce2d033b2e22bbd98234bbcecfd` |
 
+## December 26 alternate station witness
+
+The reviewed guard at `a97861bb` permits one sealed Didgeridoobeats
+or Buttafingers fixture per alternate Chromium diagnostic. It requires
+the clean runner, exact ordinary build from `b2969ca4`, headless
+prepared cold playback, 25 Mbps and 30 seconds of raw witness capture.
+The general alternate shell still requires dual witnesses. These
+diagnostics are excluded from acceptance and performance comparisons.
+
+The Chromium 159 Didgeridoobeats launch with runner `bbe37356` exited
+1 before preview verification. Its workspace run produced no playback
+receipt. All 16 files in
+`test-results/music-performance-275/295/web-b2969ca4f693-bbe3735677f9-witness-159-didgeridoobeats-staged-v1/`
+matched `SHA256SUMS` with SHA-256
+`012a66f5d5cfdee0be668d8b36851b118c4e2d47ccb03dd68543a8d1e3119ec0`.
+
+The prepared `output/music-performance-275-295-shell-tools-v1/launch-v2.sh`
+checks port availability and ext4 temporary storage and retains startup
+logs in fresh output directories. Its SHA-256 is
+`980ba4870272099963e22ee7cd18efa34286a676f0bb5f29b9d675f382320add`.
+Automatic approval review rejected the launch outside the preparation
+scope. Both sequential captures await separate authorization.
+
 ## Frozen comparison
 
 Nearest-rank observed p95 first threshold and readiness in seconds. The native default column counts original observed UI journeys / main digital threshold candidates; no initial native catch of those conditions was strictly complete. Each original station hold exceeded 1,800 wall seconds, but strict legacy frame continuity remained incomplete.

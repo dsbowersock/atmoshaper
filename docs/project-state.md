@@ -2,6 +2,27 @@
 
 ## December 26 music performance review
 
+The [Western Medicine reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-western-medicine-reference)
+reached signal within three seconds in all 40 prepared starts. Strict
+coverage completed in 17/20 cold and 12/20 warm starts. The raw cold
+hold stopped at 19.023 seconds of strict coverage. Five verified
+excerpts await owner listening.
+
+The [Stratospheric V5 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v5-controls)
+reproduced the original gap 2 ending as 2,068 contiguous frames in
+both aggregate recordings. The pre-compressor witness failed. The
+delayed tail's origin remains open.
+
+The [Stratospheric V7 partial readback](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v7-partial-readback)
+measured a 264-frame post-compressor lag at gap 2 and zero lag with
+direct bypass. The isolated ending stopped 156 frames early in the
+aggregate. The silent-input control remains open.
+
+The [#295 alternate station diagnostic](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
+has a reviewed single-station guard at `a97861bb`. The first Chromium
+159 launch exited before preview verification. The revised launcher
+awaits separate capture authorization.
+
 Draft PR #300 remains open at `6d5773e8`. Hosted Codex review 8080782520
 reported no issues there. CodeRabbit review 6511585614 covered all 16
 paths in `495a5651..6d5773e8`. Trusted coverage 51878031938 and
