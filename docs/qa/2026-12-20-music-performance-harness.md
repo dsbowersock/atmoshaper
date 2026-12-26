@@ -455,4 +455,13 @@ Independent Codex review covered the three QA files in
 the aggregate stream before awaiting pending writes for single-station
 captures and preserves the packet-zero ledger including pre-Play frames.
 The regression exercises both aggregate-only and dual witnesses, including
-late packets and a rejected write. Actual long-hold readback remains open.
+late packets and a rejected write. The [Stratospheric hold](2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
+verified 1,800 seconds of witnessed PCM. Legacy capture remained incomplete.
+
+### Runner startup cleanup
+
+CodeRabbit 6511585614 identified a browser leak on early setup failures.
+Local correction `483a642a` puts profile writes and CDP setup inside the
+cleanup scope. The runner closes an acquired browser and finalizes the
+trace while preserving the original run error if cleanup also fails.
+Independent Codex review cleared the change. Lint and 43 focused tests passed.

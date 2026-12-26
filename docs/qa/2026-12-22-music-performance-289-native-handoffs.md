@@ -421,11 +421,18 @@ Restart mixer layers separately.
 service and runs it directly. The cases check the deadline, failure of shared
 playback, Retry identity, rejection of a late commit, and preservation of
 playback after a reported failure or successful commit. The earlier timer
-also leaves a newer authorized revision intact. Stop during Switching
-also leaves the service idle when the callback and reply arrive late.
-These cases exercise service state with a seeded mixer layer and require
-instrumentation execution. No lost acknowledgment was observed in the
-measured journeys.
+leaves a newer authorized revision intact. Stop during Switching
+leaves the service idle when the callback and reply arrive late.
+No lost acknowledgment was observed in the measured journeys.
+
+The approved private synthetic guest ran `103796b2`. All 15
+`NativeStationReselectionTest` cases passed, including the four new
+watchdog cases. Two earlier attempts stopped before emulator launch
+because ADB could not reach its daemon and then rejected the named
+listener. The loopback retry succeeded. The SHA-256 of
+`289/watchdog-103796b2-loopback/result.txt` is
+`1edbfa405fb8c6623d05fe650bbe36566d499aa414a69d6ded98169382f7301e`.
+These detached service tests leave installed playback and focus open.
 
 ## Local evidence
 

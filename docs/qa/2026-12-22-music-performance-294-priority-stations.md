@@ -132,7 +132,17 @@ samples. The largest projected peak was .326793.
 
 The `headroom-minus12db/index.json` SHA-256 is
 `669b78bb55263afb369000b6476062d947031ddf8fce9cb88324cf9ccf94c4b5`.
-Owner listening, actual app playback and representation selection remain open.
+
+The owner compared the original, Opus, AAC and MP3 at projected −12 dB
+on the Dell laptop speakers. For ordinal 5 the owner reported “No issues
+heard” and gave no preference. For ordinal 12 the owner said “They all
+sound alike”. These two passages leave actual app playback and
+representation selection open.
+
+- `owner-2026-12-26-townsend-5.json` SHA-256
+  `3645d0533ac0d27449cdb9f0977c4519ceb3bbb74e9930d51e73341714058d93`
+- `owner-2026-12-26-townsend-12.json` SHA-256
+  `9a1a85ab8130939c5987426dc83d389e640694836fe1d1ae8fde0e8d6aac6795`
 
 ### Outstanding actual acceptance
 

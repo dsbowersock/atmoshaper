@@ -3,8 +3,19 @@
 ## December 26 music performance review
 
 Draft PR #300 remains open at `6d5773e8`. Hosted Codex review 8080782520
-reported no issues there. CodeRabbit correction coverage and current-head
-checks remain open. The local branch includes the single-station runner update.
+reported no issues there. CodeRabbit review 6511585614 covered all 16
+paths in `495a5651..6d5773e8`. Trusted coverage 51878031938 and
+51878017178 passed. [CI 51874366786](https://github.com/dsbowersock/atmoshaper/actions/runs/51874366786)
+passed all jobs including aggregate QA. Both Android jobs passed in
+[51874366814](https://github.com/dsbowersock/atmoshaper/actions/runs/51874366814).
+
+Local merge `7830b2ca` integrated `483a642a` and `103796b2`.
+The [runner](qa/2026-12-20-music-performance-harness.md#runner-startup-cleanup) closes the browser on startup failure and preserves the
+original error. Independent Codex review cleared the cleanup, with
+43 focused tests and lint passing. The [Android watchdog regressions](qa/2026-12-22-music-performance-289-native-handoffs.md#missing-commit-acknowledgment)
+cover a lost commit reply that forces shared playback to stop. All 15
+synthetic guest tests passed, including four new cases. Hosted review
+and CI for the local changes remain open.
 
 At `495a5651`, hosted Codex review 8079940778
 reported no issues. CodeRabbit review 6511206337 covered all 22 paths in
@@ -19,7 +30,9 @@ passed all jobs at `495a5651`, including all four Browser QA lanes and aggregate
 
 The [Townsend score comparison](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
 found the lowest RMS error with MP3 in both controls. The master and
-encoded scores exceeded unity before user gain. Listening remains pending.
+encoded scores exceeded unity before user gain. At projected −12 dB
+the owner heard no issues on ordinal 5 and said all four versions
+sounded alike on ordinal 12. App playback and codec selection remain open.
 
 The [Observable Streams seed 8 diagnostic](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
 failed cold. Independent opening readback found first digital signal at
@@ -59,7 +72,13 @@ cold and 15/20 warm starts. All warm starts exceeded one second.
 The [30-minute Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
 started at 01:09:17 UTC. Runner `c02d0f1c` seals single-station PCM and
 retains the full aggregate ledger. Independent Codex review cleared the
-three QA files and 54 focused tests passed. Hold results remain pending.
+three QA files and 54 focused tests passed. Readback verified 1,800
+seconds of contiguous witnessed PCM. Legacy capture stopped at 30.757528
+seconds. Listening and artifact classification remain open.
+
+[Matched Pulse-code Modulation restarts](qa/2026-12-22-music-performance-292-priority-stations.md#matched-restart-trials)
+lost both rows after immediate and 30-second idle restarts despite
+verifying all 43 files before stop. Saved playback remains blocked.
 
 The owner heard no issues in the installed Spring Again +36 dB aids or the
 original-gain Stream of Consciousness, Soundtrack and Stratospheric excerpts.

@@ -392,14 +392,43 @@ record `failure`. The original timeline SHA-256 is
 `e0136cb577b928e9bb970ee4171f36654e318afbf80d13183492ca87953d5b3f`.
 Native saved playback remains blocked.
 
+### Matched restart trials
+
+The independent guest clones under `matched-v1/` used the same APK, seal
+and storage key. Each verified 43 files totaling 7,161,893 bytes before
+force stop. The immediate arm requested zero idle time. The second waited
+30.007 seconds. Both reopened as `Not downloaded` with null pack and
+metadata and zero files. Both reported 7,185,370 IndexedDB bytes after
+the read and zero recovery errors. The extra idle time did not preserve
+the rows. The cause remains open and both trials ended before Play.
+
+The SHA-256 of `comparison.json` is
+`abb51bf19d9d30e992aa341ddc87fc395fc9eb0e050d94b022bedfd5f03034b4`.
+The timeline hashes for `immediate` and `idle30` respectively are
+`6533150752d28c7b515517b637b8cfa73cda1ff0279f24b978987f79fff63f3a`
+and `e39625af804b3d1d2ab3e9246e51c81a516371d5c9d1244a55dcb801329509fb`.
+
 ## December 26 Stratospheric hold start
 
 The 1,800-second single-station run `run01` started at 01:09:17 UTC on
 `b2969ca4` with runner `c02d0f1c`. Capture started at 01:09:19 UTC.
 The launcher `/tmp/music-292-single-witness-hold.sh` has SHA-256
 `054acf21d8c538cf8f9bb75ac71496a5ddf2c63a2745fa4dd38c855d94ee899f`.
-Completion, raw readback, strict and witnessed coverage and listening
-remain pending.
+
+The `candidate-stratospheric-prepared-hold-b2969ca4f693-c02d0f1c39f5-run01/`
+readback verified all 17,813 aggregate packets and 638,417,920 raw bytes.
+The witness covered 1,800 contiguous seconds from onset at 44,100 Hz
+without excluded frames. Legacy capture remained incomplete at
+30.7575283446712 seconds over 1,800.815 seconds of observed wall time.
+The raw SHA-256 is
+`dda4b95d23e4679ba6a0700bfcaab2725193e3c2f03cd453bab511e64ab19704`.
+The `capture/readback.json` SHA-256 is
+`6f12c3de2d0e5f85d5880c54d1c924b759aa5af415fcb8747f0bbf1be50703e7`.
+
+The sibling `-listening/index.json` groups the legacy coordinate flags
+into 60 groups and indexes ten verified excerpts. Its SHA-256 is
+`0cf1f8899d059c585be5dda87f8c46da4c2a075e882848877f1d110297671c8b`.
+Listening and artifact classification for this run remain open.
 
 ## Remaining source-bound campaign
 

@@ -1,5 +1,30 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Witnessed hold, matched restarts and watchdog tests
+
+CodeRabbit 6511585614 covered all 16 paths in `495a5651..6d5773e8`.
+Hosted Codex 8080782520 reported no issues. Trusted coverage 51878031938
+and 51878017178, CI 51874366786 and Android 51874366814 passed at that
+head. Local merge `7830b2ca` integrated the browser startup cleanup
+`483a642a` and Android watchdog tests `7b00a4c8` and `103796b2`.
+The cleanup passed independent Codex review, lint
+and 43 focused tests. The [watchdog run](qa/2026-12-22-music-performance-289-native-handoffs.md#missing-commit-acknowledgment)
+passed all 15 tests on the private synthetic guest after two ADB
+preflight failures. The local delta awaits hosted review and CI.
+
+The [Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
+verified 1,800 witnessed seconds and 17,813 aggregate packets. Legacy
+coverage remained incomplete at 30.757528 seconds. Ten excerpts await
+listening and artifact classification.
+
+The [matched Pulse-code Modulation trials](qa/2026-12-22-music-performance-292-priority-stations.md#matched-restart-trials)
+verified 43 files per arm. Both immediate and 30-second idle restarts
+returned null pack and metadata before Play.
+
+The [Townsend comparisons](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
+at projected −12 dB drew “No issues heard” for ordinal 5 and “They all
+sound alike” for ordinal 12. The owner expressed no codec preference.
+
 ## 2026-12-26 — Cold controls, persistence and single-station capture
 
 Draft PR #300 advanced to `6d5773e8`. Hosted Codex review 8080782520
