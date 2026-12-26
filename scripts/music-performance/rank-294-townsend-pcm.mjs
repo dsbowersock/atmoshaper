@@ -4,6 +4,26 @@ const sampleRate = 44100
 const frameBytes = 8
 const headerBytes = 44
 
+/** Bind a decoded master to its staged PCM and every repeated decode to
+ * the exact prior decode of the same encoded bytes. */
+export function verifyDecoded(decoded, expected, fingerprints) {
+  assert.equal(decoded.length, expected.length)
+  for (const [index, detail] of decoded.entries()) {
+    const { pcmSha256, peak, atOrAboveFullScale, ...identity } = detail
+    const { pcmSha256: masterHash, ...wanted } = expected[index]
+    assert.deepEqual(identity, wanted, 'Changed decoded role, duration or channel count')
+    assert.match(pcmSha256, /^[a-f0-9]{64}$/)
+    assert.ok(Number.isFinite(peak) && peak > 0)
+    assert.ok(Number.isSafeInteger(atOrAboveFullScale) && atOrAboveFullScale >= 0)
+    if (masterHash) assert.equal(pcmSha256, masterHash, 'Decoded master differs from staged Float32 bytes')
+    if (fingerprints.has(detail.url)) {
+      assert.deepEqual(detail, fingerprints.get(detail.url), 'Repeated decode differed from the previous input')
+    } else {
+      fingerprints.set(detail.url, detail)
+    }
+  }
+}
+
 /** Require the authored graph and the same complete scheduled sequence.
  * Tone can schedule a final attack outside the capture, which proves nothing
  * about audible coverage. Compare it in the trace but exclude it from counts. */

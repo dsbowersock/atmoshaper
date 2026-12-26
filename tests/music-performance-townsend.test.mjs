@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { compareScore, scoreExcerpt, verifyTrace } from '../scripts/music-performance/rank-294-townsend-pcm.mjs'
+import { compareScore, scoreExcerpt, verifyTrace, verifyDecoded } from '../scripts/music-performance/rank-294-townsend-pcm.mjs'
 import { sourceRole } from '../scripts/music-performance/rank-294-townsend-sources.mjs'
 
 // A deliberately short stereo Float32 control with a single over-range sample.
@@ -77,4 +77,17 @@ test('a different flute onset or a bypassed limiter invalidates an otherwise mat
   assert.throws(() => verifyTrace(offset, 5, 45, trace))
   assert.throws(() => verifyTrace({ ...trace, path: path.slice(1) }, 5, 45))
   assert.throws(() => verifyTrace(trace, 12, 45))
+})
+
+test('the decoded master matches the staged PCM and repeated codec inputs have identical fingerprints', () => {
+  const fingerprints = new Map()
+  const master = { role: 'guitar/5', url: '/asset/master', frames: 2, sampleRate: 44100, channels: 2, pcmSha256: 'a'.repeat(64) }
+  const expected = { ...master, peak: 1.25, atOrAboveFullScale: 1 }
+  verifyDecoded([expected], [master], fingerprints)
+  assert.throws(() => verifyDecoded([{ ...expected, pcmSha256: 'b'.repeat(64) }], [master], fingerprints))
+  assert.throws(() => verifyDecoded([{ ...expected, peak: 1 }], [master], fingerprints))
+  const lossy = { ...expected, url: '/asset/opus' }
+  const codec = { ...master, url: lossy.url, pcmSha256: undefined }
+  verifyDecoded([lossy], [codec], fingerprints)
+  assert.throws(() => verifyDecoded([{ ...lossy, pcmSha256: 'b'.repeat(64) }], [codec], fingerprints))
 })

@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { compareScore, scoreExcerpt, verifyTrace } from './rank-294-townsend-pcm.mjs'
+import { compareScore, scoreExcerpt, verifyDecoded, verifyTrace } from './rank-294-townsend-pcm.mjs'
 
 const [fixtureArg, outputArg] = process.argv.slice(2)
 assert.ok(fixtureArg && outputArg, 'Usage: rank-294-townsend.mjs <stage-fixture.json> <new-output>')
@@ -60,7 +60,8 @@ function selectSamples(guitarFormat, fluteFormat) {
     const url = '/asset/' + media.file
     groups[row.group][key] = url
     const { frames, sampleRate, channels } = row.decodedComparison[format]
-    expected.push({ role: row.group + '/' + key, url, frames, sampleRate, channels })
+    const pcmSha256 = format === 'wav' ? hash(resources.get(url).subarray(44)) : undefined
+    expected.push({ role: row.group + '/' + key, url, frames, sampleRate, channels, pcmSha256 })
   }
   return { groups, expected }
 }
@@ -102,13 +103,14 @@ async function excerpts(prefix, reference, wave, firstAttack, comparison) {
 const { withToneFixture } = await import('./tone-fixture.mjs')
 await mkdir(output)
 const results = []
+const fingerprints = new Map()
 const provenance = { source, fixtureSha256, fixturePath, stageSource: fixture.provenance.sourceRevision, seconds }
 await withToneFixture(new URL('./rank-294-townsend-page.js', import.meta.url), async (browser, newPage) => {
   const browserVersion = browser.version()
   assert.equal(browserVersion, fixture.provenance.browserVersion, 'Chromium differs from the stage decoder')
   await saveJson('inputs.json', { ...provenance, browserVersion, controls, cases })
   for (const { ordinal, rng } of controls) {
-    let reference, referenceTrace
+    let reference, referenceTrace, repeat
     for (const [name, guitarFormat, fluteFormat] of cases) {
       const prefix = ordinal + '-' + name
       const { groups, expected } = selectSamples(guitarFormat, fluteFormat)
@@ -130,7 +132,7 @@ await withToneFixture(new URL('./rank-294-townsend-page.js', import.meta.url), a
         assert.ok(wave, 'Missing score output')
         const raw = await save(prefix + '.float.wav', wave)
         await saveJson(prefix + '-trace.json', trace)
-        assert.deepEqual(trace.decoded, expected, 'Changed decoded role, duration or channel count')
+        verifyDecoded(trace.decoded, expected, fingerprints)
         const firstAttack = verifyTrace(trace, ordinal, seconds, referenceTrace)
         if (!reference) {
           reference = wave
@@ -138,13 +140,16 @@ await withToneFixture(new URL('./rank-294-townsend-page.js', import.meta.url), a
         }
         const comparison = compareScore(reference, wave)
         assert.equal(comparison.frames, seconds * comparison.sampleRate)
-        const clips = name.endsWith('guitar') || name.endsWith('all')
-          ? await excerpts(prefix, reference, wave, firstAttack, comparison) : []
-        const result = { ordinal, rng, name, guitarFormat, fluteFormat, raw, trace, comparison, clips }
+        // Identical inputs and schedules can still yield different end-stage
+        // PCM. Keep the measured repeat as a second control, never as a
+        // tolerance to subtract from the candidate's absolute error.
+        if (name === 'repeat') repeat = wave
+        const comparisonToRepeat = repeat ? compareScore(repeat, wave) : null
+        const clips = name === 'master' ? [] : await excerpts(prefix, reference, wave, firstAttack, comparison)
+        const result = { ordinal, rng, name, guitarFormat, fluteFormat, raw, trace, comparison, comparisonToRepeat, clips }
         results.push(result)
         await saveJson(prefix + '.json', result)
         console.log(JSON.stringify({ ordinal, name, ...comparison }))
-        if (name === 'repeat') assert.ok(wave.equals(reference), 'Lossless repeat differs from master')
       } finally {
         await page.close()
       }

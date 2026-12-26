@@ -2,6 +2,28 @@ import * as Tone from 'tone'
 import townsend from '@generative-music/piece-townsend/dist/esm.js'
 import { sourceRole } from './rank-294-townsend-sources.mjs'
 
+/** Hash the actual decoder output in the master's stereo Float32 frame order.
+ * Preserve the input peak separately from the post-compressor destination. */
+async function fingerprint(buffer) {
+  if (buffer.numberOfChannels !== 2) throw new Error('Expected stereo Townsend media')
+  const left = buffer.getChannelData(0)
+  const right = buffer.getChannelData(1)
+  const pcm = new Float32Array(buffer.length * 2)
+  let peak = 0, atOrAboveFullScale = 0
+  for (let frame = 0; frame < buffer.length; frame++) {
+    const x = left[frame], y = right[frame]
+    if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('Nonfinite decoded PCM')
+    pcm[2 * frame] = x
+    pcm[2 * frame + 1] = y
+    peak = Math.max(peak, Math.abs(x), Math.abs(y))
+    if (Math.abs(x) >= 1) atOrAboveFullScale++
+    if (Math.abs(y) >= 1) atOrAboveFullScale++
+  }
+  const digest = await crypto.subtle.digest('SHA-256', pcm)
+  const pcmSha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  return { pcmSha256, peak, atOrAboveFullScale }
+}
+
 /** Follow the actual guitar path to the offline destination. Collect settings
  * at connection time, before the wrapper automates its fade-in gain. */
 function guitarPath(source, connections, destination) {
@@ -44,7 +66,10 @@ window.renderTownsend = async ({ groups, rng, seconds }) => {
         const role = `${name}/${key}`
         identities.set(buffer, role)
         samples[name][key] = buffer
-        decoded.push({ role, url, frames: buffer.length, sampleRate: buffer.sampleRate, channels: buffer.numberOfChannels })
+        decoded.push({
+          role, url, frames: buffer.length, sampleRate: buffer.sampleRate,
+          channels: buffer.numberOfChannels, ...await fingerprint(buffer),
+        })
       }
     }
     Tone.setContext(offline)
