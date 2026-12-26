@@ -156,5 +156,16 @@ correction preserves fail-fast independent download metadata failure/retry,
 with a red-to-green held-sibling test. The existing shared playback admission
 all-settled regression continues to pass. Independent source review, required
 CodeRabbit coverage and integration QA are coordinated by the parent campaign.
-Owner listening, physical-device acceptance and authorization to publish any
-actual optimized media candidate remain outstanding.
+
+## December 26 owner listening
+
+The owner heard no issues in the five fixed +48 dB Little Bells listening
+aids on the Dell laptop 25 built-in speakers. These cover the prior app,
+the candidate with the old pack, the old pack after a rejected update, the
+committed successor and the earlier reader after rollback. The receipt
+`290/owner-2026-12-26-little-bells-native-downloads.json` (SHA-256
+`2f9e43a905a24a21d4598d7253e534bcf3c81ee3187be7febc8efbe6783ae129`)
+matches the derived index and all ten original and amplified WAV hashes.
+The listening result covers the amplified excerpts only. Original-gain
+audibility, incomplete capture, physical-device acceptance and publication
+authorization remain open.

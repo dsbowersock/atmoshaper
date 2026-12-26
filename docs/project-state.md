@@ -1,5 +1,30 @@
 # AtmoShaper Project State
 
+## December 26 music performance review
+
+Draft PR #300 remains open at `495a5651`. Hosted Codex review 8079940778
+reported no issues. CodeRabbit review 6511206337 covered all 22 paths in
+`a6a43c5a..495a5651`. The major finding concerns a Clock observation
+that ends with PCM coverage before a minute rollover when seconds are
+hidden. The trivial architecture note concerns same-document access to
+live nodes in explicitly opted-in loopback Browser QA. Ordinary releases
+exclude that access. Corrections and their review remain in progress.
+Trusted coverage 51870352117 and 51870613812 and both Android jobs in
+51869497371 passed.
+
+The separate [Android fixture build](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
+passed lint, assembly and asset readback. All 810 URL entries and 744
+unique bodies verified. The [corrected Stratospheric diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-corrected-stratospheric-playback)
+invoked both initial events at tick zero in all 12 stages. The delayed
+seed still skipped both voices by design. Three early captures were
+incomplete, all warm thresholds exceeded one second and the unseeded
+matrix remains open. Installed Spring listening is pending.
+
+The owner heard no issues in the five +48 dB Little Bells download
+excerpts. In the original-gain Observable Streams cold03 excerpt, the
+owner heard instruments only in the last half second. The quality
+assessment and #296 role comparison remain open.
+
 ## December 20 music station performance review
 
 The owner approved an individual audit of the full music catalog while preserving
@@ -131,8 +156,11 @@ strict transition continuity remain open. Sixteen low-level Observable
 Streams thresholds cannot establish musical audibility. The owner reviewed all eight selected original-gain listening excerpts and
 reported no issues, but the updated Observable Streams clip was inaudible.
 That clip is from the threshold-selected quiet opening. A later separate
-updated run produced a stronger measured signal; its owner review and the
-rank #296 matched-seed role-level causal comparison remain open.
+updated run was audible to the owner only near the end. The cold03 WAV
+measured −93.8 to −81.5 dBFS RMS in half-second windows for the first
+five seconds and −42.0 dBFS in the last half second. Quality and the
+[#296 matched-seed role comparison](qa/2026-12-22-music-performance-296-priority-stations.md#observable-streams-listening-follow-up--december-26)
+remain open.
 Physical output, fidelity, target certification, 30/90-minute stress,
 and hosted Codex, CodeRabbit and CI coverage on the new web source remain open.
 The two supported CodeRabbit findings (review 6459069047) are locally
@@ -164,9 +192,9 @@ after rollback to the earlier reader. All five have incomplete initial attachmen
 and three have timestamp gaps. This verifies saved revision compatibility and
 actual output; further fidelity, startup-target and continuity measurements
 remain open. All 129 evidence hashes (85,737,252 bytes) were independently
-verified and the fixture was restored and stopped at 11:02:33 UTC. Owner
-listening remains pending for five original-gain excerpts and their five fixed
-+48 dB listening aids. Physical-device acceptance, sustained stress, and hosted
+verified and the fixture was restored and stopped at 11:02:33 UTC. The owner
+heard no issues in the [five fixed +48 dB Little Bells listening aids](qa/2026-12-22-music-performance-290-offline-revisions.md#december-26-owner-listening).
+Original-gain audibility, physical-device acceptance, sustained stress and hosted
 Codex, CodeRabbit and CI on the new source remain open. No production catalog
 successor is activated.
 The five supported CodeRabbit findings (review 6459069047) are locally

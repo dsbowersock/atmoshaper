@@ -23,6 +23,17 @@ Status on 2026-12-22: source investigation and local preparation recipes drafted
 - Neuroplasticity begins with slow guitar and five-second fades, with piano delayed. Probe actual quiet intervals and compare source envelopes. The original quiet candidate alone does not establish a dropout.
 - Nakaii and Otherness source-only scores had zero measured warm renders. Retain Nakaii pitch shifts and Otherness stochastic note movement, and measure current ordinary-source cold delivery and reuse before choosing any additional changes.
 
+## Observable Streams listening follow-up — December 26
+
+The [#286 owner review](2026-12-22-music-performance-286-web-sample-delivery.md#owner-listening-update)
+found the updated cold01 excerpt inaudible. In the separate original-gain
+cold03 excerpt the owner heard instruments only near the end. Half-second
+RMS ranged from −93.8 to −81.5 dBFS for the first five seconds and reached
+−42.0 dBFS in the final half second. The owner could not judge quality.
+Use matched seeds to trace the cor anglais, piano and violin against actual
+output on cold and same-service warm starts. Compare the authored timing and
+envelopes with each role's measured onset before considering any change.
+
 ## Actual local preparation and exact keyed proof — December 22
 
 Local stage-only measured source `66ee8a7e6b2bdd7e94028869685b00b4471a0e4d` on integration base `9eb9a34bd60c339ae9955cf0783f9b04a06f8951` combines the independently reviewed shared generic recipe correction `dc76bb5f600123564747a8f0457c9149b6e66361` and unique rank source `dc1218691519f205e9de94d97c6338a112c05232`. Metadata receipt for 64 original JSON files matched SHA-256 `6965feb9b267eca3e9d10d6b9326e8fef3eb960854e03edd74715643bcb25dce` and exact source bytes; recipe SHA-256 `568a176a0e8c43577e3d39abdb5567b3a29ec0126bd7b471aaeb8b0e0a38a04a`. Private pinned-dependency readback was shared with #293 in `test-results/music-performance-275/293/stage-shared-dependency-receipt.txt` SHA-256 `b2ede121acc60a4dc01f5209c14c91a881d936a80f5da4e7f9eb9033077b4f4e`. The other source branches remain independent.

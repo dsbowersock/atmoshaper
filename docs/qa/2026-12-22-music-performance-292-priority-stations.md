@@ -264,7 +264,7 @@ The actual early seed 292031 positive warm pair 01 assigned both normalized init
 
 The separate delayed seed 295922 produced actual 13.495–13.982 second onset in all two cold and two warm controls while both normalized initial events were scheduled and invoked at tick 0. In each, the coil draw .9990047642 exceeded the current actual time-dependent probability and the dusty draw .5808579924 exceeded its complementary probability, so no initial voice started. Later authored events produced actual sound. This demonstrates a legitimate sparse musical opening independently of the missing-tick failure. Retain its probability, offsets and envelope.
 
-The narrow web correction `428c564082bea4644762470fa994b70eb79888a5` translates only Stratospheric's stage-initial `scheduleOnce` exact string `+0` to numeric timeline zero when the actual Transport is stopped and nonadvancing. Explicit positive starts, recursive registrations, paused state, existing advancing lead and other pieces remain unchanged. The focused unit RED expected numeric 0 and received `+0`; afterward 11/11 unit tests passed. Actual pinned ESM/CJS controlled negative-residue candidates each initially inserted both events at integer −1 with zero callbacks, 22 seeded draws, no sample start and peak 0. The matched positive control invoked both and produced one sample, 26 matching seeded draws and peak .038103. After correction, both pinned distributions inserted both initial events at exact float/integer 0, invoked both, reproduced the exact positive-control initial event integer positions, RNG draws and source duration/rate, and measured peak .038103. Negative control remained zero. Full pinned regression and targeted lint passed. Actual post-fix seeded and full unseeded warmed replay remain necessary on the corrected source.
+The narrow web correction `428c564082bea4644762470fa994b70eb79888a5` translates only Stratospheric's stage-initial `scheduleOnce` exact string `+0` to numeric timeline zero when the actual Transport is stopped and nonadvancing. Explicit positive starts, recursive registrations, paused state, existing advancing lead and other pieces remain unchanged. The focused unit RED expected numeric 0 and received `+0`; afterward 11/11 unit tests passed. Actual pinned ESM/CJS controlled negative-residue candidates each initially inserted both events at integer −1 with zero callbacks, 22 seeded draws, no sample start and peak 0. The matched positive control invoked both and produced one sample, 26 matching seeded draws and peak .038103. After correction, both pinned distributions inserted both initial events at exact float/integer 0, invoked both, reproduced the exact positive-control initial event integer positions, RNG draws and source duration/rate, and measured peak .038103. Negative control remained zero. Full pinned regression and targeted lint passed. The corrected actual seeded controls are recorded below. Full unseeded replay remains open.
 
 | Evidence | SHA-256 |
 | --- | --- |
@@ -276,10 +276,31 @@ The narrow web correction `428c564082bea4644762470fa994b70eb79888a5` translates 
 | stratospheric-stopped-pinned-red.log | 6ea6e6cbdbe85fabf01c458bfc863267782027b7772f468cc7e6af9f2c9e2210 |
 | stratospheric-stopped-pinned-green.log | 56942a6df4555adcb01da8594860a62f81d13d3f0c90b9253dc62ba2ad8c2a50 |
 
+## December 26 corrected Stratospheric playback
+
+The isolated diagnostic `8887cc943368d1ebab01657d82f1fa726dcdbec6` ran
+the corrected scheduler in actual Chromium playback. All twelve receipts
+and traces matched the hashes in `292/stratospheric-causal-seeded-fixed-summary.json`
+(SHA-256 `c1424888a4ab5389ee31cf12aaa669756cf6c1b2fb45bdcd8ed3ea6315df4fb1`).
+Document, Transport identity and seeded draws matched throughout. Both
+initial events ran once at tick 0 in every stage, with zero dropped trace
+records. The early seed accepted the coil voice and skipped dusty. The
+delayed seed skipped both initial voices and later events produced signal.
+
+| Seed | Cold/warm pairs | Cold first signal (s) | Warm first signal (s) | Complete captures |
+| --- | ---: | ---: | ---: | ---: |
+| 292031 | 4 | 1.564–1.662 | 1.207–1.222 | 2/4 cold, 3/4 warm |
+| 295922 | 2 | 13.942 (both) | 13.506–13.548 | 2/2 cold, 2/2 warm |
+
+Early cold02 and both stages of pair04 recorded signal with incomplete
+capture. These controls confirm the initial callbacks and preserve the
+sparse opening. All warm thresholds exceeded one second. The unseeded
+distribution, sustained continuity and listening remain open.
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.
-2. The web Spring warm replay causal correction and short owner excerpts passed. The distinct installed Spring same-document advancing-clock silence is causally reproduced, narrowly corrected and verified on five actual ordinary legacy saved and two actual optimized saved warmed starts. Complete the remaining installed connected, long-held, performance-goal and physical listening dispositions. The owner preferred the Stream original high-bitrate brush candidate in a short paired comparison. The actual Stratospheric stopped-relative-zero miss is separately reproduced and narrowly corrected; repeat both seeded controls and its unseeded matrix on the corrected source. Compare the candidate boundary audio against the original fade and event timing, and retain long-form owner listening and native audibility gates.
+2. The web Spring warm replay causal correction and short owner excerpts passed. The distinct installed Spring same-document advancing-clock silence is causally reproduced, narrowly corrected and verified on five actual ordinary legacy saved and two actual optimized saved warmed starts. Complete the remaining installed connected, long-held, performance-goal and physical listening dispositions. The owner preferred the Stream original high-bitrate brush candidate in a short paired comparison. The actual Stratospheric stopped-relative-zero miss is separately reproduced and narrowly corrected. Both seeded controls ran on the corrected source. Complete the unseeded matrix and obtain owner listening on the corrected installed Spring excerpts. Compare the candidate boundary audio against the original fade and event timing, and retain long-form owner listening and native audibility gates.
 3. Use the authorized private fixture and source-bound web runner for 20 cold and 20 warm starts per station, media cache, unprepared and controlled 25/5/1 Mbps observations, original-source and local prepared delivery separately. Complete actual 30-minute output per station with raw evidence, calibrated witnessed capture and historical strict-coordinate disposition separate, resource samples and indexed original-gain clips.
 4. Use the isolated synthetic Android fixture for real connected and verified downloaded/airplane playback, old pack retention, optional changed revision failure and commit/rollback, same-context warm and comparable constrained guest where prior native failure indicates. Physical-device and human listening remain separate gates.
 5. Independent source and evidence review, hosted Codex and CodeRabbit and all relevant CI before acceptance. Preserve separate authorization for media publication or production deployment.

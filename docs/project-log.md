@@ -1,5 +1,39 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Music performance measurements resumed
+
+The isolated native fixture `9b5eb509` on `b2969ca4` passed lint, assembly
+and clean-source proof. Independent APK readback verified all 810 URL entries
+and 744 unique bodies totaling 131,290,195 bytes. The ordinary APK retained
+its hash and excluded fixture assets. Installed workload acceptance remains
+open. [Build receipt](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
+
+The [corrected Stratospheric diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-corrected-stratospheric-playback)
+invoked both initial events at tick zero in all six cold/warm pairs. The
+early seed produced warm signal at 1.207–1.222 seconds, with three incomplete
+captures across cold and warm. The delayed seed skipped both initial voices
+and produced warm signal at 13.506–13.548 seconds. Unseeded replay and
+installed Spring listening remain open.
+
+The owner heard no issues in the five fixed +48 dB Little Bells download
+excerpts on the Dell laptop 25 built-in speakers. Original-gain audibility
+and physical-device acceptance remain open. [#290 listening](qa/2026-12-22-music-performance-290-offline-revisions.md#december-26-owner-listening)
+
+The owner heard instruments only near the end of the separate original-gain
+Observable Streams cold03 excerpt. The exact 5.5-second WAV measured −93.8
+to −81.5 dBFS RMS in half-second windows for the first five seconds and
+−42.0 dBFS in the last half second. Quality remains unresolved pending
+matched-seed role analysis. [#286 listening](qa/2026-12-22-music-performance-286-web-sample-delivery.md#owner-listening-update)
+
+Hosted Codex 8079940778 reported no issues at `495a5651`. CodeRabbit
+6511206337 reviewed all 22 paths in `a6a43c5a..495a5651`. The major
+finding concerns the Clock runner ending observation at PCM coverage when
+hidden seconds can delay visible change until the minute boundary. The
+trivial architecture note concerns same-document listeners accessing live
+nodes in opt-in loopback Browser QA. Ordinary releases exclude that access.
+Corrections and their review remain open. Trusted coverage 51870352117
+and 51870613812 and both Android jobs in 51869497371 passed.
+
 ## 2026-12-22 — Continued catalog measurement and listening evidence
 
 Eyes Closed ordinary exclusive five-pair raw comparator at the boundary

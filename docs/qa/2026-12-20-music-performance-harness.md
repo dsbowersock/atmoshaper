@@ -340,3 +340,18 @@ station workload behavior. Actual fixture audio was deterministic calibration
 PCM rather than musical material. No station acceptance, human listening,
 physical playback route test, or historical strict-outcome reclassification
 is inferred from this result.
+
+## December 26 combined Android fixture build
+
+The separate debug fixture `9b5eb509ac83f27976e685df64b5228ceb1da79d`
+on `b2969ca4` passed native lint, assembly and clean-source proof. The
+192,447,415-byte APK has SHA-256
+`1b15366edb06bca7f3ac5c8bd7cadd7d3594b4cc756354b21ded7270806c0487`.
+Independent readback verified 810 URL entries and all 744 unique bodies
+(131,290,195 bytes) across 33 selected seals. The ordinary APK retained
+SHA-256 `33e2a409395c1615d1ade821d038d2e5619798162cced8f67c31d1826b7a4e3f`
+and excluded fixture assets. The receipt
+`299/combined-build-b2969ca4f693-fixture/packaged-asset-independent-readback.json`
+has SHA-256 `9e582f6bc856e5e349829092ce928505acbb1c620612bf2b9be49021a4363f3b`.
+This verifies packaging. Installed playback and #299 workload acceptance
+remain open.

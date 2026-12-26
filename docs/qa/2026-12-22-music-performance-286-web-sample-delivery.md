@@ -438,9 +438,17 @@ Observable Streams run01 excerpt was inaudible. The exact owner and clip
 receipt `test-results/music-performance-275/286/owner-2026-12-22-final-preparation-comparisons.json`
 SHA-256 `e9f029edad15b1b9717283375b64b9a391ed38fba61ee8ba5486373a2b3ae70c`
 records the scope of that listening. A separate updated run03 captured
-stronger output (original-gain 5.5-second peak approximately 0.04992) and
-is available for owner review. In the exact before cold01, after cold01
-and after cold03 receipts, the media URL set and encoded/decoded byte and
+stronger output (original-gain 5.5-second peak approximately 0.04992).
+On December 26 the owner heard instruments only in roughly the last half
+second on the Dell laptop 25 built-in speakers and could not judge quality.
+The exact stereo WAV (242,550 frames at 44,100 Hz) had half-second RMS levels
+of −93.8 to −81.5 dBFS over the first five seconds and −42.0 dBFS in the last
+half second, consistent with that report. The WAV and source index hashes
+match `286/owner-2026-12-26-observable-after-03.json` (SHA-256
+`4207c8015280b40834910b3dbac98c5763f79b1d34c108192b9c1375577cf579`).
+Quality remains unresolved.
+
+In the exact before cold01, after cold01 and after cold03 receipts, the media URL set and encoded/decoded byte and
 channel count multisets match; each has 31 decode records totaling
 192,029,752 bytes including the capability probe. The authored score has a
 quiet cor anglais branch, variable first piano-note timing and a later
