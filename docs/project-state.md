@@ -2,6 +2,29 @@
 
 ## December 26 music performance review
 
+[Spring Again run01](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-spring-again-reference)
+reached digital signal within two seconds on all 20 cold starts and
+within one second on all 20 warm starts. Strict capture completed on
+17 cold and six warm starts. The separate routed reload completed,
+while its warm arm stopped at 3.631 seconds of strict coverage.
+The raw cold hold reached 10.481 seconds. Calibrated marker coverage
+and owner listening remain open.
+
+The [A Viable System clock V3 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-clock-v3)
+again missed three initial callbacks in each injected negative trial.
+The diagnostic exited 1 on exact timing and tap continuity checks.
+Natural replay causality remains open.
+
+The [Stratospheric middle excerpt](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-representative-listening)
+sounded like an abrupt instrument change to the owner. Opening and late
+sounded fine. Waveform matching placed the sample 10 cutoff at
+1.524 seconds and sample 5 onset at 2.531 seconds. Fade behavior
+and owner listening to the paired cuts remain open.
+
+Draft PR #300 head `cd2ccc7b` passed web CI 51887634576 and Android
+51887634681. Hosted Codex review 8083085006 completed. The CodeRabbit
+request 8083729549 remains pending.
+
 The [A Viable System reference](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-reference)
 reached digital signal within three seconds in 20/20 cold and 16/20
 warm starts. No warm start met one second. Warm 06, 10, 15 and 17
@@ -40,9 +63,10 @@ Phase V2 moved 156 or 148 frames with late registration. The hold's
 20-frame returns and the audible cutoff remain open.
 
 The [#295 alternate station diagnostic](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
-has a reviewed single-station guard at `a97861bb`. The first Chromium
-159 launch exited before preview verification. The revised launcher
-awaits separate capture authorization.
+produced two approved Chromium 159 recordings. Didgeridoobeats and
+Buttafingers each had 30 seconds of contiguous witnessed audio.
+Legacy coverage reached 15.769 and 30.089 seconds respectively.
+Six original-gain excerpts await owner listening.
 
 Draft PR #300 remains open at remote head `95ada139`. CodeRabbit
 review 6511923071 covered 18 paths in `6d5773e8..95ada139`. Hosted

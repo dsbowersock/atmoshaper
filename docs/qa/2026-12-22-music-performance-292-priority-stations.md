@@ -813,6 +813,122 @@ matched `SHA256SUMS` with SHA-256
 The `summary.json` SHA-256 is
 `a87fe16ccef968354a2f051c5e2a3850862625cad8007f1d087e5d300ea729d2`.
 
+## December 26 Spring Again reference
+
+Prepared Opus run01 used source `b2969ca4f693`, runner `3a07ced79a64`
+and headless Chromium 148. All 45 starts crossed the 0.0001 digital
+threshold. Strict capture completed on 26 and was incomplete on 19.
+The five-second reference gives these Play-relative observations.
+
+| Condition | Signal p95 | Readiness p95 | Within 1 s | Within 2 s | Within 3 s | Strict complete |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold | 1.109 s | 0.603 s | 17/20 | 20/20 | 20/20 | 17/20 |
+| Warm | 0.422 s | 0.126 s | 20/20 | 20/20 | 20/20 | 6/20 |
+
+Strict capture was incomplete on cold 12, 14 and 19. Warm 04, 10, 13,
+14, 19 and 20 completed. Both full-denominator strict percentiles
+remain unavailable for signal and readiness. Coordinate flags appeared
+in four cold and 16 warm attempts. The runner used legacy capture
+without a calibrated marker witness. Digital onset precedes physical
+output and the flags leave continuity and audibility open.
+
+The separate five-second routed reload used a fresh page in the same
+browser context. Each arm ran once. Selected deliveries include the
+station index. Prewarm counts cover other catalog indexes.
+
+| Arm | Signal | Ready | Strict coverage | Memory hits | Dispatched URLs | Selected deliveries | Prewarm |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold | 0.939 s | 0.616 s | 5.068 s complete | 0 | 35 | 48 | 9 |
+| Warm | 0.427 s | 0.119 s | 3.631 s incomplete | 35 | 0 | 0 | 0 |
+| Routed reload | 0.815 s | 0.456 s | 5.048 s complete | 0 | 35 | 13 | 9 |
+
+The warm arm reported 512 missing and 512 overlapping coordinates.
+The reload delivered the selected index and 12 prewarmed payloads.
+Routing disabled HTTP cache and the runner blocked service workers.
+The remaining payload source is unverified. CDP configured 25 Mbps
+both ways and 30 ms latency. Local interception leaves live CDN
+throughput and cache performance open.
+
+The 30-second raw pair reached signal at 0.877 s cold and 0.373 s warm.
+Strict coverage reached 10.481 of 31.031 observed seconds cold and
+30.027 of 30.065 warm. Five cold flags counted 896 missing and 896
+overlapping frames. One warm flag counted 384 of each. Both raw spans
+were complete. The shared stereo Float32 file retained 35,840 trailing
+bytes outside the assigned spans. All six original-gain WAV payloads
+matched their PCM slices. Owner listening remains open.
+
+Under `test-results/music-performance-275/292/` the run directory is
+`combined-spring-again-prepared-b2969ca4f693-3a07ced79a64-v3-run01`.
+Readback verified all 45 playback, network and signal sets and both
+manifests, including the adjacent `-listening` directory.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Run `SHA256SUMS` (291 files) | `5ab5bc84d95fe1e4e627fa34392ccd5b1206ea3f642beca452365ed64b93f9d2` |
+| Listening `SHA256SUMS` (8 files) | `8b1f9f7566298287844745fbfaf82532c4f3a51e516b2bc3bcc0cfc8eae57963` |
+| Listening `receipt.json` | `24479a1e5b0a04e72afc1b438f735f6997f3fbecac720cd5013c37605d0cce4e` |
+| Listening `index.json` | `875afd424d38b690a721207b62758424840d87f2fcb9f92c50ab23ecf2e76adf` |
+
+## December 26 A Viable System clock V3
+
+The seeded synthetic diagnostic at `ec7113c1` kept three observation
+inputs active. Four focused tests passed. The browser diagnostic exited
+1 across eight ESM and CommonJS traces. Both negative trials injected
+−8 × machine epsilon seconds during registration. All three omitted
+starts landed at tick −1. Restart at zero skipped the initial callbacks
+and first invoked the violin successor. Final signal arrived 12.944 s
+after restart in ESM and 12.956 s in CommonJS. The six zero, positive
+and explicit-zero controls delivered all three initial callbacks and
+reached final signal in 1.026–1.067 s.
+
+Both negative trials recorded a 2.604 ms difference between invocation
+and callback times. Both positive trials differed at floating-point
+precision. Exact time comparisons failed in those four cases. Zero and
+explicit-zero failed the gap assertion with four gaps per tap in ESM
+and two in CommonJS. Only CommonJS negative recorded zero gaps.
+The observations leave natural application replay causality open.
+
+All 12 files in `output/music-performance-275-292-viable-diagnostic-v3-run01/`
+matched `SHA256SUMS` with SHA-256
+`107fad6c8c568dee28e99fcf1f58824046f6daa39443a17a47f742188f8e2282`.
+
+## December 26 Stratospheric representative listening
+
+The owner heard the opening and late excerpts as fine on the Dell
+laptop's built-in speakers. The middle sounded like one instrument
+abruptly cut off and another started. The owner allowed for an
+intentional transition and gave no timestamp. All three eight-second
+original-gain WAV hashes matched the hold listening index.
+
+The middle starts 896 seconds after onset. At 1.523719 s into the clip
+(raw frame 39,895,429), the right channel jumped from −0.023475 to
+−0.000816. A separate attack occurs at 2.54363 s. The only coordinate
+flag, 8954, spans 6.478–6.580 s. The cause and correspondence
+to the owner's observation remain open.
+
+Under `test-results/music-performance-275/292/` the owner receipts are
+`owner-2026-12-26-strato-30m-representative.json` with SHA-256
+`1d990d9c82408bfebf4ec0e21b5564888d05815819a877bef6c676ded011684c`
+and `owner-2026-12-26-strato-30m-middle-detail.json` with SHA-256
+`73b6f836a8b62906858e3298d9e4fda672a7ea9f7ff6e9fe2cde59e7fd105ce1`.
+
+### Middle cutoff comparison
+
+Waveform matching against decoded Opus at 0.75 playback speed placed
+the end of sample 10 (coil 6) at 1.524 s and the estimated onset of
+sample 5 at 2.531 s in the middle excerpt. Both matched the
+`guitar-coil-spank` group. Stereo correlations were 0.977 and 0.995.
+The later attack at 2.544 s falls within the new phrase. The source,
+prepared master and decoded sample 10 all end at nonzero levels.
+The comparison leaves fade behavior unconfirmed.
+
+The two original-gain comparison clips matched their recorded hashes.
+In `test-results/music-performance-275/292/stratospheric-middle-cutoff-comparison/`
+both cuts occur at 1.500 s. A includes the next phrase. B ends in
+recorded silence. Owner listening remains open. The `index.json`
+SHA-256 is
+`0fa7759f12491d045fe252bc61f42763d173fe13d4adec5abf6f9a7de9301d9f`.
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.

@@ -1,5 +1,57 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Chromium 159 station witnesses
+
+The two approved [#295 recordings](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
+each captured 30 seconds of contiguous witnessed audio after digital
+onset. These prepared cold starts used local staged deliveries.
+
+| Station | Local deliveries | First signal | Legacy coverage |
+| --- | ---: | ---: | --- |
+| Didgeridoobeats | 83 | 2659.78 ms | 15.769 s, incomplete |
+| Buttafingers | 21 | 1478.83 ms | 30.089 s, complete |
+
+Under `test-results/music-performance-275/295/` the run directories
+share the prefix `web-b2969ca4f693-bbe3735677f9-witness-159-`.
+Each adjacent `-listening` directory contains the full witnessed
+recording and three original-gain excerpts. The six opening, middle
+and boundary excerpts await owner listening. All 33 files per run
+and five per listening directory matched their manifests.
+
+| Directory suffix | SHA-256 of SHA256SUMS |
+| --- | --- |
+| `didgeridoobeats-staged-v2` | `b50aa79139068c930a0241380cf5736f80c3bada03b1e63002167a40986a4859` |
+| `didgeridoobeats-staged-v2-listening` | `c768b176658b7c9892c590fdcdd496418f9d97a21218a0ae62a5333c7e135e64` |
+| `buttafingers-staged-v2` | `22ade5559cbfbe2847abc26ee464c82280df7b79f6912544c78882a22fcfe52b` |
+| `buttafingers-staged-v2-listening` | `719bc153609be88890027f6cced740068e95286e2ffdd619ed207206d11d102d` |
+
+## 2026-12-26 — Spring Again, A Viable System and Stratospheric listening
+
+[Spring Again run01](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-spring-again-reference)
+produced 45 verified playback receipts. All reached digital signal.
+Strict capture completed on 26. Reference signal p95 was 1.109 seconds
+cold and 0.422 seconds warm. The separate routed reload reached signal
+in 0.815 seconds. The raw cold hold was incomplete. Six verified clips
+await listening. The legacy capture lacks a calibrated marker witness.
+
+[A Viable System clock V3](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-clock-v3)
+recorded eight synthetic traces. Both negative trials skipped the
+initial callbacks. Exact timing comparisons and tap gaps left the
+diagnostic at exit 1. The natural replay cause remains open.
+
+The owner heard an apparent abrupt instrument change in the
+[Stratospheric middle excerpt](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-representative-listening).
+Opening and late sounded fine. The middle waveform changed sharply at
+1.524 seconds, ahead of its sole timing flag at 6.478 seconds.
+Waveform matching identified the sample 10 cutoff and placed sample 5
+onset at 2.531 seconds. Fade behavior remains unconfirmed. The two
+comparison clips await owner listening.
+
+At draft PR #300 head `cd2ccc7b`, [web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/51887634576)
+and [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/51887634681)
+passed. Hosted Codex review 8083085006 completed. The CodeRabbit
+request 8083729549 remains pending.
+
 ## 2026-12-26 — A Viable System replay and Stratospheric quantum V2
 
 [A Viable System run01](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-reference)
