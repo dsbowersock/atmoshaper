@@ -1,6 +1,54 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createSignalWindow, readSignalFrames } from '../scripts/music-performance/signal.mjs'
+import { runInNewContext } from 'node:vm'
+import { playbackTerminal } from '../scripts/music-performance/web-probe.mjs'
+
+test('startup observes terminal transitions after the measured Play', () => {
+  const controls = []
+  const observe = (label, observedAt) => controls.push({ label, observedAt })
+  const poll = (state, controlCount = 0) => runInNewContext(
+    `(${playbackTerminal})(controlCount)`,
+    { controlCount, window: { __atmoPerformance: { controls } }, document: {
+      querySelector: () => ({ getAttribute: () => state }),
+    } },
+  )
+  observe('state:failed', 1)
+  observe('Play Didgeridoobeats', 5409.6)
+  assert.equal(poll('failed'), false)
+  observe('state:loading', 5428.3)
+  assert.equal(poll('loading'), false)
+  observe('state:failed', 5500.8)
+  assert.deepEqual({ ...poll('failed') }, { label: 'state:failed', observedAt: 5500.8 })
+  observe('Stop', 5600)
+  observe('state:stopped', 5601)
+  assert.equal(poll('stopped', 4), false)
+  assert.equal(poll('stopped').label, 'state:failed')
+
+  observe('Play', 6000)
+  assert.equal(poll('playing', 4), false)
+  observe('state:playing', 6010)
+  assert.equal(poll('playing', 4).observedAt, 6010)
+  assert.equal(poll('playing', 8), false)
+
+  observe('state:interrupted', 6020)
+  observe('state:loading', 6030)
+  assert.equal(poll('loading', 4), false)
+  observe('state:failed', 6040)
+  assert.equal(poll('failed', 4).observedAt, 6040)
+  observe('state:playing', 6050)
+  assert.deepEqual({ ...poll('playing', 4) }, { label: 'state:failed', observedAt: 6040 })
+
+  const nextAttempt = controls.length
+  observe('Play', 7000)
+  observe('state:loading', 7010)
+  observe('state:playing', 7020)
+  observe('state:interrupted', 7030)
+  observe('state:loading', 7040)
+  assert.equal(poll('playing', nextAttempt), false)
+  observe('state:playing', 7050)
+  assert.deepEqual({ ...poll('playing', nextAttempt) }, { label: 'state:playing', observedAt: 7050 })
+})
 
 test('signal capture distinguishes silence, quiet music and damaged controls across frame boundaries', () => {
   const window = createSignalWindow(0)

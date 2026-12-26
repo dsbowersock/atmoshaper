@@ -430,6 +430,63 @@ into 60 groups and indexes ten verified excerpts. Its SHA-256 is
 `0cf1f8899d059c585be5dda87f8c46da4c2a075e882848877f1d110297671c8b`.
 Listening and artifact classification for this run remain open.
 
+## December 26 Stratospheric hold boundaries
+
+A separate readback verified 14 boundary packet hashes, seven exact-zero
+spans and three partial tail returns. It checked the raw stereo fragments
+at both ends of each span and the sealed zero metrics for the intervening
+packets. A local libopus comparison used the 22 delivered bodies, 44.1 kHz
+interpolation and .75 playback. The best matches below use zero-based
+role ordinals and raw file frames. The first return is the first nonzero
+frame after silence.
+
+| Gap | First zero | First return | Ending role | Fresh onset | Starting role |
+| --- | ---: | ---: | --- | ---: | --- |
+| 1 | 24,118,676 | 24,417,030 | coil 3 | 24,417,030 | coil 4 |
+| 2 | 30,933,888 | 31,595,776 | dusty 9 | 31,596,166 | coil 3 |
+| 3 | 37,774,740 | 38,351,366 | coil 2 | 38,351,366 | coil 2 |
+| 4 | 44,410,328 | 44,692,870 | coil 6 | 44,692,870 | coil 0 |
+| 5 | 54,832,717 | 54,858,886 | coil 1 | 54,858,886 | dusty 7 |
+| 6 | 64,139,008 | 64,625,280 | dusty 9 | 64,625,670 | coil 10 |
+| 7 | 76,138,112 | 77,138,688 | coil 2 | 77,139,078 | coil 8 |
+
+Gap 4 starts 999.902 seconds after onset. Its sharp edge fits the
+nominal end of coil 6. The rendered master already ends above zero.
+The last observed left sample was .025911 before silence. The fitted
+reference predicted .016700, leaving the exact endpoint unresolved.
+
+Gaps 2, 6 and 7 each return with 20 delayed tail frames, then 370
+zeros before the fresh onset. Joining the 2,048 frames before gap 7
+to its returned tail reproduces the final 2,068 stereo frames before
+gap 3 byte for byte. The equivalent joins for gaps 2 and 6 differ by
+at most 1.75 × 10⁻¹⁰ per sample. The aggregate witness establishes
+frame continuity. Event traces and matched pre- and post-compressor
+controls are still needed to explain the rests and locate the delay.
+
+The owner heard sharp endings in original-gain excerpts 04 and 05
+and an expected restart in 06 on Dell laptop speakers at volume 25.
+Excerpt 04 covers gap 4. Excerpts 05 and 06 cover the entry and
+return of gap 7, the longest silence at 22.689 seconds. The remaining
+seven excerpts and artifact classification stay open.
+
+The V4 isolation control at `4ec71dfb` passed preflight and compilation.
+The first trial stopped on the decode count assertion at line 193.
+The snapshot contained 23 decode records against 22 expected. The
+output directory was empty, so this trial provides no persisted PCM
+for comparison. The extra record needs attribution. The local log
+`/tmp/atmo-292-stratospheric-control-v4.log` has SHA-256
+`d8185a2ef606df52c29deb20736b1b50947dfcd52176af72847429ec8ae99423`.
+
+The local comparison `/tmp/music-292-strato-opus.json` has SHA-256
+`7834be7adf4fdd299588e4d263ad2364123f5e8e36049709a2775c8aeda96476`.
+The checked `owner-2026-12-26-strato-hold-{04,05,06}.json` receipts
+under `test-results/music-performance-275/292/` matched the index
+and WAV hashes. Their SHA-256 values in excerpt order are
+
+- `31087339acd0651a456ef8807b4c132961c752840645129fb70a57226763fb14`
+- `a208c6e4c3b923453b56d9c66218e959999fe0242e6497a36ad008b930725088`
+- `909d585ae56ab24e4f28c5bbfb5fef15e8aedaa3eaf9c3ee268794e0e2adb619`
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.

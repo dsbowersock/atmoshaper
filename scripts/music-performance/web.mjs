@@ -10,7 +10,7 @@ import { resolve, join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { setTimeout as delay } from 'node:timers/promises'
 import { stationInventory } from './catalog.mjs'
-import { buildWebProbe } from './web-probe.mjs'
+import { buildWebProbe, playbackTerminal } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { captureWitnessConfig } from './capture-witness.mjs'
 import { validateCaptureWitnessPacket, evaluateWitnessedCapture } from './capture-witness-report.mjs'
@@ -463,6 +463,7 @@ async function captureRun(session, station, condition, name, play) {
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
+  let failureObservedAt = null
   let capturePhase = 'play-and-readiness'
   rendererTrace?.phase(capturePhase)
   let handoff = null
@@ -473,16 +474,21 @@ async function captureRun(session, station, condition, name, play) {
   try {
     if (values.unprepared && condition === 'cold') await play.press('Enter')
     else await play.click({ timeout: setupTimeoutMs })
-    let readyDone = false, readyError = null
-    const ready = page.waitForFunction(() => document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state') === 'playing', null, { timeout: startupTimeoutMs })
-      .catch(caught => { readyError = caught }).finally(() => { readyDone = true })
-    while (!readyDone) {
+    let terminal = null, readyError = null
+    const ready = page.waitForFunction(playbackTerminal, before.controlCount, { timeout: startupTimeoutMs })
+      .then(handle => handle.jsonValue())
+      .then(event => { terminal = event })
+      .catch(caught => { readyError = caught })
+    while (!terminal && !readyError) {
       await session.sampleResources()
-      await delay(500)
+      await Promise.race([ready, delay(500)])
     }
-    await ready
     if (readyError) throw readyError
-    readinessObservedAt = await page.evaluate(() => performance.now())
+    if (terminal.label === 'state:failed') {
+      failureObservedAt = terminal.observedAt
+      throw Error('Playback failed before readiness.')
+    }
+    readinessObservedAt = terminal.observedAt
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
     capturePhase = 'station-hold'
     rendererTrace?.phase(capturePhase)
@@ -514,7 +520,7 @@ async function captureRun(session, station, condition, name, play) {
       await writeFile(join(output, `${name}-capture-error.json`), JSON.stringify({
         outcome: 'capture-error', error, capturePhase, stationId: station.id, condition,
         claimedRunnerRevision: revision, ...session.provenance, measuredDocumentId: before.documentId,
-        readinessObservedAt, stationHoldSeconds, stationHold, workload, workloadHold,
+        readinessObservedAt, failureObservedAt, stationHoldSeconds, stationHold, workload, workloadHold,
         qualityDisposition: 'incomplete-unverified',
       }, null, 2), { flag: 'wx' })
     }
@@ -564,8 +570,6 @@ async function captureRun(session, station, condition, name, play) {
   const prePlaySignal = Boolean(prePlay && prePlay.aboveThresholdFrames > 0)
   const signalContext = signal && probe.contexts.find(row => row.id === signal.contextId)
   const leftCensored = Boolean(signal && (signalContext?.attachedAt > playAt || signal.firstAudibleFrame === windows.find(row => row.contextId === signal.contextId)?.startFrame))
-  const readyEvent = probe.controls.slice(before.controlCount).find(control => control.label === 'state:playing')
-  readinessObservedAt = readyEvent?.observedAt ?? readinessObservedAt
   const rawEvidence = await session.rawEvidence(probe.contexts)
   const probeErrors = probe.errors.map(browserFailure)
   if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
@@ -608,6 +612,7 @@ async function captureRun(session, station, condition, name, play) {
     firstSignalMs: playAt !== null && firstSignalAt !== null && !prePlaySignal ? firstSignalAt - playAt : null,
     prePlaySignal,
     readinessMs: playAt !== null && readinessObservedAt !== null ? readinessObservedAt - playAt : null,
+    failureObservedAt, failureMs: playAt !== null && failureObservedAt !== null ? failureObservedAt - playAt : null,
     controls: probe.controls.slice(before.controlCount),
     scheduledReadinessMs: playAt !== null && preparation ? preparation.observedAt - playAt : null,
     readinessObservedAt, preparation, preparationEvents, threshold,
