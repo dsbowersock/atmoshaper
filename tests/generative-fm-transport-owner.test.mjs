@@ -181,6 +181,47 @@ test("Spring Again uses exact reset tick zero only for an initial stopped immedi
   assert.equal(transport.events.get(otherId).when, undefined)
 })
 
+test("A Viable System starts all three implicit repeats at the stopped origin and retains their intervals", () => {
+  const transport = createTransport()
+  const scope = createGenerativeFmScheduleScope(transport, { pieceId: "a-viable-system", transportStopped: true })
+  // The intervals drawn on the delayed warm replay, in registration order.
+  const intervals = [13.268057973767984, 12.967674536381946, 18.114335054580927]
+  const ids = scope.run(() => intervals.map(interval => transport.scheduleRepeat(() => {}, interval)))
+  assert.deepEqual(ids.map(id => transport.events.get(id).when), [0, 0, 0])
+  assert.deepEqual(ids.map(id => transport.events.get(id).interval), intervals)
+  scope.clear()
+  assert.equal(transport.events.size, 0)
+})
+
+test("A Viable System preserves other starts and clears only its own schedules on handoff", () => {
+  const transport = createTransport()
+  const pieceId = "a-viable-system"
+  const stopped = createGenerativeFmScheduleScope(transport, { pieceId, transportStopped: true })
+  const paused = createGenerativeFmScheduleScope(transport, { pieceId })
+  const advancing = createGenerativeFmScheduleScope(transport, { pieceId, transportAdvancing: true })
+  const other = createGenerativeFmScheduleScope(transport, { pieceId: "soundtrack", transportStopped: true })
+  const repeat = () => transport.scheduleRepeat(() => {}, 12)
+  const pausedId = paused.run(repeat)
+  const otherId = other.run(repeat)
+  const replacement = advancing.run(repeat)
+  assert.equal(transport.events.get(pausedId).when, undefined)
+  assert.equal(transport.events.get(otherId).when, undefined)
+  assert.equal(transport.events.get(replacement).when, "+0.05")
+
+  let recursive
+  const first = stopped.run(() => transport.scheduleRepeat(() => { recursive = repeat() }, 12))
+  transport.invoke(first, 2)
+  assert.equal(transport.events.get(recursive).when, undefined)
+  const once = stopped.run(() => transport.scheduleOnce(() => {}))
+  assert.equal(transport.events.get(once).when, undefined)
+  for (const start of ["+0", "+2", 3.5]) {
+    const explicit = stopped.run(() => transport.scheduleRepeat(() => {}, 12, start))
+    assert.equal(transport.events.get(explicit).when, start)
+  }
+  stopped.clear()
+  assert.deepEqual([...transport.events.keys()], [pausedId, otherId, replacement])
+})
+
 test("Stratospheric uses timeline zero only for its stopped initial relative-zero one-shots", () => {
   const transport = createTransport()
   const stopped = createGenerativeFmScheduleScope(transport, { pieceId: "stratospheric", transportStopped: true })
