@@ -162,6 +162,21 @@ test('calibration requires uninterrupted known control frames independently of p
 import { spawnSync } from 'node:child_process'
 import { access } from 'node:fs/promises'
 
+test('alternate shell rejects incompatible profiles before allocating receipts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'music-performance-alternate-'))
+  try {
+    const path = join(root, 'campaign')
+    for (const flags of [['--inventory'], ['--headed'], ['--full-chromium'], ['--renderer-diagnostic', 'alternate'], []]) {
+      const result = spawnSync(process.execPath, [
+        'scripts/music-performance/web.mjs', '--alternate-chromium-shell', '--output', path, ...flags,
+      ], { encoding: 'utf8' })
+      assert.notEqual(result.status, 0)
+      assert.match(result.stderr, /alternate shell/i)
+      await assert.rejects(access(path))
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test('duplicate station requests are refused before allocating measurement receipts', async () => {
   const root = await mkdtemp(join(tmpdir(), 'music-performance-duplicate-'))
   try {

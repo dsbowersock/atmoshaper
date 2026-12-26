@@ -1,4 +1,6 @@
 import { chromium } from 'playwright'
+import playwright from 'playwright/package.json' with { type: 'json' }
+import { diagnosticFailure, diagnosticPath, traceRenderer } from './renderer-diagnostic.mjs'
 import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
 import { execFileSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
@@ -12,11 +14,13 @@ import { buildWebProbe } from './web-probe.mjs'
 import { summarizeSignal, summarizeStartup, summarizeResources, evaluateCapture } from './report.mjs'
 import { captureWitnessConfig } from './capture-witness.mjs'
 import { validateCaptureWitnessPacket, evaluateWitnessedCapture } from './capture-witness-report.mjs'
-import { evaluateConcurrentMixStates, evaluateStationOutputWitness } from './station-output-witness.mjs'
+import { observeConcurrentWitnessHold, evaluateStationOutputWitness } from './station-output-witness.mjs'
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { readStagedSampleFixture } from './staged-sample-route.mjs'
-import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, validateStationOutputGraph, assertStationOutputPacket, createMeasurementDocumentGuard } from './provenance.mjs'
+import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource,
+  validatePcmPayload, validateStationOutputGraph, assertStationOutputPacket, createMeasurementDocumentGuard,
+  launchAlternateShell } from './provenance.mjs'
 
 const profile = {
   '25': { mbps: 25, latencyMs: 30 },
@@ -40,6 +44,9 @@ const { values } = parseArgs({ options: {
   inventory: { type: 'boolean' },
   unprepared: { type: 'boolean' },
   headed: { type: 'boolean' },
+  'full-chromium': { type: 'boolean' },
+  'alternate-chromium-shell': { type: 'boolean' },
+  'renderer-diagnostic': { type: 'string' },
   concurrent: { type: 'boolean' },
   switches: { type: 'string', default: '0' },
   condition: { type: 'string', default: 'all' },
@@ -63,6 +70,13 @@ if (captureWitness && (!values.raw || values.condition !== 'cold' || Number(valu
 const stationOutputWitness = Boolean(values['station-output-witness'])
 if (stationOutputWitness && (!captureWitness || !values.concurrent || values.station?.length !== 1)) {
   throw Error('Station output witness requires one selected station and a concurrent raw witnessed cold hold.')
+}
+const alternateShell = values['alternate-chromium-shell']
+const diagnostic = values['renderer-diagnostic']
+const browserChannel = values['full-chromium'] ? 'chromium' : null
+// Reject incompatible profiles before inventory can return without a browser.
+if (alternateShell && (values.inventory || values.headed || browserChannel || diagnostic !== undefined || !stationOutputWitness)) {
+  throw Error('The alternate shell requires an exclusive headless dual-witness profile.')
 }
 const output = resolve(values.output)
 await makeRunDirectory(output)
@@ -113,9 +127,34 @@ const localBuildId = await readFile(join(proofDirectory, 'BUILD_ID'), 'utf8').th
 const buildProof = await readFile(join(proofDirectory, 'music-performance-build-proof.json'), 'utf8').then(JSON.parse, () => null)
 if (!localBuildId) throw Error('Build the isolated browser-QA artifact before measuring it.')
 const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--untracked-files=normal'], { encoding: 'utf8' }).trim()
-const browser = await chromium.launch({ headless: !values.headed, args: ['--no-sandbox'] })
+// The early station receipt and its fallback share a bounded failure category.
+// Keep ordinary benchmark details outside the renderer diagnostic profile.
+const captureFailure = stationOutputWitness ? diagnosticFailure : String
+const restrictBrowserDetails = diagnostic || alternateShell
+const browserFailure = restrictBrowserDetails ? diagnosticFailure : String
+if (alternateShell && (!runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
+  bindBuildProof(localBuildId, localBuildId, buildProof).provenSourceRevision !== 'b2969ca4f693bec785831b0ffbaf1b36a46987dc')) {
+  throw Error('The alternate shell requires the exact ordinary build and an exclusive dual-witness profile.')
+}
+if (diagnostic && (!['pinned', 'alternate'].includes(diagnostic) || !stationOutputWitness ||
+  selected[0].id !== 'generative-fm-little-bells' || browserChannel || values.headed || seconds !== 5 ||
+  !runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
+  buildProof?.sourceRevision !== 'b2969ca4f693bec785831b0ffbaf1b36a46987dc')) {
+  throw Error('Renderer diagnostics require the exact ordinary build and one five-second Little Bells dual-witness hold.')
+}
+const executablePath = diagnostic === 'alternate'
+  ? '/home/derrick/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'
+  : undefined
+const args = ['--no-sandbox']
+if (diagnostic) args.push('--enable-logging=stderr', '--v=1')
+const alternate = alternateShell ? await launchAlternateShell(chromium, playwright.version) : null
+const browser = alternateShell ? alternate.browser : await chromium.launch({
+  headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), executablePath, args,
+})
+const browserProfile = alternate?.profile ?? { browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default' }
 const metadata = {
-  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
+  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, ...browserProfile,
+  viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
   handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
   stagedSampleFixtureSha256: stagedFixture?.sha256 ?? null,
@@ -126,10 +165,15 @@ const metadata = {
   limitations: ['Digital WebAudio destination evidence, before physical output transducer; listener classification remains open.', 'Renderer JS heap and TaskDuration plus sampled CDP browser-process cumulative CPU seconds and Linux RSS. RSS may double-count shared pages. Decoded byte totals measure allocation work, not retention.', 'Raw PCM is interleaved stereo Float32 little-endian when enabled.', ...(stagedFixture ? ['The selected station uses local immutable intercepted sample bytes; routing disables HTTP cache and does not measure live CDN throughput. Fixture-delivered bytes are recorded independently.'] : [])],
 }
 if (captureWitness) metadata.limitations.push('Opt-in silent marker adds render work. Witnessed capture proves concurrent PCM delivery to the probe and leaves physical output and audio artifact disposition open.')
+if (diagnostic) {
+  metadata.rendererDiagnostic = { diagnostic, executablePath: executablePath ?? null, args, acceptance: false }
+  metadata.limitations.push('Short renderer diagnostic only. Exclude from acceptance and performance comparisons.')
+}
 if (stationOutputWitness) metadata.limitations.push('The additional independent station witness observes the post-private-gain mixer foundation before the master; aggregate capture and actual listening remain required.')
 await writeFile(join(output, 'profile.json'), JSON.stringify(metadata, null, 2))
 const browserErrors = []
 const browserCdp = await browser.newBrowserCDPSession()
+let rendererTrace
 
 /** CDP identifies browser-owned processes, including audio/utility processes.
  * Linux procfs RSS is a sampled sum and may count shared pages more than once. */
@@ -150,8 +194,9 @@ async function sampleBrowserProcesses() {
 
 async function openPage(context, name, station) {
   const page = await context.newPage()
+  if (diagnostic) rendererTrace = await traceRenderer(page, context, browserCdp, output)
   const stagedDeliveries = await stagedFixture?.install(page)
-  page.on('pageerror', error => browserErrors.push(String(error)))
+  page.on('pageerror', error => browserErrors.push(browserFailure(error)))
   const documentGuard = createMeasurementDocumentGuard()
   const rawToken = values.raw ? randomUUID() : null
   let authorizePcm
@@ -212,6 +257,7 @@ async function openPage(context, name, station) {
     if (captureWitness) {
       witnessRecord = witnessWrites.get(path) ?? { progress: undefined, framesWritten: 0, packetsWritten: 0 }
       witnessProgress = validateCaptureWitnessPacket(payload, witnessRecord.progress)
+      rendererTrace?.packet(branch, contextId, witnessProgress)
       witnessRecord.progress = witnessProgress
       witnessWrites.set(path, witnessRecord)
     }
@@ -224,7 +270,7 @@ async function openPage(context, name, station) {
     pcmWrites.set(path, pending)
     return pending
   })
-  const cdp = await context.newCDPSession(page)
+  const cdp = rendererTrace?.cdp ?? await context.newCDPSession(page)
   await cdp.send('Page.enable')
   cdp.on('Page.frameNavigated', ({ frame }) => { if (!frame.parentId) documentGuard.noteNavigation() })
   await cdp.send('Network.enable')
@@ -237,17 +283,18 @@ async function openPage(context, name, station) {
   const inFlight = new Map()
   cdp.on('Network.requestWillBeSent', event => {
     const url = new URL(event.request.url)
-    const request = { path: url.origin + url.pathname, observedAt: event.timestamp, media: /\/(?:audio\/)?atmosphere\//i.test(url.pathname) }
+    const media = /\/(?:audio\/)?atmosphere\//i.test(url.pathname)
+    const request = { path: restrictBrowserDetails ? diagnosticPath(url, media) : url.origin + url.pathname, observedAt: event.timestamp, media }
     inFlight.set(event.requestId, request)
     requests.push(request)
   })
   cdp.on('Network.requestServedFromCache', event => { const row = inFlight.get(event.requestId); if (row) row.cache = true })
   cdp.on('Network.responseReceived', event => {
     const row = inFlight.get(event.requestId)
-    if (row) Object.assign(row, { status: event.response.status, cache: Boolean(row.cache || event.response.fromDiskCache), serviceWorker: event.response.fromServiceWorker, mimeType: event.response.mimeType, responseTiming: event.response.timing ?? null, headersReceivedAt: event.timestamp })
+    if (row) Object.assign(row, { status: event.response.status, cache: Boolean(row.cache || event.response.fromDiskCache), serviceWorker: event.response.fromServiceWorker, mimeType: restrictBrowserDetails ? undefined : event.response.mimeType, responseTiming: event.response.timing ?? null, headersReceivedAt: event.timestamp })
   })
   cdp.on('Network.loadingFinished', event => { const row = inFlight.get(event.requestId); if (row) Object.assign(row, { transferredBytes: event.encodedDataLength, finishedAt: event.timestamp }); inFlight.delete(event.requestId) })
-  cdp.on('Network.loadingFailed', event => { const row = inFlight.get(event.requestId); if (row) row.failed = event.errorText; inFlight.delete(event.requestId) })
+  cdp.on('Network.loadingFailed', event => { const row = inFlight.get(event.requestId); if (row) row.failed = browserFailure(event.errorText); inFlight.delete(event.requestId) })
   const samples = []
   async function sampleResources() {
     const { metrics } = await cdp.send('Performance.getMetrics')
@@ -283,7 +330,7 @@ async function openPage(context, name, station) {
     return Promise.all(contexts.map(async context => {
       if (branch) {
         try { assertStationOutputPacket({ stationGraph: context, contextId: context.id, sampleRate: context.sampleRate }, stationGraphs.get(context.id)) }
-        catch (error) { return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: 0, graphError: String(error) } }
+        catch (error) { return { contextId: context.id, expectedBytes: context.capturedFrames * 8, availableBytes: 0, graphError: browserFailure(error) } }
       }
       const path = checkedPcmDestination(output, branch ? `${name}-station-output` : name, context.id)
       const witnessProof = captureWitness ? {
@@ -339,17 +386,13 @@ async function observeHold(session, afterAt, holdSeconds) {
   } while (true)
 }
 
-/** Hold both concurrent streams in one observation. Neither the noise-filled
- * aggregate nor two nonoverlapping recordings can satisfy the station hold. */
-async function observeConcurrentWitnessHold(session, workload, seconds) {
+/** Sample the real UI and both PCM streams together, using the same page
+ * clock for each observation and the final witness checks. */
+async function observeWorkloadHold(session, workload, seconds) {
   const afterAt = workload.visualizer.at
-  const deadline = Date.now() + firstSignalWait * 1000
-  let result
-  const ui = { samples: 0, clockChanges: 0, firstFailureAt: null, latest: null }
-  let lastClock = null
-  do {
+  return observeConcurrentWitnessHold(workload, firstSignalWait, async () => {
     await session.sampleResources()
-    result = await session.page.evaluate(({ afterAt, seconds }) => {
+    return session.page.evaluate(({ afterAt, seconds }) => {
       const probe = window.__atmoPerformance
       const branch = probe.stationOutput
       const now = performance.now()
@@ -394,17 +437,7 @@ async function observeConcurrentWitnessHold(session, workload, seconds) {
       observed.common = common
       return observed
     }, { afterAt, seconds })
-    ui.samples += 1
-    ui.latest = result.workloadUi
-    if (lastClock !== null && ui.latest.clockText !== lastClock) ui.clockChanges += 1
-    lastClock = ui.latest.clockText
-    if (!ui.latest.visualizerVisible || !ui.latest.clockVisible || !ui.latest.clockText || ui.latest.backgroundId !== workload.backgroundId ||
-      ui.latest.backgroundMotion !== 'playing' || !ui.latest.movingBackgroundActive || ui.latest.playbackState !== 'playing') ui.firstFailureAt ??= result.observedEndAt
-    const mix = evaluateConcurrentMixStates(result.mixStates, workload.stationId, afterAt, result.observedEndAt)
-    if (result.witnessComplete || result.unavailable || result.timedOut || ui.firstFailureAt !== null ||
-      mix.outcome !== 'mix-states-playing-observed' || (!result.common && Date.now() >= deadline)) return { ...result, concurrentUi: ui }
-    await delay(1000)
-  } while (true)
+  })
 }
 
 async function captureRun(session, station, condition, name, play) {
@@ -427,6 +460,8 @@ async function captureRun(session, station, condition, name, play) {
   await session.sampleResources()
   const startSample = condition === 'warm' ? samples.length - 1 : 0
   let error = null, readinessObservedAt = null, stationHold = null, workload = null, workloadHold = null, switchObservations = []
+  let capturePhase = 'play-and-readiness'
+  rendererTrace?.phase(capturePhase)
   let handoff = null
   let handoffStartAt = null
   let handoffEndAt = null
@@ -446,6 +481,8 @@ async function captureRun(session, station, condition, name, play) {
     if (readyError) throw readyError
     readinessObservedAt = await page.evaluate(() => performance.now())
     const playAt = await page.evaluate(controlCount => window.__atmoPerformance.controls.slice(controlCount).find(control => /^Play(?:\s|$)/i.test(control.label))?.observedAt ?? null, before.controlCount)
+    capturePhase = 'station-hold'
+    rendererTrace?.phase(capturePhase)
     stationHold = await observeHold(session, playAt, stationHoldSeconds)
     if (stationHold?.signal && handoffCase) {
       handoffStartAt = await page.evaluate(() => performance.now())
@@ -455,12 +492,29 @@ async function captureRun(session, station, condition, name, play) {
     }
     if (stationHold?.complete && switches) switchObservations = await repeatSwitches(page, switches, session.sampleResources)
     if ((stationHold?.complete || (captureWitness && stationHold?.witnessComplete)) && values.concurrent) {
+      capturePhase = 'concurrent-workload-setup'
+      rendererTrace?.phase(capturePhase)
       workload = await startConcurrentWorkload(page, station, { movingBackground: stationOutputWitness })
-      workloadHold = stationOutputWitness ? await observeConcurrentWitnessHold(session, workload, seconds)
+      capturePhase = 'concurrent-workload-hold'
+      rendererTrace?.phase(capturePhase)
+      workloadHold = stationOutputWitness
+        ? await observeWorkloadHold(session, workload, seconds)
         : await observeHold(session, workload.visualizer.at, seconds)
     }
   } catch (caught) {
-    error = String(caught)
+    error = captureFailure(caught)
+    rendererTrace?.failure(caught)
+    // A crashed target can also throw during Stop or the final snapshot. Keep
+    // the failure category and last completed observations before any further
+    // browser calls. This receipt does not certify partial waveform data.
+    if (stationOutputWitness) {
+      await writeFile(join(output, `${name}-capture-error.json`), JSON.stringify({
+        outcome: 'capture-error', error, capturePhase, stationId: station.id, condition,
+        claimedRunnerRevision: revision, ...session.provenance, measuredDocumentId: before.documentId,
+        readinessObservedAt, stationHoldSeconds, stationHold, workload, workloadHold,
+        qualityDisposition: 'incomplete-unverified',
+      }, null, 2), { flag: 'wx' })
+    }
   }
   session.assertDocument()
   const stationObservationEndedAt = stationHold?.observedEndAt ?? await page.evaluate(() => performance.now())
@@ -509,7 +563,7 @@ async function captureRun(session, station, condition, name, play) {
   const readyEvent = probe.controls.slice(before.controlCount).find(control => control.label === 'state:playing')
   readinessObservedAt = readyEvent?.observedAt ?? readinessObservedAt
   const rawEvidence = await session.rawEvidence(probe.contexts)
-  const probeErrors = [...probe.errors]
+  const probeErrors = probe.errors.map(browserFailure)
   if (rawEvidence.some(row => row.availableBytes < row.expectedBytes)) probeErrors.push('Raw PCM file is shorter than the emitted capture frames.')
   const actualHandoffInputs = probe.controls.filter(control => handoffStartAt !== null && control.observedAt >= handoffStartAt)
   const actualStopAt = actualHandoffInputs.find(control => /^Stop$/i.test(control.label))?.observedAt ?? stoppedAt
@@ -525,7 +579,10 @@ async function captureRun(session, station, condition, name, play) {
   const witnessedWorkloadCapture = captureWitness && workload ? evaluateWitnessedCapture({ ...witnessInput, playAt: workload.visualizer.at, readinessAt: workload.visualizer.at, firstSignal: workloadHold?.signal ?? null, holdSeconds: seconds, observationEndAt: workloadHold?.observedEndAt }) : null
   const stationOutput = stationOutputWitness ? { ...probe.stationOutput,
     rawEvidence: await session.rawEvidence(probe.stationOutput.contexts, true), firstSignal: workloadHold?.stationSignal ?? null } : null
-  if (stationOutput) stationOutput.errors.push(...stationOutput.rawEvidence.filter(row => row.graphError).map(row => row.graphError))
+  if (stationOutput) {
+    stationOutput.errors = stationOutput.errors.map(browserFailure)
+    stationOutput.errors.push(...stationOutput.rawEvidence.filter(row => row.graphError).map(row => row.graphError))
+  }
   const stationOutputDisposition = stationOutputWitness ? evaluateStationOutputWitness({ stationId: station.id, workload, seconds,
     observedEndAt: workloadHold?.observedEndAt, concurrentUi: workloadHold?.concurrentUi,
     aggregate: { ...witnessInput, firstSignal: workloadHold?.signal }, stationOutput }) : null
@@ -580,7 +637,7 @@ async function captureRun(session, station, condition, name, play) {
 /** Persist every attempted condition even when setup or capture fails. A cold
  * failure cannot establish that a later run has a fully prepared warm context. */
 async function failedReceipt(station, name, condition, error) {
-  const report = { stationId: station.id, condition, outcome: 'failed', claimedRunnerRevision: revision, expectedLocalBuildId: localBuildId, servedBuildId: null, provenSourceRevision: null, firstSignalMs: null, readinessMs: null, error: String(error), listenerDisposition: 'open' }
+  const report = { stationId: station.id, condition, outcome: 'failed', claimedRunnerRevision: revision, expectedLocalBuildId: localBuildId, servedBuildId: null, provenSourceRevision: null, firstSignalMs: null, readinessMs: null, error: captureFailure(error), listenerDisposition: 'open' }
   await writeFile(join(output, `${name}.json`), JSON.stringify(report, null, 2))
   console.log(JSON.stringify(report))
   return report
@@ -625,4 +682,7 @@ try {
       await writeFile(join(output, `${station.id}-distribution.json`), JSON.stringify({ cold: summarizeStartup(cold), warm: summarizeStartup(warm), mediaCached: summarizeStartup(cached) }, null, 2))
     }
   }
-} finally { await browser.close() }
+} finally {
+  try { await browser.close() }
+  finally { await rendererTrace?.finish() }
+}

@@ -1,19 +1,48 @@
 import test from 'node:test'
+import { EventEmitter } from 'node:events'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { diagnosticFailure, diagnosticPath, traceRenderer } from '../scripts/music-performance/renderer-diagnostic.mjs'
 import assert from 'node:assert/strict'
 import { captureWitnessConfig } from '../scripts/music-performance/capture-witness.mjs'
 import { locateCaptureWitnessInterval } from '../scripts/music-performance/capture-witness-report.mjs'
-import { evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
-import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph } from '../scripts/music-performance/provenance.mjs'
+import { observeConcurrentWitnessHold, evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
+import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph, launchAlternateShell } from '../scripts/music-performance/provenance.mjs'
 import { buildWebProbe, resolveStationOutputNode } from '../scripts/music-performance/web-probe.mjs'
 
 const rate = 128
 const stationGraph = { graphId: 7, aggregateContextId: 0, stationId: 'chosen', route: 'mixer-station' }
 
+test('alternate dual witness launches only the verified headless shell and rejects driver or browser drift', async () => {
+  const launches = []
+  let version = '159.0.8154.6'
+  let closed = false
+  const driver = { launch: async options => {
+    launches.push(options)
+    return { version: () => version, close: async () => { closed = true } }
+  } }
+  await assert.rejects(launchAlternateShell(driver, '1.61.0'), /Playwright/)
+  assert.equal(launches.length, 0)
+  const { profile } = await launchAlternateShell(driver, '1.60.0')
+  assert.deepEqual(launches, [{
+    executablePath: '/home/derrick/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell',
+    headless: true, args: ['--no-sandbox'],
+  }])
+  assert.equal(profile.browserDriver, 'playwright@1.60.0')
+  assert.equal(profile.browserVersion, '159.0.8154.6')
+  assert.equal(profile.browserChannel, 'chromium-headless-shell-1255')
+  assert.equal(profile.executablePath, launches[0].executablePath)
+  version = '148.0.7778.96'
+  await assert.rejects(launchAlternateShell(driver, '1.60.0'), /Chromium/)
+  assert.equal(closed, true)
+})
+
 /** Independent marker starts in the same audio context. Use raw frame offsets
  * rather than the worklet's legacy currentFrame numbering for overlap. */
-function stream(id, markerFrame, receivedAt, audible = true, warmup = 0) {
+function stream(id, markerFrame, receivedAt, audible = true, warmup = 0, packetCount = 5) {
   const frames = 128
-  const windows = Array.from({ length: 5 }, (_, ordinal) => {
+  const windows = Array.from({ length: packetCount }, (_, ordinal) => {
     const fileFrameOffset = ordinal * frames
     const startFrame = markerFrame + warmup + fileFrameOffset
     const firstAudibleFrame = audible ? startFrame : null
@@ -31,19 +60,120 @@ function stream(id, markerFrame, receivedAt, audible = true, warmup = 0) {
   return { windows, contexts: [context], rawEvidence, firstSignal: audible ? windows[0] : null, probeErrors: [] }
 }
 
-function input(audible = true) {
-  const aggregate = stream(0, 128, 2000)
-  const stationOutput = stream(7, 256, 3000, audible)
+function input(audible = true, seconds = 2) {
+  const aggregate = stream(0, 128, 2000, true, 0, seconds + 3)
+  const stationOutput = stream(7, 256, 3000, audible, 0, seconds + 3)
   Object.assign(stationOutput.contexts[0], stationGraph, { retiredAt: null })
   stationOutput.errors = []
   stationOutput.mixStates = [{ at: 450, status: 'playing', layers: [
     { id: 'music', kind: 'station', sourceId: 'chosen', volume: .7, muted: false, status: 'playing' },
-    { id: 'mask', kind: 'noise', sourceId: 'white-noise', volume: .7, muted: false, status: 'playing' },
+    { id: 'mask', kind: 'noise', sourceId: 'noise:white', volume: .55, muted: false, status: 'playing' },
   ] }]
-  return { stationId: 'chosen', workload: { visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds: 2,
-    observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1,
+  return { stationId: 'chosen', workload: { stationId: 'chosen', visualizer: { at: 500 }, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', backgroundRendererObserved: true }, seconds,
+    observedEndAt: 6000, concurrentUi: { samples: 4, firstFailureAt: null, clockChanges: 1, firstSampleAt: 500, firstClockChangeAt: 1500,
       latest: { clockText: '12:02', clockVisible: true, visualizerVisible: true, backgroundId: 'massage-lab-moving-gradient', backgroundMotion: 'playing', movingBackgroundActive: true } }, aggregate, stationOutput }
 }
+
+/** Drive the runner with one sample per simulated second, including the
+ * pre-existing PCM deadline even when the original interval is complete. */
+async function observeSamples(update, holdMs = 5000) {
+  const data = input(true, holdMs / 1000 - 3)
+  let elapsed = 0
+  const sample = () => {
+    assert.ok(elapsed <= Math.max(holdMs, 65_000), 'observation must finish within the applicable deadline')
+    const result = {
+      observedEndAt: data.workload.visualizer.at + elapsed,
+      workloadUi: { ...data.concurrentUi.latest, playbackState: 'playing', clockText: '12:01' },
+      mixStates: data.stationOutput.mixStates, common: {}, witnessComplete: elapsed >= holdMs, timedOut: elapsed > holdMs + 5000,
+    }
+    update(result, elapsed)
+    return result
+  }
+  const result = await observeConcurrentWitnessHold(data.workload, 45, sample, ms => { elapsed += ms })
+  return { elapsed, result, proof: evaluateStationOutputWitness({ ...data, ...result,
+    stationOutput: { ...data.stationOutput, mixStates: result.mixStates } }) }
+}
+
+test('a short concurrent hold waits for the next minute after both PCM streams complete', async () => {
+  const { elapsed, result, proof } = await observeSamples((sample, ms) => {
+    if (ms >= 60_000) sample.workloadUi.clockText = '12:02'
+  })
+  assert.equal(elapsed, 60_000)
+  assert.equal(result.concurrentUi.clockChanges, 1)
+  assert.equal(result.concurrentUi.witnessCompleteAt, 5500)
+  assert.equal(result.concurrentUi.firstClockChangeAt, result.observedEndAt)
+  assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
+  assert.equal(proof.common.endFrame, 512)
+})
+
+test('an earlier minute change adds no extra wait to the requested PCM interval', async () => {
+  const { elapsed, proof } = await observeSamples((sample, ms) => {
+    if (ms >= 1000) sample.workloadUi.clockText = '12:02'
+  })
+  assert.equal(elapsed, 5000)
+  assert.equal(proof.outcome, 'station-output-witnessed-contiguous')
+})
+
+test('a frozen Clock expires without passing the concurrent witness', async () => {
+  const { elapsed, proof } = await observeSamples(() => {})
+  assert.equal(elapsed, 65_000)
+  assert.equal(proof.reason, 'clock-or-moving-background-unobserved')
+})
+
+test('a delayed poll cannot certify a Clock change observed beyond the deadline', async () => {
+  const late = await observeSamples((sample, ms) => {
+    if (ms === 65_000) {
+      sample.observedEndAt += 1000
+      sample.workloadUi.clockText = '12:02'
+    }
+  })
+  assert.equal(late.proof.reason, 'clock-or-moving-background-unobserved')
+  const onTime = await observeSamples((sample, ms) => {
+    if (ms === 65_000) sample.workloadUi.clockText = '12:02'
+  })
+  assert.equal(onTime.proof.outcome, 'station-output-witnessed-contiguous')
+})
+
+test('an expired Clock cannot shorten a long PCM hold or be rescued by a later change', async () => {
+  const { elapsed, result, proof } = await observeSamples((sample, ms) => {
+    if (ms >= 66_000) sample.workloadUi.clockText = '12:02'
+  }, 80_000)
+  assert.equal(elapsed, 80_000)
+  assert.equal(result.witnessComplete, true)
+  assert.equal(result.concurrentUi.firstClockChangeAt, 66_500)
+  assert.equal(proof.reason, 'clock-or-moving-background-unobserved')
+  const long = input(true, 77)
+  const onTime = evaluateStationOutputWitness({ ...long, observedEndAt: result.observedEndAt,
+    concurrentUi: { ...result.concurrentUi, firstClockChangeAt: 60_500 } })
+  assert.equal(onTime.stationProof.coveredSeconds, 77)
+  assert.equal(onTime.aggregateProof.coveredSeconds, 78)
+})
+
+test('the Clock allowance never extends incomplete PCM acquisition', async t => {
+  t.mock.timers.enable({ apis: ['Date'] })
+  const missing = await observeSamples((sample, ms) => {
+    t.mock.timers.setTime(ms)
+    sample.common = null
+    sample.witnessComplete = false
+    sample.timedOut = false
+  })
+  assert.equal(missing.elapsed, 45_000)
+  const stalled = await observeSamples(sample => { sample.witnessComplete = false })
+  assert.equal(stalled.elapsed, 11_000)
+})
+
+test('a lost UI or mixer layer ends observation during the extra Clock wait', async () => {
+  const ui = await observeSamples((sample, ms) => {
+    if (ms >= 7000) sample.workloadUi.visualizerVisible = false
+  })
+  assert.equal(ui.elapsed, 7000)
+  assert.equal(ui.proof.reason, 'concurrent-workload-ui-lost-or-unobserved')
+  const mix = await observeSamples((sample, ms) => {
+    if (ms >= 7000) sample.mixStates.push({ at: sample.observedEndAt, status: 'paused', layers: [] })
+  })
+  assert.equal(mix.elapsed, 7000)
+  assert.equal(mix.proof.outcome, 'station-output-witness-incomplete')
+})
 
 test('a genuine station and aggregate must overlap for the full requested interval', () => {
   const data = input()
@@ -116,12 +246,24 @@ test('station activity retains exact below-threshold windows and unclassified pa
     Object.values(proof.stationActivity.windowFrames).reduce((total, value) => total + value, 0) + proof.stationActivity.partialBoundaryFrames)
 })
 
+test('the mixer requires the exact white noise source from the first playing snapshot', () => {
+  const data = input()
+  const initial = data.stationOutput.mixStates[0]
+  assert.equal(evaluateConcurrentMixStates([initial], 'chosen', 500, 6000).noiseLayerId, 'mask')
+  for (const sourceId of ['white-noise', 'noise:pink', 'noise:unknown']) {
+    initial.layers[1].sourceId = sourceId
+    const proof = evaluateStationOutputWitness(data)
+    assert.equal(proof.reason, 'concurrent-mix-layer-lost-or-unobserved')
+    assert.equal(proof.mixProof.firstLossAt, initial.at)
+  }
+})
+
 test('a stopped or replaced layer fails even if music and masking PCM are present', () => {
   const data = input()
   const initial = data.stationOutput.mixStates[0]
   assert.equal(evaluateConcurrentMixStates([initial], 'chosen', 500, 6000).outcome, 'mix-states-playing-observed')
   for (const change of [layer => { layer.status = 'failed' }, layer => { layer.muted = true },
-    layer => { layer.volume = 0 }, layer => { layer.id = 'replacement' }, layer => { layer.sourceId = 'pink-noise' }]) {
+    layer => { layer.volume = 0 }, layer => { layer.id = 'replacement' }, layer => { layer.sourceId = 'noise:pink' }]) {
     const changed = structuredClone(initial)
     changed.at = 3000
     change(changed.layers[1])
@@ -151,7 +293,7 @@ test('real workload needs moving background and Clock change; named synthetic co
   assert.equal(evaluateStationOutputWitness(data).reason, 'clock-or-moving-background-unobserved')
   const { observedEndAt: observationEndAt, aggregate, stationOutput, stationId, seconds } = data
   stationOutput.mixStates = []
-  const control = evaluateStationOutputWitness({ stationId, seconds, workload: { visualizer: { at: 500 } },
+  const control = evaluateStationOutputWitness({ stationId, seconds, workload: { stationId: 'chosen', visualizer: { at: 500 } },
     observedEndAt: observationEndAt, concurrentUi: { samples: 1, firstFailureAt: null, syntheticControlOnly: true }, aggregate, stationOutput })
   assert.equal(control.outcome, 'station-output-witnessed-contiguous')
   assert.equal(control.mixProof.outcome, 'synthetic-control-only')
@@ -204,4 +346,43 @@ test('station tap accepts native nodes and the pinned wrapper native-node identi
 test('station witness is opt-in to witnessed raw capture and the generated probe is valid JavaScript', () => {
   assert.throws(() => buildWebProbe({ stationOutputWitness: 'chosen' }), /station output witness/i)
   assert.doesNotThrow(() => new Function(buildWebProbe({ raw: true, witness: true, stationOutputWitness: 'chosen' })))
+})
+
+test('renderer receipts retain crash and packet evidence without free-form browser messages', async t => {
+  const output = await mkdtemp(join(tmpdir(), 'music-renderer-'))
+  t.after(() => rm(output, { recursive: true, force: true }))
+  const page = new EventEmitter()
+  const cdp = new EventEmitter()
+  const browser = new EventEmitter()
+  cdp.send = async () => ({ targetInfo: { targetId: 'selected' } })
+  browser.send = async () => {}
+  const trace = await traceRenderer(page, { newCDPSession: async () => cdp }, browser, output)
+  const marker = 'private-test-value'
+  trace.failure(`Target crashed at https://example.invalid/${marker}`)
+  page.emit('pageerror', new Error(marker))
+  page.emit('console', { type: () => 'error', text: () => `WebGL ${marker}` })
+  cdp.emit('Page.lifecycleEvent', { name: marker })
+  trace.packet(true, 7, { ordinal: 10, frameOffset: 1280 })
+  browser.emit('Target.targetCrashed', { targetId: 'selected', status: marker, errorCode: 5 })
+  await trace.finish()
+  for (const file of ['renderer-first-crash.json', 'renderer-final.json']) {
+    const receipt = await readFile(join(output, file), 'utf8')
+    assert.ok(!receipt.includes(marker))
+    const { events, packets } = JSON.parse(receipt)
+    assert.equal(events.find(event => event.kind === 'failure').category, 'Target crashed')
+    assert.equal(events.find(event => event.kind === 'console').category, 'WebGL')
+    assert.equal(events.find(event => event.kind === 'Target.targetCrashed').errorCode, 5)
+    assert.equal(packets[0].frameOffset, 1280)
+  }
+})
+
+test('diagnostic error and request categories exclude arbitrary paths, queries and message text', () => {
+  const url = new URL('https://example.invalid/private-test-value?key=private-test-value')
+  assert.equal(diagnosticFailure(new Error(`Timeout at ${url}`)), 'Timeout')
+  assert.equal(diagnosticFailure(new Error(`Target crashed at ${url}`)), 'Target crashed')
+  assert.equal(diagnosticFailure(`AudioWorklet: ${url}`), 'audio')
+  assert.equal(diagnosticFailure(url), 'other')
+  assert.equal(diagnosticPath(url, false), 'other')
+  assert.equal(diagnosticPath(url, true), 'media')
+  assert.equal(diagnosticPath(new URL('/music?key=private-test-value', url), false), '/music')
 })

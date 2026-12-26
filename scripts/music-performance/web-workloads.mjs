@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
+import { centerCarouselItem, waitForStableSlideGeometry } from '../../tests/browser/carousel-test-helpers.ts'
 import { setTimeout as delay } from 'node:timers/promises'
 
 const toolbar = page => page.getByTestId('music-player-toolbar')
@@ -62,11 +62,41 @@ export async function startConcurrentWorkload(page, station, { movingBackground 
   await expect(page.getByLabel('Music visualizer')).toBeVisible()
   const backgroundDialog = page.getByRole('dialog', { name: 'Background' })
   await backgroundDialog.waitFor()
+  // A fresh visualizer has no selected ID, but its settings fall back to the
+  // default Lava Lamp. Selecting that same card can close the picker without
+  // mounting a background. Establish a real, accessible selection through the
+  // UI first, then select Lava Lamp from the reopened picker.
+  if (movingBackground) {
+    const carousel = backgroundDialog.getByRole('region', { name: 'Background carousel' })
+    const centeredSlide = carousel.locator('[data-carousel-slide="true"][data-centered="true"]')
+    const canonicalSlide = id => carousel.locator(`[data-carousel-slide="true"][data-carousel-item-id="${id}"]:not([data-carousel-loop-clone="true"])`)
+    const requireCentered = async id => {
+      await expect(carousel).toHaveAttribute('data-carousel-ready', 'true')
+      await expect(centeredSlide).toHaveCount(1)
+      await expect(centeredSlide).toHaveAttribute('data-carousel-item-id', id)
+      const target = canonicalSlide(id)
+      await expect(target).toHaveAttribute('data-centered', 'true')
+      await waitForStableSlideGeometry(target, `Actual background selection ${id}`)
+    }
+    await requireCentered('massage-lab-moving-gradient')
+    await backgroundDialog.getByRole('button', { name: 'Next background', exact: true }).click()
+    await requireCentered('static-gradient')
+    await backgroundDialog.getByRole('button', { name: /^(Select|Selected) In Transition background$/ }).click()
+    await backgroundDialog.waitFor({ state: 'hidden' })
+    await expect(page.getByTestId('chimer-premium-background')).toHaveAttribute('data-background-id', 'static-gradient')
+    await page.getByRole('button', { name: 'Background', exact: true }).click()
+    await backgroundDialog.waitFor()
+    await requireCentered('static-gradient')
+    // Home was ineffective on the reopened Background carousel in a real
+    // attempt. These adjacent free cards have an ordinary Previous control.
+    await backgroundDialog.getByRole('button', { name: 'Previous background', exact: true }).click()
+    await requireCentered('massage-lab-moving-gradient')
+  }
   // Keep prior aggregate-only runs comparable. The station-output stress hold
   // specifically requires the animated Lava Lamp renderer, not a static gradient.
   const backgroundId = movingBackground ? 'massage-lab-moving-gradient' : 'static-gradient'
   const backgroundAction = movingBackground ? /^(Select|Selected) Lava Lamp background$/ : /^(Select|Selected) In Transition background$/
-  await centerCarouselItem(page, backgroundId, 'Next background')
+  if (!movingBackground) await centerCarouselItem(page, backgroundId, 'Next background')
   await backgroundDialog.getByRole('button', { name: backgroundAction }).click()
   await backgroundDialog.waitFor({ state: 'hidden' })
   const background = page.getByTestId('chimer-premium-background')
