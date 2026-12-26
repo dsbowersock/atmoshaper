@@ -109,6 +109,7 @@
     "music:performance:rank-292-regression": "node scripts/music-performance/rank-292-regression.mjs",
     "music:performance:rank-292-diagnostics": "node scripts/music-performance/rank-292-diagnostics.mjs",
     "music:performance:rank-294-regression": "node scripts/music-performance/rank-294-regression.mjs",
+    "music:performance:rank-294-townsend": "node scripts/music-performance/rank-294-townsend.mjs",
     "music:performance:rank-20-27-regression": "node scripts/music-performance/rank-20-27-regression.mjs",
     "music:performance:stage-eyes-original": "node scripts/music-performance/stage-eyes-closed-original.mjs",
     "music:performance:stage-priority": "node scripts/music-performance/stage-priority-samples.mjs",
