@@ -412,13 +412,16 @@ playing mixer layers continue. Once authorized, the replacement may already
 have started its ramp. If no terminal reply arrives within ten seconds, the
 service cannot establish which graph owns playback. It closes the shared
 WebView, releases focus and deactivates the media session. The station and
-all mixer layers show Failed. The pending station retains its revision and
-saved-only choice for manual Retry. Restart mixer layers separately.
+all mixer layers show Failed. An unchanged pending selection retains its
+revision and saved-only choice for manual Retry. A deferred Play receives
+a fresh Retry revision. Pause can clear the pending row before expiry.
+Restart mixer layers separately.
 
 `NativeStationReselectionTest` captures the scheduled watchdog on a detached
 service and runs it directly. The cases check the deadline, failure of shared
 playback, Retry identity, rejection of a late commit, and preservation of
-playback after a reported failure or successful commit. Stop during Switching
+playback after a reported failure or successful commit. The earlier timer
+also leaves a newer authorized revision intact. Stop during Switching
 also leaves the service idle when the callback and reply arrive late.
 These cases exercise service state with a seeded mixer layer and require
 instrumentation execution. No lost acknowledgment was observed in the

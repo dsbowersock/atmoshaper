@@ -496,11 +496,23 @@ class NativeStationReselectionTest {
 
     @Test
     fun staleCommitWatchdogCannotFailCommittedStation() =
-        withCommitWatchdog { service, _, candidate, expire ->
+        withCommitWatchdog { service, incumbent, candidate, expire ->
             val layers = NativeAudio.layers.value
             engineMessage(service, "station-committed", candidate.revision)
+
+            // A new handoff in the same document has its own deadline. The
+            // old callback must ignore even a currently authorized commit.
+            val next = NativeStationPending(incumbent.id, false, NativeAudio.allocateRequestRevision())
+            val nextExpiry = authorizeStation(service, incumbent, next)
             expire.run()
             assertEquals(candidate.id, NativeAudio.station.value.id)
+            assertEquals(NativeAudioStatus.Playing, NativeAudio.status.value)
+            assertEquals(layers, NativeAudio.layers.value)
+            assertEquals(next.copy(transitioning = true), NativeAudio.pending.value)
+
+            engineMessage(service, "station-committed", next.revision)
+            nextExpiry.run()
+            assertEquals(incumbent.id, NativeAudio.station.value.id)
             assertEquals(NativeAudioStatus.Playing, NativeAudio.status.value)
             assertEquals(layers, NativeAudio.layers.value)
             assertNull(NativeAudio.pending.value)
@@ -517,8 +529,7 @@ class NativeStationReselectionTest {
             assertNull(NativeAudio.pending.value)
         }
 
-    /** Capture the actual delayed authorization callback on the main thread.
-     * A fresh detached service starts at document token zero. Seed the focus
+    /** A fresh detached service starts at document token zero. Seed the focus
      * request for cleanup without requesting system focus or creating a WebView. */
     private fun withCommitWatchdog(
         test: (NativeAudioService, NativeStation, NativeStationPending, Runnable) -> Unit,
@@ -526,6 +537,25 @@ class NativeStationReselectionTest {
         val (incumbent, target) = NativeStationCatalog.read(context).filter { it.playable }.take(2)
         val active = stationRequest(NativeAudio.allocateRequestRevision(), incumbent, false)
         val candidate = NativeStationPending(target.id, true, NativeAudio.allocateRequestRevision())
+        setServiceField(service, "audio", context.getSystemService(AudioManager::class.java))
+        setServiceField(service, "focus", AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).build())
+        setServiceField(service, "ownsFocusRequest", true)
+        (serviceField(service, "session") as MediaSession).isActive = true
+        setServiceField(service, "activeStation", active)
+        NativeAudio.publish(NativeAudioStatus.Playing)
+        NativeAudio.publishStation(incumbent.id, NativeAudioStatus.Playing)
+        NativeAudio.publishLayers(mapOf(
+            NativeMixSound.WhiteNoise to NativeMixLayer(NativeAudio.allocateRequestRevision(), NativeMixPhase.Playing),
+        ))
+        test(service, incumbent, candidate, authorizeStation(service, target, candidate))
+    }
+
+    /** Capture the actual delayed authorization callback on the main thread. */
+    private fun authorizeStation(
+        service: NativeAudioService,
+        target: NativeStation,
+        candidate: NativeStationPending,
+    ): Runnable {
         val request = stationRequest(candidate.revision, target, candidate.savedOnly)
         val callbacks = mutableListOf<Pair<Long, Runnable>>()
         val handler = object : Handler(Looper.getMainLooper()) {
@@ -535,18 +565,8 @@ class NativeStationReselectionTest {
             }
         }
         setServiceField(service, "mainThread", handler)
-        setServiceField(service, "audio", context.getSystemService(AudioManager::class.java))
-        setServiceField(service, "focus", AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN).build())
-        setServiceField(service, "ownsFocusRequest", true)
-        (serviceField(service, "session") as MediaSession).isActive = true
-        setServiceField(service, "activeStation", active)
         setServiceField(service, "stationRequest", request)
         setServiceField(service, "stationDispatched", true)
-        NativeAudio.publish(NativeAudioStatus.Playing)
-        NativeAudio.publishStation(incumbent.id, NativeAudioStatus.Playing)
-        NativeAudio.publishLayers(mapOf(
-            NativeMixSound.WhiteNoise to NativeMixLayer(NativeAudio.allocateRequestRevision(), NativeMixPhase.Playing),
-        ))
         NativeAudio.publishPending(candidate)
         val before = SystemClock.uptimeMillis()
         engineMessage(service, "station-ready", candidate.revision)
@@ -554,7 +574,7 @@ class NativeStationReselectionTest {
         assertTrue(deadline in (before + 10_000L)..(SystemClock.uptimeMillis() + 10_000L))
         assertEquals(candidate.copy(transitioning = true), NativeAudio.pending.value)
         assertEquals(request, serviceField(service, "authorizedCommit"))
-        test(service, incumbent, candidate, expire)
+        return expire
     }
 
     private fun engineMessage(service: NativeAudioService, result: String, revision: Int) {
