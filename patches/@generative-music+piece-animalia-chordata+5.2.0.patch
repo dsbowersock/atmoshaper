@@ -1,0 +1,325 @@
+diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js b/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js
+--- a/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js
++++ b/node_modules/@generative-music/piece-animalia-chordata/dist/esm.js
+@@ -2,6 +2,6 @@
+ import _toConsumableArray from '@babel/runtime/helpers/toConsumableArray';
+ import _asyncToGenerator from '@babel/runtime/helpers/asyncToGenerator';
+-import { Reverb, ToneAudioBuffer, Filter, Compressor, CrossFade, context, FeedbackDelay, LFO, BufferSource, Transport } from 'tone';
+-import { wrapActivate, createPrerenderableBufferArray, createBuffer } from '@generative-music/utilities';
++import { Reverb, Filter, Compressor, CrossFade, context, FeedbackDelay, LFO, BufferSource, Transport } from 'tone';
++import { wrapActivate, renderBuffer, createBuffer } from '@generative-music/utilities';
+
+ var sampleNames = [
+@@ -107,4 +107,72 @@
+ };
+
++// The authored Math.round(rng() * 0.5) selects only ordinal zero for
++// the supported [0, 1) RNG. Keep every recording in the media manifest, but
++// avoid generating unused 30-second impulses on constrained devices.
++var prepareWhaleBuffer = async function (samples, getSource, name, wet) {
++  if (samples[name] && samples[name][0]) {
++    var ready = await createBuffer(samples[name][0]);
++    if (ready.duration >= 9) return [ready];
++    ready.dispose();
++  }
++  // The compatible underwater one-shots are shorter than the authored
++  // three-second offset. Position those exact recordings at that offset
++  // before applying the original Reverb; preserve longer source timing.
++  // A 9.3s response retains the measured decay and maintains positive
++  // recurrence (maximum rate .3, maximum overlap 30s), with no added gain.
++  var source = await createBuffer(await getSource());
++  try {
++    var duration = source.duration < 9 ? 9.3 : source.duration;
++    if (source.duration <= 3) {
++      var original = source.get();
++      var offset = Math.round(3 * original.sampleRate);
++      var padded = context.createBuffer(original.numberOfChannels, original.length + offset, original.sampleRate);
++      for (var channel = 0; channel < original.numberOfChannels; channel++) {
++        padded.copyToChannel(original.getChannelData(channel), channel, offset);
++      }
++      var aligned = await createBuffer(padded);
++      source.dispose();
++      source = aligned;
++      duration = 12.3;
++    }
++    return [await renderBuffer({
++      buffer: source,
++      duration: duration,
++      bufferSourceOptions: {},
++      getDestination: function () { return new Reverb(30).set({ wet: wet }).toDestination().generate(); }
++    })];
++  } finally {
++    source.dispose();
++  }
++};
++
++var prepareWhales = async function (samples, sampleLibrary, onProgress) {
++  // A rendered alternative can hide the original from the first library
++  // request. If a selected render is too short, explicitly request the
++  // source through the same verified provider, never from a separate URL.
++  var sourcePromise;
++  var getSource = function () {
++    if (!sourcePromise) {
++      sourcePromise = (samples.whales ? Promise.resolve(samples) : sampleLibrary.request(context, ['whales'])).then(function (sourceSamples) {
++        if (!sourceSamples.whales || !sourceSamples.whales[0]) {
++          throw new Error('Animalia Chordata requires a valid rendered pair or its whale source.');
++        }
++        return sourceSamples.whales[0];
++      });
++    }
++    return sourcePromise;
++  };
++  var dryer = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-dryer', 0.5);
++  onProgress(0.5);
++  try {
++    var wetter = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-wetter', 0.9);
++    onProgress(1);
++    return [dryer, wetter];
++  } catch (error) {
++    dryer[0].dispose();
++    throw error;
++  }
++};
++
+ var activate =
+ /*#__PURE__*/
+@@ -113,5 +181,5 @@
+   /*#__PURE__*/
+   _regeneratorRuntime.mark(function _callee(_ref) {
+-    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
++    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
+
+     return _regeneratorRuntime.wrap(function _callee$(_context) {
+@@ -125,68 +193,14 @@
+           case 3:
+             samples = _context.sent;
++            _context.next = 23;
++            return prepareWhales(samples, sampleLibrary, _onProgress);
++
++          case 23:
++            dryerBuffers = _context.sent[0];
++            wetterBuffers = _context.sent[1];
+             activeSources = [];
+             filter = new Filter(500);
+             compressor = new Compressor().connect(filter);
+             crossFade = new CrossFade().connect(compressor);
+-            temporaryBuffers = [];
+-
+-            if (!(!samples['animalia-chordata__whales-dryer'] && !samples['animalia-chordata__whales-wetter'])) {
+-              _context.next = 18;
+-              break;
+-            }
+-
+-            _context.next = 12;
+-            return createBuffer(samples.whales[0]);
+-
+-          case 12:
+-            buffer = _context.sent;
+-            reverseBuffer = ToneAudioBuffer.fromArray(buffer.toArray());
+-            reverseBuffer.reverse = true;
+-
+-            _onProgress(0.02);
+-
+-            samples.whales.push(reverseBuffer);
+-            temporaryBuffers.push(buffer, reverseBuffer);
+-
+-          case 18:
+-            _context.next = 20;
+-            return createPrerenderableBufferArray({
+-              samples: samples,
+-              sampleLibrary: sampleLibrary,
+-              sourceInstrumentName: 'whales',
+-              renderedInstrumentName: 'animalia-chordata__whales-dryer',
+-              getDestination: function getDestination() {
+-                return new Reverb(30).set({
+-                  wet: 0.5
+-                }).toDestination().generate();
+-              },
+-              onProgress: function onProgress(val) {
+-                return _onProgress(val * 0.5);
+-              }
+-            });
+-
+-          case 20:
+-            dryerBuffers = _context.sent;
+-            _context.next = 23;
+-            return createPrerenderableBufferArray({
+-              samples: samples,
+-              sampleLibrary: sampleLibrary,
+-              sourceInstrumentName: 'whales',
+-              renderedInstrumentName: 'animalia-chordata__whales-wetter',
+-              getDestination: function getDestination() {
+-                return new Reverb(30).set({
+-                  wet: 0.9
+-                }).toDestination().generate();
+-              },
+-              onProgress: function onProgress(val) {
+-                return _onProgress(val * 0.5 + 0.5);
+-              }
+-            });
+-
+-          case 23:
+-            wetterBuffers = _context.sent;
+-            temporaryBuffers.forEach(function (buffer) {
+-              buffer.dispose();
+-            });
+
+             play = function play() {
+diff --git a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
+--- a/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
++++ b/node_modules/@generative-music/piece-animalia-chordata/dist/cjs.js
+@@ -115,4 +115,72 @@
+ };
+
++// The authored Math.round(rng() * 0.5) selects only ordinal zero for
++// the supported [0, 1) RNG. Keep every recording in the media manifest, but
++// avoid generating unused 30-second impulses on constrained devices.
++var prepareWhaleBuffer = async function (samples, getSource, name, wet) {
++  if (samples[name] && samples[name][0]) {
++    var ready = await utilities.createBuffer(samples[name][0]);
++    if (ready.duration >= 9) return [ready];
++    ready.dispose();
++  }
++  // The compatible underwater one-shots are shorter than the authored
++  // three-second offset. Position those exact recordings at that offset
++  // before applying the original Reverb; preserve longer source timing.
++  // A 9.3s response retains the measured decay and maintains positive
++  // recurrence (maximum rate .3, maximum overlap 30s), with no added gain.
++  var source = await utilities.createBuffer(await getSource());
++  try {
++    var duration = source.duration < 9 ? 9.3 : source.duration;
++    if (source.duration <= 3) {
++      var original = source.get();
++      var offset = Math.round(3 * original.sampleRate);
++      var padded = Tone.context.createBuffer(original.numberOfChannels, original.length + offset, original.sampleRate);
++      for (var channel = 0; channel < original.numberOfChannels; channel++) {
++        padded.copyToChannel(original.getChannelData(channel), channel, offset);
++      }
++      var aligned = await utilities.createBuffer(padded);
++      source.dispose();
++      source = aligned;
++      duration = 12.3;
++    }
++    return [await utilities.renderBuffer({
++      buffer: source,
++      duration: duration,
++      bufferSourceOptions: {},
++      getDestination: function () { return new Tone.Reverb(30).set({ wet: wet }).toDestination().generate(); }
++    })];
++  } finally {
++    source.dispose();
++  }
++};
++
++var prepareWhales = async function (samples, sampleLibrary, onProgress) {
++  // A rendered alternative can hide the original from the first library
++  // request. If a selected render is too short, explicitly request the
++  // source through the same verified provider, never from a separate URL.
++  var sourcePromise;
++  var getSource = function () {
++    if (!sourcePromise) {
++      sourcePromise = (samples.whales ? Promise.resolve(samples) : sampleLibrary.request(Tone.context, ['whales'])).then(function (sourceSamples) {
++        if (!sourceSamples.whales || !sourceSamples.whales[0]) {
++          throw new Error('Animalia Chordata requires a valid rendered pair or its whale source.');
++        }
++        return sourceSamples.whales[0];
++      });
++    }
++    return sourcePromise;
++  };
++  var dryer = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-dryer', 0.5);
++  onProgress(0.5);
++  try {
++    var wetter = await prepareWhaleBuffer(samples, getSource, 'animalia-chordata__whales-wetter', 0.9);
++    onProgress(1);
++    return [dryer, wetter];
++  } catch (error) {
++    dryer[0].dispose();
++    throw error;
++  }
++};
++
+ var activate =
+ /*#__PURE__*/
+@@ -121,5 +189,5 @@
+   /*#__PURE__*/
+   _regeneratorRuntime__default['default'].mark(function _callee(_ref) {
+-    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, temporaryBuffers, buffer, reverseBuffer, dryerBuffers, wetterBuffers, play, schedule, deactivate;
++    var sampleLibrary, _onProgress, samples, activeSources, filter, compressor, crossFade, dryerBuffers, wetterBuffers, play, schedule, deactivate;
+
+     return _regeneratorRuntime__default['default'].wrap(function _callee$(_context) {
+@@ -133,68 +201,14 @@
+           case 3:
+             samples = _context.sent;
++            _context.next = 23;
++            return prepareWhales(samples, sampleLibrary, _onProgress);
++
++          case 23:
++            dryerBuffers = _context.sent[0];
++            wetterBuffers = _context.sent[1];
+             activeSources = [];
+             filter = new Tone.Filter(500);
+             compressor = new Tone.Compressor().connect(filter);
+             crossFade = new Tone.CrossFade().connect(compressor);
+-            temporaryBuffers = [];
+-
+-            if (!(!samples['animalia-chordata__whales-dryer'] && !samples['animalia-chordata__whales-wetter'])) {
+-              _context.next = 18;
+-              break;
+-            }
+-
+-            _context.next = 12;
+-            return utilities.createBuffer(samples.whales[0]);
+-
+-          case 12:
+-            buffer = _context.sent;
+-            reverseBuffer = Tone.ToneAudioBuffer.fromArray(buffer.toArray());
+-            reverseBuffer.reverse = true;
+-
+-            _onProgress(0.02);
+-
+-            samples.whales.push(reverseBuffer);
+-            temporaryBuffers.push(buffer, reverseBuffer);
+-
+-          case 18:
+-            _context.next = 20;
+-            return utilities.createPrerenderableBufferArray({
+-              samples: samples,
+-              sampleLibrary: sampleLibrary,
+-              sourceInstrumentName: 'whales',
+-              renderedInstrumentName: 'animalia-chordata__whales-dryer',
+-              getDestination: function getDestination() {
+-                return new Tone.Reverb(30).set({
+-                  wet: 0.5
+-                }).toDestination().generate();
+-              },
+-              onProgress: function onProgress(val) {
+-                return _onProgress(val * 0.5);
+-              }
+-            });
+-
+-          case 20:
+-            dryerBuffers = _context.sent;
+-            _context.next = 23;
+-            return utilities.createPrerenderableBufferArray({
+-              samples: samples,
+-              sampleLibrary: sampleLibrary,
+-              sourceInstrumentName: 'whales',
+-              renderedInstrumentName: 'animalia-chordata__whales-wetter',
+-              getDestination: function getDestination() {
+-                return new Tone.Reverb(30).set({
+-                  wet: 0.9
+-                }).toDestination().generate();
+-              },
+-              onProgress: function onProgress(val) {
+-                return _onProgress(val * 0.5 + 0.5);
+-              }
+-            });
+-
+-          case 23:
+-            wetterBuffers = _context.sent;
+-            temporaryBuffers.forEach(function (buffer) {
+-              buffer.dispose();
+-            });
+
+             play = function play() {

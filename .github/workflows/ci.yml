@@ -59,6 +59,13 @@ jobs:
       - name: Install Chromium for Node tests
         run: npx playwright install --with-deps chromium
 
+      - name: Ensure FFmpeg for the synthetic native audio fixture
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+
       - name: Unit tests
         run: npm run test:ci-node
 
@@ -221,6 +228,16 @@ jobs:
       - name: Rebuild browser runtime after rerun artifact loss
         if: ${{ github.run_attempt > 1 && steps.download_browser_runtime.outcome == 'failure' }}
         run: npm run build:browser-qa
+
+      - name: Priority music station score regressions
+        if: ${{ matrix.lane == '1' }}
+        run: |
+          npm run music:performance:priority-regression
+          npm run music:performance:rank-292-regression
+
+      - name: Rank 12–19 music station score regressions
+        if: ${{ matrix.lane == '1' }}
+        run: npm run music:performance:rank-294-regression
 
       - name: Browser QA
         run: npm run test:browser

@@ -1,5 +1,3444 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — A Viable System stopped-origin correction
+
+Merged `5c79d55f` into `03da69b0` locally as `6ffc94f4`. The
+integration parent had only documentation changes since `2396791c`.
+The merge added the transport owner correction and its tests. All 13
+transport tests passed. The [candidate readback](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-stopped-origin-candidate)
+confirmed 60/60 initial callbacks and five contiguous witnessed seconds
+on all 20 starts. Ten cold starts met two seconds. All ten warm starts
+missed one second and met three seconds. CI, hosted reviews, physical
+listening, the full 20-pair campaign and sustained holds remain open.
+
+## 2026-12-26 — Replay timing, listening and Android review
+
+The [A Viable System V2 replay and V4 controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-replay-v2-and-clock-v4)
+showed a warm replay with all three implicit repeats at tick −1.
+The first successor preceded digital signal at 12.411 seconds.
+The V2 replay and V4 diagnostic exited 1. Offline readback accounted for
+fractional ticks and checked all eight control traces. Local
+`5c79d55f` anchors stopped initial repeats at zero. The subsequent
+candidate run is recorded above.
+
+The owner heard no issues in three Western Medicine cold clips or
+four Substrate opening and timing clips. In the [Stratospheric taper diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-taper-diagnostic)
+the short fade sounded natural. The cutoff clips end before the next
+voice. The failed onset check excludes the trial from acceptance.
+
+The [#295 listening and percussion comparison](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-chromium-159-listening-and-percussion-timing)
+recorded no audible issues in Buttafingers. The owner disliked the
+Didgeridoobeats drum rhythm and heard no clicks, distortion or breaks.
+Different patterns, samples and browser versions limit the timing
+comparison.
+
+[CodeRabbit 6512195815](qa/2026-12-22-music-performance-289-native-handoffs.md#december-26-hosted-review)
+covered all 17 paths in `95ada139..cd2ccc7b` without inline comments.
+Trusted gate 51892793973 passed. Shared shutdown remains deliberate
+when graph ownership is uncertain and can interrupt mixer layers.
+
+## 2026-12-26 — Chromium 159 station witnesses
+
+The two approved [#295 recordings](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
+each captured 30 seconds of contiguous witnessed audio after digital
+onset. These prepared cold starts used local staged deliveries.
+
+| Station | Local deliveries | First signal | Legacy coverage |
+| --- | ---: | ---: | --- |
+| Didgeridoobeats | 83 | 2659.78 ms | 15.769 s, incomplete |
+| Buttafingers | 21 | 1478.83 ms | 30.089 s, complete |
+
+Under `test-results/music-performance-275/295/` the run directories
+share the prefix `web-b2969ca4f693-bbe3735677f9-witness-159-`.
+Each adjacent `-listening` directory contains the full witnessed
+recording and three original-gain excerpts. The six opening, middle
+and boundary excerpts await owner listening. All 33 files per run
+and five per listening directory matched their manifests.
+
+| Directory suffix | SHA-256 of SHA256SUMS |
+| --- | --- |
+| `didgeridoobeats-staged-v2` | `b50aa79139068c930a0241380cf5736f80c3bada03b1e63002167a40986a4859` |
+| `didgeridoobeats-staged-v2-listening` | `c768b176658b7c9892c590fdcdd496418f9d97a21218a0ae62a5333c7e135e64` |
+| `buttafingers-staged-v2` | `22ade5559cbfbe2847abc26ee464c82280df7b79f6912544c78882a22fcfe52b` |
+| `buttafingers-staged-v2-listening` | `719bc153609be88890027f6cced740068e95286e2ffdd619ed207206d11d102d` |
+
+## 2026-12-26 — Spring Again, A Viable System and Stratospheric listening
+
+[Spring Again run01](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-spring-again-reference)
+produced 45 verified playback receipts. All reached digital signal.
+Strict capture completed on 26. Reference signal p95 was 1.109 seconds
+cold and 0.422 seconds warm. The separate routed reload reached signal
+in 0.815 seconds. The raw cold hold was incomplete. Six verified clips
+await listening. The legacy capture lacks a calibrated marker witness.
+
+[A Viable System clock V3](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-clock-v3)
+recorded eight synthetic traces. Both negative trials skipped the
+initial callbacks. Exact timing comparisons and tap gaps left the
+diagnostic at exit 1. The natural replay cause remains open.
+
+The owner heard an apparent abrupt instrument change in the
+[Stratospheric middle excerpt](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-representative-listening).
+Opening and late sounded fine. The middle waveform changed sharply at
+1.524 seconds, ahead of its sole timing flag at 6.478 seconds.
+Waveform matching identified the sample 10 cutoff and placed sample 5
+onset at 2.531 seconds. Fade behavior remains unconfirmed. The two
+comparison clips await owner listening.
+
+At draft PR #300 head `cd2ccc7b`, [web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/51887634576)
+and [Android](https://github.com/dsbowersock/atmoshaper/actions/runs/51887634681)
+passed. Hosted Codex review 8083085006 completed. The CodeRabbit
+request 8083729549 remains pending.
+
+## 2026-12-26 — A Viable System replay and Stratospheric quantum V2
+
+[A Viable System run01](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-a-viable-system-reference)
+produced 45 verified playback receipts with network and signal records
+and five original-gain excerpts. Observed signal p95 was 2.038 seconds cold and 12.386 seconds
+warm. Strict coverage completed in 18/20 of each. The separate raw warm
+hold reached 7.347 seconds of strict coverage. Warm 06, 10, 15 and 17
+showed delayed onset after scheduling. The eight isolated traces showed
+missed initial callbacks with injected negative registration in both
+distributions. The diagnostic exited 1. Natural replay causality and
+owner listening remain open.
+
+[Stratospheric quantum V2](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-quantum-v2)
+matched the gap 2 split and fresh onset in both direct trials. The
+registration comparison rejected the pair. The observation leaves the
+mechanism unresolved.
+
+[Three plain controls](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-split-controls)
+replayed gap 2 without a pulse. Only B matched the hold's split and
+fresh onset. Its first voice ended and disconnected 128 frames earlier
+than in A and C. All three missed the registration guard.
+
+## 2026-12-26 — Android recovery and Substrate reference
+
+Independent review cleared the [#289 correction](qa/2026-12-22-music-performance-289-native-handoffs.md#acknowledged-loss-of-both-station-graphs)
+for local fast-forward from `6625b343` to `8de1903f`. All 22 detached
+service tests passed on the isolated API 36 clone. The catalog-only
+fixture exercised service state without audio. CodeRabbit 6511923071
+covered 18 paths in `6d5773e8..95ada139`. The correction awaits its own
+hosted reviews and CI. HTTP admission intentionally tracks physical
+settlement. No permit leak was verified. Tests for blocked restart and
+release, installed playback and acceptance remain open.
+
+[Substrate](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-substrate-reference)
+reached signal in all 40 prepared starts. Strict coverage completed in
+15/20 cold and 17/20 warm starts. The raw pair stopped at 25.866 and
+25.963 seconds of strict coverage. Six verified clips await listening.
+
+## 2026-12-26 — Stratospheric V8 and draft PR #300 review
+
+[Stratospheric V8](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v8-controls)
+verified 65 files from 14 trials. The gap 2 aggregate matched the
+joined hold ending byte for byte. Gaps 7 and 4 had contiguous endings
+with close fits. The isolated aggregate ended 28 frames before the
+post-compressor tap for gaps 2 and 7. The shorter silent-input trials
+retained the 264-frame shift. Four phase V2 trials kept the full gap.
+Late registration displaced 156 frames at phase 6 and 148 at phase
+126. Both joined tails matched their early controls. Fresh audio at
+an offset of 264 frames matched the hold at phase 126 only. The
+20-frame split remains unresolved.
+
+At remote head `95ada139`, CodeRabbit 6511923071 and hosted Codex
+8081851086 completed review. CodeRabbit covered all 18 paths in
+`6d5773e8..95ada139`. Trusted coverage 51885444493 and 51885431248,
+CI 51880293485 and Android 51880293480 passed. Independent review
+continues on two pre-existing findings. A reported recovery failure
+can stop unrelated mixer layers. Stop can leave both HTTP permits
+occupied until settlement. The two-permit limit remains in force.
+Layer continuity and restart latency under these conditions remain
+open for acceptance.
+
+## 2026-12-26 — Western Medicine, Stratospheric controls and alternate Chromium
+
+[Western Medicine](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-western-medicine-reference)
+stopped before selection in run01. Run02 established signal in both
+starts. Run03 reached signal in all 40 reference starts with observed
+p95 of 2.315 seconds cold and 2.048 seconds warm. The separate raw
+pair completed strict coverage warm only. Five clips await listening.
+
+[Stratospheric V5](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v5-controls)
+at `25201397` attributed the extra decode to a silent support probe.
+Both gap 2 aggregate endings matched the joined original tail. The
+tapped trial stopped on the pre-compressor witness assertion.
+
+[Stratospheric V7](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-v7-partial-readback)
+verified 18 files from four gap 2 trials. The isolated aggregate ended
+at +108 frames while the post-compressor tap ended at +264. The
+silent-input trial stopped at the Tone connection.
+
+The [#295 guard](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-alternate-station-witness)
+merged at `bbe37356` after independent review of `a97861bb`. The
+Chromium 159 Didgeridoobeats workspace launch exited 1 before preview
+verification. The revised launcher reached preparation only.
+
+## 2026-12-26 — Witnessed hold, matched restarts and watchdog tests
+
+CodeRabbit 6511585614 covered all 16 paths in `495a5651..6d5773e8`.
+Hosted Codex 8080782520 reported no issues. Trusted coverage 51878031938
+and 51878017178, CI 51874366786 and Android 51874366814 passed at that
+head. Local merge `7830b2ca` integrated the browser startup cleanup
+`483a642a` and Android watchdog tests `7b00a4c8` and `103796b2`.
+The cleanup passed independent Codex review, lint
+and 43 focused tests. The [watchdog run](qa/2026-12-22-music-performance-289-native-handoffs.md#missing-commit-acknowledgment)
+passed all 15 tests on the private synthetic guest after two ADB
+preflight failures. The local delta awaits hosted review and CI.
+
+The [Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
+verified 1,800 witnessed seconds and 17,813 aggregate packets. Legacy
+coverage remained incomplete at 30.757528 seconds. The [boundary review](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-boundaries)
+verified seven quiet spans. The owner heard sharp endings in excerpts
+04 and 05 and an expected restart in 06. Seven excerpts and artifact
+classification remain open.
+The V4 isolation trial stopped before PCM export with 23 decode
+records against 22 expected.
+
+[Observable Streams V5 listening](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-listening)
+found both seed 8 openings inaudible and both seed 7 openings audible
+on the owner’s laptop speakers. The owner reported no issues in the
+combined seed 8 opening and piano comparison.
+
+The [#295 web pilot](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-web-pilot-and-renderer-diagnostics)
+completed both strict holds for staged Buttafingers. Its reference
+stopped after three cold failures. A launcher variable collision sent
+both Didgeridoobeats traces to Buttafingers. Across the four diagnostics,
+Chromium 148 crashed twice and Chromium 159 reached selection twice.
+Playback remained untested in these traces.
+The corrected Didgeridoobeats traces recorded another Chromium 148
+carousel crash and a Chromium 159 toolbar state of `playing` without
+PCM evidence.
+
+The [matched Pulse-code Modulation trials](qa/2026-12-22-music-performance-292-priority-stations.md#matched-restart-trials)
+verified 43 files per arm. Both immediate and 30-second idle restarts
+returned null pack and metadata before Play.
+
+The [Townsend comparisons](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
+at projected −12 dB drew “No issues heard” for ordinal 5 and “They all
+sound alike” for ordinal 12. The owner expressed no codec preference.
+
+## 2026-12-26 — Cold controls, persistence and single-station capture
+
+Draft PR #300 advanced to `6d5773e8`. Hosted Codex review 8080782520
+reported no issues. CodeRabbit correction coverage and current-head checks
+remain open.
+
+The [corrected Little Bells smoke](qa/2026-12-20-music-performance-harness.md#corrected-little-bells-smoke)
+verified both raw hashes and 1,579 packets on `156b9256`. Common marker
+coverage reached 70 seconds. Strict capture remained incomplete at 57.6
+seconds. For the earlier `d8a095c1` run, the owner heard no clicks, breaks
+or distortion in the first flagged pair and quiet station clip. The owner
+reported “No issues heard” for clicks or breaks in the pairs for flags 3
+and 4. Both listening results cover only `d8a095c1` excerpts.
+
+The [Observable Streams V5 comparison](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-cold-controls)
+matched 30 role digests across four cold controls. Marker coverage reached
+32 seconds in each. Strict capture completed for both seed 8 runs and
+remained incomplete for both seed 7 runs. Warm controls and listening remain open.
+
+The [Pulse-code Modulation persistence trial](qa/2026-12-22-music-performance-292-priority-stations.md#strict-persistence-trial)
+verified all 43 files after a strict transaction. The fresh Downloads
+document returned null pack and metadata at cold reopen. The trial ended
+before Play. Reconciliation verified all 14 prefix hashes and isolated
+the phase-label mismatch to the final failure record.
+
+The [Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
+started at 01:09:17 UTC on `b2969ca4` with `c02d0f1c`. The local merge
+`6b2f01a2` integrated the three independently reviewed QA files for
+aggregate sealing and full ledgers. All 54 focused tests passed. The
+1,800-second result and readback remain pending.
+
+## 2026-12-26 — Music performance measurements resumed
+
+The isolated native fixture `9b5eb509` on `b2969ca4` passed lint, assembly
+and clean-source proof. Independent APK readback verified all 810 URL entries
+and 744 unique bodies totaling 131,290,195 bytes. The ordinary APK retained
+its hash and excluded fixture assets. Installed workload acceptance remains
+open. [Build receipt](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
+
+The [corrected Stratospheric diagnostic](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-corrected-stratospheric-playback)
+invoked both initial events at tick zero in all six cold/warm pairs. The
+early seed produced warm signal at 1.207–1.222 seconds, with three incomplete
+captures across cold and warm. The delayed seed skipped both initial voices
+and produced warm signal at 13.506–13.548 seconds.
+
+The combined unseeded Stratospheric web reference on `b2969ca4` reached
+signal in all 40 attempts. Cold and warm p95 were 1.642 and 1.228 seconds.
+Strict captures completed in 13/20 cold and 15/20 warm starts. The warm
+goal of one second was missed in all 20 attempts. All three cache sequence
+captures completed. The separate raw pair had a complete cold hold and
+an incomplete warm hold with 128 missing frames in the onset window.
+[#292 playback](qa/2026-12-22-music-performance-292-priority-stations.md#combined-unseeded-stratospheric-playback)
+
+The owner heard no issues on the Dell laptop 25 built-in speakers in two
+installed Spring Again saved warm +36 dB diagnostic aids, three original-gain
+warm excerpts each for Stream of Consciousness and Soundtrack, and three
+original-gain Stratospheric excerpts. The owner preferred the original
+high-bitrate Stream brushes. The Stratospheric comparison covered both cold
+openings and the corrected continuous warm slice starting one second after
+signal. Physical audibility remains open.
+[#292 listening](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
+
+The owner heard no issues in the five fixed +48 dB Little Bells download
+excerpts on the Dell laptop 25 built-in speakers. Original-gain audibility
+and physical-device acceptance remain open. [#290 listening](qa/2026-12-22-music-performance-290-offline-revisions.md#december-26-owner-listening)
+
+The owner heard instruments only near the end of the separate original-gain
+Observable Streams cold03 excerpt. The exact 5.5-second WAV measured −93.8
+to −81.5 dBFS RMS in half-second windows for the first five seconds and
+−42.0 dBFS in the last half second. Quality remains unresolved pending
+matched-seed role analysis. [#286 listening](qa/2026-12-22-music-performance-286-web-sample-delivery.md#owner-listening-update)
+
+Hosted Codex 8079940778 reported no issues at `495a5651`. CodeRabbit
+6511206337 reviewed all 22 paths in `a6a43c5a..495a5651`. The major
+finding concerns the Clock runner ending observation at PCM coverage when
+hidden seconds can delay visible change until the minute boundary. The
+trivial architecture note concerns same-document listeners accessing live
+nodes in opt-in loopback Browser QA. Ordinary releases exclude that access.
+Corrections and their review remain open. Trusted coverage 51870352117
+and 51870613812 and both Android jobs in 51869497371 passed.
+[CI 51869497456](https://github.com/dsbowersock/atmoshaper/actions/runs/51869497456)
+passed all seven jobs at `495a5651`, including all four Browser QA lanes
+and aggregate QA.
+
+The #299 Little Bells concurrent diagnostics used runner `eb633224` against
+ordinary build `b2969ca4`. Under `test-results/music-performance-275/299/combined-build-b2969ca4f693-ordinary/`,
+the `little-bells-renderer-diagnostic-pinned-clock-eb633224e81e` receipt
+records renderer crash 133 at 00:32:28.746 UTC after the Clock click succeeded
+at 00:32:28.589. The `little-bells-renderer-diagnostic-alternate-clock-eb633224e81e`
+receipt records Chromium 159 reaching the visualizer with White noise and
+Little Bells playing. The initial aggregate capture covered 3.068 seconds.
+The concurrent sample recorded one UI observation and zero Clock changes.
+The runner returned `clock-or-moving-background-unobserved` and the workload
+capture remained incomplete.
+
+Three playing snapshots identified the white noise source as `noise:white`.
+The runner expected `white-noise`, which would also reject those snapshots
+after the Clock check. Reviewed local correction `cc288a75` uses the committed
+source identifier. All 32 focused tests passed. The diagnostic and tests
+leave concurrent acceptance open.
+
+The corrected Little Bells runner `cc288a75` stopped before a final
+receipt. The subsequent `d8a095c1` alternate Chromium smoke retained
+3,087,000 common frames with 71 UI samples and one Clock change. The
+legacy workload failed at 18.996825 seconds. Readback verified all 12
+original-gain excerpts. The missing aggregate ledger prefix and extra
+107,520 bytes prevent complete file verification. Reviewed correction
+`156b9256` passed 36 focused tests. A fresh smoke and listening remain
+pending. [#299 evidence](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
+
+The Observable Streams seed 8 timeout and pinned renderer crash preceded
+the failed alternate cold diagnostic. Independent opening readback placed
+the first digital threshold at 4.010 seconds, after cor anglais entry.
+The first window peaking at or above .005 appeared at 13.889 seconds near
+piano entry. The violin fell outside the verified opening. Matched
+comparison remains open. [#296 evidence](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
+
+The Townsend repeat mismatch prompted two master controls per start.
+The second run verified 16 actual 45-second scores, 116 decoded inputs
+and 41 paired excerpts. MP3 yielded the lowest score RMS error in both
+controls. Ten fixed −12 dB listening aids preserve the relative levels.
+Owner listening and application playback remain pending.
+[#294 evidence](qa/2026-12-22-music-performance-294-priority-stations.md#december-26-townsend-score-comparison)
+
+The installed Pulse-code Modulation trial verified a version 1 seed of
+43 files totaling 7,161,893 bytes. During the legacy cold preflight,
+Downloads showed `Not downloaded` before Play. The setup failure blocked
+six subsequent stages. On a separate derivative, five checks in the
+Downloads WebView showed `Not downloaded`. The readback returned null
+pack and metadata and no files. The point of loss remains unknown.
+[#292 trial](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-pulse-code-modulation-saved-pack)
+
+The owner heard no issues in three later original-gain Stratospheric
+excerpts and described the quiet change as smooth. The corrected warm
+excerpt began 15 seconds after signal. Both cold excerpts began at
+22 seconds. [#292 listening](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-owner-listening)
+
+The current Observable Streams seed 8 V4 cold diagnostic matched all
+32 sampler starts to attacks and confirmed the V3 body and decoded PCM
+digests for all 30 roles. Five browser checks, one constant-one Tone
+CrossFade loop and three silent WaveShaper loops accounted for the nine
+setup starts. Three windows each showed 128 missing and 128 overlapping
+frames. Strict coverage ended at 2.048 of 32.818 observed seconds.
+[#296 evidence](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-seed-8)
+
+## 2026-12-22 — Continued catalog measurement and listening evidence
+
+Eyes Closed ordinary exclusive five-pair raw comparator at the boundary
+of December 21/22 observed all ten thresholds, cold p50/p95 6.032/81.130 s,
+readiness4.736/4.986 s; warm1.177/1.185 s, ready.079/.084 s. Five cold and
+three warm strict short captures. The extreme cold delay independently
+recurred; the paired warm delay did not recur in five exclusive draws.
+All original paired/independent attempts, source timing hypotheses and
+26 exact-gain clip indexes retained. Default native started just after
+23:59:40, with actual long opening/late attachment outcomes to follow.
+The initial full catalog remains 47 complete matrix blocks, 11 remaining
+across the three unfinished cohorts. #285 and optimization still blocked.
+
+Eyes Closed native all four actual candidate PCM paths observed, connected
+cold22.028–22.075 s/readiness20.437 s, connected replay6.656–6.713/5.072,
+verified saved cold4.089–4.146/2.427 and saved replay66.284–66.341/2.362 s.
+The measured long saved replay confirms post-ready variability on the
+installed journey; all four ≥8.66 s post-onset, strict incomplete initial
+attachment and gaps. Verified saved pack9,801,110 bytes and airplane radio
+flags, exact fixture config matched before/after, stopped00:05:38.035.
+No extra long diagnostic needed since actual delayed signal was captured.
+Forty-eight full initial comparison blocks, ten remain. Awash then Moment
+heavy exclusive to finalize #283.
+
+Awash exclusive reference produced thresholds in all 20 cold/20 warm attempts,
+cold p50/p95 10.618/11.664 s, warm 8.441/8.707 s and readiness p95 8.456/6.225 s.
+All 48 reference/cache/network paths reached threshold, 42 strictly complete.
+Cold and warm median offline render work was approximately 96.174 MiB and
+5.19/5.17 s, with zero warm decodes and all 11 sample memory hits. The 1 Mbps
+held and normal selection screens reached threshold at 56.834/56.694 s.
+Three of four default native paths produced candidate output, connected cold
+15.512–15.572 s, saved cold 11.973–12.030 s and saved replay 10.927–10.977 s.
+Connected replay priming closed the renderer before readiness; a bounded
+same-default retry produced candidate output 10.448–10.526 s, with incomplete
+capture and service recreation retained. The original failure remains recorded.
+No directly attributed renderer low-memory kill was observed; a larger guest
+comparison was unnecessary. Verified saved pack 2,378,182 bytes, exact fixture
+configuration restored and stopped at 00:33:10.679 UTC after the retry.
+Forty-nine full initial comparison blocks are recorded; nine remain. Moment
+starts the last #283 exclusive matrix.
+
+Moment completed its exclusive browser matrix with 48 candidate thresholds,
+44 strictly complete short captures, cold reference p50/p95 12.675/12.786 s,
+warm 9.284/14.947 s and readiness p95 12.568/9.119 s. Median cold and warm
+render costs were 82/81 renders, approximately 238.269 MiB and 7.007/6.956 s
+with zero warm decodes. The held 1 Mbps candidate was left-censored at
+134.922 s, and the ordinary 1 Mbps profile produced its candidate at 133.126 s.
+All four default native journeys failed amid contemporaneous guest low-memory
+events and renderer deaths. Three main candidates were observed (connected
+cold 15.066–15.104 s, connected replay 14.300–14.328 s and verified saved cold
+13.569–13.603 s); saved replay priming also produced a short candidate before
+failure. The larger-guest comparison on a transient 4 GiB fixture completed
+both cold UI journeys with candidates at 14.293–14.349 s connected and
+12.290–12.361 s saved. Each captured more than 8.68 seconds after threshold,
+with incomplete initial PCM attachment and two saved timestamp discontinuities.
+The connected comparator also retained a post-candidate renderer crash log.
+The contrast supports a memory-profile association; exact renderer exit
+attribution and physical behavior remain open. The same 5,074,597-byte saved
+pack was verified, and the exact fixture configuration was restored and
+stopped at 01:08:59.343 UTC. All comparator archives were quiet at 01:10:06.
+
+The six-station #283 engineering baseline was independently verified and
+integrated at `6ebe7039`. Independent merger checks reconciled 288 required
+web observations (240 strict short captures), 30 additional comparator
+observations (25 strict), 24 default native attempts (15 completed UI journeys,
+14 main candidate outputs, zero complete), six unavailable cached-media
+conditions and five bounded additional native candidate observations. The
+compact final receipt `283/final-cohort-audit/readback.json` matched SHA-256
+`4518cae5108c72e891b4bdb803912de40b9d740ee2900f3df90eaa960ace41b0` and the
+previous full-hold audit. All six actual holds were independently checked
+against the per-run receipt, totaling 10,803.949 seconds, with strict capture
+incomplete. The 24 owner listening excerpts exist and six sampled exact clip
+hashes matched. Further silence and continuity classification, native listening,
+and physical and interruption acceptance remain open. Fifty complete initial
+reference/native station matrix blocks are recorded. Eight remain in #281
+and #284. #285 and the optimization tickets are still blocked.
+
+The exact pushed documentation head `7c1943a8` received hosted Codex review
+and AtmoShaper trusted review coverage. All four browser QA lanes, aggregate
+QA, code quality, build, offline background and both native Android jobs
+passed (CI 50942778423, Android 50942778403, review coverage 50943218826).
+The application code remains unchanged from its completed review ranges.
+
+Homage exclusive reference produced signal in all 20 cold and 20 warm
+attempts, cold p50/p95 19.080/19.410 s, warm 16.249/16.348 s, and readiness
+p95 18.272/15.196 s. All warm samples reused decoded source with 34 memory
+hits and zero decodes, but required six offline renders allocating 104,555,704
+bytes and a median 13.809 s. Held 25/5/1 Mbps candidates reached signal at
+19.404/33.920/107.809 s; normal 5/1 Mbps selections at 34.931/107.594 s.
+All four default native journeys produced candidate output, connected cold
+33.006–33.059 s, replay 21.932–21.973 s, verified saved cold 20.537–20.608 s,
+saved replay 20.029–20.100 s; strict completeness remained open. Verified
+saved pack 5,626,766 bytes, fixture configuration unchanged, no attributed
+renderer low-memory kill or playback failure. The detailed evidence is in
+cohort checkpoint `4d281af8`. Fifty-one initial matrix blocks complete, seven
+remain. Spring Again admitted at 01:46:35.119 UTC after verified archive quiet.
+
+Spring Again exclusive reference produced all 20 cold thresholds (16 strict),
+cold p50/p95 12.252/12.508 s, and 18 of 20 warm thresholds (17 strict), warm
+p50/p95 8.575/8.747 s among observations. The two exact-zero warm detector
+failures reached readiness and stayed Playing for 90 seconds without signal.
+Each had 47 sample memory hits, zero decodes and 11 renders. Held 25/5/1 Mbps
+candidates reached signal at 12.780/31.614/127.711 s, normal 5/1 at
+33.026/128.490 s. An exclusive five-pair raw comparator reproduced the warm
+failure in pair five, after the same context's cold attempt produced audio.
+The covered ready-to-Stop interval raw offsets 1,433,600..5,434,240 contained
+4,000,640 exact-zero stereo frames (90.71746 s, 8,001,280 zero Float32 samples).
+The entire measured warm append interval contained 4,435,200 zero frames,
+with no probe/browser errors; paired 768/768 coordinate flags remain open.
+The cold portion of that raw context had 595,578 nonzero samples and peak
+0.055459. Final 44,083,200-byte raw file SHA-256
+`21f32b6b4fe8f81fc0024e0da1325cca5bd7fc244a42fc8599636dd536ae8ad8` matched
+index decompression and archived readback. Source analysis found an immediately
+repeating nonempty piano phrase; the prolonged loss has no established musical
+explanation. The exact-offset receipt is `exact-zero-raw-readback.json`.
+
+All four Spring Again default Android attempts failed before measurable music
+threshold, including two replay priming failures. Verified saved pack
+7,732,785 bytes and airplane/Wi-Fi/data state. Partial system PCM peak 2/32768,
+with incomplete coverage, no attributed music. Connected closures at
+59.547/59.537 s and saved probes through 60.083/59.930 s match the source
+60-second service watchdog and engine teardown timing. No contemporaneous
+attributed memory pressure supports a larger guest comparison. All six native
+archives verified and original fixture configuration restored. Cohort checkpoint
+`53fd0dad` holds the full engineering evidence. Fifty-two matrix blocks recorded,
+six remain. Pulse-code Modulation follows under the exclusive measurement lock.
+
+Pulse-code Modulation exclusive reference produced 19 cold and 20 warm
+thresholds, 18/19 strict. Cold observed p50/p95 41.403/42.991 s, warm
+38.017/38.238 s. One cold attempt reached readiness at 41.834 s and observed
+no signal over 132.812 s, with exact browser error `Error: No available buffers
+for note: NaN`. Source analysis found a possible empty filtered pitch-class set
+and empty random note selection; the precise randomized path remains unproven.
+Cold 85 and warm 84 offline renders allocated approximately 514.5 MB and took
+31.058/31.076 s median despite 43 source memory-hit URLs and zero warm decodes.
+Held 25/5/1 Mbps candidates 42.990/62.264/158.960 s and normal 5/1 selection
+62.506/157.647 s. The bounded raw five-pair repeat recorded all ten strict
+thresholds, cold p50/p95 41.423/41.606 s, warm 38.210/38.245 s; the original
+failure remained in the baseline denominator and exact diagnostic receipt.
+
+All default native Pulse journeys failed before threshold, with both replay
+primers failing, partial near-zero PCM, and a verified saved pack 7,161,893
+bytes. Contemporaneous low-memory events and guest process deaths occurred on
+all four paths; selected renderer process death at 49.869/40.197/40.599/38.442 s
+before the 60-second service deadline, peak renderer PSS 2.123–2.257 million
+KiB against guest 2.532 million KiB. No directly attributed LMKD kill line was
+recorded. A separately guarded 4 GiB guest observed connected and saved cold
+candidate output 50.810–50.882 / 45.544–45.605 s, readiness 44.788/41.978 s,
+peak renderer PSS 3.213/3.211 million KiB, post-onset 8.668/8.645 s and strict
+PCM incomplete. One saved path low-memory event survived. Original fixture
+stopped/restored 03:48:50 and all comparator archives verified. No further
+larger-guest replay needed for the scoped comparison. Cohort checkpoint
+`a29a68c5`; 53 complete initial station blocks, five remain. Soundtrack is the
+last #281 matrix; #284 retains four matrices.
+
+Soundtrack's exclusive reference produced all 20 cold and 20 warm thresholds
+(17 cold and 19 warm strict), cold p50/p95 98.730/99.184 s and warm
+97.807/98.382 s. Readiness p50/p95 was 97.509/97.976 and 96.588/97.165 s.
+Cold 46 and warm 45 offline renders allocated 744,451,020/744,451,016 bytes,
+with median summed render durations 87.796/88.213 s. Warm sample preparation
+had 19 source memory-hit URLs and zero decodes. Media-cache p95 97.792 s;
+held 25/5/1 Mbps candidates 98.998/103.829/130.088 s and normal 5/1 Mbps
+103.926/131.500 s. All seven exclusive web campaigns completed and archived
+at 05:24:19.579 UTC. The reference took 72 minutes and 37 seconds with no
+host OOM; sampled minimum available memory across the web campaigns was
+approximately 9.263 million KiB. No bounded web repeat was needed.
+
+All four default Soundtrack native paths failed before observed station
+threshold, both replay primers failed, and the verified downloaded pack was
+1,986,910 bytes with airplane mode enabled and Wi-Fi/data disabled. Peak
+aggregate renderer PSS 2.015–2.728 million KiB compared with guest total
+2.532 million KiB. Contemporaneous guest low-memory events and renderer deaths
+occurred on each path, at 55.972/40.234/43.717/47.797 s since Play, before the
+60-second deadline. No directly attributed LMKD target kill line was present.
+Both scoped 4 GiB connected and saved cold attempts also failed before
+readiness or threshold. Peak renderer PSS 3.605/3.622 million KiB against
+4.014 million KiB total, pressure persisted and last live probes were
+59.733/60.076 s after dispatch. Partial near-zero signed 16-bit PCM peaked at
+2 sample units. These observations support watchdog timing and memory-pressure
+hypotheses, with unique cause unresolved. The original fixture configuration
+was restored and stopped by 05:40 UTC. Soundtrack remains a high-priority
+90-minute concurrent test candidate after approved changes.
+
+The #281 six-station engineering baseline was independently verified and
+integrated at `b0968c64`. Independent merger checks reconciled every actual
+short web receipt (306 original attempts, 303 observed, 270 strict), all
+40 additional raw comparator attempts (39 observed, 37 strict), 24 default
+native paths (12 incomplete candidates, 12 failed, zero complete), six
+unavailable native media-cache conditions and four scoped larger-guest cold
+paths (two observed incomplete Pulse-code Modulation candidates and two failed
+Soundtrack starts). All six source-bound scheduled holds totaled 10,802.735
+seconds with incomplete strict PCM. The archived final audit result
+`281/final-cohort-audit/audit.json` has SHA-256
+`d972b26814f042543dbe67ff52b3c79c9f7712c4e69b2d5f1c71e4f231f14f92`, with a
+zero exit receipt and prior full independent readback of 60 distinct raw
+contexts totaling 4,432,990,032 bytes and 471 indexed WAV excerpts from 80
+receipt sources. All 102 archive pointers resolved to the dedicated archive;
+all 48 metadata hashes and six sampled exact owner clip hashes matched. All
+25 scoped owner-reviewed excerpts exist. Spring Again's exact-zero readback,
+Pulse-code Modulation's NaN receipt, native diagnostic hashes, indexed raw
+hashes and fixture restoration checks matched. Further listening, strict
+continuity, quiet intent, native and physical quality, and 90-minute
+concurrent acceptance remain open. Fifty-four initial matrix blocks are
+recorded, four remain in #284. #285 and the optimization tickets remain blocked.
+The verified archive workload was quiet at 05:42:25 UTC before #284 resumed
+its exclusive measurement slot.
+
+Skyline exclusive reference started at 05:43:10.701 UTC after #281 quiet
+handoff (MemAvailable 14,775,920 KiB). All 40 reference and eight additional
+cache/network observations reached threshold, 24 reference and one additional
+strict. Cold p50/p95 16.286/16.642 s, warm 14.619/14.804 s, readiness p95
+15.839/13.984 s. Warm had 78 selected URL memory hits and zero decodes but
+18 offline renders of 127.319 MiB and 12.235 s median summed duration.
+Held 25/5/1 candidates 17.068/24.227/65.935 s, normal 5/1 selections
+25.332/65.120 s. All four default native paths produced candidate output:
+connected cold 39.400–39.464 s, replay 19.888–19.929 s, verified saved cold
+18.050–18.119 s, saved replay 17.933–17.975 s. Peak recorded digital PCM
+0.000488–0.000549, all strict incomplete, post-candidate 8.678–8.752 s, warm
+service recreated. Verified saved pack 2,366,089 bytes, airplane flags, no
+active attributed memory kill or failure. Original fixture restored and stopped
+06:13:04.487. Eleven campaign archives, six WAV/compressed/decompressed hash
+chains and 24 clip hashes verified in independent `skyline-engineering-readback`.
+Cohort checkpoint `653fe955`. Fifty-five initial blocks complete, three remain.
+Ritual follows under the exclusive lock.
+
+Exact pushed head `f2ff0980` passed hosted Codex review, trusted review
+coverage 50984325152, all four browser QA lanes, aggregate QA, code quality,
+build, offline background and both native Android jobs (CI 50984023987,
+Android 50984023960). Application source unchanged.
+
+Ritual exclusive browser reference all 40 threshold candidates (29 strict),
+cold p50/p95 19.698/20.010 s and warm 18.100/18.394 s, readiness p95
+18.751/17.122 s. Warm repeated 48 offline renders totaling 279.364 MB and
+14.061 seconds summed render time with no sample decodes. All eight further
+cache/network attempts reached threshold (seven strict). Held 25/5/1 Mbps
+19.325/27.459/68.169 s and normal 5/1 Mbps 27.814/67.096 s.
+All four default native conditions produced candidate output, connected cold
+35.625–35.667 s, replay 29.323–29.382 s, verified saved cold 29.364–29.415 s,
+saved replay 29.987–30.072 s. Post-candidate coverage 8.676–9.104 s, all strict
+incomplete. Native peak seven to eight signed 16-bit sample units; audible
+level and fidelity open. Renderer PSS 2.425–2.476 million KiB; renderer kills
+followed Stop, with no active failure justifying a larger comparator. Verified
+saved pack 2,676,920 bytes, original fixture stopped/restored 06:48:02.119.
+All campaign archives, six WAV hash chains and 22 excerpts independently
+verified; cohort checkpoint `9971c7d7`. Fifty-six complete blocks, two remain.
+Townsend follows under the exclusive lock.
+
+Townsend exclusive reference had all 40 candidate thresholds (32 strict),
+cold p50/p95 33.445/34.278 s and warm 29.987/30.412 s, readiness p95
+32.952/29.096 s. Warm repeated 37 offline renders allocating 324.749 MB and
+24.140 s summed render duration, with zero sample decodes. Eight additional
+cache/network observations all reached threshold (seven strict). Held 25/5/1
+Mbps 35.566/57.897/168.401 s and normal 5/1 selections 56.148/168.782 s.
+All four default native attempts failed before readiness or threshold,
+including both replay primers, with partial system PCM peak two signed 16-bit
+units, verified saved pack 7,304,173 bytes and peak sampled cold renderer PSS
+1.906/1.447 million KiB. Connected fresh and replay prime transitioned from
+BUFFERING to ERROR at approximately 60 seconds, followed by renderer death.
+Offline targets closed, with no scoped ERROR or directly attributed active
+renderer memory kill. Background service oom905 events do not establish a
+playback renderer kill. No larger comparator warranted. Fixture stopped and
+restored 07:38:38.945; all campaign archives, four WAV hash chains and ten
+clip hashes independently verified. Cohort checkpoint `a2079a04`.
+Fifty-seven complete initial station blocks, one remains. Final Stratospheric
+exclusive admission at 07:40 UTC, MemAvailable 15,385,628 KiB.
+
+Stratospheric completed all 40 exclusive reference attempts with threshold
+candidates (37 strict). Cold p50/p95 39.806/40.374 seconds and warm
+37.828/48.785 seconds; readiness p95 39.236/36.765 seconds. Four warm
+attempts exhibited 6.508–13.305-second post-readiness onset delays. Warm
+preparation reused 22 sample URLs with no decodes but repeated 66 renders,
+allocating 580.968 MB and taking 30.590 seconds of summed render time.
+The eight additional cache/network attempts all reached threshold (six strict).
+Held 25/5/1 Mbps candidates 39.526/53.091/119.855 seconds; normal 5/1 Mbps
+53.922/118.922 seconds. The sparse probabilistic score may explain some opening
+and later exact-zero passages; finite rendered reverb tails warrant separate
+source/audio follow-up. The exact-zero diagnostic SHA-256
+`aac274785e688e559d2373f90485d6bdc217a4c82e7b5a6221975c5fb7624aba`
+and correlated source and excerpt evidence remain in the cohort report.
+
+All four default Stratospheric native requests failed before readiness, with
+two cold attempts and two unsuccessful replay primers. Low-amplitude partial
+PCM peaks of four signed 16-bit units do not establish observed music. Direct
+active sandbox renderer low-memory kills were recorded at 08:25:54.561,
+08:28:07.387 and 08:31:52.970 UTC with near-zero guest swap. The saved cold
+renderer also died without an explicitly matched low-memory kill. Verified
+saved pack 4,379,862 bytes and airplane connectivity. Both bounded 4 GiB
+connected and saved cold comparisons failed to establish music despite the
+unchanged watchdog. Guest MemTotal 4,013,804 KiB, renderer PSS sampled up to
+4,388,585/4,596,169 KiB. Connected and saved active renderer kills at
+08:34:21.078 and 08:37:16.835 UTC freed 1,980,176/1,962,616 KiB RSS and
+2,695,028/2,699,512 KiB swap. The larger saved cold path reported readiness
+45.862 seconds and recorded an active low-memory kill 0.224 seconds after PLAYING, before a
+music threshold; both larger routes had only two signed 16-bit PCM units peak.
+The larger profile did not eliminate directly observed guest pressure. No
+further warm comparator was needed. The unchanged persistent fixture was
+restored and stopped at 08:37:40.609, with both ordered locks released.
+
+The six-station #284 engineering baseline was independently verified and
+merged at `fedfa4b9`. Its final archived aggregate
+`284/final-engineering-audit/readback.json` SHA-256
+`748db0f5138e0bbad0f2143fb8de11199224b0f49570e1e9aa58d29eb8be7290`
+reconciles all 288 threshold-positive web attempt receipts (212 strict),
+24 default native requests (12 partial observations), four failed bounded
+larger-memory requests, zero strict native attempts, 34 native WAV chains,
+and 107 indexed native clips. Six held observations totaled 10,804.742 seconds
+with incomplete strict continuity. The repeated full independent held receipt
+agreed byte-for-byte with the original, covering 3,895,127,040 raw PCM bytes,
+468 original-gain clip hashes and 48 public sample-index/manifest receipts.
+The merger independently rechecked all 288 web receipt hashes, all 28 native
+run hashes, six source-bound held receipts, the archive pointers, 48 metadata
+hashes, all 24 owner clip SHA hashes and representative native WAV
+raw/compressed/decompressed chains. Five stations had favorable scoped
+artifact feedback; Stream of Consciousness retains the later specific cymbal
+timbre concern. Current-source physical acceptance, strict capture continuity,
+voice/quiet and native listening dispositions, interruption testing and
+90-minute concurrent-feature acceptance remain open. All 58 initial station
+matrix blocks and all eight cohort reports are now integrated, so #285 is
+available for reviewed classification and ranking. No optimization or media
+change has begun.
+
+The #285 measured catalog ranking was independently reviewed and integrated at
+`9614247012f56d67a734890ef14a82a21263e300` (reviewed range
+`69efdbef..7b27cd5f`). The three changed paths are the
+[catalog assessment](qa/2026-12-22-music-performance-285-catalog.md),
+[frozen manifest](qa/music-performance-285-ranking.json), and
+`tests/music-performance-ranking.test.mjs`. The dedicated test passed 1/1,
+including reconciliation against the exact live catalog and frozen groups.
+Independent readback matched all 58 reference and 58 hold receipt SHA-256
+values and recomputed the recorded nearest-rank startup and preparation
+statistics from all 2,320 raw reference receipts. It reconciled 1,130 cold and
+1,127 warm digital thresholds, 965 cold and 939 warm strict short captures,
+101 cold starts within two seconds, 245 within three, and 116 warm within one.
+All 58 holds totaled 104,430.223 observed wall seconds and 37,351,767,040
+raw snapshot bytes. Fifty-seven holds observed thresholds (Animalia had none),
+with zero strict uninterrupted captures. Recomputed 228 primary native runs
+and recorded warm-prime resource peaks matched 144 observed journeys, 147
+main-play candidates, 138 with both, and zero strict captures. Low-amplitude
+candidates do not establish audible station music. The documented score,
+severity classes and order matched all recorded ranking values; 19 stations
+have explicit 90-minute stress selection reasons.
+The manifest SHA-256 is
+`e0fa274ee375e50c25b405c4a0c2d3be7707703feeee129fbfdbea71bec7f557`.
+Frozen #291 ranks 1–3 are Animalia Chordata, Pinwheels and Above the Rain.
+The remaining groups are #292 ranks 4–11, #294 12–19, #295 20–27, #293 28–35,
+#296 36–43, #298 44–51 and #297 52–58. #286 web and #287 native shared
+preparation are now the engineering frontier, with all later dependencies
+preserved. Continuous capture, quiet-intent and remaining listening,
+current physical device, interruption and 90-minute concurrent-feature
+acceptance remain open. The integration changes documentation and a catalog
+manifest test only. No runtime or media was changed, and publication and
+deployment require separate authorization.
+
+The final baseline exact pushed head `69efdbef` passed all hosted browser QA,
+Android, build, code quality, offline background and trusted review coverage
+checks (CI 51013915297, Android 51013915323, review 51014277903). The frozen
+ranking exact head `66480e9e` then passed hosted Codex and completed CodeRabbit
+review `6456826728`, covering the source transition `a854cbf9..66480e9e` and
+23 selected paths, including the ranking JSON and test. Trusted review coverage
+51020984221 passed. All four browser lanes, aggregate QA, code quality, offline
+background and Android checks passed (CI 51019480048, Android 51019479987).
+CodeRabbit's linked-issues check identifies the expected outstanding runtime
+and station scope of the draft PR; all downstream implementation and acceptance
+remain part of this work. #286 and #287 independent implementation, local review
+and scoped comparative audio measurements are in progress. The original
+application baseline and evidence remain frozen.
+
+The #287 Android preparation engineering branch `9f5bfc4b` was independently
+verified and locally integrated at `8bea758b`. The observation-only APK
+source `b51360ba` preserved serial preparation; the candidate app source
+`808ec3c8` implements two bounded sample pipelines and 16 MiB/64-entry
+pristine source PCM retention per service runtime. The independent Codex
+source review chain covers `66480e9e..0ef5a4cf`, the corrections
+`0ef5a4cf..c5684f59` and coordinator-reviewed
+`c5684f59..808ec3c8`; `808ec3c8..07f3e6c6` adds the reviewed harness-only
+cellular transport verification. The exact integration app sources match
+the measured candidate. Source-bound bundled-core assembly, Android lint,
+typecheck and the focused native preparation, runtime, download, offline
+media, native website and music performance tests passed as described in
+the [report](qa/2026-12-22-music-performance-287-native-preparation.md).
+Hosted Codex and CodeRabbit source coverage and full current integration CI
+remain pending.
+
+Independent receipt readback matched all twelve candidate primary journeys
+and eleven paired service-readiness improvements, with zero strict primary
+PCM captures. Strict same-service connected replay reduced internal
+preparation 1,890.4 to 993.5 ms (47.4%); both read 3,656,505 selected bytes,
+and candidate decoder output 114,775,376 plus copied PCM 16,312,368
+reconciles to the original 131,087,744 bytes. The strict candidate saved
+replay reached readiness in 502.3 ms, reverified the existing 3,656,505-byte
+pack, made zero media requests and recorded the same three cache hits.
+The corrected archived saved-context comparison failed after restart
+before mixer initialization, so no paired saved-context timing exists.
+An Observable Streams pack of 11,237,510 bytes retained its verified
+descriptor across ordinary APK replacement and both cold airplane-mode
+tests observed PCM with incomplete initial coverage.
+
+Both 25 Mbps configured cellular routes reached readiness and detected PCM,
+and all four 5/1 Mbps configured cellular paths failed before readiness or
+threshold. Actual Java media throughput remains unverified. Renderer
+termination records remain unclassified. The same installed focus
+interruption assertion failed on both APKs using the same instrumentation APK;
+the other two candidate instrumentation tests passed. Human listening and
+physical, strict sustained and lifecycle acceptance remain outstanding.
+
+The independent merger checked both application APK SHA-256 identities,
+the exact instrumentation APK, the 391-entry evidence manifest digest
+`b3e04ef2e05cbd0c2c673458d10d9268ae72b25cd1fe3821a1d9d1ccae7e1dfe`,
+all eleven original-gain excerpt hashes and raw frame slices, and nine
+fixed +48 dB derivative hashes and sample transformations. The restored
+fixture APK, radio states and persistent configuration matched their
+initial receipts; the temporary test package was removed and the fixture
+stopped successfully at 10:22:15 UTC. The evidence remains under the
+dedicated #287 local measurement root. #289 Android handoffs and #290
+optional optimized download updates can now start their engineering work
+alongside #286 web preparation, retaining all later dependency and acceptance
+gates.
+
+The #287 pushed checkpoint `5c4bd3a5` completed hosted Codex and
+[CodeRabbit review](https://github.com/dsbowersock/atmoshaper/pull/300#pullrequestreview-6458015462)
+(`66480e9e..5c4bd3a5`, 13 selected paths including all ten nonprose).
+[Trusted review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/51036011715)
+and [both Android jobs](https://github.com/dsbowersock/atmoshaper/actions/runs/51034377951)
+passed. [Web CI](https://github.com/dsbowersock/atmoshaper/actions/runs/51034377826)
+was still running at the 10:43 UTC check. Two supported related findings
+are assigned to #289 (retire obsolete shared preparation safely without
+prematurely releasing physical-operation permits) and #290 (restore timely
+failure for independent explicit-download metadata work while preserving
+the playback admission guarantee).
+
+The #286 web delivery engineering branch `91881d3b` was independently
+verified and locally integrated at `453ea8b3`. The source review chain
+covers `66480e9e..54b85f88`, `54b85f88..e2f3732c`,
+`e2f3732c..1d50da97`, `1d50da97..ab0ebe4a`,
+`ab0ebe4a..a427a819` and `a427a819..595ca88c`. The measured
+source and all 20 reviewed paths match the integrated source. The exact
+clean candidate build `bISnTYxbqaLCynNMngR7e` passed production build,
+typecheck, 95 media, 27 measurement and 14 controller tests, ten desktop
+Chromium fixtures and one mobile Chromium fixture. Hosted Codex,
+CodeRabbit and current integration CI on the newly integrated web
+source remain pending.
+
+The [before-and-after report](qa/2026-12-22-music-performance-286-web-sample-delivery.md)
+records 12/12 quiet matched digital thresholds (seven strict), first
+candidate 36/36 reference (28 strict) and 17/17 constrained (ten strict),
+and final candidate 24/24 reference (23 strict) and 12/12 constrained
+(seven strict). The final independent readback rehashed every campaign
+attempt receipt, checked each raw snapshot prefix length against the
+actual file and sampled full PCM-file hashes. The manifest hashes are
+`23d54189f8cbf23743e87d4e441dbd31000f164ccaf443a7aae5c6f7128cecec`
+and `b5762bf05508baa71b6501f1a813f0762464bafcd83455cf1077c0ee0ef0ff21`
+for the initial and final campaigns, respectively. All 16 low-level
+Observable Streams requested-hold peaks were recomputed from their
+original PCM coordinates, confirming musical audibility remains
+unresolved. All eight owner-pending WAV and original source-slice hashes
+matched the listening index
+`0f637555192bab661cd034b18ecdbd4098cbddfbccea05287c1e457b09b0e894`.
+
+The first variant materially reduced incidental transfers but regressed
+aisatsana cold latency. Centered dwell restored its sampled target
+(1.858–1.905 s versus initial 2.712–2.745 s and original median 1.764 s).
+The final 1 Mbps normal Moment threshold fell from 133.126 to 51.567 s;
+expensive instrument rendering remains ranked optimization work.
+The configured 5 Mbps browser estimates ranged from 4.5 to 5.1 Mbps
+on the asset-backed stations, with actual warmup differences. The final
+eight-transition actual UI session captured 16,629,760 snapshot bytes,
+with 2,048 paired missing/overlapping frame coordinates. The combined
+leased source peak was 342,172,720 bytes. Every release checkpoint
+returned below the 268,435,456-byte idle cap, final retained bytes were
+259,990,576, and final leases were zero. The session does not establish
+individual-transition music attribution or strict continuity. Exclusive
+capture activities for #286 ended at 10:41:35 UTC. The engineering
+frontier now admits #288 web handoffs alongside #289 and #290.
+Owner listening, fidelity and physical output, target distributions,
+per-transition acceptance and sustained 30/90-minute concurrent
+workloads remain open.
+
+Exact #287 pushed head `5c4bd3a5` subsequently passed all four browser QA
+lanes, aggregate QA, code quality, build, offline background and both native
+Android jobs (CI 51034377826, Android 51034377951). Hosted Codex and CodeRabbit
+coverage passed at review 51036011715. CodeRabbit review 6458015462 covered
+`66480e9e..5c4bd3a5`, 13 selected paths including all ten non-prose files.
+Its two related cancellation/admission findings are assigned to the active
+#289 service handoff and #290 independent download path corrections, with
+bounded follow-up review required before final acceptance. #286 independent
+engineering integration and its exact source-bound comparison are complete;
+its hosted source review and current CI follow on the next push.
+
+
+The #290 optional optimized downloads engineering branch `d07f2a3d` was
+independently reviewed and locally integrated at `32420cda`. The exact
+`271950234118579ee26650f4a7be09013dc8a7d9..d07f2a3d638d8e1a5f06a9cecc02a5e00958db7e`
+delta covers 14 paths, including the 12 non-prose paths. The independent source
+and specification review found no material blocker. All application paths match
+the measured engineering source `560e0b67`. The fixture-only catalog
+reference commit `d17ed9bab` is outside integration ancestry.
+The independent 25-case download, offline-media, native ambient and station
+source tests passed. Download metadata failure is now fail-fast with sibling
+abort, while shared playback's two physical metadata operations still retain
+admission through settlement. This addresses the corresponding #287 finding
+locally. Hosted Codex, CodeRabbit exact-range coverage and integration CI remain
+pending, including this correction.
+
+The [#290 installed report](qa/2026-12-22-music-performance-290-offline-revisions.md)
+records ten completed update outcomes including force-stop, explicit cancel,
+manifest and sample checksum rejection, synchronous storage quota rollback,
+cancellation after queuing the pack write, concurrent removal winning the
+conditional commit, successful retry and offline readback. Earlier/candidate/
+earlier installed APK hashes matched the archived source-bound proofs. A second
+journey verified old saved bytes after a rejected replacement, observed actual
+PCM, and then committed the successor. The original public Little Bells
+recordings have 16 matching file digests and 1,201,099 bytes in each revision;
+no new audio compression or startup improvement is asserted. The independent
+readback matched the full 129-file (85,737,252-byte) evidence manifest
+SHA-256 `e7d0ef96dbc37c15718581563d4a688b2cf6afeb567e2597b4faabb05d57a8d9`
+and fixture SHA-256
+`fa001edd82013b5bfa9cea6fa89ca1ca1107b53847a775319fb196a7409a30c0`.
+All five real saved playback WAV frame counts matched the receipts. The earlier
+legacy, candidate legacy, candidate legacy after failure, candidate successor
+and rolled-back reader successor journeys each observed readiness, a digital
+PCM threshold and at least 8.59 seconds afterward, with incomplete initial
+attachment in all five and packet discontinuities in three. No pre-Play signal
+contamination was recorded. Both fixture sessions removed only the owned test
+row, restored the original APK and radio/configuration fingerprints, and stopped
+with successful restoration receipts; final cleanup ended at 11:02:33 UTC.
+The five exact original-gain excerpts and five fixed +48 dB aids remain pending
+owner listening. Strict capture, device/physical output, sustained workload,
+new-media fidelity and separate publication approval remain open. #288 and #289
+are the remaining engineering dependencies of #291.
+
+The web #286 exact pushed head `27195023` passed all four browser QA lanes,
+aggregate QA, code quality, build, offline background and both native Android
+jobs (CI 51040544222, Android 51040544452). Hosted Codex completed; the
+CodeRabbit request was rate-limited at 11:01:27 UTC, with the included review
+available approximately 28 minutes later. Trusted coverage 51041137826 correctly
+reported 19 uncovered paths while that review was unavailable. The next
+source push includes the independently reviewed #290 update logic, and the
+required incremental review is retried after the included quota reset across
+both #286 and #290 from the preceding fully reviewed source. No review is
+waived or counted before completed coverage.
+
+The #289 native handoff engineering branch `13690e0f` was independently
+reviewed and locally integrated at `837a0e85` from `20d37c82` (21 changed
+paths). Review covered the complete integration delta and correction chain
+`5c4bd3a5..f6e96ee6`, `f6e96ee6..6f2ae369`, `6f2ae369..4e29262e`,
+`be3710b7..266e456b` and `266e456b..55d4b2b3`. The final application
+source `55d4b2b3` matches the clean installed APK proof, SHA-256
+`1eb2963723ed6bc988eb923a2adf73f0f806c01e2fd8169c9a41ecef338d24b8`;
+subsequent changes affect the runner and documentation only. The foreground
+service retains pending/committed transport identity and cancellation by
+revision. Station-scoped native HTTP admission remains process-bounded until
+physical closure. The supported #287 obsolete-transport ownership finding is
+addressed in source and installed regression coverage.
+
+Independent readback of the [#289 native handoff report](qa/2026-12-22-music-performance-289-native-handoffs.md)
+verified zero candidate journey failures, incumbent isolated signal during all
+held/failed/canceled/superseded phases, 574 connected probes with at most one
+observed schedule and two graph entries, and 13 silent, null-identity post-Stop
+probes. Actual held-B PCM quarter-second peak magnitudes were 20–26 S16 near
+the start and remained nonzero in all twelve regions; the archived comparator
+had ten exact-zero regions after two initial signal regions. Archived
+post-failure PCM was entirely zero. Its corrected connected A and C used
+verified saved packs although the B hold remained connected. Both saved
+journeys retained the same service document and identical 3,656,505- and
+11,237,510-byte verified pack revision/size records across the APK update.
+The native physical-read ownership regression passed 2/2 and reselection
+passed 1/1, with compilation/lint at the exact measured source and the
+preceding combined runtime's 27 targeted native contract checks and web checks.
+The ordinary installed class exercised two non-focus tests. Both fresh claimant
+attempts reached Playing, then failed helper UID lookup before a focus claim.
+Display-asleep playback was supported by actual isolated probes; fallback call
+and route acceptance remains open. Ringtone-contaminated focus recordings are
+excluded from listening excerpts, and the display-sleep excerpt ends before the
+synthetic call input.
+
+The independent audit matched both manifest hashes and all 215 listed path
+sizes (197,870,751 and 116,915,070 bytes), all 27 original clip hashes and raw
+frame slices, and all 39 fixed-gain derivative clip hashes. Both original APK,
+radio and AVD configuration restoration comparisons matched, with restoration
+exit zero, finished at 11:27:19 and 11:31:37 UTC. Existing receipt confirms full
+manifest readback. Candidate digital capture retains two connected and four
+saved packet gaps; the archived saved journey retains six. Concurrent graph
+memory and already ringing voices, exact fade/Stop timing, physical disconnect
+in the actual held journey, independent focus/physical calls/routes, owner
+listening, strict sustained continuity, fidelity and hosted correction-range
+review/CI remain open. #288 was the remaining local engineering dependency of
+#291 at this checkpoint. No provider, media publication or deployment action occurred.
+
+The #288 web handoff branch `86ec9ab0` was independently verified and locally
+integrated at `f8edfb23` (27 changed paths). Independent implementation
+review covered `95c0d29d..aeebf584` and the bounded correction ranges through
+`61e38950` and `0ce98663`. The coordinator checked the harness-only
+`7483ad59..4eb4388d` and selected-index route fixture correction `52c2defc`.
+The clean measured source `52c2defc` and build `xYzgRY9UtWysGaZXIo_da`
+passed the production Browser QA builder, TypeScript and ten desktop/three
+mobile fixtures. Source comparison with `86ec9ab0` verified no change in the
+measured ordinary web handoff implementation and measurement harness during
+integration of the separately reviewed native change.
+
+Independent readback confirmed the two incorrectly served comparator attempts
+failed provenance before writing any PCM. Both verified before scenarios used
+immutable #286 build `bISnTYxbqaLCynNMngR7e` at `595ca88c` on its own port.
+The actual held success improved from 11/23 below-threshold windows (1.117 s,
+longest selection run 3.962 s) to 0/24, with incumbent branch output above
+threshold at all 98 held polls and 211/318 replacement polls after independent
+source observation. The seven strict active candidate cases and four
+incomplete captures are retained separately. The latter include paired
+128–768-frame capture-coordinate anomalies. The ordinary control comparator
+reduced the maximum adjacent sample change from 0.255962 to 0.006573, with no
+candidate clipping or large-adjacent-change flags across active cases.
+Real Stop during crossfade occurred 314 ms after fade onset and all 27 branch
+polls beginning at least 250 ms after Stop were exactly zero. Terminal
+exclusive disposal preceded replacement scheduling by 0.7 ms, yet the
+sampled below-threshold gap was 1.659 s. The exclusive cancellation and
+one-shot connection failure rebuilt the incumbent before retry; the real
+generator-to-generator handoff retained the shared Transport until final
+scope release. The aged Little Bells cold/warm pair remained strict and
+measured actual threshold onset at 1.385/1.209 seconds.
+
+Independent audit matched the six manifest/receipt/index hashes, all fifteen
+PCM snapshot-prefix hashes, every applicable raw file size and all sixteen
+original-gain clip hashes. The thirteen handoff/control raw files totaled
+104,258,560 bytes. The separate Little Bells shared raw was 12,615,680 bytes,
+with a 12,579,840-byte warm snapshot and preserved trailing window. All
+verified cases had zero recorded browser and probe errors. Physical output,
+confirmed device-capacity guidance, listening, fidelity, quiet-interval
+classification, native and physical interruptions, strict sustained capture and
+hosted correction-range review/CI remain open. #291 may proceed on the three
+locally integrated engineering dependencies. Additional supported hosted
+review findings on #286 and #290 have active correction work. No provider,
+media publication or deployment action occurred.
+
+The bounded #286 correction source `afc4922e` was independently reviewed
+against `9b03b023` (six changed paths) and merged into the #288-inclusive
+integration at `ca7d6f57` from `5ac44374`. It addresses CodeRabbit review
+6459069047. The single-URL admissions retain their runtime-wide twelve-slot
+physical limit and free independently on settlement, preserving coalesced
+live consumers, exact cancellation reasons, and private/leased source
+cache ownership. A declined center-dwell timer can be rearmed by a later
+notification for the same center; a connection change alone starts no work.
+The isolated controlled provider and payload test files passed 39 tests.
+The seven-file integrated #286/#288 suite passed all 76 tests with Node test
+isolation disabled to expose individual assertions. During integrated review,
+a stale #288 proof-Drone source assertion independently reproduced at
+`86ec9ab0` (the same source/test blobs as measured `52c2defc`); it now asserts
+both the activation guard and the shared cleanup promise which prevents
+repeated disposal. The #288 application source is unchanged. The measured
+#286 source `595ca88c` retains its original performance evidence; current
+integrated performance acceptance and hosted correction-range review/CI
+remain open.
+
+The bounded #290 correction `9a9f9133` was independently reviewed on the
+exact `6daf8a85..0ca5fb15` eight-path delta and integrated at `75a16184`.
+Completed CodeRabbit review 6459069047 examined
+`5c4bd3a5..20d37c82`, with 37 selected paths covering the original
+download implementation. Its five supported #290 findings are corrected:
+ordinary Save/legacy repair retain the legacy source, the explicit
+successor metadata and sample paths honor the Android JSON/Ogg transport,
+cancellation releases the caller without admitting overlapping physical
+decodes, atomic pack replacement compares a unique commit token or the
+older reader's per-file checksum identity, and fixture cleanup independently
+attempts and records every restoration stage. Independent verification
+passed 31 focused tests, a real Chromium IndexedDB regression of the same
+legacy revision with different bytes and repeated identical modern
+commits, and focused ESLint. The correction author's full TypeScript
+check passed. All correction-source blobs match the integration merge.
+The earlier byte-identical installed fixture evidence remains scoped to
+its measured APK. Corrected installed verification and hosted correction
+review/CI remain open. No provider, media publication or deployment action
+occurred.
+
+The combined #286/#290 pushed exact head `20d37c82` passed hosted Codex,
+CodeRabbit and trusted review coverage 51048790994 after the free review
+quota reset. CodeRabbit review 6459069047 completed `5c4bd3a5..20d37c82`,
+37 selected paths including all 31 non-prose paths. All four browser QA lanes,
+aggregate QA, code quality, build, offline background and both native Android
+jobs passed (CI 51046505809, Android 51046505684).
+The supported review findings were grouped and independently integrated in
+#286 correction merge `ca7d6f57` (per-URL admission release and declined
+center dwell retry) and #290 correction merge `75a16184` (ordinary Save,
+immutable suffix admission, cancel/decode ownership, legacy content-aware
+CAS, independent fixture restoration). The correction source and new
+integration handoff source require their exact next hosted review and CI.
+The original measured app evidence is preserved under its original source
+identities; corrected integrated installed playback and remaining quality
+acceptance will be measured on the corrected source.
+
+Current handoff/correction head `c4dc2f10` failed hosted code quality on
+`station-carousel.tsx` at its accepted-dwell assignment (`react-hooks/immutability`).
+The bounded correction replaces the ref value only when the timer actually
+arms, preserving a retryable declined dwell without mutating the held lease
+object. The exact targeted ESLint file passed. Current application review and
+CI will run on the corrected head; the previous measured #286/#288 source
+identities remain recorded. No new audio behavior or publication was introduced.
+
+The ref-immutability correction head `c551d957` cleared the earlier lint
+finding, but full code quality reported six repository-audit failures caused
+by the browser storage fixture's literal `/lib/offline-media.js` import being
+resolved as a Node module (`UNRESOLVED_LITERAL_MODULE` in the browser test).
+The fixture now passes its intercepted origin URL explicitly to page evaluation,
+retaining the real browser IndexedDB regression and ordinary static repository
+import for the host-side helpers. JavaScript syntax and diff checks passed.
+No application behavior or media was changed by this test-only correction.
+The current full CI and hosted correction-range review remain required.
+
+At exact head `3eaf6e23`, hosted Codex, CodeRabbit review 6460108696 and
+trusted coverage 51060945449 completed. CodeRabbit reviewed the range
+`20d37c82..3eaf6e23`, selecting 62 files. Native CI 51057481446 passed both
+jobs, and browser CI 51057481582 passed code quality, build and offline
+browser. Lane 2 failed an interruption-preference browser assertion that
+expects the loading replacement to occupy the incumbent's identity; its
+mobile counterpart in lane 3 failed the same assertion. Lanes 1 and 4 passed.
+The reviewed test-only correction `f5c0d427` verifies the incumbent station
+continues with its preference retained through a failed pending replacement.
+Targeted lint passed; corrected browser CI remains open.
+Four verified web findings were corrected in `29d2b294` and independently
+reviewed and merged at `fc8a803b`: reschedule shortened retirement cleanup,
+refresh the activation volume for prepared/restored top-level station audio,
+make pending controls reachable in landscape rail, and sample resources
+throughout handoffs. Focused tests passed (120), with targeted lint and diff
+checks. The browser actionability and actual PCM rechecks remain open.
+The native stale Retry correction `656b196a` passed four contract test files.
+Independent review identified one additional dispatch-side identity risk on
+an Android foreground-service rejection, fixed in `8ff0e3d9` and independently
+reviewed before merge `8d5ed210`. Both boundaries validate the failed station
+and request revision; a process-owned revision sequence prevents obsolete
+UI callbacks matching a recreated service's request. New Android regression
+tests await compilation and installed confirmation. The architecture review
+also identified possible startup-watchdog exhaustion when an uncancellable
+superseded activation still holds the serial station work barrier. This remains
+explicitly open for #299; removing the barrier without cancellation would
+risk the measured resource and scheduler ownership bounds. The #291 ongoing
+measurements retain their exact separate application and fixture source.
+The draft remains open for the full specification, including the remaining
+station groups, listening evidence and final acceptance. No media publication,
+physical-device mutation or production deployment occurred.
+
+The exact combined correction head `98af6951` passed hosted Codex,
+CodeRabbit review 6461035691 (`3eaf6e23..98af6951`, 18 selected files),
+trusted review coverage 51072499704, full browser CI 51064820943 and
+both Android CI 51064821446 jobs. The earlier interruption assertions are
+confirmed corrected by both desktop and mobile lanes. The installed tools
+job ran 66 tests, including the revised native regression suite. CodeRabbit
+recorded no new actionable source findings; its linked-issues warning
+remains expected while the complete-specification PR is draft.
+
+The #291 priority-station measured candidate `70666a26` merged at `a865fc75`
+after independent review of 25 paths, verified 75 encoded old/new media
+bodies, sealed metadata and report reconciliation. All 44 targeted
+post-merge tests passed. The actual measured application and local transport
+fixture retain separate identities (`624d6008` and `3e3f4937`). Animalia's
+short-source alignment, Pinwheels' octave selection and Above the Rain's
+missing-note preparation address the measured original playback failures.
+All 200 web reference starts observed audio (181 strict). The local staged
+Animalia and Above the Rain cold p95 values were 2.082/1.483 seconds, warm
+1.909/1.317 seconds, without claiming provider delivery. All three real
+half-hour recordings exceeded 1,800 seconds, with zero clipping/abrupt
+change candidates and incomplete strict coordinate-based continuity.
+Animalia's quiet intervals remain subject to listening disposition.
+The synthetic Android campaign retained 28 attempts, 23 real outputs,
+nine strict completions and five before-Play setup failures. Both changed
+packs passed actual corrupt-update retention, optional verified update,
+offline playback and ordinary APK rollback. Owner listening, physical
+devices, handling of strict frame-coordinate discrepancies, and demanding
+90-minute concurrent-feature acceptance remain open. Separate media
+publication approval remains required.
+The remaining independent station groups are now eligible for local
+engineering work, with final #299 acceptance blocked by all eight
+station-specific cohorts.
+
+The optional capture witness `b8f8825c` passed independent review and the
+eight- and 120-second real Chromium controls. Both marker-on runs confirmed
+complete independent frame-sequence and guarded-write coverage while the
+render coordinates flagged discontinuities. All six original waveform
+captures matched every expected active sample, with zero signal outside
+the scheduled control. The deliberate marker disconnects failed witnessed
+capture verification. The sustained marker-off/on recordings were identical
+at 42,864,640 bytes (5,292,000 active stereo frames), with SHA-256
+`7eebe0d7a20473c6dd2aad2481bea65b1cd65b3dd44380f8dfbdb1c70c2403dd`.
+Sampled CPU was 17.28/16.97 seconds and aggregate peak browser RSS was
+490.45/492.92 MB for the marker-off/on sustained control. All 21 evidence
+hashes verified; the manifest SHA-256 is
+`d0df82216a5ec46b1906e8ccf7021d8c46c7aacb057d99a61c66a8a1b60dfbf3`.
+The measured QA receipt `320d848f` and independently reviewed integration
+merge `97b75831` retain both the prior priority-station staging fixture
+and legacy capture disposition. Focused tests and lint passed on integration.
+No earlier recording was reclassified. Actual witnessed station holds,
+musical fidelity and hosted correction-range verification remain open.
+
+The shared generic local preparation tool changes `4f13e638` and `74a3417c`
+were independently reviewed and integrated through `a1a0200a`; the actual
+calibration report is integrated at `7a5d5a8f`. The original exact Freeverb
+repeat assertion failed despite identical geometry and a peak difference
+of 3.234e-6. Four actual repeat profiles established the tested Chromium
+numerics. The generic recipe renderer now directly invokes the pinned
+utility per role and applies the calibrated Freeverb-only tolerance while
+keeping exact Reverb PCM equality, finite/nonzero and shape checks. Scale,
+frame-displacement and malformed waveform controls fail as expected.
+The actual Spring Again representative successor completed all eleven
+rendered roles, 24 direct source roles per existing format and all four
+codec comparisons. All 197 sealed URL records passed verification. The
+legacy pack measured 7,732,785 bytes and the prepared pack 6,061,820 bytes.
+All 24 independently read old Opus direct sources matched their staged
+counterparts by hash. The local immutable sealed fixture SHA-256 is
+`ff195c6d7bcd1e44833cecbc50ea10fda4b1a45b6feb039c8a78995b79fe5b8d`.
+No production media changed.
+
+CodeRabbit completed review 6462458227 at `df322e31`, exact range
+`98af6951..df322e31` with 27 files selected. Two supported source-mode and
+download-eligibility architecture findings were corrected in a separate
+review worktree. The initial source-mode correction was revised after
+independent review to retain the incumbent throughout a same-station
+source-mode handoff. The runtime uses a separate bounded graph ownership key
+while the logical identity and source cache remain stable. Existing
+commit/cancel/retirement semantics apply, including failed candidate
+retention. Previous Tools verifies the pack and its matching decode-failure
+marker from the same stored snapshot before allowing an update. The mock
+runtime dependency missing from the #291 test imports was also corrected.
+The exact independent-reviewed correction deltas `3d91e6a9` and `2453bc84`
+merged at `669d6492`. Focused native contract tests (four files), download
+regressions and lint passed, including source verification failure preserving
+the incumbent and a successful sequential same-station commit. Android
+CI 51086872268 passed both jobs after a bounded unchanged Home retry
+because the original test emulator disappeared. CI 51086872311 code quality
+failed the five native fixture import assertions before this correction;
+browser build, offline browser and all four browser QA lanes passed.
+Hosted Codex receipt 7956113393 and trusted coverage 51091700978 passed
+at exact `df322e31`; the new correction range requires its own hosted review.
+Pulse-code Modulation's actual generic stage completed its 28 roles and
+three pinned helper controls, then exposed a raw sharp-note URL fragment
+during local pack verification. Reviewed correction `b8fc5405` encodes the
+role URL segment while preserving literal authored note keys, including in
+the cross-format route regression. The complete failed render evidence is
+retained and corrected fixture readback and Android URI regression remain
+open.
+
+Shared native worklet source proof is integrated at `8f27f3ef`, exact
+independent-reviewed source `5a72b879..d0c175c5` and docs-only qualification
+`797b8148`. Historical and current-source native Didgeridoobeats and
+Buttafingers failed during preparation with actual Chromium CSP refusals
+and worklet AbortErrors. The original same-origin Tone patch was still
+wrapped in a runtime Blob by the pinned standardized context. The final
+correction uses a fixed generated, hash-inventoried native asset, a scoped
+Android allowlist and the existing native/backup registration and input
+normalization contract. The ordinary web Blob path remains intact.
+The second candidate actual native playback restored signal but recorded
+one generated-cache rejection per station. A focused correction accepts
+the pinned ToneAudioBuffer's native PCM only into the live graph's decoded
+map and ignores canceled/retired saves. The exact third candidate built,
+passed the real packaged CSP controls and actual ordinary web Freeverb
+test, then produced audio on both normal source-only native UI journeys
+with no playback failure or worklet/cache errors. Sampled first digital
+signal intervals were 7.623–7.671s for Didgeridoobeats and 9.693–9.751s
+for Buttafingers. The two later renderer code−1 logs occurred after UI
+Stop, approximately 1.1 seconds after the final captured packets. Legacy
+capture flags remain open. The ordinary test APK was restored and both
+measurement locks released. See the exact APK/source/receipt dispositions
+in the native worklet report, which retains the original failures and every
+candidate rather than attributing all renderer closures to the CSP barrier.
+The shared validated source is now available to the remaining station
+groups. No media publication, provider mutation or physical-device change
+occurred.
+
+The combined correction head `5a72b879` completed hosted Codex receipt
+7956811084, CodeRabbit review 6463497148 (`df322e31..5a72b879`, 26 selected
+paths) and trusted coverage 51102775821. The review's direct-asset finding
+was checked against the actual source manifest storage loop, format reads
+and required seal operation. Independent readback of Spring Again's sealed
+fixture found all 96 direct role/format index entries under the local-render
+prefix with stored records. The actual route handler returned a verified
+real body in each of WAV, Opus, AAC and MP3 with exact size and SHA-256.
+The eight #292 substitute/current-source stage fixtures also sealed after the
+separate sharp-note correction. The review thread records this measured
+disposition; no redundant URL or media rewrite was needed. Both Android jobs,
+code quality/build/offline browser, all four browser lanes and aggregate QA
+passed at that head. Hosted review of the next shared native correction remains open.
+
+At `91a147f7`, hosted Codex receipt 7957955761, full QA 51103715443,
+and Android 51103715490 passed. CodeRabbit review 6464600994 completed the
+exact `5a72b879..91a147f7` range. Trusted coverage 51116494578 failed on an
+excluded synthetic Ogg binary. The correction `cfa56d69` removes that binary
+from the net diff and generates the same synthetic input using the documented
+FFmpeg recipe. Actual independent FFmpeg decoding of original and regenerated
+inputs produced byte-identical PCM (144,000 samples, peak 0.1322003454,
+150 positive crossings in the middle second); source checks passed. The
+actual packaged-browser rerun and hosted correction coverage remain open.
+The review's native cancellation observation was confirmed. Independent
+review of the initial transition patch identified a click/delivery ordering
+race and unavailable saved-only Stop. Corrections at `fb4c370d` and `0d915d9d`
+reserve a revision-bound Cancel before service delivery, reject authorization
+while claimed, clear a failed dispatch reservation, keep Stop usable during
+Switching, and preserve the acknowledged active identity. Four lightweight
+native contract files passed. Instrumentation and actual native control and
+audio revalidation are still needed.
+
+The prepared Spring Again reference block completed all twenty cold and warm
+requests. All cold runs observed signal and strict capture (p95 1.198 s).
+Fifteen warm runs observed signal; five fully silent 90-second captures were
+retained. Nine warm captures met strict coverage. An independent ordinary-source
+warm attempt reproduced exact-zero output after readiness, so the absence of
+music is not specific to the staged codec or prepared samples. The prepared
+Pulse-code Modulation block completed all twenty cold and twenty warm starts
+with digital thresholds (p95 2.074/1.528 s); sixteen per mode met strict capture.
+Its prepared cache screen observed three of three signals with strict coverage.
+The ordinary control block and causal Spring Again diagnosis continue prior
+to acceptance. No media publication or deployment occurred.
+
+The owner resumed listening at the Dell laptop. In the controlled three
+65-second Animalia alternatives the aligned original-gain candidate was audible,
+sounded natural and had no clicks or distortion. The 9.3-second and full-tail
+alternatives were inaudible even at maximum laptop volume. The two six-second
+ordinary/prepared Above the Rain excerpts sounded musically similar without
+reported artifacts. Four separately indexed half-hour excerpts each from
+Pinwheels and Animalia had no audible issues. The owner explicitly confirmed
+no sound heard in the isolated 20-second Animalia quiet passage, whose measured
+signal was extremely faint. Exact owner receipt hashes are in the #291 report.
+The listening scope does not resolve other clips, strict capture or physical
+playback.
+
+A minimal actual Spring Again diagnostic reproduced the warm silence after
+readiness, with all three initial undefined one-shots inserted at fractional
+tick −6.821210263296962e−13, integer −1. Clock delivered tick zero and later
+callbacks, but none of the three scheduled events invoked. The positive
+controls registered all three at tick zero and invoked them. Independent
+pinned package ESM/CJS regression reproduced the measured negative residue
+and restored the attacks and measured output with explicit zero. The narrow
+local correction `de60c90b` uses timeline zero only for Spring Again's stopped
+initial immediate one-shots, preserving recursive and advancing starts. Exact
+corrected application source `2a7c953d` produced signal in all forty prepared
+reference observations (cold/warm p95 0.888/0.684 s, readiness 0.578/0.145 s),
+three prepared cache starts, both raw 90-second representative observations,
+and all ten corrected ordinary control starts (ordinary cold/warm p95
+10.459/8.647 s). The earlier five prepared and one ordinary silent warm
+attempts remain in the evidence. Corrected coordinate capture flags, owner
+listening, installed paths and extended workload acceptance are open. The
+corrected source is independently locally reviewed and remains in its rank
+branch pending full cohort verification and hosted review.
+
+The owner reported no audible issues in the four separately indexed prepared
+Above the Rain half-hour excerpts, including the largest frame-coordinate
+candidate. Its exact receipt SHA-256 is recorded in the #291 report.
+The corrective remote head `af768262` passed full aggregate CI 51118641107,
+Android 51118640906, hosted Codex receipt 7960277046 and CodeRabbit review
+6465743973 of exact `91a147f7..af768262`. The actual packaged Chromium test
+confirmed known PCM worklet registration and source-only station playback.
+Trusted review coverage 51132101994 verified the correction range, including
+removal of the excluded binary from the net change. Two minor architecture
+observations concerning pending-row reconciliation after focus interruption
+and revision-bound saved-row Stop are assigned for focused correction.
+
+Independent review and the bounded follow-up source corrections
+`2524f82c` and `a15e62d9` addressed the native focus/commit and stale saved-row
+Stop observations. An authorized interrupted replacement receives a cancel
+request and retains its exact pending transition through the terminal
+acknowledgment. A committed graph clears only its own pending row, and a
+canceled or failed graph yields the matching retry. The saved transition
+explicitly stops station-wide music with revision validation, including a
+Stop click before Compose redraw after acknowledgment. Four native contract
+files passed. Current-head hosted reviews, installed instrumentation and
+actual focus-loss and playback testing remain open.
+The owner listened to three corrected Spring Again warm replay original-gain
+clips (opening, later passage, frame-coordinate candidate) with no issues
+reported. Exact receipt `292/owner-2026-12-22-spring-warm.json` has SHA-256
+`749ddf0d37b95f846f9bad4232875a9626d7cc032d90b361f8669b88504681a7`.
+The owner also compared three same-seed Stream of Consciousness recordings
+at original gain and preferred the higher-quality encoding of the original
+brush sound. The exact comparative receipt `292/owner-2026-12-22-stream-comparison.json`
+SHA-256 `17592f0bb9a0ba4b805d6cecfaf46b327fe8b7d1a28119686c87a2634430ed46`
+records preference. Extended playback and further artifact assessment remain
+open. Staged media remains local.
+
+The owner listened to the nine repaired strict native warm recordings through
+fixed-gain diagnostic aids. The three original-gain Animalia recordings
+were inaudible on the laptop; all three at +48 dB were audible without
+reported defects. Possible distortion in the Pinwheels +48 dB pair was
+absent at +36 dB with the same original PCM slices. All four Above the Rain
++36 dB aids were audible without reported defects. Exact owner receipt hashes
+are in the #291 report. The synthetic emulator's captured PCM was measured
+about 32 dB below its internal master probe at media volume 5/15; actual
+physical playback and original-gain audibility remain open. No app gain or
+media publication change was made.
+
+The current isolated native Spring comparison at normal source `26d318fd`
+retained ten timed attempts: six with observed digital signal, three that
+failed the warm silent-service prerequisite before any station Play, and one
+actual warm silence. The positive same-document warm prime produced music
+and strict PCM, but its second legacy-saved Play reached readiness at
+9.654 s with 85 zero internal probes over approximately 90 seconds and
+1,350,260 exact-zero captured PCM frames. The current source's six timed
+cold observations include normal connected (ready 12.286 s, signal upper
+bound 13.328 s), prepared connected (1.723/2.780 s), legacy saved
+(9.963/10.989 s), old pack after failed update (10.009/10.593 s), valid
+optimized pack (1.305/2.308 s) and compatible rollback reader
+(1.283/2.299 s). Each has retained strict capture limitations. A verified
+failed replacement retained the 7,732,785-byte old pack and actual offline
+playback. Replacement and rollback-reader verification preserved all 35
+6,061,820-byte optimized assets. The isolated synthetic clone was stopped
+and the original fixture's seven backing/configuration hashes were unchanged.
+The native warm silence causal trace is pending. Exact subject and timing
+receipts are in `292/native-spring-current-summary.json` SHA-256
+`90d547d7872c34f90f6e4bca3c4c2ad892ed236f907dd604280310ba8e06c1df`.
+
+The independently developed #293 and #296 shared-recipe stage composite
+produced and sealed all 67 prepared roles and 11 pinned reference roles with
+exact full hash readback. The respective measurement summaries have SHA-256
+`3422dfcae198cad17b1ded497e541a1af3162153c529ccba1b6a40b74b46877c`
+and `97da45979e540e6ddee5d735f657af3d063e60ec9c0033b89dfcdd06630f7a01`.
+The Gamma projection's pinned ESM/CJS control retained identical authored
+attack parameters after selecting the actual first wave. During Awash
+original real-source activation, all 11 verified inputs had nonzero PCM,
+but each original parent render started before the corresponding constructor
+impulse was available. One guitar role, D#4, measured a peak of approximately
+9.416e−18. The independently reviewed scoped local correction `5ce2c0f8`
+awaits the existing constructor's ready promise before entering wet render.
+The four actual corrected ESM/CJS activation controls preserve identical
+source inputs, dimensions and RNG states/draw count. All 44 role observations
+have their original impulses before render, with ten of eleven role PCM
+hashes unchanged and D#4 restored to peak 0.125221. The corrected actual
+Awash prepared stage sealed at SHA-256
+`62b724317117f5eaca777b4f419b8bec4d4afe2afacab86ea56a7567f4b553a5`.
+All four encoded formats were finite and nonzero. Several role/format
+comparisons have elevated codec errors for later matched output and listening
+assessment. Whole-station startup/resources, original and optimized musical
+comparison, native and extended workload acceptance remain open. The stage
+fixture remains local. The exclusive stage slot completed and released at
+18:40:33 UTC, allowing the native Spring causal diagnostic to resume.
+
+The hosted native correction `9eb9a34b` had a successful Codex receipt
+7962554184 and successful non-Home Android installed instrumentation in
+run 51134107299. The legacy Home journey failed during the emulator console
+loss and again on the bounded unchanged retry (job 157924629930). Retry
+artifact 17581960681 locates the failure after Back from the legacy WebView:
+the native Home task resumed, but UiAutomator reported no active window
+root and the negative WebView-gone wait passed before the native root
+became available. The immediate scrollable lookup then failed. Both runs
+recorded emulator loss or offline state. The targeted test-only correction
+`69614042` waits for the positive native control after Back and bounds the
+app-package scrollable lookup, retaining the same real UI swipes, Downloads
+and final Home assertions. The exact hosted recovery test remains pending.
+
+The owner reviewed all eight #286 shared browser delivery comparison
+excerpts. No audible issues were reported for Drone, aisatsana or Moment;
+the updated Observable Streams threshold-selection run01 clip was inaudible.
+The exact owner receipt SHA-256 is
+`e9f029edad15b1b9717283375b64b9a391ed38fba61ee8ba5486373a2b3ae70c`.
+Before cold01, after cold01 and after cold03 have identical media path sets
+and decode dimension/byte multisets. The quiet cor anglais opening and
+variable piano onset remain to be distinguished by actual score-role and
+matched RNG #296 comparison. A separate after run03 recording contains
+stronger output and remains pending owner review.
+
+Actual native Spring causal pair03 repeated same-document warm silence:
+three initial implicit events registered at fractional tick
+7813.119999999999 and integer tick 7813, which had already been processed.
+The actual clock continued at tick 7814 and beyond, with zero invocation
+of the three IDs and zero captured signal. Matched advancing positive
+control registered future tick 7847. The independently reviewed native
+correction `b1a33cd1` gives only Spring's initial implicit one-shots a
+relative 50 ms lead while the shared transport is advancing. Pinned ESM
+and CJS controls preserve the authored 13-note sequence and restore the
+three invocations and real measured PCM. The corrected final installed
+ordinary source `f881874e` produced all five verified legacy-saved warm
+replays with strict initial-contiguous PCM and same document (p95
+readiness 9.648 s and captured signal upper bound 10.698 s); the optimized
+fixture source `af4b7e50` observed strict positive same-document output in
+two of three planned attempts, with one excluded before Play during the
+silent warm prerequisite. Prepared readiness was 0.998/0.891 s and
+signal upper bound 2.040/1.577 s. No corrected real warm start went silent.
+Exact failed-update, successor rollback reader and restored 35-body
+6,061,820-byte pack verification passed. Seven original fixture hashes
+were unchanged after the isolated clone was stopped. Final native summary
+SHA-256 `2e02a0687565c8097f0786e77a19bc1a9f0e40b79c6fc7166bf97e7273cc7f2c`.
+The six exact web and native Spring scheduling and focused test paths are
+locally integrated at `e46654d9`, with both focused test files passing.
+The independently reviewed full pinned package score regression paths are
+retained in the rank branch and will join the broader cohort source.
+Remaining native conditions, physical audio, strict sustained capture,
+whole-catalog workload, hosted review and owner listening remain open.
+
+The independently measured #297/#298 stage-only candidate passed actual
+pinned ESM/CJS Drones II lifecycle controls: the original six remaining
+sources leaked on retirement, while corrected initial seven and replay
+five all retired and retained their authored starts. The Zed full/projected
+score controls observed 19/9 source provider URLs and identical selected
+Float32 PCM, eight pad note selections and nine recorded attacks with the
+same recurrence. Last Transit actual original fallback and prepared
+singleton package controls produced identical selected Float32 PCM
+SHA-256 `9743214516852213de8b9afd28cfb1527d3d926c9c947137e108d7f031fbdce0`.
+Its independently verified stage and seal are retained alongside the other
+priority local fixtures. The four groups #293/#296/#297/#298 engineering
+sources and proof paths were independently combined at `333167d7`; #294/#295
+at `59e1948a`, and #292 at `b1e8df46`. Source-merge verification preserved
+all six initial Spring correction files and the additive playback index
+projection (Animalia, Gamma, Eyes Closed, Lullaby, Stream and Zed), package
+patches, recipe extensions, and source regressions. The exact Didgeridoobeats
+patch retains unified-diff blank context lines to preserve its previously
+measured bytes; the rest of the merged path whitespace checks are clean.
+Actual per-station normal/fixture startup and fidelity measurements,
+installed compatibility, selected sustained holds and the full catalog
+workload remain open. No local media was added to the PR.
+
+Exact recovery head `a80a8ea9` passed hosted full QA 51142029373, Android
+51142029542 (including the Home journey), Codex receipt 7963703146,
+CodeRabbit review 6466709462 of `af768262..a80a8ea9` (all nine selected paths),
+and trusted coverage 51144775266. Its bounded follow-up local source
+`f97ed617` and `e01b5946` explicitly label Downloads music Stop, preserve
+revision-bound Stop even if Pause clears the row before actual authorization
+acknowledgment, preserve the latest deferred Play across a focus loss
+until terminal acknowledgment or failed Retry, and recognize both current
+and historical saved Stop labels in native measurement. Independent review,
+four native contract files, fourteen native-measurement tests and syntax
+checks passed. Current combined hosted correction review/CI and actual
+focus/output acceptance remain open.
+
+Exact combined engineering head `a6a43c5a` passed hosted Codex receipt
+7964844937, CodeRabbit review 6467693240 of the full 69-path incremental range
+from `a80a8ea9`, and trusted review coverage 51158565687. Both Android jobs
+51149993686 passed. Browser build, offline and all four browser QA lanes in
+51149994093 passed, including actual priority and rank-292/294 pinned score
+regressions. The Code quality lane failed the Next ESLint test variable
+name rule and reported two unused bindings. Local correction `a9f021f8`
+passed targeted lint and the Drones II deterministic lifecycle test, without
+changing the measured product or score behavior. The two status inconsistencies
+and conditional baseline denominator labels in the review were corrected in
+the current documentation. Corrected head CI/review and full real playback
+acceptance remain open.
+
+## 2026-12-21 — Continued music station baseline
+
+Expand/Collapse completed its scheduled browser hold (first detected signal
+15.576 s, readiness 14.467 s, 70 offline render operations). Its guarded recorder
+wrote exact PCM bytes with zero errors and kept paired frame discontinuities
+open. Sevenths and aisatsana have real connected and verified downloaded Android
+PCM observations on the dedicated 2 GiB synthetic fixture, with late stream
+coverage and packet discontinuity limitations and recreated service on replay.
+Aisatsana's owner reviewed four named browser excerpts and reported no audible
+issues. The owner provided this scoped evidence on its cohort branch
+`400f67df`. The remaining cohort measurements and listening continue.
+
+Agua Ravine on an ephemeral 4 GiB guest (`MemTotal` 4,013,808 KiB) completed
+connected, saved cold and saved replay playback without the 2 GiB renderer kills.
+Candidate first PCM brackets were 29.875–29.918, 33.030–33.071 and
+27.798–27.843 seconds; observed readiness 28.839, 26.161 and 26.151 seconds.
+Peak WebView PSS sampled up to 3,015,570 KiB. These starts remain target misses
+and incomplete signal coverage; replay recreated its service. The installed APK
+and verified pack were retained, and the synthetic AVD's persistent 2 GiB config
+matched its original hash after shutdown. The cohort preserves both measured
+profiles and open quality dispositions. No optimization occurred.
+
+The sustained known-sample capture control recorded 120.178 seconds during
+shared-host baseline holds. All 5,289,327 consecutive observed active frames
+matched the deterministic source exactly, despite 256 paired missing/overlapping
+render-coordinate flags in the active windows; 2,673 source tail frames remained
+unobserved. Agents use this scoped instrumentation evidence when interpreting
+paired actual station timing candidates and continue to retain incomplete
+coverage and actual listener observations separately. The exact algorithm and
+hashes are recorded in [harness QA](qa/2026-12-20-music-performance-harness.md#december-21-sustained-known-sample-calibration).
+The synthetic known-sample result does not stand in for station listening.
+The Substrate 30-minute station capture also completed its scheduled hold,
+with paired render-coordinate flags and zero clipping or large-change flags.
+Subsequent guarded launch inspection reconciled the constrained emulator's
+`hw.ramSize=2G` configuration with its actual automatic launch adjustment to
+2560 MiB, confirmed by the historical Agua/Sevenths launcher logs. Original
+constrained Agua guest `MemTotal` was not measured. The explicit 4 GiB comparison
+measured 4,013,808 KiB. The cohort corrected its profile description without
+editing original receipts.
+
+At 00:33 UTC CodeRabbit completed the six-path `30713e3a..a854cbf9`
+document-continuity correction range after quota reset. Hosted Codex and trusted
+[review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/50701569221)
+passed on the same head, and [aggregate QA](https://github.com/dsbowersock/atmoshaper/actions/runs/50697640117)
+and both Android jobs passed. The prior Tidal Glass lane retry was cancelled by
+the new head; its lane 4 passed. The reviewer retained the host sandbox concern.
+A sandbox-enabled Chromium launch on DAKS without navigation failed with “No
+usable sandbox,” confirming the earlier unprivileged user-namespace failure.
+Do not change OS security configuration in the catalog implementation. Record
+separately provisioned host containment as an environmental hardening item. The
+trusted local build, restricted page/recording boundary and exact measured
+artifact identity remain in use. The draft deliberately links all 24 work items
+for integration; the pre-merge linked-issues check stays open until the full
+catalog work is implemented.
+
+At 00:39 UTC the Little Bells full current-build baseline hold completed. It
+recorded a 7.594-second first signal and 0.749-second readiness, 1,801.11 seconds
+observed after onset, zero clipping/large-delta flags and paired 11,008-frame
+coordinate discrepancies. The strict coverage outcome remains incomplete.
+Expected raw PCM bytes matched available bytes (640,424,960); zero recorder
+errors. The cohort retains the new recording and the separate earlier owner
+listening receipt. The scheduled station-hold count is now eleven. Eno Machine,
+No Refrain and Timbral Oscillations measurements are active.
+
+The Eno Machine guarded browser hold closed around 00:54 UTC and recorded
+first signal 4.008 s/readiness 2.364 s, 1,800.412 seconds observed after onset,
+zero clipping/large-change flags and no probe errors. Exact PCM bytes matched
+638,955,520 expected; paired render-coordinate anomalies kept strict capture
+coverage incomplete. All 44 quiet windows occurred before detected onset or
+after Stop. This is the twelfth scheduled station hold. The owner reviewed the
+three At Sunrise and three Day/Dream excerpts and reported “I don't hear any
+audible issues.” The exact clips and limited listening scope are preserved at
+cohort checkpoint `e26c5ec7`. Additional native/reference/hold work continues.
+
+At 01:11 UTC No Refrain completed its scheduled browser hold: first detected
+signal 2.562 s, readiness 1.473 s, 1,800.48 seconds observed after onset, 8,448
+paired frame-coordinate flags, zero clipping and large-delta candidates, and exact
+638,561,280-byte PCM snapshot with zero probe errors. This is the thirteenth
+completed scheduled hold. At Sunrise and Day/Dream produced actual connected
+and verified saved airplane-mode audio on the configured 2 GiB / actual 2560 MiB
+emulator; late packet attachment and service recreation keep complete warm/PCM
+coverage open. Their checkpoint `4b870e3f` retains the original read-only guest
+MemTotal and UTC clock conditions, same APK proof and identical config hashes
+before/after. Timbral Oscillations 20 cold and 20 warm starts all completed
+short holds, p95 17.104/14.605 s (zero first-signal target hits), with repeated
+rendering despite every warm sample group cache hit. The baseline continues. The owner subsequently reported no
+audible problems in the selected Splash, Buttafingers, Eno Machine, Expand/Collapse,
+Substrate and No Refrain excerpts, all scoped to the individual named clips and
+recorded by cohort agents. Timbral Oscillations scheduled hold closed at 01:28 UTC
+(1,800.623 s wall hold, 1,816.686 s captured, 512 paired coordinate flags, zero
+clipping/large-change/recorder errors), increasing the hold count to fourteen.
+The Buttafingers modern reference observed all 20 cold and 20 warm starts with
+complete short holds, p95 4.425/3.219 s and no target hits; all cached and
+constrained-network screens finished. The owner reported no audible issues
+for the current-build Little Bells repeat and Timbral Oscillations excerpts,
+and identified the listening route as Dell laptop speakers. Physical S22
+listening remains scoped separately. Oxalis 1 and Lemniscate extended holds and
+synthetic native Substrate work are active.
+
+Lemniscate's individual guarded hold closed at 01:37 UTC with first signal
+3.732 s/readiness 2.161 s, 1,800.606 seconds wall hold, no clipping/large-change
+flags, zero probe errors and exact PCM snapshot bytes. The 7,552 paired frame
+coordinate flags keep strict continuity incomplete. All 40 quiet windows were
+outside post-onset active playback. The archived hold is recorded in `c5a3869a`,
+bringing the scheduled-hold count to fifteen. Native Substrate on the configured
+2 GiB / launched 2560 MiB synthetic guest reproduced guest low-memory renderer
+kills on connected starts, connected replay priming and verified downloaded
+cold. Downloaded-warm priming briefly produced PCM before another renderer
+closure; the actual warm attempt never started. The verified saved pack was
+4,147,689 bytes. The cohort preserves scoped kill and renderer logs, raw PCM
+and the exact failed/partial attempt receipts. A separately authorized 4 GiB
+comparison remains pending. At Sunrise reference, Transmission and Oxalis 1
+holds continue.
+
+At Sunrise's full station distribution recorded cold/warm p95 2.615/1.366 s,
+20/20 cold within three seconds and no warm start within one second. Day/Dream
+reference recorded cold p95 2.073 s and warm p95 1.246 s in the measured local
+UTC phase; a separate cached-sequence warm replay took 9.527 s and remains open
+for an authored timing disposition. Oxalis 1 completed its scheduled hold at
+02:01 UTC with first signal 16.913 s, readiness 10.779 s, 28 offline renders
+and exact 643,543,040-byte guarded PCM snapshot. Pair coordinate anomalies
+remain incomplete coverage (11,520 missing/overlap, zero clipping/large-delta
+flags). All 184 below-threshold windows started before active post-onset playback
+or after Stop. The `17d16616` cohort checkpoint archives the sixteenth station
+hold and indexed clips.
+
+Transmission completed the seventeenth station hold at 02:09 UTC. It used 12
+existing published rendered sample URLs, had zero offline render observations
+and first signal 2.499 s/readiness 1.366 s in the actual browser run. The hold
+lasted 1,800.008 seconds after detected onset, with exact 638,453,760-byte snapshot
+match, no recorder errors or clipping/large-change flags and paired 6,016
+render-coordinate flags. Strict coverage remains incomplete; indexed owner
+review excerpts await listening. Day/Dream full reference/screens are recorded
+at `7e1e7920` and At Sunrise at `491b4230`; Agua Ravine normal-network screens
+are recorded at `f42a57dd`. Default native Buttafingers produced a renderer crash
+and target-closed error without explicit attributed guest LMK proof in the first
+connected attempt; additional condition evidence is in progress. Keep cause
+open until documented. Observable Streams begins its sustained hold.
+
+By 02:24 UTC the synthetic Substrate 4 GiB comparison (actual MemTotal
+4,013,804 kB) observed connected, replay, verified saved cold and saved replay
+PCM candidate onset near 49.7–50.6 seconds. All four observed output through UI
+Stop; initial/packet continuity was incomplete and connected post-output Chromium
+renderer crash diagnostics remain open. Both saved conditions retained the
+4,147,689-byte verified pack. There were no observed isolated-renderer low-memory
+killer records in the larger-profile scoped logs, with one background service
+kill; this is not sustained stability certification. The exact fixture pre/post
+config hash matched and restored persistent 2G. Buttafingers default native
+four-path block failed with target/page closure or warm-prime blockage, renderer
+process death observed but explicit guest LMK cause not established. The cohort
+archived original receipts and keeps the cause open. Pinwheels and Observable
+Streams scheduled holds and Transmission reference remain active or queued.
+
+Observable Streams completed the eighteenth station hold at 02:36 UTC. Actual
+first threshold 3.837 s/readiness 2.138 s; 30 unique rendered sample URLs
+(24 payload-prewarmed), 192,029,752 decoded bytes and zero offline rendering.
+Observed 1,800.152 seconds after onset, exact 638,668,800-byte snapshot and zero
+probe errors/clipping/large-delta flags. Paired 11,264-frame coordinate flags keep
+strict capture continuity incomplete. Quiet windows during active output were
+limited to the initial 3.133 seconds after threshold; candidate clips await
+listener review. Transmission's complete 20/20 reference observed cold/warm
+p95 2.586/1.187 s with 18/20 complete short holds in each condition. The warm
+trace showed 12 memory hits, zero decode/render observations, and near 17 ms
+activation. Cache and controlled network screens are recorded in `2967882a`.
+Existing published rendered delivery is preserved. Native Eno Machine and
+Lemniscate measurement, Uun and Pinwheels sustained holds now continue.
+
+Pinwheels completed the nineteenth scheduled station hold at ~02:47 UTC.
+Initial digital threshold 6.496 s/readiness 2.300 s was followed by a sustained
+signal loss at 510.61 s after onset: 1,289.65 s (about 21m30s) below threshold
+through the final Stop, 12,695 active quiet windows, and browser error `No
+available buffers for note: NaN`. There was no intervening Stop. This is a
+measured defect candidate distinct from ordinary opening rests, with exact raw
+bytes and guard receipt. Repeat reproduction, root cause and listener review
+remain open. Preserve the original data; do not change the station until the
+full baseline and frozen priority assignment. Other cohorts continue.
+
+Pinwheels raw readback confirmed all 56,873,600 frames in the prolonged active
+tail had zero peak and RMS. Source inspection of pinned `piece-pinwheels` 5.2.0
+and `shuffle-array` 1.0.1 found a hypothesis: the module-scoped octave array is
+shuffled in place and popped when successor chains are spawned. Depletion can
+produce an invalid note. The captured NaN-buffer error is untimestamped and the
+causal connection remains to be controlled in a separate repeat. The `203933e2`
+cohort checkpoint preserves source references, audio excerpts and the raw zero
+tail without changing generator code.
+
+Uun scheduled hold closed ~03:08 UTC, the twentieth station hold. The source
+piano path selected 23 sample URLs with 24 decode operations and zero offline
+render observations; first signal 3.615 s/readiness 2.500 s. Exact guarded
+638,991,360-byte snapshot, zero probe errors and zero clipping/large-change
+flags; paired 9,216-frame coordinate anomalies keep strict coverage incomplete.
+The owner shortlist remains pending. Expand/Collapse observed 20/20 digital
+starts in both conditions, cold p95 13.950 s and warm p95 12.069 s, and zero
+target hits in either condition. Fourteen scoped historical listener sets were
+reviewed through Dell laptop speakers without reported audible defects; further
+station-specific and physical/device evidence remains open.
+
+Peace completed its scheduled hold at 03:17 UTC, the twenty-first individual
+station capture. Cold first threshold 6.987 s/readiness 5.734 s; current hosted
+coverage used ten source flute URLs, eleven decode calls and nineteen actual
+offline render operations (73,191,892 bytes allocated, 4,128.4 ms cumulative
+render durations). The hold observed 1,800.337 seconds after onset with exact
+639,994,880-byte PCM snapshot and zero recorder/clipping/large-change flags,
+but paired 7,808-frame coordinate anomalies remain incomplete strict coverage.
+The sparse musical quiet groups and listener classifications remain open.
+Expand/Collapse's full browser matrix completed; warm 23/23 sample memory hits
+still produced 69 offline renders. Pinwheels exact-build repeat is underway.
+Timbral Oscillations native connected cold produced no signal, with a measured
+60.003-second service BUFFERING-to-ERROR interval consistent with the existing
+60-second watchdog; the underlying stall remains unresolved and no associated
+WebView low-memory-killer evidence was observed.
+
+The owner reported no audible issues in the three selected Lemniscate excerpts
+and no audible problems in the three Observable Streams and four Peace excerpts
+through the Dell laptop speakers. #278 recorded the scoped receipts at `219b2850`
+and `0668396d`, leaving strict coordinate coverage open. Uun finished its 20 cold
+and 20 warm start matrix (`896c4ca2`): cold p50/p95 3.034/3.280 seconds, warm
+1.157/1.164 seconds, warm playing readiness p95 103 ms, no offline renders in
+either condition. The authored one-second delayed note entry is a plausible
+contributor to warm onset and must be retained. Pinwheels exact-build repeat
+spot checks show continued zero output through 974.22 seconds of capture, with
+the complete scheduled run still in progress.
+
+The owner reported no audible problems in the selected three Oxalis 1 and four
+Transmission excerpts on the Dell laptop speakers. These receipts are preserved
+at cohort commits `aa42ee66` and `a139a3cb`. Uun native default observed digital
+output in connected cold/replay and verified airplane-mode downloaded cold/replay,
+with approximate first-observed ranges 11.762–11.813, 3.734–3.785, 2.981–3.031
+and 3.047–3.096 seconds, respectively. The verified downloaded pack was 3,656,505
+bytes. Both replay documents were recreated and PCM remained incomplete.
+
+The independently scheduled 30-minute Pinwheels repeat closed ~03:43 UTC.
+Cold first signal 7.099 seconds, readiness 1.872 seconds. After 521.953060 s
+post-onset, 12,583 consecutive active quiet windows (56,371,840 frames,
+1,278.273 seconds) had peak and RMS exactly zero through Stop. The browser again
+reported `Error: No available buffers for note: NaN`, with no intervening user
+control and no probe errors; expected and available raw PCM were both 639,994,880
+bytes. The first run became silent at 510.609855 s post-onset. This establishes
+a repeatable sustained output failure; the hypothesized module-scope octave array
+mutation still requires causal verification after baseline completion.
+
+The owner heard no audible issues in the selected Pinwheels and Uun excerpts,
+then clarified that the evaluation focused on pops and clicks and did not
+independently classify noise or silence. The exact receipt and clarification
+are preserved in #280 `4c22c306`/`ca176a99` and #279 `37414f79`/`77443cff`.
+The objectively reproduced Pinwheels loss of output remains a defect.
+Trees, the twenty-second distinct scheduled hold, closed at ~03:49 UTC.
+First signal 1.803 s, readiness 1.605 s, 13 unique rendered-preferred Opus
+URLs, 14 decode calls totaling 67,117,984 bytes, zero offline renders. Wall
+hold 1,800.519 s, 638,059,520 exact raw PCM bytes, zero probe errors and no
+clipping or abrupt-change candidates. Paired 9,984-frame anomalies retain
+strict frame-coverage incompleteness; station listening remains pending.
+
+The owner heard no clicks, pops, distortion or unusual abrupt changes in four
+selected Trees excerpts (`f940db99`, Dell laptop speakers). The remaining three
+cohort campaigns continue. The Buttafingers separate 4 GiB synthetic Android
+comparison closed 03:55 UTC (`7faa5c33`), with the same connected cold, connected
+replay primer, saved cold and saved replay primer closures before readiness or
+first digital signal. The saved package verified 1,242,463 bytes in airplane
+mode, the guest reported 4,013,808 KiB MemTotal, and the persistent fixture config
+hash was unchanged. Recorded Chromium crashes and WebView process deaths
+provide concrete failure evidence; no explicit guest LMK cause was captured.
+
+Draft receipt checkpoint `679851e2` was pushed with only project state, log and
+measurement QA prose changes from the reviewed `a854cbf9`. The hosted Android
+Home journey emulator disappeared during one test; the failed job was retried.
+The review workflow startup failure could not be rerun and the trusted workflow
+was separately dispatched. It initially required a current-head Codex receipt;
+that receipt was requested and the review coverage status subsequently passed.
+No new application source was shipped.
+
+Eno Machine completed 20 cold/20 warm starts (`677a95d8`) with first-signal p50/p95
+5.043/7.333 s cold, 3.037/7.712 s warm, with 14 complete captures in each
+condition. Warm readiness p95 99.5 ms; the random authored timing may account for
+part of the variability. All cold and warm attempts detected digital signal.
+Western Medicine closed the twenty-third sustained station capture at ~04:18 UTC.
+Under the recorded overlapping 4 GiB comparison workload its threshold/readiness
+were 89.894/89.697 s. Observed 97 offline renders, 812,701,916 cumulative
+allocation bytes, 75.524 s summed render duration, 61 decodes and 228,432,232
+decoded bytes. Peak sampled browser RSS 3,446,333,440 bytes. Wall hold 1,800.460 s;
+669,598,720 exact snapshot PCM bytes, zero clipping/abrupt/probe candidates.
+Paired 6,016-frame coordinate discrepancies retain incomplete strict coverage.
+The first-signal delay aligns with activation 89.650 s after Play. Larger sample
+preparation cost remains a baseline finding for comparative ranking.
+
+The hosted Android retry for the receipt checkpoint passed both jobs
+([run 50724643313](https://github.com/dsbowersock/atmoshaper/actions/runs/50724643313)).
+Lemniscate completed its 20 cold and 20 warm starts with all digital onsets
+observed (17 cold and 16 warm complete captures). Cold p50/p95 4.959/12.458 s,
+warm 3.118/8.678 s; readiness p95 2.238 s/99 ms. Its score uses independent
+random repeats and delayed probabilistic entries, which provide variability
+context while preserving measured target misses. All five eight-second
+connection screen holds completed.
+Remembering completed its half-hour hold at ~04:27 UTC (`0b85feee`), the
+twenty-fourth distinct station. Signal/readiness 15.724/15.531 s; activation
+15.495 s, 24 decode and 15 offline-render operations. Wall hold 1,800.64 s.
+643,148,800 exact available raw snapshot bytes; no clipping, abrupt-change,
+browser or probe errors, with zero active post-onset quiet windows. Paired
+9,472-frame coordinate discrepancies keep strict coverage incomplete. Its
+shortlist is retained for scoped listener feedback.
+
+The receipt checkpoint `679851e2` passed all hosted CI, Android and trusted review
+coverage checks after the Android emulator retry. Observable Streams completed
+20 cold/20 warm reference starts (`07807941`): p50/p95 3.699/5.046 s cold,
+1.765/2.306 s warm, 17/16 strictly complete. Cold median 31 decode calls and
+192.03 MB decoded allocation, zero offline render operations; warm 30 sample
+memory hits and zero decodes/renders. Held network screen first signals
+5.784/25.765/105.419 s at 25/5/1 Mbps.
+Yesterday completed the twenty-fifth distinct scheduled hold at ~04:49 UTC.
+First threshold/readiness 6.853/5.177 s, 13 offline renders allocating
+65,679,348 bytes, 20 decode calls, 1,800.200 s wall and 639,349,760 exact
+snapshot PCM bytes; zero clipping, abrupt or probe errors. Paired 6,144-frame
+coordinate discrepancies retain incomplete strict coverage. All eight #279
+wall holds and 415 indexed clips have been verified and archived. The #279
+branch paused at `6732a40f` with six measured web/native matrices, the remaining
+Western Medicine and Yesterday matrices/native and listener/physical gates
+explicitly tracked. #277 began in its own worktree to continue independent
+long holds while #278 advances the serialized comparison queue.
+
+Return to Form completed its scheduled half-hour hold ~04:58 UTC, the twenty-sixth
+distinct catalog station. First threshold/readiness 23.283/23.127 s, activation
+23.063 s, 24 decode and 18 offline-render calls, 1,800.95 s wall hold,
+646,123,520 exact snapshot PCM bytes. Zero clipping, large delta, browser or
+probe errors. Paired 8,832 missing/overlap coordinate frames retain incomplete
+strict coverage. The #280 cohort paused cleanly at `17f58e8c` after all nine
+initial holds and the independent Pinwheels repeat were verified and archived.
+Its per-station pending checklist records three measured full web matrices,
+six remaining web matrices, seven remaining native station baselines and
+listener/physical/capture gaps. #281 began in a fresh isolated worktree to
+advance its separate station holds.
+Peace completed its full reference matrix: 20 cold and 20 warm digital onsets,
+cold p50/p95 6.779/7.196 s, warm 6.096/6.604 s. Every cold attempt rendered
+19 buffers allocating 73,191,892 bytes, and every warm attempt rendered 18
+buffers allocating 73,191,888 bytes despite ten source sample memory hits
+and zero new decodes or selected network requests. Warm median summed offline
+render time 4.047 s. The same fallback rendering recurred in all connection
+screens and fresh media-cache replay. This is measured baseline evidence for
+preparation cost, with no generator or application optimization started.
+
+Trees finished the ninth #278 full browser reference matrix with cold p50/p95
+1.549/1.941 s and warm 0.232/0.251 s, 20/20 cold within 3 s and 20/20 warm
+within 1 s. A five-pair bounded repeat retained comparable onset. The cohort
+then began its remaining guarded synthetic native paths. #277 and #281
+verified all existing public index/manifest retrievals and the four format
+note-name coverage sets; their seven and six stations respectively have no
+published rendered note keys in the fetched metadata.
+A Viable System closed the twenty-seventh distinct scheduled station capture
+~05:23 UTC (`abf1c4c3`). First threshold/readiness 50.928/49.725 s, activation
+49.692 s, 52 decode calls allocating 242,076,704 bytes and 42 offline renders
+allocating 220,525,500 bytes, 31.915 s summed render time. Peak sampled browser
+RSS 1.722 GB. Wall hold 1,800.176 s, exact guarded snapshot 654,868,480 bytes.
+Zero clipping, abrupt, browser or probe errors and zero active post-onset quiet
+windows. Paired 12,544-frame coordinate anomalies retain strict incompleteness.
+The five-excerpt shortlist and SHA-verified raw capture are preserved for
+listener review. Above the Rain is next.
+
+The owner reported no issues in the four selected Western Medicine excerpts on
+Dell laptop speakers, with the listening prompt focused on clicks, pops,
+distortion and abrupt changes. The paused #279 branch has the exact scope
+queued for its resumed receipt. Enough closed the twenty-eighth distinct
+scheduled half-hour hold at ~05:32 UTC (`93910210`), signal/readiness
+1.836/1.262 s, 1,800.463 s wall, 638,346,240 exact snapshot PCM bytes.
+Its source-only cor anglais path requested nine URLs, decoded ten buffers
+and performed zero offline renders. No clipping, abrupt-change, browser or
+probe errors and zero active wholly below-threshold windows. Paired 4,480-frame
+coordinate discrepancies retain strict incompleteness. Five representative and
+flagged excerpts await listener review.
+
+The owner reported no issues in the selected Yesterday, Remembering, Return to
+Form and A Viable System clips on Dell laptop speakers, scoped to clicks, pops,
+distortion or abrupt changes. #277 recorded the A Viable System receipt in
+`be48f1f5`; the paused #279/#280 have exact clip receipts queued for resumption.
+#278 completed targeted native diagnostics for all supported station conditions.
+Its initial standard runs observed candidate emulator PCM in 28/32 conditions;
+bounded 20-second repeats established actual PCM in the four remaining
+conditions (Observable Streams connected cold/replay, Eno Machine replay,
+Peace replay), plus longer Observable saved cold. Every supported condition
+has actual output evidence across the measured attempts. Initial attachment
+and packet gaps remain open, with no complete native onset distribution.
+The Day/Dream clock-dependent five-pair repeat used a process-local timezone
+matching the original local hour, checked explicitly in Chromium. Cold p95
+1.877 s and warm p95 1.239 s; the rare 9.527 s warm observation did not recur.
+Original receipts remain intact. Separate static-gain diagnostic audition
+copies of three native PCM clips preserve original samples and hashes, with
+512x gain (+54.1854 dB) and no EQ, dynamics or resampling. Their quantization
+and modified loudness are explicitly recorded; they cannot establish physical
+device acceptance. Native listening results remain pending.
+
+The #278 treatment-room starter engineering baseline was independently reviewed
+and integrated at `d158e8c9` from cohort head `ea9ff524`. The reviewer verified
+the exact nine-station scope, 180 cold and 180 warm source-bound reference
+attempts with reported p95 values and strict completion counts of 142 and 128,
+nine half-hour wall holds with guarded snapshot sizes, and the 28 original plus
+four additional distinct native PCM condition observations. All sixteen
+saved cold/replay receipts verified their packs with airplane mode and radios
+disabled. The review independently counted 101 NAS links and 3,345 archived
+files totaling 7,335,779,599 bytes, and checked compressed and losslessly
+decoded SHA-256 against raw receipts for the Drone and Peace holds and Peace
+native warm diagnostic. The exact nine owner desktop excerpt receipts are
+retained. Strict frame-coordinate continuity and remaining flagged-region and
+silence dispositions, complete native onset and same-context warm timing,
+constrained native screens, physical-device routes, and native diagnostic
+audition listening remain open for acceptance. The baseline recommends Peace
+and Observable Streams for demanding longer sessions and catalog ranking.
+[Engineering baseline report](qa/2026-12-20-music-baseline-278-treatment-room-starters.md).
+The merge contains cohort documentation only. #277, #279, #280 and #281
+remain in progress, and #285 remains blocked by the other baseline cohorts.
+
+Above the Rain completed the twenty-ninth distinct half-hour station hold at
+~05:55 UTC (cohort commit `ea1b27b7`). Signal/readiness 9.053/8.850 s, 25
+offline renders allocating 108,226,868 bytes and 4.890 s cumulative render
+duration. Wall hold 1,800.169 s with no clipping, abrupt or probe errors and
+no wholly below-threshold active windows. Paired 5,504-frame coordinate flags
+retain strict capture incompleteness. The genuine run recorded
+`Error: ToneAudioBuffers has no buffer named: F5`. All four fetched chorus
+note indexes for this station contained C5, C6, D5, E5 and G5. The pinned
+generator selects random A5/G5/F5/D5/E5 and invokes direct `chorus.get(note)`;
+the existing preparation helper copies available named keys. The hypothesis
+is that the missing F5 exception interrupts that scheduled layer, with other
+layers continuing. The error timestamp was unavailable from the page-error
+receipt. A bounded separate repeat follows the remaining station holds; no
+optimization or source media change has begun.
+Western Medicine reference began 05:43 UTC after #278 integration. First cold
+and warm thresholds measured 95.722/93.054 s, with 97/96 offline renders
+allocating 812,701,916/812,701,912 bytes despite warm source cache hits and no
+new decodes. Full distributions and network screens remain underway.
+
+Homage closed ~06:03 UTC (`38c6e49c`), the thirtieth distinct scheduled hold.
+Signal/readiness 22.088/20.934 s, activation 20.885 s; 35 decode calls
+allocating 166,546,680 bytes and seven offline renders allocating 104,555,708
+bytes (16.596 s summed render duration). Wall hold 1,800.008 s, exact
+645,442,560-byte snapshot. Zero clipping, abrupt, browser or probe errors and
+zero wholly quiet active post-onset windows. Paired 5,120-frame coordinate
+flags retain strict capture incompleteness. SHA-verified audio and five
+indexed excerpts remain retained for scoped listening. Nakaii is next.
+
+The independently integrated #278 checkpoint `6598853c` was pushed to draft
+PR #300, with the entire hosted CI, Android and review coverage passing.
+Western Medicine reference midpoint had all ten cold and ten warm signal
+observations, with p95 100.137/97.009 s. Every cold run decoded 61 buffers
+(228,432,232 bytes) and rendered 97 buffers; warm zero decodes/60 source
+memory hits still rendered 96 buffers. Approximate median summed offline
+render durations 81.838/82.127 s, peak sampled RSS up to 3.90 GB.
+Apoapsis closed ~06:28 UTC (`e9d7ce8d`), the thirty-first scheduled station
+hold. Signal/readiness 30.919/29.612 s, 35 decode calls (166,546,680 bytes)
+and 26 offline renders (131,846,300 bytes; 19.356 s summed render duration).
+Wall hold 1,800.321 s, exact PCM snapshot 648,524,800 bytes. Zero clipping,
+abrupt, browser or probe errors and zero active post-onset quiet windows;
+paired 9,088-frame coordinate flags retain strict incomplete capture. The
+SHA-verified archived audio and five-excerpt shortlist await owner listening.
+
+Nakaii closed the thirty-second scheduled station hold ~06:34 UTC (`9eb22902`).
+Signal/readiness 4.455/3.324 s, activation 3.265 s, 35 decodes allocating
+166,546,680 bytes and zero offline renders. Wall 1,800.143 s, 639,278,080
+exact snapshot bytes. No clipping, abrupt, browser or probe candidates and
+zero wholly quiet active post-onset windows. Paired 3,200-frame coordinate
+flags retain strict incompleteness. SHA-verified PCM/clip index and shortlist
+are archived. Soundtrack is next, subject to available host headroom.
+
+Western Medicine completed its 20 cold and 20 warm modern reference starts
+~06:54 UTC with all thresholds observed and 17/18 strictly complete short
+captures. Cold first-signal p50/p95 96.918/100.419 s; warm 93.281/96.478 s.
+Every cold trial decoded 61 source buffers and ran 97 offline renders; every
+warm trial hit all 60 source URLs in memory, decoded zero and still rendered
+96 buffers. Exact allocation totals 812,701,916/812,701,912 bytes; median
+summed offline rendering 81.978/82.085 s. All startup observations missed the
+target. Cached-media and network screens continue under the recorded profile.
+
+Bhairav closed the thirty-third scheduled station hold ~07:00 UTC
+(`4fe563eb`), signal/readiness 16.142/13.365 s, activation 13.323 s.
+37 decodes allocated 159,799,112 bytes and 31 offline renders allocated
+146,771,372 bytes (8.219 s cumulative duration), peak sampled RSS 2.345 GB.
+Wall hold 1,800.793 s; exact snapshot 643,507,200 bytes. Zero wholly quiet
+active windows, clipping, abrupt, browser or probe errors; paired 8,576-frame
+coordinate flags retain incomplete strict capture. SHA-verified raw/shortlist
+retained. Documentary Films is next with guarded host admission.
+
+Soundtrack closed the thirty-fourth scheduled hold ~07:08 UTC (`2064b729`).
+Measured first threshold/readiness 130.000/128.827 s, activation 128.777 s.
+46 offline renders allocated 744,451,020 bytes with 117.344 s summed render
+duration; 20 decode calls allocated 52,114,160 bytes, peak sampled browser
+RSS 4,445,245,440 bytes. Wall 1,800.560 s; exact guarded PCM snapshot
+683,468,800 bytes. Zero clipping, large-change, browser or probe errors and
+zero wholly below-threshold active post-onset windows. Paired 3,968-frame
+coordinate flags retain strict capture incompleteness. SHA-verified raw and
+five-excerpt shortlist archived. The exceptionally high preparation cost is
+a measured ranking candidate. Spring Again is next with guarded headroom.
+
+Western Medicine's full browser screens finished ~07:19 UTC. Held-index
+25/5/1 Mbps first signals 97.677/116.035/226.529 s; normal 5/1 Mbps
+120.115/225.330 s. Two media-cached reopen thresholds 93.235/94.287 s with
+106/108 page media cache hits and only 243 bytes of transferred media each;
+61 decodes and 97 offline renders still recurred. The guarded default Android
+fixture then failed all four supported paths before readiness or signal.
+Connected cold and warm primer BUFFERING-to-ERROR 60.110/60.058 s, with
+renderer crashes 73/41 ms after errors. Verified downloaded pack 7,230,295 bytes,
+airplane/Wi-Fi/mobile checks passed; downloaded cold/primer 60.071/60.453 s.
+The downloaded primer had an explicit isolated-renderer LMK 2.096 s after
+the watchdog-consistent error, with only 220 kB available swap. Peak sampled
+WebView PSS 2,609,193 KiB for that attempt. The exact timing separates the
+error and observed memory kill; causal attribution remains open. A bounded
+4 GiB comparison follows guarded admission, with the watchdog unchanged.
+
+Documentary Films completed the thirty-fifth scheduled station hold ~07:33 UTC
+(`982e4dca`), signal/readiness 42.788/42.401 s, activation 42.336 s. Observed
+31 decodes allocating 148,076,232 bytes, 40 offline renders allocating
+478,157,484 bytes (33.732 s summed); peak sampled browser RSS 5.555 GB,
+retained 1.316 GB. Wall hold 1,800.156 s, exact PCM snapshot 652,753,920
+bytes, zero active quiet, clip, abrupt, browser or probe errors. Paired
+3,456-frame flags retain strict capture incompleteness. SHA-verified audio
+and indexed clips archived. Drones is next, coordinated with the remaining
+Western/Yesterday matrix and guarded Pulse-code Modulation preparation.
+
+Spring Again completed the thirty-sixth scheduled hold ~07:39 UTC
+(`ff2645af`), signal/readiness 14.879/14.295 s, activation 14.261 s. Observed
+48 decode calls/220,709,440 bytes and 13 offline render calls/63,132,380 bytes
+(8.762 s summed). Wall hold 1,800.614 s, exact snapshot 642,897,920 bytes;
+zero clipping, abrupt, browser or probe errors and zero wholly quiet active
+post-onset windows. Paired 11,520-frame coordinate flags retain strict capture
+incompleteness. SHA-verified raw PCM and five-excerpt shortlist retained.
+Pulse-code Modulation is next with other agents coordinating guarded
+preparation resource headroom.
+
+
+The #279 eight-station engineering baseline merged at `006ed623` after independent
+receipt review. All 320 actual reference attempts matched the source/build proof
+and recalculated p95 values, 289 strict short captures, plus 88 cache/network
+onset observations (79 strict). The eight 30-minute wall holds total 14,403.591
+seconds with incomplete strict continuity. All 64 retained format metadata
+hashes and cross-format note names matched. The 30 owner-selected original-gain
+web excerpts matched their index hashes across the eight scoped listening
+receipts. Independent SHA-256 decompression readback matched the Sevenths and
+Western Medicine sustained PCM and the Yesterday and Western Medicine saved
+native PCM samples. All 125 archive links, 204 derivative files and 51 native
+original PCM receipts with 144 indexed excerpts were accounted for.
+The 33 default native attempts retained 20 candidate outputs and no complete
+PCM startup capture. Substrate's transient 4 GiB comparison observed all four
+paths, while Western Medicine failed all three bounded 4 GiB connected or saved
+paths at 60.043/60.022/60.052 seconds, consistent with the unchanged watchdog.
+Both larger-guest config hashes matched before and after. Yesterday's default
+connected cold/replay and saved cold/replay candidate brackets were
+12.516–12.567, 7.341–7.384, 6.766–6.810 and 6.949–6.996 seconds with incomplete
+PCM attachment/coverage; the saved package verified 1,809,196 bytes with
+radios disabled. The cohort identifies Western Medicine, Substrate and Timbral
+Oscillations as demanding concurrent-workload candidates; final ranking remains
+blocked by the other cohorts. #277 and #281 continued their sustained holds
+while #279 completed the serialized measurements; #280 remains ready to resume.
+The [integrated #279 report](qa/2026-12-20-music-performance-279.md) retains
+remaining strict capture, noise/silence, native listening and physical-device
+acceptance requirements. No playback implementation or media change was made.
+
+Drones completed the thirty-seventh scheduled hold at ~08:05 UTC (`18d172ba`).
+Signal/readiness 3.105/2.032 s; 21 source decodes allocating 81,085,000 bytes
+and zero offline renders, sampled peak RSS 1.167 GB. Wall 1,800.919 s and
+638,812,160 exact guarded PCM snapshot bytes. Zero active quiet, clipping,
+abrupt, browser or probe errors and paired 640-frame coordinate flags with
+strict incompleteness. SHA-verified audio and four selected excerpts archived.
+Drones II is the final #277 initial hold, followed by the bounded Above the
+Rain recurrence diagnostic. #280 resumed its six outstanding serialized web
+matrices and seven outstanding native baselines after the independently
+integrated #279 engineering disposition.
+
+Pulse-code Modulation completed the thirty-eighth scheduled hold ~08:11 UTC
+(`6c93ce71`). First threshold/readiness 50.878/49.583 s, activation 49.544 s;
+85 offline renders allocating 514,544,196 bytes (39.634 s summed) and 44
+decode calls allocating 207,623,472 bytes. Peak sampled browser RSS
+3,696,717,824 bytes. Wall 1,800.947 s, exact snapshot 655,907,840 bytes.
+Zero clipping, abrupt, browser or probe errors and zero wholly below-threshold
+active post-onset windows. Paired 4,224-frame coordinate flags retain strict
+incompleteness. The source utility coalesces concurrent same-key preparation,
+so the measured 85 renders are retained independently of source-only estimates.
+All six #281 scheduled holds and 252 indexed clip hashes are archived and
+verified. Its clean branch paused with explicit remaining web/native
+matrices and listener/physical/capture gates. #282 began its independent
+sustained measurements; no optimization has begun.
+
+Little Bells completed 20 cold/20 warm modern reference starts ~08:24 UTC.
+Cold threshold p50/p95 7.884/8.265 s, warm 21.664/22.933 s. Readiness
+p50/p95 0.702/0.779 s cold, 0.088/0.096 s warm. All 40 digital onsets
+observed, 16/15 strictly complete short holds, no cold or warm target hits.
+Warm sample cache reuse is established; the pinned score schedules 20- and
+22-second transport repeats and the delayed first signal requires further
+clock/schedule investigation. Preserve musical timing and do not conflate
+readiness with first music. Full cached-media and network screens continue.
+
+Drones II completed the thirty-ninth scheduled station hold ~08:36 UTC
+(`42ccca19`), signal/readiness 2.435/1.283 s, 12 decodes allocating 46,109,912
+bytes and no offline renders. Wall 1,800.128 s, exact snapshot 638,417,920
+bytes; zero active quiet, clip, abrupt, browser or probe errors. Paired 896
+coordinate frames retain strict incompleteness despite 350.884 contiguous
+seconds. Four indexed excerpts and SHA-verified raw archived. All seven
+#277 initial holds are now recorded; bounded Above the Rain recurrence
+diagnostic follows, then rotation to #283. Little Bells completed all four
+native conditions with actual candidate PCM (connected cold 5.504–5.556 s,
+replay 4.005–4.052 s, saved cold 3.170–3.221 s, saved replay 2.925–2.977 s);
+pack 1,201,099 bytes verified, late attachment and recreated replay contexts
+retain incomplete startup equivalence and coverage. Exact default guest
+MemTotal 2,531,832 KiB; persistent config hash matched (`acc860ea`).
+
+Above the Rain bounded repeat closed ~08:43 UTC. The normal UI entered
+loading 36.7 ms after Play and failed at 8.0692 s. Readiness and first signal
+were null; the 300,000 ms readiness timeout was recorded. All 2,975 sampled
+windows (302.222 s) had exactly zero peak and max delta; 108,236,800 exact
+raw bytes. No uncaught page or probe error; the caught error detail is absent
+from this receipt. The earlier F5 exception and F5/A5 metadata gaps remain
+separate confirmed evidence; the startup failure is independently observed
+while causal attribution remains open. 16 decodes (60,046,688 bytes), 25
+renders (108,226,868 bytes/5.243 s summed).
+420hz Gamma Waves for Big Brain closed the fortieth scheduled station hold
+~08:44 UTC (`e57f62dc`), first threshold/readiness 7.488/6.241 s, 35 decodes
+allocating 338,920,456 bytes and zero offline renders. Wall 1,800.704 s;
+exact snapshot 639,708,160 bytes. No clipping, abrupt, browser or probe flags
+or wholly quiet active post-onset windows. Paired 1,536-frame flags retain
+strict incompleteness. SHA-verified capture and five excerpts archived.
+Expand/Collapse four default native conditions all produced actual candidate
+PCM (21.725–21.774, 12.342–12.389, 13.452–13.503 and 13.523–13.569 s), with
+verified 3,656,505-byte pack, late attachment and recreated replay services.
+Post-hold/Stop teardown crash diagnostics retained, with no observed active
+playback failure in those four attempts (`f3325689`).
+
+#277 paused at clean `b599b6ad` with all seven scheduled holds, the five-minute
+failed Above the Rain repeat, 292 indexed clip hashes and 56 public metadata
+receipt hashes verified. All archive/readback hashes retained; remaining web
+and native matrices and listening/physical/strict capture gates are explicitly
+documented. The newly eligible worker slot advanced #283 in a fresh isolated
+worktree, while #282 continued its holds and #280 advanced the serial queue.
+
+Animalia Chordata initial sustained campaign returned no-signal after readiness
+15.254 s and the configured 120 s first-signal observation. All 139.276 s
+captured had exact zero peak and sumSquares. No browser/probe errors;
+103 offline renders allocated 727,837,604 bytes, sampled peak aggregate
+browser RSS 8.152 GB. Pinned score starts a whale buffer at source offset
+3 s while actual source decoded whale durations are approximately 0.484–0.833 s.
+Its chosen rendered-buffer preparation and recurrence subtraction require
+causal verification. The separate full 1,800-second observation will retain
+any late output or documented silence; no app changes. #283 verified 48
+existing public sample index/manifest responses and cross-format identities
+and started Impact.
+
+No Refrain completed 20 cold/20 warm starts: cold threshold p50/p95
+2.436/2.653 s with all 20 within 3 s; warm 1.107/1.209 s with none within
+1 s. Five separately repeated pairs retained cold 2.339–2.938 s and warm
+1.088–1.171 s. Readiness p95 1.508/0.101 s, cached fresh threshold 1.389 s.
+Held-index 25/5/1 Mbps 2.565/8.876/41.429 s and normal 5/1 8.837/42.555 s
+(`2534d990`, `b12e677a`). Four native paths underway.
+At ~08:58 UTC the separate owner-authorized storage-maintenance task
+notified this measurement campaign of concurrent background Docker archive
+exports and verified off-host copies of completed Clock evidence, with
+disk/network I/O. The task explicitly excluded music evidence, shared SDK
+and browser tools, Git metadata, active preview and all `/tmp` paths.
+Current cohort receipts retain the overlap from notification time pending
+completion notification; measurement impact has not been inferred. The
+previous pushed #279 checkpoint passed all CI, Android and review checks.
+
+Impact completed the forty-first scheduled hold ~09:17 UTC (`c8ec1173`).
+First threshold/readiness 3.287/2.063 s, 24 decodes allocating 120,436,776
+bytes, zero offline renders. Wall 1,801.019 s; exact snapshot 639,098,880
+bytes. No clipping, abrupt, browser or probe errors; paired 9,984-frame
+coordinate discrepancies retain strict incompleteness. 177 active wholly
+below-threshold windows across 52 groups, longest exact-zero interval 1.016 s
+near 1,193.584 s post-first-signal. The pinned score schedules a one-second
+wait before the next reverse note; actual quiet classification remains open.
+SHA-verified raw and six selected excerpts archived. Neuroplasticity began
+next under the documented concurrent archive-copy workload. No Refrain
+native observed actual candidate PCM in all four supported conditions
+(6.676–6.730, 3.535–3.581, 2.827–2.885 and 2.690–2.743 s) with verified
+6,018,061-byte pack, late attachment and recreated replay context (`1ed533df`).
+
+Animalia Chordata completed its separate extended failure observation ~09:20
+UTC (`8b8eede2`), the forty-second station with a full scheduled half-hour
+observation. Readiness 16.058 s; Play-to-observation-end 1,816.2425 s,
+1,800.1843 s after readiness. No first signal and therefore no post-onset
+hold. Every one of 17,897 measured windows had exact zero peak and sums.
+Independent decompressed SHA equality to an all-zero byte sequence verified
+the entire 643,829,760-byte final PCM. Zero browser/probe errors; paired
+8,448-frame flags remain strict capture incompleteness. Again 103 actual
+offline renders (727,837,604 bytes, 8.545 s summed), peak sampled browser RSS
+8.115 GB. The earlier 120-second no-signal receipt and source-supported
+whale offset/duration/scheduling hypothesis remain distinct. This is a
+reproduced station-level absence of music and a failed sustained playback
+acceptance observation. Three exact zero-output indexed excerpts and raw archive retained.
+
+Oxalis 1 reference completed 20 cold/20 warm starts, all thresholds observed
+with 16/14 strictly complete short captures. Cold signal p50/p95
+17.372/18.084 s, warm 15.002/15.485 s; readiness p50/p95 11.238/11.943 s
+cold and 8.869/9.347 s warm. Warm reused all 29 source URLs in memory with
+zero decodes yet repeated 27 offline renders allocating 125.93 MiB. Cached
+media threshold 16.605 s; held 25/5/1 Mbps 17.502/28.453/83.204 s and
+normal 5/1 28.965/84.464 s (`249a214e`). Guarded default native journeys
+commenced under the exact recorded ongoing host-workload overlap.
+
+Neuroplasticity closed the forty-third scheduled hold ~09:48 UTC (`4ce83eb2`).
+First signal/readiness 4.103/2.765 s, 28 decodes allocating 142,121,296 bytes,
+zero offline renders, sampled peak RSS 1.159 GB. Wall 1,800.993 s and exact
+639,313,920-byte PCM snapshot. No clipping, abrupt, browser or probe
+errors. One 0.203 s active low-level group remained nonzero; disposition
+open. Paired 2,816-frame flags retain strict incompleteness. SHA-verified PCM
+and selected excerpts archived. Didgeridoobeats began next. Oxalis 1 native
+observed actual candidate PCM in all four supported paths
+(26.471–26.523, 17.217–17.266, 17.001–17.045 and 17.047–17.096 s) with
+4,100,439-byte verified saved pack, incomplete initial PCM and recreated
+replay context (`e6a5d287`).
+
+Beneath Waves completed the forty-fourth scheduled hold ~09:51 UTC
+(`43f63a8b`). First threshold/readiness 5.703/4.374 s, 15 decodes allocating
+44,272,488 bytes and 13 offline renders allocating 50,894,724 bytes
+(2.032 s summed). Wall hold 1,800.740 s, exact PCM snapshot 639,779,840
+bytes. Zero clipping, abrupt, browser or probe errors and zero wholly
+quiet active post-onset windows. Paired 4,480-frame coordinate flags retain
+strict incompleteness. Archive and selected clips verified; Last Transit next.
+Pinwheels 20 cold/20 warm starts all produced a threshold, with 16/16
+strictly complete short captures. Cold first signal p50/p95 7.399/8.018 s,
+warm 4.591/5.746 s. Readiness p50/p95 cold 1.995/2.188 s and warm
+0.090/0.114 s. No offline rendering or invalid-note error in the short
+reference; the two separate prolonged silent holds retain their reproduced
+sustained defect status. Cached-media and network screens continue.
+
+Didgeridoobeats closed the forty-fifth scheduled hold ~10:19 UTC (`45a2be21`).
+Signal/readiness 8.277/5.919 s, 71 decodes allocating 24,208,160 bytes and
+five offline renders allocating 14,032,732 bytes (1.873 s summed). Wall
+1,800.408 s, exact PCM snapshot 640,174,080 bytes. No clipping, large delta,
+browser or probe errors, two nonzero 0.102 s active low-level groups. Paired
+11,776-frame coordinate discrepancies retain strict incompleteness. The
+source ended-buffer ownership concern remains for lifecycle testing.
+SHA-verified PCM and six selected clips archived. Eyes Closed next.
+Remembering 20 cold/20 warm reference starts all observed threshold, 18/16
+strictly complete. Cold first signal p50/p95 15.166/15.853 s, warm
+13.122/13.631 s, readiness p50/p95 15.007/15.710 s cold and
+12.963/13.476 s warm. All 23 source URLs retained warm, yet 13 offline
+render median at 63.89 MiB and 9.559 s aggregated render. Cache/network
+screens continue. Pinwheels native all four baseline paths observed candidate
+PCM, verified saved pack 3,656,505 bytes, strict startup incomplete and
+recreated replay contexts (`04da46b6`). This short evidence cannot address
+the two observed prolonged zero-output failures.
+
+Last Transit closed the forty-sixth scheduled station hold ~10:23 UTC
+(`63efffac`). First threshold/readiness 2.500/2.335 s, two decodes
+allocating 13,603,816 bytes, four offline renders allocating 17,138,860
+bytes (1.135 s summed). Wall 1,800.978 s, exact guarded PCM snapshot
+638,561,280 bytes. Zero clip, abrupt, browser or probe errors and zero
+fully quiet active windows; paired 1,536-frame coordinate flags retain
+strict incompleteness. SHA-verified audio and five selected excerpts archived.
+Lullaby heavy preparation next, staggered with guarded native fixture.
+Remembering browser screens completed: media-cached 13.905 s, held
+25/5/1 Mbps 15.177/25.468/73.692 s, normal 5/1 24.929/72.016 s, all five
+screen audio intervals strictly complete (`d4d6f334`).
+
+The owner authorized sending the protected music-audit paths to the separate
+DAKS storage-maintenance chat, and the message was delivered. Maintenance
+reported heavy archive/export/removal I/O ended 09:31:24 UTC and lightweight
+Docker state/health checks ended 09:33:15 UTC. No additional storage
+workload is scheduled; protected paths were excluded and active evidence
+directory verified present. The exact end receipt was communicated to
+#280, #282 and #283 for supplemental workload annotations, preserving
+original profiles and leaving performance attribution open. The owner
+confirmed listening checks should resume later while measurements continue.
+
+Remembering failed four guarded default Android paths before readiness or
+threshold, including both replay priming attempts. Verified saved pack
+3,656,505 bytes; connected cold/primer matched Chromium renderer crash and
+process death, saved routes showed page closure and process deaths. No
+explicit LMKD evidence identified for these attempts. All four raw PCM
+captures and diagnostics verified and archived (`0f0d9057`). A separate
+4 GiB bounded comparison is planned with exact fixture restoration and
+guarded host headroom. The final #280 Return to Form reference matrix
+commenced ~10:35 UTC under recorded current host overlap. Lullaby was
+admitted after the Remembering fixture stopped.
+
+Eyes Closed completed the forty-seventh scheduled station hold ~10:51 UTC
+(`0df6eda3`). First signal/readiness 52.465/5.399 s, activation 5.341 s.
+49 decodes allocating 285,269,392 bytes and zero offline renders. Wall
+1,800.875 s, exact PCM snapshot 656,373,760 bytes. Zero clipping, abrupt,
+browser or probe errors, two nonzero active 0.102 s quiet windows. Paired
+2,816-frame flags retain strict incomplete capture. Source supports a
+startup timing risk: uniquely matched first glissando decoded 1,448,949
+stereo frames (about 32.856 s at 44.1 kHz, actual decode rate unrecorded),
+while pinned score randomly selects offset `rng()^3*120` and duration
+60–120 s, with piano independently after 30–90 s. Actual random offsets
+and causal voice trace are unavailable; first-signal miss remains measured
+regardless. SHA-verified capture and selected clips archived. Awash next.
+
+Return to Form completed its 20 cold/20 warm reference starts ~10:56 UTC,
+all thresholds observed and 17/20 cold, 20/20 warm strictly complete short
+captures. Cold p50/p95 threshold 22.067/23.274 s, warm 20.055/20.739 s;
+readiness cold 21.877/23.105 s, warm 19.871/20.559 s. Every warm run retains
+all 23 source URLs yet median offline render count 16 (102.74 MiB) and
+15.104 s aggregate render. #280 has now observed all nine station startup
+distributions; final cache/network/native paths and bounded comparators
+remain in progress.
+
+Lullaby completed the forty-eighth scheduled hold ~11:05 UTC (`1682074b`).
+First signal/readiness 41.616/40.514 s, activation 40.443 s. 33 decodes
+allocating 321,184,544 bytes and 28 offline renders allocating 296,067,260
+bytes (30.848 s summed). Peak sampled browser RSS 2.316 GB. Wall
+1,800.010 s and exact PCM snapshot 652,216,320 bytes. Zero clipping,
+abrupt, browser or probe errors and zero wholly quiet active windows.
+Paired 2,560-frame flags retain strict incomplete capture. Verified archive
+and four selected clips retained. Meditation prepared next with coordination
+for Return to Form native admission. Return to Form all connection screens
+completed: fresh media-cached 20.315 s; held25/5/1 thresholds
+23.298/33.169/80.129 s; normal5/1 32.012/79.508 s, all five strict short
+intervals complete (`b7ca6c37`).
+
+Awash completed the forty-ninth scheduled hold ~11:22 UTC (`fe192dd1`).
+First threshold/readiness 12.813/10.435 s, activation 10.393 s. Observed
+12 decodes allocating 66,937,808 bytes and 23 offline renders allocating
+100,845,404 bytes (7.026 s summed). Wall hold 1,800.226 s and exact PCM
+snapshot 641,571,840 bytes. Zero clipping, large delta, browser or probe
+errors and zero wholly quiet active post-onset windows. Paired 3,456-frame
+flags retain strict incomplete capture. Verified archive and five selected
+clips retained; final #283 hold Moment launched after fixture stop.
+Return to Form default native all four paths failed before readiness or
+first signal; verified saved pack 3,656,505 bytes, process closure/crash
+receipts, no explicit LMKD evidence (`731f9eeb`). Agua Ravine default
+connected warm primer reproduced direct sandboxed renderer LMKD due to
+low swap and thrashing 311% around 11:19:35 UTC; candidate PCM
+32.289–32.319 s, only 1.529 s after signal, no readiness and replay blocked
+(`826e97db`). Guarded 4 GiB comparison started after Moment stabilized.
+
+Meditation completed the fiftieth scheduled station hold ~11:36 UTC
+(`8a22f995`). Threshold/readiness 4.164/3.033 s, 62 decodes allocating
+99,644,616 bytes and zero offline renders, sampled peak RSS 1.166 GB.
+Wall 1,800.217 s, exact snapshot PCM 639,027,200 bytes. No clipping, abrupt,
+browser or probe errors; paired 6,656-frame flags retain strict incomplete
+capture. 1,662 wholly below-threshold active windows across 209 groups,
+168.838 s total. Each group contains nonzero samples, with four internal
+consecutive exact-zero runs: 2.337 s near 17.627, 37.639 and 57.652 s
+post-onset and 0.305 s near 79.697 s. Approximately 20 s spacing is
+consistent with authored sparse bowl/delay timing; disposition remains open.
+SHA-verified raw and six selected excerpts archived. Zed final #282 hold
+queued after guarded native fixture release.
+Agua Ravine bounded 4 GiB connected replay now observed threshold
+36.511–36.554 s, readiness 29.602 s, 8.700 s after threshold; recreated
+WebView and incomplete initial coverage retained (`2f01a1db`). Remembering
+4 GiB comparator repeated all four renderer closures before readiness or
+output despite verified saved package and larger guest; no explicit LMKD
+recorded (`fd7a6a69`). Both profile baselines remain documented.
+
+The complete #280 engineering baseline was independently verified and integrated
+at `80661bf2` for nine piano, bells and mallets stations. The
+[cohort report](qa/music-performance-280/index.md) contains per-station identity,
+package/group/format coverage, measured reference distributions, CPU/memory,
+network and sample preparation receipts, native connected and downloaded
+journeys, actual-output analysis and open dispositions. Independent verification
+recomputed nearest-rank percentiles and completion counts from all 360
+source-bound reference attempts (154/180 cold and 153/180 warm strictly
+complete). All nine half-hour observations exceeded 1,800 s after threshold
+and the separate Pinwheels repeat also exceeded 1,800 s. Every station had
+recorded media-cached, held-index 25/5/1 Mbps and normal-prewarm 5/1 screens;
+No Refrain's five-pair repeat retained its near-threshold observations.
+The nine scheduled and one repeated long hold remain strict capture-incomplete.
+
+Independent verification checked 72 public format metadata hashes, 128 archived
+directory symlinks, 33 owner-selected web listening clip hashes across all
+nine stations, 14 paired guest configuration SHA receipts and two exact
+configuration-file pairs. All 26 downloaded native condition receipts have
+verified package byte counts matching their Opus manifests, with airplane
+mode enabled and Wi-Fi/mobile data disabled. The 36 default native path
+receipts yielded 20 requested output observations. All four Agua Ravine
+4 GiB paths also observed output; the three other larger-profile station
+matrices (Buttafingers, Remembering and Return to Form) each reproduced all
+four target/renderer failures. All native initial PCM observations remained
+incomplete and replay service reuse remains unverified. The explicit Agua
+renderer low-memory-kill logs were independently checked, along with
+Remembering and Return to Form renderer/process-death logs, without assigning
+the latter failures a low-memory cause. Three representative native raw
+archives passed independent decompressed byte-count and SHA readback
+(Agua larger-guest replay, Remembering larger-guest cold and Return to Form
+larger-guest saved replay primer).
+
+Both Pinwheels raw archives were independently read in full, 640,353,280
+and 640,568,320 bytes respectively, with matching raw SHA-256. Each consecutive
+active silent tail was verified byte-for-byte zero: 56,873,600 stereo frames
+in the original and 56,371,840 in the repeat. Both receipts include the exact
+invalid-note browser error with the initial Play, Playing and final Stop
+controls only. The page-error time and precise causal ordering remain open.
+Owner listening for the supplied clips is scoped to reported audible artifacts;
+the sustained zero-output defect requires causal reproduction and correction.
+The candidate ranking handoff also retains Agua's memory failures and repeated
+offline rendering, the three stations with repeat native renderer failures,
+the costly Expand/Collapse, Oxalis 1, Remembering and Return to Form
+preparation, and Little Bells' readiness-to-signal gap. Strict continuity,
+remaining candidate listening, native onset/route, physical devices and
+90-minute concurrent workload acceptance remain open. No optimization,
+media change or issue closure has been made. #285 remains blocked.
+
+Moment closed the fifty-first scheduled station hold ~11:52 UTC. First
+threshold/readiness 12.988/12.764 s, activation 12.726 s, 24 decode calls
+allocating 149,231,096 bytes, 82 offline renders allocating 249,842,684 bytes
+(7.780 s summed), peak sampled browser RSS 3.237 GB. Wall hold 1,800.428 s,
+exact PCM snapshot 642,252,800 bytes. Zero clipping, abrupt, browser or
+probe errors and zero wholly below-threshold active windows. Paired
+19,584-frame flags retain strict incompleteness. SHA-verified raw and indexed
+shortlist retained. Prior #276 small Moment listener receipt remains
+separate. #277 resumed its remaining seven reference/native matrices after
+independent #280 integration. #283 is preparing its pause checklist and
+#284 is the final independent baseline hold cohort to begin.
+
+#283 paused at clean `0939f47e` after all six scheduled wall holds
+(10,803.949 s) and 355 indexed clip SHA checks, six raw/decompressed SHA
+chains totaling 3,862,727,680 bytes, and 48 public metadata receipts. The
+exact remaining six station web/native matrices and listener/continuity/
+physical acceptance checklist is recorded. #284, the final independent
+station-hold cohort, began in its fresh isolated worktree. Draft checkpoint
+`758a2b07` containing the independently verified #280 report and latest
+catalog documentation was pushed to PR #300. Current-head review was
+requested, with no new application code.
+
+Zed closed the fifty-second scheduled station observation ~12:08 UTC
+(`dab7b838`). First signal/readiness 5.079/4.536 s, activation 4.477 s,
+20 decodes allocating 225,692,312 bytes, zero offline renders on actual
+published rendered groups, peak sampled RSS 1.331 GB. Wall 1,800.505 s,
+exact 639,313,920-byte PCM snapshot; zero clipping, abrupt, browser or
+probe errors. 65 active low-level windows across eight groups (6.603 s
+total, each nonzero), longest 2.235 s; listening/classification open.
+Paired 3,328-frame coordinate flags retain strict incompleteness. SHA-verified
+audio and excerpts retained. #282 completed seven scheduled observations
+including verified Animalia 30-minute no-signal failure and enters the
+serialized station-matrix queue. #284 holds are now the final six scheduled
+station observations. A Viable System started its first reference pairs
+with measured cold/warm threshold 41.918/40.732 s and repeated 42/40 offline
+renders despite warm all 51 source-memory hits and no new decodes.
+
+Otherness closed the fifty-third scheduled station hold ~12:27 UTC
+(`9e733a93`). Threshold/readiness 4.227/2.617 s, nine decodes allocating
+150,142,984 bytes, no offline renders. Wall 1,800.985 s, exact PCM snapshot
+639,457,280 bytes. No clipping, abrupt, browser or probe errors and zero
+wholly quiet active windows. Paired 4,480-frame flags retain strict incomplete
+capture. The 1.610 s readiness-to-threshold interval is consistent with the
+authored delayed note entry, causal timing remains scoped. SHA-verified audio
+and five selected excerpts archived. Skyline next; #284 verified all 48
+public index/manifest receipts with matching cross-format identities.
+#282 clean full-hold checkpoint `ee8ee305` has eight archived campaigns
+(six threshold-positive half-hours and Animalia initial plus full no-signal
+repeat), 331 original gain clip hashes and source/build/raw snapshot receipt
+verification. Gamma Waves enters serialized matrix queue after #277.
+
+A Viable System 20 cold/20 warm reference completed ~12:29 UTC; all 40
+thresholds observed, 18 strictly complete short captures per condition.
+Cold first-signal p50/p95 43.096/47.601 s, warm 37.362/43.042 s, all target
+misses. Each cold attempt rendered 42 buffers allocating 220,525,500 bytes;
+each warm rendered 40 allocating 220,524,984 bytes with all 51 source-memory
+hits and zero new decodes. Cache and network profile screens followed. The
+local orchestration wrapper restarted after the completed reference due to
+a subsequent timeout-option edit while executing; all original attempt
+receipts were preserved and no reference attempt was rerun or omitted.
+
+A Viable System web matrix completed ~12:45 UTC (`630f7780`). Media-cached
+first thresholds 38.155/38.326 s with no selected transfer and 42 repeated
+renders; held25/5/1 Mbps 42.704/64.952/178.917 s, normal5/1
+66.040/178.250 s. All cache/connection trials observed threshold; held25
+and normal5 strict short coverage incomplete. Guarded default native all four
+paths failed before readiness and signal, replay primers blocked; verified
+saved pack 8,644,694 bytes and airplane/Wi-Fi/mobile state. Service BUFFERING
+to ERROR 60.003/60.006/60.004/60.003 s and connected renderer crashes
+5/13 ms after error. No attributed LMKD; sampled default native PCM peaks
+were below digital threshold. Exact fixture restored and stopped ~12:56 UTC.
+Gamma Waves full reference next under fair shared queue, with bounded 4 GiB
+A Viable System comparator afterward.
+
+Skyline completed the fifty-fourth scheduled station hold ~12:59 UTC
+(`92865330`). Threshold/readiness 20.434/19.578 s, activation 19.536 s.
+79 decodes allocating 57,344,248 bytes and 19 offline renders allocating
+133,503,596 bytes (14.196 s summed), peak sampled RSS 1.832 GB. Wall
+1,800.673 s with exact 644,295,680-byte snapshot PCM. No clipping, abrupt,
+browser or probe errors and zero wholly quiet active windows. Paired
+48,128-frame coordinate flags retain strict incompleteness. SHA-verified
+raw and five selected excerpts archived. Ritual next, after Gamma first
+reference pair stabilized and default native fixture was released.
+
+420hz Gamma Waves for Big Brain completed 20 cold/20 warm reference
+starts ~13:07 UTC. Every threshold and strictly complete short capture
+observed. Cold p50/p95 7.585/14.971 s, warm 1.288/8.786 s; readiness p95
+6.482 s/92.6 ms. No cold≤3 s or warm≤1 s observations, 16 warm ≤3 s.
+Four warm and three cold cases had roughly 8.6 s readiness-to-actual-output
+delay alongside typical ~1.2 s, despite actual memory reuse. Authored
+wave/chorus timing and local-time score context require causal verification.
+Five-pair bounded repeat to follow connection screens before native.
+
+Gamma complete web matrix and five-pair comparative repeat (`2cbafa6a`)
+reproduced first thresholds 14.806 s cold and 8.975 s warm in pair three,
+readiness 6.183 s and 85 ms, with low nonzero PCM before threshold and
+ten exact-zero windows each. All ten repeat captures strictly complete.
+Held 25/5/1 Mbps thresholds 8.457/36.198/175.079 s; normal5/1
+35.932/182.178 s, fresh cached 2.371 s. Every cold 35 decodes allocating
+338,920,456 bytes, every warm 34/34 memory hits and no new decodes or
+renders. Default native all four threshold candidates observed
+(17.492–17.541, 8.799–8.841, 5.865–5.911 and 5.868–5.911 s), initial
+attachment incomplete and recreated warm services. Exact fixture restored
+and stopped ~13:25 UTC. The next shared lock advances the guarded A Viable
+System larger-memory comparator and then #277 station comparison.
+
+Ritual closed the fifty-fifth scheduled station hold ~13:31 UTC (`0f4bb4e2`).
+Threshold/readiness 22.547/21.295 s, activation 21.255 s; 26 decodes
+allocating 66,040,824 bytes and 49 offline renders allocating 279,363,652
+bytes (15.990 s summed), peak sampled browser RSS 3.479 GB. Wall
+1,800.598 s, exact guarded PCM snapshot 645,550,080 bytes, with no
+clipping, abrupt, browser or probe errors and zero wholly quiet active
+windows. Paired 18,816-frame coordinate flags retain strict incomplete
+capture. Verified audio and five selected excerpts archived. Stratospheric
+next after guarded larger-memory fixture release.
+
+Above the Rain reference midpoint at ~13:50 UTC: ten cold/ten requested warm
+conditions, six successful cold holds and four actual cold failed UI/no
+threshold cases. Four successful warm holds, two attempted warm UI failures
+and four unestablished warm requests after failed cold primes. Ninth cold
+receipt independently reproduced `ToneAudioBuffers has no buffer named: F5`
+while first threshold/readiness were 8.314/7.029 s and the short capture
+completed. This confirms repeated uncaught missing-key exceptions even
+with observed music. The separately caught UI-failure cause remains open;
+all attempts retain their denominators. Guarded A Viable System larger
+comparison repeated three watchdog-consistent errors 60.003/60.002/60.005 s;
+no readiness/first threshold, same verified downloaded pack and restored
+config (`3193663a`).
+
+Stratospheric completed the fifty-sixth scheduled station hold ~14:03 UTC
+(`a423c6df`). First signal/readiness 39.655/38.482 s, activation 38.453 s.
+23 decodes allocating115,116,424 bytes and 67 offline renders allocating
+580,967,652 bytes (30.231 s summed), peak sampled browser RSS 6.077 GB.
+Wall 1,800.630 s and exact PCM snapshot 651,857,920 bytes. Zero clipping,
+abrupt, browser or probe errors; 123 active wholly quiet windows in six
+groups all exact zero, longest 6.095 s at 1,513.735 s after first threshold.
+The sparse authored timing is plausible context; listener/causal
+classification remains open. Paired 8,448-frame flags retain strict capture
+incompleteness. Verified lossless archive and selected excerpts retained.
+Townsend is next.
+Above the Rain 20 cold and 20 requested warm conditions closed ~14:04 UTC.
+Cold 11/20 observed, all eleven strictly complete; nine actual failed UI
+starts at Play+6.617–7.481 s, zero measured peak, 120 s bounded waits. Warm
+9/20 observed, eight strictly complete; nine unestablished warm requests
+from failed cold starts and two actual warm failures at 5.029/5.224 s.
+Available onset p50/p95 cold 8.135/8.480 s, warm 6.329/6.536 s; zero target
+hits. Exact uncaught F5 missing-buffer repeated in successful cold attempts
+9 and 16. Every cold performed 25 renders allocating 108,226,868 bytes and
+each of eleven actually dispatched warm requests performed 24 renders
+allocating 108,226,864 bytes with no new decodes, including the failures.
+All denominator outcomes and source/error receipts retained; cache/network
+screens continue.
+
+Above the Rain completed its cache/network profile and default native
+comparison (`1c903aa0`). Cache fresh reopens had one onset (7.029 s) and
+one actual failure. Held 25/1 Mbps returned no readiness/threshold at
+300 s cutoff; held5 onset15.959 s, normal5 16.932 s, normal1 58.099 s
+with incomplete short capture. Native connected cold actual candidate PCM
+15.411–15.458 s, readiness upper bound12.422 s, 8.717 s post-threshold
+output and incomplete onset. Connected replay prime, verified saved cold
+and saved replay prime failed with no threshold, early BUFFERING-to-ERROR
+7.512/6.547/6.613 s. No attributed LMKD; failures precede the 60 s
+watchdog and caught generator detail remains unavailable. Saved pack
+2,435,019 bytes verified airplane/Wi-Fi/mobile state. Exact default fixture
+restored, all original attempts retained. One bounded default saved cold
+retry is authorized after Beneath Waves to investigate intermittent offline
+output; no larger-memory comparison indicated by these receipts.
+
+Townsend completed the fifty-seventh scheduled hold ~14:35 UTC (`02e4c312`).
+Threshold/readiness 36.696/35.323 s, 36 decodes allocating 190,609,264
+bytes and 39 offline renders allocating 324,749,404 bytes (27.031 s summed),
+peak sampled browser RSS 3.001 GB. Wall 1,800.898 s; exact PCM snapshot
+650,890,240 bytes, no clipping, abrupt, browser or probe errors and zero
+wholly quiet active windows. Paired 13,952-frame coordinate flags retain
+strict incompleteness. SHA-verified lossless raw and five indexed excerpts
+archived. Stream of Consciousness, the last initial catalog observation,
+was admitted ~14:37 UTC after Beneath Waves first-pair stabilization and
+guarded live host memory preflight.
+
+To improve reference measurement throughput after all sustained holds,
+the next controlled paired browser-only pilot is Drones and Last Transit.
+Both already have measured light preparation/resource profiles. Per the
+approved plan, both will record exact overlapping reference workload and
+live host conditions, with initial MemAvailable at least 14 GiB. A shared
+reference lock allows those two named light campaigns only; native and
+other heavy preparation retain exclusive locks. No tracked harness,
+application or media change. Any near-target or unusual readings require
+separate exclusive comparison, and both sets of raw receipts remain. If
+admission or stability fails, continue ordinary serialized measurements.
+The separately authorized bounded Above the Rain saved cold retry precedes
+the pilot.
+
+Beneath Waves full reference completed ~14:40 UTC, all 40 thresholds
+observed (15/19 strict short holds); cold first-signal p50/p95 4.968/5.374 s,
+warm 3.444/3.546 s. Ready p95 3.997/2.177 s. Every cold measured 15
+decodes and 13 offline renders; warm 14/14 source-memory hits, no decodes,
+12 repeated offline renders totaling 50,894,720 bytes (1.559 s median summed
+duration). Media-cached onset3.871 s; held25/5/1 4.707/13.110/54.753 s,
+normal5/1 13.773/54.962 s. Original preserved attempts, scratch-wrapper
+interruption after held1 recovered by running only the missing normal
+screens in fresh directories under exclusive lock (`d31fe652`). All four
+default native conditions observed partial PCM candidates
+(12.414–12.463, 7.369–7.418, 7.524–7.569, 7.006–7.051 s), recreated
+replay contexts, incomplete initial attachment. Exact fixture restored and
+stopped ~14:50 UTC; next Above the Rain one saved cold retry.
+
+Above the Rain bounded default saved-cold retry (`b4348186`) independently
+reproduced error before readiness or first signal with the same verified
+2,435,019-byte pack and airplane/Wi-Fi/mobile state. Actual BUFFERING-to-ERROR
+6.567 s, 309,192 PCM frames with peak 6.1035e-5 below threshold and zero
+WebView probe peak. No explicit LMKD and no caught buffer-key detail.
+Fixture stopped/restored ~14:52 UTC. The two saved cold attempts and saved
+replay primer reproduce offline failure; original intermittent connected
+output and F5 browser exceptions remain distinct evidence. No further
+retry required for the unoptimized engineering baseline.
+
+The final initial station, Stream of Consciousness, closed its real scheduled
+hold ~15:08 UTC (`da6dfb73`). Threshold/readiness 62.439/61.313 s, activation
+61.255 s; 105 decodes allocating 155,961,768 bytes and 130 offline renders
+allocating 771,978,508 bytes (48.320 s summed), peak sampled RSS 5.465 GB.
+Wall 1,800.958 s; exact snapshot PCM 659,706,880 bytes. No clipping, abrupt,
+browser or probe errors and zero wholly quiet active windows. Paired
+7,040-frame flags retain strict incomplete capture. First stir sample
+source-duration/schedule hypothesis retained without attributing a
+whole-station defect. Verified archive and five selected excerpts retained.
+All six #284 scheduled holds (10,804.742 s wall), 48 metadata hashes, six
+source/snapshot receipts, 468 exact indexed clip hashes and all six raw SHA
+readbacks verified.
+
+All 58 catalog entries now have actual scheduled half-hour signal
+observations. Fifty-seven reached first signal and completed ≥1,800 s of wall
+playback; Animalia Chordata independently reproduced 1,800.1843 s of entirely
+zero measured output after readiness. Continuous frame coverage and some
+artist-intended quiet classifications remain open. There are 30 complete
+initial station startup/connection/native comparison blocks and 28 remaining
+station blocks across #277, #281, #282, #283 and #284. Owner scoped web
+listening is recorded for 27 current station holds and pending for the others
+with exact indexed excerpts retained. Animalia has no audible music to
+assess on the captured path. #285 remains blocked; no app/station optimization
+has started.
+
+Controlled Drones/Last Transit paired light-reference pilot
+`20261221T151105Z` began ~15:11 after all station hold browsers and heavy
+archive verification closed. Paired admission live MemAvailable
+15,612,124/15,649,896 KiB; both exceeded the 14 GiB threshold and no
+other browser or emulator was active. Per-campaign actual overlap and
+10-second telemetry retained; native tests still exclusive.
+
+Independent catalog crosscheck at 15:13 UTC matched all 58 unique exact
+station IDs against the emitted 58-web/57-native catalog. Every selected
+original station receipt identifies immutable build `B3hlpYW4BLc82tPPTT1b7`
+and proven source `28077e97cb7dd1c299294fdd6d8f7ea91ad25866`. All 58 guarded raw
+snapshots had exact expected and available byte counts, totaling
+37,351,767,040 bytes. The minimum measured qualifying wall duration was
+1,800.0079305 s; 57 threshold-positive and the independently verified full
+Animalia no-signal observation, zero strict complete continuous captures.
+Excluded the shorter Animalia precursor from the qualifying 58 and retained
+its actual receipt separately. Compact per-station path/hash/readiness/signal
+receipt `test-results/music-performance-275/catalog-initial-hold-receipt.json`
+SHA-256 `6b37188d074f802185a6f9e4bd0574003c0c32959c1db0358eb7cdbfcdc05474`,
+catalog SHA-256 `47116c3801762eb3da2267c0f43f0f6e5c84ece17b3f15f90b2cac76a6fcbb0d`.
+The user requested generated raw evidence cleanup only after complete
+project verification; original PCM and compact proof remain available.
+
+Paired light pilot `20261221T151105Z` completed both 20×20 reference
+matrices ~15:19 UTC and wrappers exited successfully 15:22:46.557 (Last
+Transit) and 15:25:00.193 (Drones). Drones cold p50/p95 3.100/3.345 s,
+warm 1.162/1.169 s, all 40 thresholds and strict short captures, one
+cold within 3 s, none warm within 1 s. Last Transit cold 2.159/2.475 s,
+warm 1.392/1.456 s, all 40 thresholds and 18/15 strict short captures.
+Drones reference wall 503.898 s, peer overlap503.414 s (peer reference
+484.701 s and cache18.713 s); Last Transit reference484.701 s fully
+overlapped Drones reference. The 83/69 host samples showed min available
+13,736,372/13,805,616 KiB under load, CPU busy p50/max21.71/26.49% and
+22.61/26.88%; swap occasionally had zero free. Initial admission guard
+passed; no attributable capture failure inferred. Drones normal5/1
+network screens followed peer exit and retain zero actual overlap. Last
+Transit had observed cache/screen onsets including cached1.659 s, held
+25/5/1 2.218/2.753/27.530 s, normal5/1 7.018/31.761 s. Both near-target
+matrices receive separate exclusive five-pair repeat, then native.
+
+Last Transit exclusive five-pair repeat yielded cold p50/p95 2.135/2.182 s
+and warm1.237/1.280 s versus paired2.159/2.475 and1.392/1.456 s. The
+separate five-pair observations retain the same broad 3 s cold/1 s warm
+target disposition. No causal estimate of concurrency effect is inferred
+from these small samples. Verified default Android four partial candidates
+3.803–3.848, 2.258–2.317, 2.063–2.110 and 2.049–2.118 s; saved pack423,399
+bytes. Strict startup incomplete, replay context recreated and scoped
+crash lines after Stop only, no captured active isolated LMK. Exact fixture
+restored and released15:33:26 (`6d73a98f`). Drones exclusive raw five-pair
+repeat started after lock release.
+
+Drones exclusive raw five-pair repeat closed15:36:06, all ten short
+captures strictly complete. Cold first-signal p50/p95 3.056/3.783 s vs
+paired3.100/3.345; warm1.162/1.170 vs paired1.162/1.169. Cold≤3 s hit
+0/5 exclusive and1/20 paired; warm≤1 s zero in both. One slower exclusive
+cold shows timing variability without peer. The broad target disposition
+remains consistent. Warm readiness p95 79.6 ms exclusive vs100.5 ms
+paired. No causal concurrency effect inferred; both exact profiles and
+source-only decode/render evidence retained. Based on benign actual host
+telemetry and same target classification, a second explicitly scoped
+light browser-only pair of Drones II/Otherness was authorized after
+current Drones native closure, under identical dual admission/peer
+telemetry guards and exclusive followups as warranted. Other station
+and native measurements remain exclusive.
+
+Drones completed all four guarded native paths with observed partial
+thresholds: connected cold 11.343–11.400 s, replay3.722–3.767 s, verified
+saved cold2.545–2.607 s, replay2.469–2.517 s. Readiness respective
+9.894/2.281/1.162/1.020 s. Both replay documents recreated and all initial
+PCM coverage incomplete. Exact fixture stopped/restored15:41:03.
+Thirty-two complete initial reference/native station matrix blocks remain
+verified, with 26 remaining blocks across the five unfinished cohorts.
+Animalia Chordata reference-only 30 s post-readiness signal observation is
+authorized given the separately verified 120 s and full1,800 s exact-silence
+failures. All actual 20+20 requests and explicit cutoff retained; longer
+observation if any late signal appears and ordinary network/native policies
+remain. No extrapolation from shorter failed attempts.
+
+Second scoped light-only pilot `20261221T154430Z` admitted Drones II and
+Otherness at ~15:44 UTC with live available memory16,112,428/16,109,424 KiB,
+no other browser/emulator. Both 20×20 reference matrices observed all 40
+thresholds: Drones II cold p50/p95 2.270/2.489 s and warm1.175/1.185 s,
+18/20 and20/20 strict short. Otherness cold4.931/5.992 s, warm1.659/1.663 s,
+17/18 strict short; clear cold/warm misses with tightly grouped readiness-
+to-signal1.603–1.639/1.563–1.584 s. The Drones II near-target matrix gets
+exclusive raw five-pair comparison after Otherness native. Otherness's
+clear missed targets and stable post-readiness component require no extra
+exclusive repeat. Exact paired profiles and overlaps retained. Wrappers
+exited0 at15:57:05.396/16:01:05.747. Reference overlap487.633/488.726 s
+and563.358/563.432 s. Host samples min13,977,312/13,983,968 KiB, aggregate
+CPU busy p50/max21.995/26.902% and20.865/26.843%. A minor UTC backward step
+at transition is retained; interval union used for overlap. Drones II
+cache1.384/1.389 s; held25/5/1 2.138/6.958/32.383 s, normal5/1
+7.600/32.343 s. Otherness native then Drones II exclusive repeat/native.
+The installed native cache-media analogue is explicitly unavailable in
+the current service path (`Cache-Control: no-store`); web media-cached
+and all four supported native connected/downloaded conditions are measured.
+
+Otherness paired cache/network screens completed (`3a385823`), fresh
+cache signal2.235 s, held25/5/1 thresholds5.063/23.881/111.043 s and
+normal5/1 23.569/109.723 s, the latter after peer exit. Warm retained all
+eight source URLs with zero decode/render. Guarded default native all four
+conditions observed partial threshold candidates (7.410–7.484,
+4.292–4.351, 3.478–3.541 and 3.375–3.430 s); incomplete initial
+attachment and recreated replay services. Persistent config hashes matched,
+fixture stopped16:06:35.761. Drones II exclusive repeat/native follows.
+Thirty-three full initial station blocks completed, remaining25.
+
+Drones II exclusive five-pair comparison yielded cold p50/p95
+2.238/2.525 s versus paired2.270/2.489, warm1.174/1.176 versus
+paired1.175/1.185, same target classification. All ten thresholds
+observed, 3/5 cold and 5/5 warm strict. The ordinary exclusive repeat
+retains coordinate flags as well. Default native observed all four
+actual PCM candidates, strict initial onset incomplete and verified
+saved pack1,970,261 bytes. Exact fixture stop and persistent config
+restoration confirmed16:14:14.195; repeat and native evidence archived.
+Thirty-four full initial station matrix blocks now recorded, 24 remain.
+#284 paused clean `08076450` after all six sustained holds and Otherness
+full matrix, five remaining station blocks explicitly retained. #283
+resumed to pair light source-only Impact with #282 Meditation under
+a separate guarded peer/telemetry wrapper after Drones II archive quiet.
+Native and heavy matrices remain exclusive; target-borderline repeats
+retain separate ordinary comparator profiles.
+
+Owner resumed scoped recorded-audio review with Enough, reporting no
+audible issues for the five exact selected original-gain excerpts on
+Dell laptop speakers. The prompt specifically covered clicks, pops,
+distortion and abrupt changes. Receipt queued for paused #281. The next
+Above the Rain/Apoapsis batch was sent contingent on owner availability.
+Third paired light pilot `20261221T161500Z` admitted Meditation/Impact
+15,770,932/15,767,368 KiB at16:15 UTC, no other browser/emulator. All
+40 onsets per station; Meditation cold p50/p95 3.264/3.652 s, warm
+1.156/1.160 s, 17/14 strict; Impact3.338/3.556 and1.340/1.382 s, 14/17
+strict. Near-target separate exclusive repeats pending respectively.
+Impact cache1.810 s; held25/5/1 4.173/12.845/61.219 s and normal5/1
+13.292/60.275 s. Both wrappers exited successfully. Exact reference
+peer overlap503.604/504.057 s for Meditation,515.008/515.073 s Impact.
+Host available min13,677,924/~13.71million KiB under load, admission
+guards passed; CPU busy median/max21.614/29.800% and21.442/29.791%.
+No causal workload effect inferred. Separate ordinary comparators and
+native measurements advance in exclusive sequence.
+
+The owner reported no issues in the four exact selected Above the Rain,
+Apoapsis, Bhairav and Documentary Films excerpts, each through Dell laptop
+speakers and scoped to clicks, pops, distortion and abrupt changes.
+Recorded in #277 commits `b68547cf` and `5a25f4ae`. The reproduced objective
+Above the Rain intermittent failure remains open.
+Meditation exclusive five-pair raw repeat all ten strictly complete,
+cold p50/p95 3.341/3.392 s, warm1.155/1.158 s, same broad target misses
+as paired. Connected native partial threshold intervals20.34–20.40 and
+5.232–5.276 s, saved2.598–2.648 and2.527–2.597 s; exact saved pack
+3,203,592 bytes, all actual candidates, initial onset coverage incomplete.
+Six raw native streams/18 indexed clips verified, restored config SHA,
+fixture locks released16:36:09 (`dc977a4c`). Thirty-five full station
+blocks complete, 23 remain. Impact exclusive repeat/native next, followed
+by Apoapsis heavy exclusive. A guarded light Zed/Neuroplasticity pair
+is planned after Apoapsis fixture closure with the same dual guards.
+
+The owner reported no issues in four exact selected excerpts from each
+of Drones and Drones II via Dell laptop speakers (`bdeb9245`), completing
+scoped selected excerpt review for all seven #277 stations. The same
+response was received for four selected clips each from Homage and Nakaii
+and queued for #281 resumption. All confirmations are scoped to clicks,
+pops, distortion and abrupt changes; quiet/silence and all-event
+acceptance remain open. Thirty-six current station shortlists reviewed.
+Impact exclusive five-pair comparison observed all ten onsets: cold
+p50/p95 3.418/3.596 s, warm1.325/1.341 s, 3/5 and5/5 strict, same misses
+as paired. An initial clip-indexing sequence removed one shared raw
+context before the warm index; recovered the exact archived zstd
+original by SHA readback and corrected indexing order without receipt
+loss. Default native all four UI journeys reached readiness but actual
+captured PCM peak6.103515625e-5 was below1e-4, initial attachment
+incomplete, no observed threshold. Verified saved pack3,656,505 bytes
+and exact airplane flags. Two bounded 20 s connected/saved diagnostics
+authorized after Apoapsis; original four outcomes preserved (`68c1ff78`).
+Apoapsis full exclusive station matrix started ~16:44 UTC.
+
+The owner reported no issues in four selected Soundtrack and four selected
+Spring Again excerpts via Dell laptop speakers with the same audible
+artifact scope. #281 receipt queued for resumption, 38 current station
+shortlists reviewed. Apoapsis completed the ordinary exclusive 20 cold/20
+warm startup matrix ~17:05 UTC, all forty observed (19/17 strict short).
+Cold p50/p95 threshold23.704/24.111 s, warm20.644/20.860 s; readiness
+p95 22.759/19.513 s. All target misses. Every cold measured35 decode
+operations allocating166,546,680 bytes and26 offline renders allocating
+131,846,300 bytes. Every warm replay decoded zero yet repeated24 renders
+allocating131,845,784 bytes. Cache/connection screens and guarded native
+remain in progress.
+
+The owner reported no issues in four exact selected original-gain excerpts
+each from Pulse-code Modulation, Gamma Waves, Beneath Waves and Last
+Transit, and then four Lullaby and five Meditation excerpts. Dell laptop
+speaker route and audible click/pop/distortion/abrupt-change scope
+retained. #281 all six scoped shortlists now reviewed, receipt queued
+for resumption. #282 exact Gamma and Beneath/Last receipts recorded
+`5c02a052`/`cd6928c4`; Meditation quiet intervals remain separately
+classified and not resolved by favorable artifact feedback. Forty-four
+current station shortlists reviewed.
+Apoapsis network profile screens all observed threshold with strict short
+coverage, fresh cached onsets21.067/21.144 s (one incomplete), held25/5/1
+23.783/38.162/108.180 s, normal5/1 38.894/107.984 s. Default native
+connected cold failed before threshold, BUFFERING-to-ERROR60.011 s,
+renderer crash28 ms after error, no attributed LMKD. Remaining native
+paths in progress.
+
+Owner reported no issues in four selected original-gain excerpts each from
+Zed, Impact, Neuroplasticity and Didgeridoobeats on Dell laptop speakers.
+Scoped receipts `4d15ffac`, `474ac0af`, `4e4e2c41` retain exact files and
+artifact-review focus; quiet/continuity/native/physical acceptance still
+open. All six audible #282 stations have scoped selected listener responses;
+Animalia full zero-output is independently measured. Forty-eight station
+shortlists now reviewed.
+Apoapsis default native completed all four observed UI paths with failed
+readiness and no threshold: BUFFERING-to-ERROR60.011/60.006/60.008/60.013 s;
+connected renderer crashes28/7ms after error, saved page closures. Both
+replay primes failed, verified saved pack5,626,766 bytes and radio flags.
+Raw peaks≤2 ADC steps (6.1035e-5) below1e-4; no attributed LMKD or specific
+pressure rationale for larger guest. Exact fixture stopped/restored
+17:26:38.494. Thirty-six full initial station matrix blocks completed,
+22 remaining. Impact two bounded default 20s cold diagnostics now,
+then planned Zed/Neuroplasticity paired light reference.
+
+Owner reported no issues in four selected clips each from Eyes Closed and
+Awash via Dell laptop speakers with audible-artifact scope, fifty station
+shortlists now reviewed. Impact two bounded default 20 s connected and
+verified saved cold diagnostic runs established actual threshold candidates.
+Connected first observed bracket25.209–25.258 s, readiness upper3.792 s,
+peak0.000183 and .535 s after threshold (incomplete short hold/late initial
+attachment). Saved14.131–14.200 s, ready1.324 s, peak0.0006714 and20.685 s
+post-threshold with initial and packet gaps. Verified pack3,656,505 bytes
+and airplane flags. All original four no-threshold receipts remain; no
+complete native-onset distribution or physical acceptance. Exact fixture
+stopped/restored and archive quiet17:30:53. Thirty-seven full station
+blocks complete,21 remaining. Zed/Neuroplasticity light paired browser
+admitted under the same scoped dual guard and telemetry; Bhairav and
+Documentary Films heavy exclusive blocks follow, with no optimization.
+
+The owner reported no issues in four selected excerpts each from the
+current full Moment hold, Otherness, Skyline and Ritual, through Dell
+laptop speakers with the same audible artifact scope. Moment's prior
+calibration feedback remains separate from the newly verified full-hold
+shortlist. #283 all six selected station shortlists now reviewed; #284
+receipts queued for resumption. Fifty-four current station shortlists
+reviewed.
+Zed/Neuroplasticity scoped paired reference `20261221T173115Z` admitted
+live15,794,484/15,797,340 KiB ~17:31 UTC after Impact diagnostic archive
+quiet. Both 20×20 reference matrices observed all 40 thresholds. Zed
+cold p50/p95 4.521/5.370 s, warm0.399/0.861 s (19/20 ≤1 s, cold zero
+≤3 s), 20/11 strict, 20 cold decodes225,692,312 bytes, warm zero decode
+and render. Neuroplasticity cold3.868/4.131 s, warm1.409/5.201 s and
+maximum warm8.621 s despite readiness p95 89 ms; 18/16 strict, all
+target misses. Both separate exclusive raw five-pair comparators
+authorized due borderline/variable timing, then exclusive native.
+
+The owner reported no issues in four selected current original-gain
+excerpts each from Stratospheric, Townsend and Stream of Consciousness on
+Dell laptop speakers. Scope explicitly clicks, pops, distortion and
+unusual abrupt changes. All 57 threshold-positive catalog stations now
+have actual owner listening receipts for selected excerpts. Animalia
+Chordata exact-zero failure has no music to review. Quiet/silence
+classification, unreviewed candidates, strict continuity and physical
+output acceptance remain open. #284 exact receipts queued and #283
+current Moment receipt confirmed `1843cfc4`. Separate three native
+synthetic PCM diagnostic audition clips requested at recorded static
+512x gain with amplified quantization explicitly noted.
+Zed exclusive five-pair comparison all ten strict, cold p50/p95
+4.401/4.511 s, warm0.507/0.831 s (warm5/5 ≤1 s), same broad target
+disposition as paired; median summed cold decode3.092/4.075 s
+exclusive/paired with identical bytes, no causal workload inference.
+Default native actual threshold brackets10.187–10.268,4.207–4.249,
+2.510–2.564 and2.802–2.845 s, all incomplete initial coverage and
+recreated replay. Verified saved pack7,463,229 bytes, six raw native
+streams and12 clips archived, exact fixture restored/stopped17:55:39
+(`2ca5aa35`). Thirty-eight full initial station matrix blocks complete,
+20 remain. Neuroplasticity ordinary exclusive comparator/native next.
+
+The owner added a follow-up to the Stream of Consciousness listening
+receipt: “Mostly boundary and representative have lots of cymbal crashes
+and I'm not sure if that's how it's supposed to sound. We can review that
+later, but I wanted to note it will on my mind”. This supersedes the
+initial favorable disposition for that station's selected clips, while
+preserving both actual responses. Exact boundary `context-0-041-capture-discontinuity.wav`
+and representative `context-0-045-representative-unflagged.wav` in the
+archived full-hold index. The 57 audible station shortlists therefore
+comprise 56 without reported artifact concerns and one unresolved audible
+concern. #284 received the exact follow-up to trace score/percussion/source
+and measured audio upon resumption. No cause or intended sound inferred.
+
+The owner heard the three named #278 fixed +54.1854 dB (512x) gain-adjusted
+native audition excerpts on Dell laptop speakers and reported no clear
+artifacts or audio issues other than possible slight distortion at the
+amplification, with intent uncertain. The exact combined response is
+recorded in the integrated #278 report. Three original and three adjusted
+WAV SHA-256 hashes were independently rechecked against the audition
+index. No separate per-clip attribution supplied, so possible distortion
+and physical route acceptance remain open; amplified S16 quantization
+must be distinguished from actual source/route distortion.
+Neuroplasticity exclusive five-pair repeat all ten digital onsets,
+cold p50/p95 4.047/4.124 s and warm1.339/1.399 s,5/5 and4/5 strict.
+The paired 5.201 s warm p95 and8.621 s max did not recur in five
+exclusive draws. All 3 s cold/1 s warm targets still missed; no causal
+workload effect inferred. Native now underway.
+
+Neuroplasticity guarded default native completed all four actual
+candidate thresholds:16.514–16.578 s connected cold,7.027–7.106 replay,
+4.459–4.522 saved cold and5.243–5.306 saved replay; readiness
+13.686/3.229/1.437/1.299 s. All >8.6 s after signal, incomplete initial
+attachment and three packet timestamp flags, replay context recreated.
+Verified saved pack4,469,704 bytes and airplane flags, actual default
+guest MemTotal2,531,832 KiB. Exact fixture restored/stopped18:03:37,
+archive quiet18:03:43. Thirty-nine full initial station blocks complete,
+19 remain. #277 Bhairav then Documentary Films exclusive station blocks
+follow, then final #277 independent verification.
+
+Bhairav complete exclusive 20 cold/20 warm reference all40 observed,
+16/18 strictly complete. Cold p50/p95 first signal12.411/13.882 s, warm
+9.279/10.469 s, readiness p95 10.709/7.587 s. Every cold37 decodes
+allocating159,799,112 bytes and31 offline renders146,771,372; every warm
+zero decode but30 renders146,771,368 bytes. All startup targets missed.
+Cache9.784/11.321 s; held25/5/1 14.738/24.894/90.187 s; normal5/1
+26.375/91.811 s (normal5 strict incomplete). Default native all four
+actual candidate PCM (connected cold/replay upper25.772/14.071 s, saved
+13.847/14.217 s), strict initial gaps and verified downloaded pack
+5,199,481 bytes, exact radio flags. Peak sampled WebView PSS
+1,390,156–1,643,055 KiB. Exact fixture stop/recovery/config match
+18:31:27.808 (`d1ab10e8`), six raw streams/24 excerpts SHA verified.
+Forty full initial station blocks complete, 18 remain. Documentary Films
+next as the final #277 station block.
+
+Documentary Films completed exclusive 20 cold/20 warm reference ~19:02
+UTC, all 40 thresholds observed, 18/19 strict short captures. Cold
+first-signal p50/p95 34.122/34.538 s, warm31.634/31.876 s. Readiness
+p95 34.011/30.712 s; all target misses. Each cold31 decode calls
+allocating148,076,232 bytes and40 offline renders478,157,484 bytes;
+each warm zero decode and39 offline renders478,157,480 bytes. Sampled
+browser aggregate RSS p95 cold5.505 GB, warm8.271 GB (max8.558 GB,
+aggregate includes shared pages). Ten-second host telemetry recorded
+min available7,456,108 KiB with recovery between preparation periods,
+transient sampled memory PSI and no sustained severe pressure. No other
+benchmark active. Cache/connection screens and native in progress.
+
+
+Documentary Films completed cache/network screens and the default native
+matrix. Three default isolated-renderer deaths had explicitly attributed
+guest lowmemorykiller events, and connected cold crashed during guest
+pressure without a directly attributed kill. All default journeys failed to
+establish playback. A bounded transient 4096 MiB guest comparison observed
+connected cold and verified saved cold/replay candidate onset upper bounds
+42.015/38.961/44.258 s with more than eight seconds of recorded post-onset
+signal each. All three had incomplete PCM coverage, very low-level signal,
+and saved replay recreated the service. The connected renderer crashed 75 ms
+after Stop. Verified 5,708,409-byte saved packs retained airplane-mode
+connectivity, and both persistent AVD configuration digests matched. The
+comparator fixture stopped at 19:27:45 UTC.
+
+Independent #277 engineering-baseline integration completed at `44b756a5`.
+The [seven-station report](qa/2026-12-20-music-performance-277.md) records 280
+reference attempts (260 candidate onsets, 240 strict), 42 cache attempts
+(40/36), 35 connection screens (33/28), seven measured scheduled 30-minute
+holds, and 28 default native journey attempts (13 candidate output, zero
+strict). Above the Rain's separate zero-output repeat, intermittent exact F5
+browser exceptions, and unavailable warm primes retain distinct dispositions.
+Seven native retained-cache screens are unavailable because intercepted media
+uses `no-store`. The separate larger-guest and exclusive light-workload
+comparisons retain their own denominators. The independent review confirmed
+the station identities, durations, receipt and archive provenance, all 56
+metadata hashes, indexed counts of 70 raw sources and 453 original-gain
+clips, and sampled clip hashes without bulk PCM readback during the active
+Animalia measurement. Owner receipts apply to 28 exact browser excerpts
+with favorable scoped audible-artifact checks. Physical, strict capture,
+quiet and continuity classification, native listening, demanding concurrent
+workload and musical fidelity acceptance remain open. Forty-one station
+matrix blocks are complete, with 17 remaining in #281–#284. #285 remains
+blocked. No optimization was implemented.
+
+Animalia Chordata exclusive 20 cold/20 warm reference closed ~20:03 UTC.
+All 40 actual attempts reached readiness and produced exact measured
+zero peak through the explicit 30-second post-ready observation, with
+no browser/probe errors. Cold readiness p50/p95 12.577/12.832 s; actual
+post-ready observation30.235–30.759 s, each cold17 decodes and103 offline
+renders, sampled aggregate RSS max8.510 GB. Warm readiness12.264/12.830 s,
+actual30.285–30.793 s post-ready, zero new decodes yet102 repeated renders,
+RSS max8.166 GB. First-signal quantiles unavailable for all attempts. The
+separate original 120 s and full1,800 s all-zero PCM receipts remain the
+sustained failure evidence; the 30 s bounded reference profile retains
+exact denominators. Standard 90 s signal observation for cache/network
+screens continues. #281 resumed and recorded all 25 selected scoped
+owner artifact clips (`d97985b5`) with no quiet/continuity inference.
+The next light Enough/Didgeridoobeats pair is prepared after #282 both
+heavy exclusive station blocks, subject to fresh dual guard and
+actual quiet release.
+
+Animalia all web conditions closed ~20:17 UTC (`c9f2ea42`): 48/48
+actual `no-signal` observations with readiness and zero captured peak,
+40 reference at bounded30 s and eight cache/network at90.707–91.145 s
+post-ready. No browser/probe errors or first-signal quantiles. Host281
+samples available min/median/max7,104,228/10,503,824/16,649,404 KiB,
+swap occasionally zero available, no other measured playback. Default
+native all four UI journeys failed before readiness; both warm primes
+blocked. Four directly attributed guest sandboxed renderer LMKs
+(PIDs3594/6021/8515/10476), low swap/thrashing/watermark and matching
+crashes. First LMK20:19:33.645, freed1,369,720 KiB RSS and1,514,636 KiB
+swap under low swap36KiB/339% thrashing. Four native cold/prime system
+PCM recordings only four int16 counts max with station probe zero/null;
+raw candidate attribution unresolved. Saved package100,550 bytes verified
+with airplane/Wi-Fi/mobile state. Default fixture exact restore/stop
+20:25:11.803 (`721972a2`), guarded two-cold 4 GiB comparison authorized
+unchanged watchdog. #277 pushed checkpoint90ab71d0 passed all hosted
+browser/Android QA and trusted review coverage checks.
+
+Animalia bounded 4 GiB native comparison both connected and verified
+saved cold failed before readiness. Actual guest MemTotal4,013,808 KiB;
+connected cold scoped guest readback captured exact isolated renderer PID3560
+LMK20:27:01.941, freed2,170,952 KiB RSS and2,703,360 KiB swap after
+zero available swap and300% thrashing. Fresh PCM no candidate (max two
+int16 counts); saved system PCM candidate11.225–11.271 s with no station
+ready, sampled WebView PSS peak4,224,784 KiB. Saved cause remains
+unattributed because bounded log stream stopped early and guarded
+post-run readback encountered fixture shutdown; no additional physical
+access. Persistent config exact restored and both locks free20:30:07.
+Forty-two full initial comparison blocks complete with actual failures
+retained; 16 station blocks remain. Lullaby final #282 exclusive next.
+
+Lullaby standard exclusive 20 cold/20 warm reference closed ~21:02 UTC,
+all40 thresholds and 20/19 strict short holds. Cold p50/p95 first signal
+37.472/38.628 s, readiness36.385/37.510 s; warm31.821/32.020 s, readiness
+30.710/30.926 s. All target misses. Every cold33 decodes allocating
+321,184,544 bytes and28 offline renders296,067,260 bytes, median summed
+render26.537 s. Every warm decoded zero yet repeated27 renders
+296,067,256 bytes, median summed render26.617 s. Tight measured ranges
+retain actual high preparation cost. Remaining cache/connection and
+default native profiles in progress as final #282 station.
+
+
+Lullaby's full web matrix closed at 21:15 UTC (48 candidate onsets, 46 strict
+short captures). Default native fresh and both verified saved conditions
+produced candidate station PCM; the initial connected replay failed before
+readiness despite a successful primer. No captured explicit active isolated
+renderer low-memory kill was established for that failure. The same default
+profile's bounded connected warm retry subsequently observed candidate onset
+37.241–37.325 s and 8.711 s post-onset PCM, with recreated WebView and incomplete
+initial/packet coverage. Both 9,500,004-byte saved paths verified airplane
+mode with Wi-Fi and mobile data disabled. The fixture stopped with persistent configuration SHA unchanged
+at 21:27:09 UTC. The original failure and distinct retry remain preserved.
+
+Independent #282 engineering-baseline integration completed at `942a2e05`.
+The [seven-station report](qa/2026-12-20-music-performance-282.md) records 336
+base web attempts (250 strict short captures, 38 incomplete threshold
+observations, 48 no-signal failures), 40 separate strict web comparison attempts,
+28 default native paths (23 candidate outputs, zero strict starts), three
+bounded additional native paths (one candidate output) and eight sustained
+observations. Animalia's initial and full-duration recordings retained exact
+zero PCM and separate failed native paths; five native renderer low-memory
+kills were directly attributed, while the larger saved-path closure cause
+remains unresolved. The final independent evidence receipt covers all 56
+metadata files and 530 indexed original-gain clip hashes, with SHA-256
+`d58c573abb3a05d4d1b35c1b200427d8563f70fc39bef38e354c0088ebe1c7ae`.
+The merge reviewer rechecked the recorded receipt totals, all 25 owner-selected
+clip hashes across six audible stations, original hold receipts, sampled
+short-start and native receipts, stored raw/decompression hash chains, the
+small Animalia compressed sources, representative format metadata, and
+paired-workload overlap records during the #281/#283 light pair. These checks
+used brief receipt and excerpt reads around 21:31–21:34 UTC during concurrent
+measurements and did not repeat the large NAS audio readback. Strict capture, native listening,
+quiet/continuity classification, physical acceptance and demanding workload
+verification remain open. Forty-three station matrix blocks are complete and
+15 remain across #281, #283 and #284. #285 remains blocked; optimization has
+not begun.
+#284 resumed and recorded all exact owner WAV/hash/frame scopes, five
+favorable and the Stream of Consciousness concern. Read-only source and
+delivery trace identified `randomRide()` on each 60–100 BPM beat
+(0.60–1.00 s) choosing the `ride-brush-p` group; all 25 delivered
+recordings under that group are named `ride-brush-p-cymbal-crash-1...25`
+across four formats. Legacy massagelab PR #83/commit4a126b4c and wiki
+record deliberate Signature Sounds CC0 substitution, with no documented
+station-specific comparative listening. Original brushed sample
+redistribution rights remain unverified. Two exact owner-flagged
+clips (041 boundary and045 representative) had zero clipping, peaks
+0.064/0.068 and recurring strong adjacent-derivative attack groups
+~0.91/0.80 s and integer multiples. The 041 coordinate flag at
+3.000–3.102 s reports 256 missing/overlap and much smaller ordinary
+adjacent change. Strong attacks elsewhere and unflagged045 both
+correspond to reported concern. Source/delivery and recorded cadence
+support a plausible timbre-substitution issue; precise voice attribution
+and intended musical fidelity remain open. Archived diagnostic
+`284/stream-cymbal-diagnostic/analysis.json` SHA
+`4a03950172715693d2756c7104a6d95e258c15652b2f0bfe11614c482e490dac`.
+No media or runtime change, owner informed.
+
+Scoped Enough/Didgeridoobeats paired browser pilot `20261221T213000Z`
+admitted both at21:30:08 UTC after #282 final archive quiet. Enough
+20×20 first-signal cold p50/p951.686/1.876 s, warm0.540/0.609 s, all
+40 observed; 17/18 strict short captures; all cold≤2 s and warm≤1 s,
+no offline rendering. Cache p95.891 s, held25/5/1 thresholds1.351/7.858/40.631,
+normal5/1 8.264/40.756. Reference overlap475.011/475.061 s; host min
+13,130,016 KiB, CPU p50/max22.73/30.06%. Exact wrappers exited
+21:42:35.683/21:44:39.539, exclusive repeat after archive quiet yielded
+five-pair cold1.611/1.809 and warm.477/.533 s, all ten strict and no
+coordinate/clipping/abrupt flags, same target disposition. Native all
+four actual candidates6.712–6.763,2.907–2.973,1.897–1.959,2.708–2.756 s,
+verified pack1,716,295 bytes and airplane flags, late initial attachment
+and recreated replays. Exact fixture/config restoration and archive quiet
+21:52:23 (`ff0cb48f`). No attributed LMK or playback failure.
+Didgeridoobeats paired 20×20 all40 observed, 15/15 strict short;
+cold p50/p95 6.186/6.496 s, warm4.754/4.889 s, all target misses with
+no unusual variation warranting extra comparator. Actual reference
+peer overlap635.491/635.720 s, min available ~13.12m KiB,
+CPU p50/max22.355/30.039%. Both wrappers' exact overlap receipt SHA
+`89bcf4717ba5a4addcfe21ac4f0e2e1499a1b3301a5c9bba8918fc7c61f814bd`.
+Default native both connected/saved cold and both warm primes failed
+before readiness or threshold with actual CDP closure, raw 33 s low
+PCM peak6.1035e-5. Verified saved pack898,383 bytes/airplane flags.
+Two connected explicit renderer crashes code−1; scope lacks attributed
+LMKD, event at boot and guest tracepoint failure preserved. Exact fixture
+config match/stop22:02:26.064, archive quiet22:02:36. No further larger-profile
+comparison absent specific pressure. Forty-five complete initial station
+matrix blocks,13 remaining. Stream of Consciousness full heavy exclusive
+next with owner concern retained, then prospective scoped no-render
+Nakaii/Eyes Closed pair if fresh dual admission guards pass.
+
+Stream of Consciousness exclusive matrix admitted ~22:03 UTC. First
+actual cold/warm thresholds53.494/50.847 s; readiness52.368/49.712 s.
+Cold105 decodes and130 renders; warm104 memory hits, zero decodes or
+transfer, still129 offline renders and49.684 s activation. High measured
+preparation persists while owner-reported timbre concern remains separate.
+The #282 integrated receipt-only checkpoint `42064bbb` retained passing
+trusted review coverage. Hosted Android run50904649051 failed installed
+tools with emulator connection refused and HomeJourney test
+`legacyLinkAllowsLauncherEntryAndBackFromPreviousTools` with “Expected a
+scrollable app panel.” These are explicit observed failures on unchanged
+application source; both jobs were retried at the same head. No app
+fix or cause assumed from those initial results.
+
+The draft #282 receipt checkpoint `42064bbb` passed exact hosted aggregate
+QA (run50904649124), both Android jobs on the same-head retry
+(run50904649051), and trusted review coverage. Earlier emulator
+connection/scrollable-panel test failures remain documented; the
+unchanged application source required no correction.
+
+Stream of Consciousness full exclusive 20 cold/20 warm reference closed
+~22:45 UTC, all40 actual thresholds observed, ten cold/13 warm strictly
+complete short captures. Cold first-signal p50/p95 53.862/54.749 s, warm
+50.933/51.752 s; readiness p50/p95 52.736/53.625 and49.830/50.614 s.
+All target misses, stable distribution beyond target; no extra bounded
+repeat required. Substantial repeated preparation and audible timbre
+concern remain separate measured baselines. Cache/connection screens and
+native comparison in progress.
+
+Stream of Consciousness all seven browser profiles concluded22:58:43,
+48/48 actual threshold observations (28 strict short), fresh cached
+52.040 s, held25/5/1 55.082/68.384/139.981 s, normal5/1 69.362/140.493 s.
+Default all four native journeys failed before verified readiness; both
+replay primes failed so actual warm replay absent. Direct isolated renderer
+LMKD during BUFFERING22:59:29.735 then23:00:06.707 PID3623 freed1,219,288 KiB
+RSS and1,515,436 KiB swap in low-swap/thrashing335% condition;
+connected primer separate renderer LMKD23:02:10.129 freed1,182,976 KiB RSS
+and1,488,244 KiB swap, thrashing427%. Both cold recordings maximum
+2 int16 counts; two warm primers tiny candidate peaks only4 counts,
+no station readiness or music attribution. Saved pack4,825,354 bytes
+verified offline. Default fixture config exact restored23:05:58.109.
+Bounded guarded4 GiB connected/saved cold both failed with unchanged
+60 s watchdog-consistent ERROR; connected candidate26.156–26.211 s
+with4 int16 counts maximum,8.548 s afterward but no readiness or
+successful playback observation. Saved cold peak2 counts, no threshold,
+BUFFERING23:10:07.978→ERROR23:11:08.021, renderer death afterward.
+Larger peak sampled WebView PSS4,412,071/4,413,432 KiB; no scoped active
+sandbox LMKD in larger connected logs. Exact config restored/stopped
+23:11:31.526. Both baseline profiles fail musical playback, source
+timbre concern remains separately measured on browser. Forty-six full
+initial comparison blocks now recorded,12 remain. Next scoped no-render
+Nakaii/Eyes Closed pair after heavy archive quiet and fresh dual guard.
+
+Scoped Nakaii/Eyes Closed paired source-only reference
+`20261221T231300Z` admitted both ~23:12:54 UTC (Nakaii15,898,048 KiB,
+Eyes Closed15,897,560 KiB final live guard) after Stream archive quiet.
+Nakaii all40 digital thresholds, 19/15 strict short, cold p50/p95
+3.940/6.958 s, readiness2.808/5.856 s; warm1.151/1.211 s, ready.081/.088 s.
+All target misses and cold late outliers retained. Cached p951.731 s,
+held25/5/1 5.289/19.254/93.765 s, normal5/1 19.595/92.426 s. Wrapper
+exit0 23:28:36.157. Eyes Closed 40/40 actual thresholds, strict19/15;
+cold min/p50/p95/max5.780/6.189/70.780/73.110 s, warm
+1.168/1.184/64.826/79.857 s. Readiness p50/p95 cold4.859/6.309 s, warm
+.080/.092 s. Strong variability after readiness remains measured, all
+target misses. Explicit120 s post-ready wait preserves long source
+entry. Eyes Closed remaining screens continue, some after peer
+exit. Both ordinary exclusive five-pair raw repeats authorized due
+near-target Nakaii and highly variable Eyes Closed, then native.
+
+Nakaii/Eyes Closed paired wrappers exited successfully23:28:36.157 and
+23:46:20.556. Exact two-way overlap SHA
+`8429c571eca82cdcf76125cfd2979e463d573d29cd892112020d2647bb48a38f`;
+Nakaii reference overlap531.696/531.765 s, all other paired phases
+nearly full peer reference. Host95 samples min11,298,096 KiB,
+median12,987,212 KiB, aggregate CPU median/max21.37/28.95%. Eyes
+reference overlap940.763/1,330.893 s, all subsequent six web profiles
+after peer exit. Eye held1/normal1 threshold215.813/247.348 s, readiness
+166.158/164.285 s; 48 candidates,40 strict,7/20 cold and8/20 warm
+onsets>30 s. All timing remains attributable to exact conditions.
+Nakaii ordinary exclusive five-pair comparison all ten threshold
+observations: cold p50/p95 3.992/4.419 s, warm1.190/1.206 s, 5/4 strict;
+narrower cold tail than paired, same target disposition. No causal
+workload estimate. Zero clip/abrupt flags, 20 exact indexed excerpts and
+five lossless shared contexts verified (`30700946`). Default native all
+four actual candidate brackets15.080–15.147,4.757–4.832,2.929–3.005
+and2.952–3.037 s, exact verified offline pack5,626,766 bytes, incomplete
+initial capture and recreated replays, no attributed LMK. Fixture and
+archive quiet23:54:52. Forty-seven full initial matrix blocks,11 remain.
+Eyes Closed approved exclusive five-pair repeat/native then Awash/Moment
+heavy exclusive to finalize #283.
+
+
+## 2026-12-20 — Music station performance review
+
+The owner approved full-catalog music station review, preservation of each
+station's generative character, browser and native Android connected/downloaded
+coverage, and sustained playback testing under realistic concurrent feature use.
+The station handoff should retain current music until the next station is ready
+and fade into it smoothly. Playback startup will measure first audible music and
+station readiness separately. Initial source inspection identified browser-time
+prerendering, cache retention, gain transitions and separate native delivery as
+investigation candidates. [Performance plan](superpowers/plans/2026-12-20-music-station-performance.md)
+
+The owner approved the 2-second cold startup goal with 95% within 3 seconds,
+1-second warm startup, a 30-minute review for every station, and 90-minute stress
+tests for selected demanding stations. Quality acceptance combines automated
+signal analysis and human listening. Device coverage includes older and newer
+Android, desktop and iPhone Safari where available. Prepare expensive instrument
+effects ahead of time while preserving live composition, use memory- and
+connection-aware caching, and retain current music when a replacement fails.
+The detailed delivery and acceptance decisions are still open.
+
+The owner approved controlled 25, 5 and 1 Mbps testing, stable playback as the
+priority on constrained devices, equivalent startup goals for downloaded stations
+with preserved integrity and compatibility, identical-sample reuse, and
+individual format/compression listening comparisons. Low-memory handoffs may
+fade sequentially. Superseded station requests are cancelled where practical,
+and responsive volume, mute, pause and stop transitions use smooth gain ramps.
+
+The owner approved before-and-after startup and resource benchmarks, full
+classification of audio discontinuities, platform interruption testing, separate
+pending station progress and cancellation, optional compatible download updates,
+individual compatibility evidence and a catalog-first optimization sequence with
+regression coverage. All 30 design decisions are agreed. The executable catalog
+and native eligibility check confirm 57 Generative.fm entries plus the web-only
+synthesized Drone, so the complete audit covers 58 web and 57 native entries.
+The [implementation plan](superpowers/plans/2026-12-20-music-station-performance.md)
+records the measurement method and work sequence, and the [proposed architecture
+decision](decisions/0007-music-station-preparation-and-handoff.md) records the
+prerendering and continuous handoff approach. Baseline measurements and runtime
+implementation remain pending.
+
+The owner confirmed testing through the existing Music browser journey and
+installed Android player/download journeys, backed by their media fixtures,
+real-audio measurement and physical-device listening. Published the synthesized
+49-story specification in [GitHub issue #275](https://github.com/dsbowersock/atmoshaper/issues/275).
+Readback verified the complete body and `ready-for-agent` label.
+[Specification](superpowers/specs/2026-12-20-music-station-performance.md)
+
+The owner approved the 24-ticket breakdown and its dependencies. Published all
+24 issues (#276–#299), attached them as native sub-issues of #275, and verified
+all 24 `ready-for-agent` labels and all 39 native blocking edges. The approved
+sequence begins with #276, followed by parallel baseline batches, consolidated
+priority ranking, shared fixes, station optimization cohorts and final catalog
+acceptance. [Parent #275](https://github.com/dsbowersock/atmoshaper/issues/275) ·
+[Ticket map](superpowers/plans/2026-12-20-music-station-performance.md#implementation-tickets)
+
+Started the isolated `codex/spec-275` integration at main `0a9c9915` and
+verified the live GitHub dependency graph. #276 is the initial frontier. The
+first harness demonstration derives 58 web and 57 native entries. Chromium
+records real digital audio at the graph destination, a detector calibration,
+and timing separately from scheduling readiness. Single-attempt smoke results
+for Drone (cold/warm/media-cached first digital signal 166/142/212 ms) and
+Moment (15.211/11.105/10.864 s) are preliminary measurements under concurrent
+host workloads. An unprepared Little Bells smoke at configured 5 Mbps measured
+7.767 s to first digital signal and 2.922 s to readiness. A representative
+30-minute Little Bells capture is running. The owner can participate in listening
+checks and has an S22 available; the Note 8 and Moto X are at the salon. The
+Windows ADB reverse-forward and the physical listening/device receipts are
+pending. These results support the measurement method; the full catalog baseline
+and optimization priorities are still pending.
+
+
+Integrated #276 measurement tooling and its representative evidence at `f26e8f50`.
+The Drone sample reached p95 first detected digital signal at 174.191 ms cold
+and 154.063 ms warm over 20 attempts each. Moment single-attempt cold/warm/cache
+results remained slow. The Little Bells 30-minute scheduled hold recorded
+1,804.597 seconds of capture; a paired 128-frame overlap/gap prevents a claim
+of complete uninterrupted signal. The later corrected 1 Mbps/150 ms test
+recorded readiness 15.648 s and first digital signal 37.186 s, followed by 5.068 s
+of contiguous capture. The owner reported the three representative excerpts
+sounded good, then reported “I don't hear any problems” across the seven indexed
+Little Bells sustained excerpts. The paired render-frame coverage gap remains open. Synthetic
+native tests played Little Bells connected and from a verified pack after an
+airplane-mode restart; late PCM packets and timestamp gaps remain explicit
+limits. Current S22 Ultra ADB read-only preflight identified Android 16 and
+WebView 159, but the installed development preview is older and no app process
+was observed during the attempted owner listening window. No phone changes
+were made.
+
+Initial independent Codex Standards/Spec reviews of `6d52d25c` identified four
+and three issues respectively, including overlapping completeness, provenance,
+resource and percentile concerns. Bounded corrections to `22eaea4e`, `827710c4`,
+`40203070`, `28077e97`, `42cf5190` and `f26e8f50` received follow-up inspections;
+the final calibration and continuity correction passed. Focused measurement
+unit tests, lint and relevant generative and offline media tests passed. Both
+measurement build wrappers demonstrated clean-source evidence at `28077e97`.
+The full harness source/evidence is integrated, with CodeRabbit review and
+baseline work pending. Continue the eight baseline cohorts and freeze the
+priority manifest before any optimization. [Web harness QA](qa/2026-12-20-music-performance-harness.md) ·
+[Native harness QA](qa/2026-12-20-music-performance-native.md)
+
+
+Opened draft [PR #300](https://github.com/dsbowersock/atmoshaper/pull/300) for
+`codex/spec-275`. Hosted Codex found no major issues at `bc6fdcc1`. CodeRabbit's
+explicit full review completed for `0a9c9915..bc6fdcc1`, selecting all 22 changed
+paths, and the trusted review-coverage check passed. Its three supported harness
+findings (partial native PCM/sidecar file writes, repeated station arguments
+colliding with receipts, and aggregate mixer playing despite station-layer
+failure) are corrected at `aef03525`. Focused measurement tests passed 25/25 and
+lint/diff checks passed. The real corrected concurrent workload smoke observed
+both Drone and White noise individually playing, visualizer background motion and
+Clock visible. Its 384-frame overlap and 384-frame gap leave capture completeness
+open; it verifies the layer-state correction only. Hosted Codex completed at `ae26aebe` with no major issues. CodeRabbit rate-limited
+its `bc6fdcc1..ae26aebe` correction review with a 42-minute reset message at
+21:41 UTC; the trusted status reports five uncovered correction paths. Retry
+after reset and verify completion. Baseline work in isolated #278, #279 and
+#280 branches is underway. Shared app source and published media were not changed.
+
+The owner opened the existing S22 Ultra Stage 1 development preview and listened
+to Little Bells and Moment, reporting “Done. I didn't hear any problems, all
+sounded good.” The read-only session sampled 34 app PSS and CPU observations
+from 21:56:40 to 21:59:43 UTC; peak sampled PSS was 243,660 KiB and peak sampled
+CPU was 72%, with 29 foreground audio-service observations. The version and APK
+digest are recorded in the QA document. Current-source physical measurements and
+per-station latency remain open. The owner authorized the dedicated `/data` NAS
+audit-evidence directory for completed, checksum-verified recordings. The owner
+requires removing the task-owned NAS directory and generated local evidence copies
+after the full campaign and acceptance are complete, retaining compact measurement
+receipts and the reviewed dispositions.
+
+The first three baseline cohorts (#278, #280 and #279) run in isolated branches.
+They share the verified local Browser QA build from `28077e97`, retain each runner
+revision, and serialize short reference campaigns and synthetic native access.
+The full Drone (web-only), Agua Ravine and Sevenths scheduled holds completed.
+The captures have paired render-frame overlap/gap candidates and no clipping or
+large adjacent-delta flags. Drone's corrected 20/20 reference detected all starts
+within a second (cold/warm p95 174.711/152.831 ms, complete capture 16/12).
+Sevenths' cold p95 was 3.813 s with 16/20 within 3 s; warm p95 1.060 s with
+17/20 within 1 s. Agua Ravine's browser hold reached readiness 27.297 s and first
+signal 28.499 s. Its 58 offline renders allocated 354.58 MiB. The 2 GiB API 36
+synthetic device repeatedly killed the WebView renderer with guest low-memory
+pressure (connected, verified downloaded cold, saved replay prime). The saved
+pack hash/size and airplane-mode flags were preserved. This is evidence for the
+constrained guest profile. A separately measured 4 GiB synthetic run is queued.
+All recorded long-hold originals and indexed listening excerpts are checksum-verified
+on the dedicated audit NAS location, with original receipt paths preserved.
+The owner reviewed the three Drone, four Agua Ravine and four Sevenths
+shortlisted excerpts and reported no audible problems in each set. The cohort
+branches record the exact clip names and the limited listening scope; other
+candidate coverage and device dispositions remain open. Hosted code quality,
+all four browser QA lanes, aggregate `qa`, and both Android jobs passed on
+`ae26aebe`. CodeRabbit correction coverage remains the outstanding review gate.
+The cohort reports remain in progress and no optimization has started.
+
+
+After the free OSS quota reset, CodeRabbit completed the eight-path
+`bc6fdcc1..ae26aebe` range. Its three initial findings were all marked addressed;
+trusted [review coverage](https://github.com/dsbowersock/atmoshaper/actions/runs/50688689332)
+and [aggregate QA](https://github.com/dsbowersock/atmoshaper/actions/runs/50683676202)
+passed. The correction review also identified a concrete host-file-write
+boundary in the Browser QA raw PCM binding. Local correction `a69c71a7` confines
+raw destination creation to the campaign directory and verified main frame,
+authorizes the measurement probe and waits for served build verification before
+writing, and validates context/frame and byte-length metadata. Focused tests
+passed 26/26 and lint passed. The authorized Drone smoke subsequently matched the served build
+`B3hlpYW4BLc82tPPTT1b7`, wrote exactly 2,544,640 expected PCM bytes and had
+zero probe errors. The measured signal began at 187.360 ms; the paired 128-frame
+overlap/gap leaves the hold capture incomplete. The smoke verifies the corrected
+write path; the incomplete hold remains explicit. Pushed `30713e3a` and requested
+CodeRabbit and hosted Codex review. CodeRabbit reported a 24-minute free OSS
+quota reset at 22:59 UTC. Retry the exact correction range after reset. Existing completed recordings retain their exact earlier runner
+identity; all future campaigns adopt this corrected harness at their next safe
+boundary. No application playback runtime or media mutation occurred.
+
+The first three cohorts remain active. Individual browser holds now cover eight
+stations (Drone, aisatsana, At Sunrise, Day/Dream, Sevenths, Splash, Agua Ravine,
+Buttafingers), with exact captures and incomplete continuity dispositions. The
+At Sunrise, Day/Dream and Buttafingers guarded recordings had expected PCM bytes
+matching disk and zero probe errors. Day/Dream's live UTC 23:14–23:44 profile
+retains its time-dependent pitch-shift context. Agua Ravine's 20/20 cold and
+warm digital threshold observations all missed the targets (p95 46.488/39.758 s);
+warm replay still rendered 57 instrument effects with 354.58 MiB allocation.
+Substrate's 20/20 cold/warm p95 was 50.216/47.690 s, both with zero target hits;
+all cold/warm attempts rendered 73/72 offline instruments with approximately
+508.5 MB allocated. Warm source-buffer hits eliminated decode but did not eliminate
+rendering. Cohort branches hold the measured evidence, including #280 commit
+`7e6a8751`, #279 `946c11e9`, and #278 `d42bb9a3`. No rank has been frozen.
+
+At 23:34 UTC CodeRabbit completed seven-path review `ae26aebe..30713e3a` after
+its quota reset, and hosted Codex cleared that head. Trusted review coverage
+passed. The correction review identified a related issue: a same-origin
+replacement document could inherit the original proof, affecting both raw and
+timing evidence, and a Windows-only path assertion. Focused correction
+`968eb3b7` binds the capture to the verified document nonce and CDP full-document
+navigation count, rejects replacement documents and uses portable path helpers.
+All 27 measurement tests and lint passed. The real document-guarded Drone
+concurrent smoke completed 3.089 s station and 3.048 s workload captured holds,
+matched 6,128,640 expected/stored PCM bytes and had zero probe errors. Both
+Drone and White noise individually played with the moving visualizer and Clock.
+The overall capture includes a paired 128-frame anomaly outside the accepted
+hold intervals; the recorded hold evaluations are complete. Integrated at
+`9fad6631` and pushed `a854cbf9`. CodeRabbit rate-limited the bounded correction
+request at 23:57 UTC, reporting a 28-minute reset. Retry the exact head after
+the reset. The reviewer also
+noted Chromium's QA no-sandbox launch; unprivileged user namespace creation on
+DAKS returned EPERM. This host containment improvement is deferred to a
+separately provisioned measurement host; retain the documented trusted local
+preview and exact build conditions, without changing OS security settings or
+the measured reference profile. The existing Tidal Glass Clock resize test
+failed lane 4 on `30713e3a`, while code quality, lanes 1–3 and both Android jobs
+passed. A failed-lane retry is underway. No Clock runtime changes are in scope.
+
+
 ## 2026-12-14 — Clock release closeout
 
 Merged and promoted PR #262 after separate owner approvals. The merged Web and Android suites passed, including all 84 signed offline renderers. Production served the merged commit and the guest Interstellar fullscreen trial restored Clock after 30 seconds. All 14 sub-issues closed as completed. [Acceptance record](releases/current.json) · [Production and issue closeout](https://github.com/dsbowersock/atmoshaper/issues/247#issuecomment-7723482585)

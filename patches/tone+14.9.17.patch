@@ -1,0 +1,22 @@
+diff --git a/node_modules/tone/build/esm/core/worklet/ToneAudioWorklet.js b/node_modules/tone/build/esm/core/worklet/ToneAudioWorklet.js
+--- a/node_modules/tone/build/esm/core/worklet/ToneAudioWorklet.js
++++ b/node_modules/tone/build/esm/core/worklet/ToneAudioWorklet.js
+@@ -13,12 +13,16 @@
+          * Callback which is invoked when there is an error in the processing
+          */
+         this.onprocessorerror = noOp;
+-        const blobUrl = URL.createObjectURL(new Blob([getWorkletGlobalScope()], { type: "text/javascript" }));
++        // The Android asset build supplies this exact compile-time URL.
++        // Other builds retain Tone's original Blob registry.
++        const moduleUrl = typeof __ATMO_NATIVE_TONE_WORKLET_URL__ !== "undefined" && __ATMO_NATIVE_TONE_WORKLET_URL__ === "/assets/core/native-tone-worklet.js"
++            ? __ATMO_NATIVE_TONE_WORKLET_URL__
++            : URL.createObjectURL(new Blob([getWorkletGlobalScope()], { type: "text/javascript" }));
+         const name = this._audioWorkletName();
+         this._dummyGain = this.context.createGain();
+         this._dummyParam = this._dummyGain.gain;
+         // Register the processor
+-        this.context.addAudioWorkletModule(blobUrl).then(() => {
++        this.context.addAudioWorkletModule(moduleUrl).then(() => {
+             // create the worklet when it's read
+             if (!this.disposed) {
+                 this._worklet = this.context.createAudioWorkletNode(name, this.workletOptions);

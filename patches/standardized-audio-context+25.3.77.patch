@@ -1,0 +1,39 @@
+diff --git a/node_modules/standardized-audio-context/build/es2019/factories/add-audio-worklet-module.js b/node_modules/standardized-audio-context/build/es2019/factories/add-audio-worklet-module.js
+--- a/node_modules/standardized-audio-context/build/es2019/factories/add-audio-worklet-module.js
++++ b/node_modules/standardized-audio-context/build/es2019/factories/add-audio-worklet-module.js
+@@ -29,8 +29,34 @@
+             }
+         }
+         const nativeContext = getNativeContext(context);
++        // The pinned native registry already includes the Chromium input
++        // adapter. Loading it directly avoids runtime Blob script creation.
++        const bundledNativeWorklet = typeof __ATMO_NATIVE_TONE_WORKLET_URL__ !== 'undefined' &&
++            __ATMO_NATIVE_TONE_WORKLET_URL__ === '/assets/core/native-tone-worklet.js' &&
++            moduleURL === __ATMO_NATIVE_TONE_WORKLET_URL__;
++        // This app-owned native path cannot fall back to source eval.
++        if (bundledNativeWorklet && (nativeContext.audioWorklet === undefined || nativeAudioWorkletNodeConstructor === null)) {
++            return Promise.reject(new SyntaxError());
++        }
+         // Bug #59: Safari does not implement the audioWorklet property.
+-        const promise = nativeContext.audioWorklet === undefined
++        const promise = bundledNativeWorklet
++            ? Promise.resolve().then(() => nativeContext.audioWorklet.addModule(moduleURL, options)).then(() => {
++                if (isNativeOfflineAudioContext(nativeContext)) {
++                    return nativeContext;
++                }
++                // Keep the wrapper's closed-context backup registration.
++                const backupOfflineAudioContext = getOrCreateBackupOfflineAudioContext(nativeContext);
++                return backupOfflineAudioContext.audioWorklet.addModule(moduleURL, options).then(() => backupOfflineAudioContext);
++            }).then((nativeContextOrBackupOfflineAudioContext) => {
++                try {
++                    // The prebuilt module includes one fixed registration sentinel.
++                    new nativeAudioWorkletNodeConstructor(nativeContextOrBackupOfflineAudioContext, '__atmo_native_tone_worklet');
++                }
++                catch {
++                    throw new SyntaxError();
++                }
++            })
++            : nativeContext.audioWorklet === undefined
+             ? fetchSource(moduleURL)
+                 .then(([source, absoluteUrl]) => {
+                 const [importStatements, sourceWithoutImportStatements] = splitImportStatements(source, absoluteUrl);

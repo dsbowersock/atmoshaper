@@ -1,0 +1,77 @@
+{
+  "oxalis-1": {
+    "rendered": [
+      {
+        "group": "oxalis-1__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": ["C3", "C4", "B4", "E5", "G5"],
+        "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }
+      },
+      {
+        "group": "oxalis-1__vsco2-glock",
+        "source": "vsco2-glock",
+        "notes": ["C5", "B5", "E6", "G6"],
+        "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }
+      }
+    ],
+    "direct": []
+  },
+  "expand-collapse": {
+    "rendered": [
+      {
+        "group": "expand-collapse__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "effect": { "type": "reverb", "decay": 4, "wet": 0.5 }
+      }
+    ],
+    "direct": []
+  },
+  "bhairav": {
+    "rendered": [
+      {
+        "group": "bhairav__vsco2-piano-mf",
+        "source": "vsco2-piano-mf",
+        "notes": ["C#4", "F4", "G#4", "C#5", "F5", "G#5"],
+        "effect": { "type": "reverb", "decay": 15, "wet": 0.6 }
+      },
+      {
+        "group": "bhairav__vsco2-cellos-susvib-mp",
+        "source": "vsco2-cellos-susvib-mp",
+        "notes": ["C#1", "G#1", "C#2", "G#2"],
+        "effect": { "type": "reverb", "decay": 15, "wet": 0.6 }
+      }
+    ],
+    "direct": []
+  },
+  "awash": {
+    "rendered": [
+      {
+        "group": "awash__dry-guitar-vib",
+        "source": "dry-guitar-vib",
+        "notes": ["C3", "D#3", "G3", "A#3", "C4", "D#4", "G4", "A#4"],
+        "effect": { "type": "reverb", "decay": 7, "explicitGenerate": false },
+        "additionalRenderLength": 2
+      },
+      {
+        "group": "awash__vcsl-ocean-drum",
+        "source": "vcsl-ocean-drum",
+        "effect": { "type": "reverb", "decay": 7, "explicitGenerate": false },
+        "additionalRenderLength": 1
+      }
+    ],
+    "direct": []
+  },
+  "peace": {
+    "rendered": [
+      {
+        "group": "peace__native-american-flute-susvib",
+        "source": "native-american-flute-susvib",
+        "notes": ["A3", "C4", "D4", "E4", "G4", "A4"],
+        "effect": { "type": "reverb", "decay": 10 },
+        "additionalRenderLength": 1,
+        "pitchShift": -9
+      }
+    ],
+    "direct": []
+  }
+}

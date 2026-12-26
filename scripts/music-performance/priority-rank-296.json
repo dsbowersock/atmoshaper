@@ -1,0 +1,30 @@
+{
+  "yesterday": {
+    "rendered": [
+      {
+        "group": "yesterday__vcsl-tenor-sax-vib",
+        "source": "vcsl-tenor-sax-vib",
+        "notes": ["C3", "E3", "G3", "B3"],
+        "effect": { "type": "reverb", "decay": 20, "wet": 0.9 }
+      }
+    ],
+    "direct": []
+  },
+  "beneath-waves": {
+    "rendered": [
+      {
+        "group": "beneath-waves__sso-chorus-female",
+        "source": "sso-chorus-female",
+        "keys": ["C5", "C6"],
+        "effect": { "type": "reverb", "decay": 15 }
+      },
+      {
+        "group": "beneath-waves__sso-cor-anglais",
+        "source": "sso-cor-anglais",
+        "keys": ["F3", "F4"],
+        "effect": { "type": "reverb", "decay": 15 }
+      }
+    ],
+    "direct": []
+  }
+}

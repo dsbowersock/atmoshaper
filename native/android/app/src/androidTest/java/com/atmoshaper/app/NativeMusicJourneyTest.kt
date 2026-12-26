@@ -3,6 +3,8 @@ package com.atmoshaper.app
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.Process
+import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,6 +15,7 @@ import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -74,6 +77,60 @@ class NativeMusicJourneyTest {
                 assertFalse(device.wait(Until.hasObject(By.text("Playing")), 2_000))
             } finally {
                 audio.abandonAudioFocusRequest(interruption)
+                device.findObject(By.text("Stop"))?.run { if (isEnabled) click() }
+            }
+        }
+    }
+
+    @Test
+    fun independentForegroundClaimantInterruptsAndStopPreventsRecovery() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue(InstrumentationRegistry.getArguments().getString("verifyAisatsana") == "true")
+        val claimantPackage = instrumentation.context.packageName
+        val claimant = "$claimantPackage/com.atmoshaper.app.FocusClaimActivity"
+        val home = "${instrumentation.targetContext.packageName}/com.atmoshaper.app.HomeActivity"
+        fun openClaimant() {
+            device.executeShellCommand("am start -W -f 0x10000000 -n $claimant")
+            val uid = checkNotNull(device.wait(Until.findObject(By.textStartsWith("Claimant UID: ")), 10_000))
+                .text.substringAfter(": ").toInt()
+            assertNotEquals("Instrumentation focus must come from another UID", Process.myUid(), uid)
+        }
+        fun expectAudioStatus(expected: NativeAudioStatus) {
+            val deadline = SystemClock.elapsedRealtime() + 10_000
+            while (NativeAudio.status.value != expected && SystemClock.elapsedRealtime() < deadline) {
+                SystemClock.sleep(50)
+            }
+            assertEquals(expected, NativeAudio.status.value)
+        }
+        ActivityScenario.launch(HomeActivity::class.java).use {
+            openMusic()
+            text("Play").click()
+            text("Playing", timeout = 60_000)
+            try {
+                openClaimant()
+                text("Claim focus").click()
+                text("Focus granted")
+                expectAudioStatus(NativeAudioStatus.Interrupted)
+                text("Release focus").click()
+                text("Focus released")
+                expectAudioStatus(NativeAudioStatus.Playing)
+                text("Claim focus").click()
+                text("Focus granted")
+                expectAudioStatus(NativeAudioStatus.Interrupted)
+                device.executeShellCommand("am start -W -f 0x10000000 -n $home")
+                if (!device.hasObject(By.text("Stop"))) openMusic()
+                text("Stop").click()
+                expectAudioStatus(NativeAudioStatus.Idle)
+                openClaimant()
+                text("Release focus").click()
+                text("Focus released")
+                SystemClock.sleep(2_000)
+                assertEquals(NativeAudioStatus.Idle, NativeAudio.status.value)
+            } finally {
+                device.executeShellCommand("am start -W -f 0x10000000 -n $claimant")
+                device.wait(Until.findObject(By.text("Release focus")), 3_000)?.click()
+                device.pressBack()
+                device.executeShellCommand("am start -W -f 0x10000000 -n $home")
                 device.findObject(By.text("Stop"))?.run { if (isEnabled) click() }
             }
         }

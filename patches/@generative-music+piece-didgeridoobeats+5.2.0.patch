@@ -1,0 +1,26 @@
+diff --git a/node_modules/@generative-music/piece-didgeridoobeats/dist/esm.js b/node_modules/@generative-music/piece-didgeridoobeats/dist/esm.js
+--- a/node_modules/@generative-music/piece-didgeridoobeats/dist/esm.js
++++ b/node_modules/@generative-music/piece-didgeridoobeats/dist/esm.js
+@@ -265,7 +265,8 @@
+                 var i = activeSources.indexOf(source);
+ 
+                 if (i >= 0) {
+-                  activeSources.splice(index, 1);
++                  // The recording ordinal is independent of live-source ownership.
++                  activeSources.splice(i, 1);
+                 }
+               };
+ 
+diff --git a/node_modules/@generative-music/piece-didgeridoobeats/dist/cjs.js b/node_modules/@generative-music/piece-didgeridoobeats/dist/cjs.js
+--- a/node_modules/@generative-music/piece-didgeridoobeats/dist/cjs.js
++++ b/node_modules/@generative-music/piece-didgeridoobeats/dist/cjs.js
+@@ -273,7 +273,8 @@
+                 var i = activeSources.indexOf(source);
+ 
+                 if (i >= 0) {
+-                  activeSources.splice(index, 1);
++                  // The recording ordinal is independent of live-source ownership.
++                  activeSources.splice(i, 1);
+                 }
+               };
+ 

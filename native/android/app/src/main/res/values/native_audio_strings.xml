@@ -9,6 +9,11 @@
     <string name="native_audio_station_credits">Credits</string>
     <string name="native_audio_station_close">Close</string>
     <string name="native_audio_station_active">Current station: %1$s</string>
+    <string name="native_audio_pending">Preparing %1$s</string>
+    <string name="native_audio_transitioning">Switching to %1$s</string>
+    <string name="native_audio_pending_failed">Could not prepare %1$s.</string>
+    <string name="native_audio_retry">Retry</string>
+    <string name="native_audio_cancel_pending">Cancel preparation</string>
     <string name="native_audio_idle">Ready to play</string>
     <string name="native_audio_loading">Loading</string>
     <string name="native_audio_playing">Playing</string>
@@ -19,6 +24,7 @@
     <string name="native_audio_play">Play</string>
     <string name="native_audio_pause">Pause</string>
     <string name="native_audio_stop">Stop</string>
+    <string name="native_audio_stop_music">Stop music</string>
     <string name="native_audio_mixer">Atmosphere sounds and noise</string>
     <string name="native_audio_mix_title">Atmosphere mix</string>
     <string name="native_audio_expanded">Expanded</string>

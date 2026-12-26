@@ -1,0 +1,52 @@
+diff --git a/node_modules/@generative-music/piece-western-medicine/dist/cjs.js b/node_modules/@generative-music/piece-western-medicine/dist/cjs.js
+--- a/node_modules/@generative-music/piece-western-medicine/dist/cjs.js
++++ b/node_modules/@generative-music/piece-western-medicine/dist/cjs.js
+@@ -143,8 +143,20 @@
+
+             triggerAttack = function triggerAttack(note) {
+               var time = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : Tone.now();
+-              var buffer = buffers.get(note);
+-              buffer.reverse = window.generativeMusic.rng() < 0.5;
++              // Tone reverses AudioBuffers in place. Clone only a reversed
++              // attack so the cached sample and overlapping voices stay stable.
++              var buffer = buffers.get(note).get();
++
++              if (window.generativeMusic.rng() < 0.5) {
++                var reversed = Tone.context.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
++
++                for (var channel = 0; channel < buffer.numberOfChannels; channel += 1) {
++                  reversed.copyToChannel(buffer.getChannelData(channel), channel);
++                  reversed.getChannelData(channel).reverse();
++                }
++
++                buffer = reversed;
++              }
+               var bufferSource = new Tone.BufferSource(buffer).set({
+                 onended: function onended() {
+                   var i = activeSources.indexOf(bufferSource);
+diff --git a/node_modules/@generative-music/piece-western-medicine/dist/esm.js b/node_modules/@generative-music/piece-western-medicine/dist/esm.js
+--- a/node_modules/@generative-music/piece-western-medicine/dist/esm.js
++++ b/node_modules/@generative-music/piece-western-medicine/dist/esm.js
+@@ -135,8 +135,20 @@
+
+             triggerAttack = function triggerAttack(note) {
+               var time = arguments.length > 1 && arguments[1] !== undefined ? arguments[1] : now();
+-              var buffer = buffers.get(note);
+-              buffer.reverse = window.generativeMusic.rng() < 0.5;
++              // Tone reverses AudioBuffers in place. Clone only a reversed
++              // attack so the cached sample and overlapping voices stay stable.
++              var buffer = buffers.get(note).get();
++
++              if (window.generativeMusic.rng() < 0.5) {
++                var reversed = context.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
++
++                for (var channel = 0; channel < buffer.numberOfChannels; channel += 1) {
++                  reversed.copyToChannel(buffer.getChannelData(channel), channel);
++                  reversed.getChannelData(channel).reverse();
++                }
++
++                buffer = reversed;
++              }
+               var bufferSource = new BufferSource(buffer).set({
+                 onended: function onended() {
+                   var i = activeSources.indexOf(bufferSource);

@@ -77,8 +77,19 @@ export async function createAtmoShaperRuntime({
     throw new Error(`Unsupported AtmoShaper layer kind: ${layer.kind}`)
   }
 
+  const reportMixQa = process.env.NEXT_PUBLIC_ATMOSHAPER_BROWSER_QA === "1"
+    && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname)
+    && Reflect.get(window, "__massagelabStationOutputQa")?.mixState === true
   const controller = createAtmoShaperMixController({
     onSnapshot(snapshot) {
+      // Report the committed layer identities and lifecycle, not user recipe
+      // names, settings, preview state or audio. Only opt-in loopback QA uses it.
+      if (reportMixQa) window.dispatchEvent(new CustomEvent("massagelab:atmosphere-mix-state", {
+        detail: { status: snapshot.status, layers: Object.values(snapshot.activeLayers).map(layer => ({
+          id: layer.id, kind: layer.kind, sourceId: layer.sourceId, muted: layer.muted, volume: layer.volume,
+          status: snapshot.layers[layer.id]?.status ?? null,
+        })) },
+      }))
       onSnapshot(snapshot as AtmoShaperRuntimeSnapshot)
     },
     createAdapter,

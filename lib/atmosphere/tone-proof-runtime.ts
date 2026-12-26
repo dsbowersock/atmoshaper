@@ -1,7 +1,7 @@
 // Tone 14's top-level browser field resolves to a non-static bundle under
 // Next/Turbopack, so the spike uses Tone's ESM files until package resolution
 // can be revisited without breaking production builds.
-import { Volume } from "tone/build/esm/component/channel/Volume"
+import { createStationOutput, waitForStationFade } from "./station-output"
 import { Filter } from "tone/build/esm/component/filter/Filter"
 import { start } from "tone/build/esm/core/Global"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
@@ -9,24 +9,31 @@ import { Oscillator } from "tone/build/esm/source/oscillator/Oscillator"
 
 type ToneProofDroneOptions = {
   baseFrequency?: number
+  deferActivation?: boolean
   destination?: InputNode
   detuneCents?: number
   fadeSeconds?: number
   /** False once a newer request owns shared audio; stale starts must stay inert. */
   isCurrent?: () => boolean
   volume?: number
+  /** Current top-level station volume after asynchronous preparation. */
+  readVolume?: () => number
 }
 
 type ToneProofDronePlaybackHandle = (() => void) & {
-  dispose(): Promise<void>
+  dispose(seconds?: number): Promise<void>
+  activate?(): void
+  fadeIn?(): void
+  waitForSignal?(signal: AbortSignal): Promise<void>
   setVolume(nextVolume: number, seconds?: number): void
 }
 
-let activeVolumeNode: Volume | null = null
+type StationOutput = ReturnType<typeof createStationOutput>
+const volumeNodes = new Set<StationOutput>()
 let activeProofSession: {
   id: number
   startedAt: number
-  output: Volume
+  output: StationOutput["output"]
 } | null = null
 let nextProofSessionId = 1
 
@@ -65,11 +72,13 @@ export function getToneProofDroneDiagnostics(): ToneProofDroneDiagnostics | null
  */
 export async function startToneProofDrone({
   baseFrequency = 110,
+  deferActivation = false,
   destination,
   detuneCents = 7,
   fadeSeconds = 1.2,
   isCurrent = () => true,
   volume = 0.75,
+  readVolume,
 }: ToneProofDroneOptions = {}): Promise<ToneProofDronePlaybackHandle> {
   if (typeof window === "undefined") {
     throw new Error("Tone proof stations can only start in the browser.")
@@ -85,86 +94,93 @@ export async function startToneProofDrone({
   const safeBaseFrequency = toFinitePositive(baseFrequency, 110)
   const detuneRatio = Math.pow(2, toFiniteNumber(detuneCents, 7) / 1200)
   const safeFadeSeconds = toFiniteNonNegative(fadeSeconds, 1.2)
-  const output = new Volume(volumeToDecibels(0))
-  if (destination) output.connect(destination)
-  else output.toDestination()
-  const filter = new Filter(620, "lowpass", -12).connect(output)
+  const output = createStationOutput("mlab-proof-drone", readVolume?.() ?? volume, destination)
+  const filter = new Filter(620, "lowpass", -12).connect(output.source)
   const baseOscillator = new Oscillator(safeBaseFrequency, "sine").connect(filter)
   const detunedOscillator = new Oscillator(safeBaseFrequency * detuneRatio, "sine").connect(filter)
   const lowOscillator = new Oscillator(safeBaseFrequency / 2, "triangle").connect(filter)
   let disposed = false
+  let scheduled = false
   let cleanupPromise: Promise<void> | null = null
+  let retirementSeconds = Infinity
+  let fadeWait: ReturnType<typeof waitForStationFade> | null = null
+  if (!destination) volumeNodes.add(output)
 
-  activeVolumeNode = output
-  activeProofSession = {
-    id: nextProofSessionId,
-    startedAt: output.context.rawContext.currentTime,
-    output,
+  function activate() {
+    if (disposed || scheduled) return
+    baseOscillator.start()
+    detunedOscillator.start("+0.03")
+    lowOscillator.start("+0.08")
+    scheduled = true
+    output.report("scheduled")
   }
-  nextProofSessionId += 1
-
-  baseOscillator.start()
-  detunedOscillator.start("+0.03")
-  lowOscillator.start("+0.08")
-  output.volume.rampTo(volumeToDecibels(volume), safeFadeSeconds)
-
-  const beginCleanup = () => {
-    if (cleanupPromise) return cleanupPromise
-    if (activeVolumeNode === output) {
-      activeVolumeNode = null
+  function unschedule() {
+    if (!scheduled) return
+    scheduled = false
+    baseOscillator.stop()
+    detunedOscillator.stop()
+    lowOscillator.stop()
+    output.report("unscheduled")
+  }
+  function fadeIn() {
+    if (disposed) return
+    if (readVolume) output.setVolume(readVolume(), 0)
+    activeProofSession = {
+      id: nextProofSessionId++,
+      startedAt: output.output.context.rawContext.currentTime,
+      output: output.output,
     }
-    if (activeProofSession?.output === output) {
-      activeProofSession = null
-    }
+    output.fadeTo(1, safeFadeSeconds)
+  }
 
-    try {
-      output.volume.rampTo(volumeToDecibels(0), safeFadeSeconds)
-    } catch {
-      // A failed fade must not prevent terminal graph cleanup.
-    }
-
-    cleanupPromise = new Promise((resolve) => {
-      const disposeToneGraph = () => {
-        if (disposed) {
-          resolve()
-          return
-        }
-        disposed = true
-
-        disposeToneNode(baseOscillator)
-        disposeToneNode(detunedOscillator)
-        disposeToneNode(lowOscillator)
-        disposeToneNode(filter)
-        disposeToneNode(output)
-        resolve()
+  const beginCleanup = (seconds = safeFadeSeconds) => {
+    if (cleanupPromise) {
+      if (seconds < retirementSeconds) {
+        retirementSeconds = seconds
+        output.fadeTo(0, seconds)
+        fadeWait?.reschedule(seconds)
       }
-
-      if (safeFadeSeconds === 0) {
-        disposeToneGraph()
-        return
+      return cleanupPromise
+    }
+    retirementSeconds = seconds
+    disposed = true
+    if (activeProofSession?.output === output.output) activeProofSession = null
+    output.fadeTo(0, seconds)
+    cleanupPromise = (async () => {
+      if (seconds > 0 && scheduled) {
+        fadeWait = waitForStationFade(seconds)
+        await fadeWait.promise
       }
-
-      window.setTimeout(disposeToneGraph, Math.ceil(safeFadeSeconds * 1000))
-    })
+      unschedule()
+      disposeToneNode(baseOscillator)
+      disposeToneNode(detunedOscillator)
+      disposeToneNode(lowOscillator)
+      disposeToneNode(filter)
+      volumeNodes.delete(output)
+      output.dispose()
+    })()
     return cleanupPromise
   }
-  const stopPlayback = (() => {
-    void beginCleanup()
-  }) as ToneProofDronePlaybackHandle
-  stopPlayback.setVolume = (nextVolume: number, seconds = 0.08) => {
-    if (cleanupPromise) return
-    output.volume.rampTo(volumeToDecibels(nextVolume), seconds)
-  }
+  const stopPlayback = (() => { void beginCleanup() }) as ToneProofDronePlaybackHandle
+  stopPlayback.setVolume = (nextVolume, seconds = 0.08) => { if (!disposed) output.setVolume(nextVolume, seconds) }
   stopPlayback.dispose = beginCleanup
+  stopPlayback.activate = activate
+  stopPlayback.fadeIn = fadeIn
+  stopPlayback.waitForSignal = output.waitForSignal
+  if (!deferActivation) {
+    try {
+      activate()
+      fadeIn()
+    } catch (error) {
+      await beginCleanup(0)
+      throw error
+    }
+  }
   return stopPlayback
 }
 
 export function setToneProofDroneVolume(volume: number) {
-  if (!activeVolumeNode) {
-    return
-  }
-
-  activeVolumeNode.volume.value = volumeToDecibels(volume)
+  for (const node of volumeNodes) node.setVolume(volume)
 }
 
 /** Preserves callable cleanup compatibility for starts invalidated before graph allocation. */
@@ -173,11 +189,6 @@ function createSilentToneProofHandle(): ToneProofDronePlaybackHandle {
   stopPlayback.setVolume = () => undefined
   stopPlayback.dispose = async () => undefined
   return stopPlayback
-}
-
-function volumeToDecibels(volume: number) {
-  const clampedVolume = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 0.75))
-  return -60 + clampedVolume * 48
 }
 
 function toFinitePositive(value: number, fallback: number) {

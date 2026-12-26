@@ -58,7 +58,12 @@ private enum class DownloadState(val wire: String, @get:StringRes val label: Int
 }
 
 private data class DownloadChoice(val id: String, val title: String, val ambient: NativeMixSound?)
-private data class DownloadStatus(val state: DownloadState, val percent: Int = 0)
+private data class DownloadStatus(
+    val state: DownloadState,
+    val percent: Int = 0,
+    val savedReady: Boolean = false,
+    val updateAvailable: Boolean = false,
+)
 
 @Composable
 internal fun NativeDownloads() {
@@ -107,7 +112,9 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
                     if (next != null && !(status.state == DownloadState.CancelRequested && next.cancellable)) {
                         val total = event.optLong("total")
                         val percent = if (total > 0) (event.optLong("loaded") * 100 / total).coerceIn(0, 100).toInt() else 0
-                        status = DownloadStatus(next, percent)
+                        status = DownloadStatus(next, percent,
+                            event.optBoolean("savedReady", status.savedReady),
+                            event.optBoolean("updateAvailable", status.updateAvailable))
                     }
                 }
             }.onFailure { unavailable = true }
@@ -203,11 +210,22 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
                     if (state == DownloadState.Saving) LinearProgressIndicator(progress = { status.percent / 100f })
                     if (state.cancellable) {
                         OutlinedButton(onClick = {
-                            status = DownloadStatus(DownloadState.CancelRequested)
+                            status = status.copy(state = DownloadState.CancelRequested)
                             engine?.cancel()
                         }, modifier = control) { Text(stringResource(R.string.native_download_cancel)) }
-                    } else if (state == DownloadState.Ready) {
+                    }
+                    if (status.savedReady || state == DownloadState.Ready) {
+                        if (state != DownloadState.Ready) Text(stringResource(R.string.native_download_previous_ready))
                         DownloadPlayback(choice)
+                        if (status.updateAvailable && !state.busy) {
+                            Text(stringResource(R.string.native_download_update_available))
+                            OutlinedButton(onClick = {
+                                status = status.copy(state = DownloadState.Preparing, percent = 0)
+                                engine?.update(choice.id, ++request)
+                            }, modifier = control) {
+                                Text(stringResource(if (state == DownloadState.Ready) R.string.native_download_update else R.string.native_download_update_retry))
+                            }
+                        }
                     } else if (state == DownloadState.StorageError) {
                         OutlinedButton(onClick = { check(choice) }, modifier = control) {
                             Text(stringResource(R.string.native_download_recheck))
@@ -238,10 +256,28 @@ private fun DownloadDialog(onDismiss: () -> Unit) {
     )
 }
 
+internal data class NativeSavedPlaybackControl(val stop: Boolean, val enabled: Boolean, val transitionRevision: Int? = null)
+
+/** A saved station can be stopped during its authorized transition, when
+ * preparation cancellation has already closed and the incumbent may still play. */
+internal fun savedPlaybackControl(
+    playing: Boolean,
+    stationPending: NativeStationPending?,
+    transport: NativeAudioStatus,
+): NativeSavedPlaybackControl {
+    val transitionRevision = stationPending?.takeIf { it.transitioning }?.revision
+    return NativeSavedPlaybackControl(
+        stop = playing || transitionRevision != null,
+        enabled = transitionRevision != null || (stationPending?.failed != false && (playing || transport != NativeAudioStatus.Interrupted)),
+        transitionRevision = transitionRevision,
+    )
+}
+
 @Composable
 private fun DownloadPlayback(choice: DownloadChoice) {
     val context = LocalContext.current
     val station by NativeAudio.station.collectAsState()
+    val pending by NativeAudio.pending.collectAsState()
     val layers by NativeAudio.layers.collectAsState()
     val transport by NativeAudio.status.collectAsState()
     val ambient = choice.ambient
@@ -252,7 +288,13 @@ private fun DownloadPlayback(choice: DownloadChoice) {
         NativeMixPhase.Failed -> NativeAudioStatus.Failed
         null -> null
     }
+    val stationPending = pending?.takeIf { ambient == null && it.id == choice.id }
+    if (ambient == null && station.id != choice.id && station.status in setOf(NativeAudioStatus.Playing, NativeAudioStatus.Paused, NativeAudioStatus.Interrupted)) {
+        station.title?.let { Text(stringResource(R.string.native_audio_station_active, it)) }
+    }
+    if (stationPending != null) PendingStationControls(stationPending, choice.title)
     val playing = status != null && status != NativeAudioStatus.Idle && status != NativeAudioStatus.Failed
+    val control = savedPlaybackControl(playing, stationPending, transport)
     if (status != null && status != NativeAudioStatus.Idle) {
         Text(
             stringResource(if (status == NativeAudioStatus.Failed) R.string.native_download_play_failed else status.label),
@@ -262,12 +304,25 @@ private fun DownloadPlayback(choice: DownloadChoice) {
     Button(
         onClick = {
             if (ambient == null) {
-                NativeAudio.send(context, if (playing) NativeAudio.STOP_STATION else NativeAudio.PLAY, choice.id, savedOnly = true)
+                if (control.stop) {
+                    // This is a station-wide action, including during a handoff.
+                    // Only the Switching row needs its exact authorization.
+                    NativeAudio.send(context, NativeAudio.STOP_STATION,
+                        stationId = choice.id.takeIf { control.transitionRevision != null }, requestRevision = control.transitionRevision)
+                } else {
+                    NativeAudio.send(context, NativeAudio.PLAY, choice.id, savedOnly = true)
+                }
             } else {
-                NativeAudio.sendLayer(context, if (playing) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
+                NativeAudio.sendLayer(context, if (control.stop) NativeAudio.STOP_LAYER else NativeAudio.PLAY_LAYER, ambient, savedOnly = true)
             }
         },
-        enabled = playing || transport != NativeAudioStatus.Interrupted,
+        enabled = control.enabled,
         modifier = Modifier.heightIn(min = 48.dp),
-    ) { Text(stringResource(if (playing) R.string.native_audio_stop else R.string.native_download_play)) }
+    ) {
+        Text(stringResource(when {
+            control.stop && ambient == null -> R.string.native_audio_stop_music
+            control.stop -> R.string.native_audio_stop
+            else -> R.string.native_download_play
+        }))
+    }
 }

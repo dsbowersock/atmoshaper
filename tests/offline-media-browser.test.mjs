@@ -5,13 +5,91 @@ import path from "node:path"
 import { fileURLToPath } from "node:url"
 import { chromium, expect } from "@playwright/test"
 import { buildOfflineCore } from "../scripts/build-offline-core.mjs"
-import { offlineAudioCatalog } from "../lib/offline-media.js"
+import { offlineAudioCatalog, sha256 } from "../lib/offline-media.js"
 
 const root = fileURLToPath(new URL("..", import.meta.url))
 const core = path.join(root, "output/offline-acceptance-media/core")
 const entry = "https://appassets.androidplatform.net/assets/core/index.html"
 const mime = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".jpg": "image/jpeg", ".woff2": "font/woff2", ".txt": "text/plain" }
 const evidence = process.env.ATMOSHAPER_OFFLINE_EVIDENCE_DIR
+
+test("atomic station replacement rejects an older reader's same-revision repair", async () => {
+  const browser = await chromium.launch()
+  try {
+    const page = await browser.newPage({ serviceWorkers: "block" })
+    await page.route("**/*", async route => {
+      const url = new URL(route.request().url())
+      assert.equal(url.origin, "https://appassets.androidplatform.net")
+      if (url.pathname === "/storage-fixture.html") return route.fulfill({ contentType: "text/html", body: "<title>Storage fixture</title>" })
+      const filename = path.resolve(root, "." + url.pathname)
+      assert.ok(filename.startsWith(path.join(root, "lib") + path.sep) && filename.endsWith(".js"))
+      return route.fulfill({ contentType: "text/javascript", body: await readFile(filename) })
+    })
+    await page.goto("https://appassets.androidplatform.net/storage-fixture.html")
+    // This URL belongs to the intercepted page origin, not Node's module tree.
+    const result = await page.evaluate(async (browserModuleUrl) => {
+      const { createOfflineMediaStore, downloadOfflinePack, offlinePackExpectation, readVerifiedOfflinePack, sha256, OFFLINE_MEDIA_DB } = await import(browserModuleUrl)
+      const store = createOfflineMediaStore()
+      const base = "https://media.atmoshaper.com/atmosphere/generative-fm/fixture/"
+      const sample = base + "sample.ogg"
+      const item = { id: "station", kind: "station", station: { runtime: {
+        hostedSampleIndexFormatUrls: { opus: base + "index.json" },
+        hostedManifestFormatUrls: { opus: base + "manifest.json" },
+        sampleNameGroups: ["instrument"],
+      } } }
+      const createPack = async text => {
+        const bytes = new TextEncoder().encode(text)
+        return downloadOfflinePack(item, { async put() {} }, { fetchImpl: async url => {
+          if (url.endsWith("index.json")) return Response.json({ instrument: { C4: sample } })
+          if (url.endsWith("manifest.json")) return Response.json({ assets: [{ publicUrl: sample, sizeBytes: bytes.length }] })
+          return new Response(bytes)
+        } })
+      }
+      const original = await createPack("OggS first station"), repair = await createPack("OggS fixed station")
+      await store.list()
+      // Emulate an earlier APK writing the original v1 pack and summary,
+      // without the new commit token, in the ordinary strict transaction.
+      const oldWrite = pack => new Promise((resolve, reject) => {
+        const open = indexedDB.open(OFFLINE_MEDIA_DB, 2)
+        open.onerror = () => reject(open.error)
+        open.onsuccess = () => {
+          const tx = open.result.transaction(["packs", "metadata"], "readwrite", { durability: "strict" })
+          tx.objectStore("packs").put(pack)
+          tx.objectStore("metadata").put({ id: pack.id, bytes: pack.bytes, revision: pack.revision })
+          tx.oncomplete = () => { open.result.close(); resolve() }
+          tx.onabort = () => { open.result.close(); reject(tx.error) }
+        }
+      })
+      const attempt = async expected => {
+        try { await store.replace(original, expected); return false }
+        catch (error) { return /changed/.test(error.message) }
+      }
+      await oldWrite(original)
+      const earlier = await readVerifiedOfflinePack(item.id, store)
+      const stale = offlinePackExpectation(earlier)
+      await oldWrite(repair)
+      const olderRepairWon = await attempt(stale)
+      const repaired = await readVerifiedOfflinePack(item.id, store)
+      // A modern commit gets a new token even when the payload is identical.
+      await store.replace(repaired, offlinePackExpectation(repaired))
+      const tokenBefore = await store.get(item.id)
+      await store.put(tokenBefore)
+      const tokenAfter = await store.get(item.id)
+      const sameBytesCommitWon = await attempt(offlinePackExpectation(tokenBefore))
+      const revisionBytes = new TextEncoder().encode(JSON.stringify({ id: item.id, kind: "station",
+        files: repaired.files.map(({ url, bytes, type }) => ({ url, bytes, type })), sampleIndex: repaired.sampleIndex }))
+      return { sameRevision: original.revision === repair.revision, legacyVersion: earlier.version,
+        olderRepairWon, repairedHash: repaired.files[0].sha256,
+        sameBytesCommitWon, tokenChanged: tokenBefore.commitToken !== tokenAfter.commitToken,
+        legacyDigestCompatible: await sha256(revisionBytes) === tokenAfter.revision,
+        finalHash: (await readVerifiedOfflinePack(item.id, store)).files[0].sha256 }
+    }, "/lib/offline-media.js")
+    const repairHash = await sha256(new TextEncoder().encode("OggS fixed station"))
+    assert.deepEqual(result, { sameRevision: true, legacyVersion: 1, olderRepairWon: true,
+      repairedHash: repairHash, sameBytesCommitWon: true,
+      tokenChanged: true, legacyDigestCompatible: true, finalHash: repairHash })
+  } finally { await browser.close() }
+})
 
 test("real station and ambient downloads play after an offline restart without fetching audio", { timeout: 240000, skip: process.env.ATMOSHAPER_OFFLINE_REAL_MEDIA_TEST !== "1" }, async () => {
   await buildOfflineCore({ legacyAcceptance: true, outputName: "offline-acceptance-media" })

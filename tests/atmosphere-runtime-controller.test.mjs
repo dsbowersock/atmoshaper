@@ -365,3 +365,177 @@ describe("Atmosphere runtime controller", () => {
     )
   })
 })
+
+it("aborts only the obsolete pending adapter when a newer Play or Stop is requested", async () => {
+  const signals = new Map()
+  const controller = createAtmosphereRuntimeController({
+    adapters: {
+      a: async ({ station, signal }) => {
+        signals.set(station.id, signal)
+        if (station.id === "active") return () => {}
+        await new Promise((resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
+  })
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const prior = controller.start(station("old"))
+  await controller.start(station("active"))
+  assert.deepEqual(await prior, { status: "stale", requestId: 1 })
+  assert.equal(signals.get("old").aborted, true)
+  assert.equal(signals.get("active").aborted, false)
+  const pending = controller.start(station("pending"))
+  controller.stop()
+  assert.deepEqual(await pending, { status: "stale", requestId: 3 })
+  assert.equal(signals.get("pending").aborted, true)
+  assert.equal(signals.get("active").aborted, false)
+})
+
+it("keeps incumbent through held preparation, canceled output wait, and failed replacement", async () => {
+  const events = []
+  let ready
+  let outputReady
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const controller = createAtmosphereRuntimeController({
+    retainIncumbent: true,
+    adapters: { a: async ({ station, signal }) => {
+      if (station.id === "b") await new Promise((resolve) => { ready = resolve })
+      if (station.id === "failure") throw new Error("preparation failed")
+      const handle = () => events.push(`retired:${station.id}`)
+      handle.activate = () => events.push(`scheduled:${station.id}`)
+      handle.fadeIn = () => events.push(`audible:${station.id}`)
+      handle.waitForSignal = () => new Promise((resolve, reject) => {
+        outputReady = resolve
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+      return handle
+    } },
+  })
+  await controller.start(station("a"))
+  const pending = controller.start(station("b"))
+  assert.equal(controller.getActiveStationId(), "a")
+  assert.deepEqual(events, ["scheduled:a", "audible:a"])
+  ready()
+  while (!outputReady) await Promise.resolve()
+  assert.equal(controller.getActiveStationId(), "a")
+  controller.cancelPending()
+  assert.equal((await pending).status, "stale")
+  assert.equal(controller.getActiveStationId(), "a")
+  await assert.rejects(controller.start(station("failure")), /preparation failed/)
+  assert.equal(controller.getActiveStationId(), "a")
+  assert.deepEqual(events, ["scheduled:a", "audible:a", "scheduled:b", "retired:b"])
+})
+
+it("the constrained path fully disposes the incumbent before candidate scheduling and rebuilds it on failure", async () => {
+  const activeSchedules = new Set()
+  const events = []
+  const station = (id) => ({ id, runtime: { adapterId: "a" } })
+  const controller = createAtmosphereRuntimeController({
+    retainIncumbent: true,
+    shouldOverlap: () => false,
+    adapters: { a: async ({ station }) => {
+      events.push(`prepare:${station.id}`)
+      const handle = () => { activeSchedules.delete(station.id); events.push(`dispose:${station.id}`) }
+      handle.activate = () => {
+        assert.equal(activeSchedules.size, 0)
+        activeSchedules.add(station.id)
+        events.push(`schedule:${station.id}`)
+        if (station.id === "bad") throw new Error("schedule failed")
+      }
+      handle.fadeIn = () => events.push(`audible:${station.id}`)
+      handle.waitForSignal = async () => { throw new Error("Exclusive handoff may not wait through an authored opening.") }
+      return handle
+    } },
+  })
+  await controller.start(station("a"))
+  await assert.rejects(controller.start(station("bad")), /schedule failed/)
+  assert.equal(controller.getActiveStationId(), "a")
+  assert.deepEqual([...activeSchedules], ["a"])
+  await controller.start(station("b"))
+  assert.equal(controller.getActiveStationId(), "b")
+  assert.deepEqual([...activeSchedules], ["b"])
+  assert.deepEqual(events, ["prepare:a", "schedule:a", "audible:a", "prepare:bad", "dispose:a", "schedule:bad", "dispose:bad", "prepare:a", "schedule:a", "audible:a", "prepare:b", "dispose:a", "schedule:b", "audible:b"])
+  controller.stop()
+  assert.equal(activeSchedules.size, 0)
+})
+
+for (const stop of [false, true]) {
+  it(`${stop ? "Stop" : "Cancel"} during exclusive fade retires the candidate ${stop ? "without late recovery" : "and restores the incumbent"}`, async () => {
+    let enteredFade, releaseFade
+    const fading = new Promise((resolve) => { enteredFade = resolve })
+    const fadeGate = new Promise((resolve) => { releaseFade = resolve })
+    const events = []
+    let first = true
+    const station = (id) => ({ id, runtime: { adapterId: "a" } })
+    const controller = createAtmosphereRuntimeController({
+      retainIncumbent: true, shouldOverlap: () => false,
+      adapters: { a: async ({ station }) => {
+        const handle = () => events.push(`dispose:${station.id}`)
+        let disposing
+        handle.dispose = () => disposing ??= (async () => {
+          if (station.id === "a" && first) {
+            first = false
+            enteredFade()
+            await fadeGate
+          }
+          handle()
+        })()
+        handle.activate = () => events.push(`schedule:${station.id}`)
+        handle.fadeIn = () => events.push(`audible:${station.id}`)
+        return handle
+      } },
+    })
+    await controller.start(station("a"))
+    const replacement = controller.start(station("b"))
+    await fading
+    const cancellation = stop ? controller.stopAndWait() : controller.cancelPending()
+    releaseFade()
+    await cancellation
+    assert.equal((await replacement).status, "stale")
+    assert.equal(controller.getActiveStationId(), stop ? null : "a")
+    assert.deepEqual(events, ["schedule:a", "audible:a", "dispose:a", "dispose:b", ...(stop ? [] : ["schedule:a", "audible:a"])])
+  })
+}
+
+for (const recoveryFails of [false, true]) {
+  it(`newest preparation failure observes the older exclusive recovery ${recoveryFails ? "failure" : "success"}`, async () => {
+    let enterRecovery, settleRecovery
+    const recovering = new Promise((resolve) => { enterRecovery = resolve })
+    const recoveryGate = new Promise((resolve, reject) => { settleRecovery = () => recoveryFails ? reject(new Error("recovery failed")) : resolve() })
+    const events = []
+    let aPreparations = 0
+    const station = id => ({ id, runtime: { adapterId: "a" } })
+    const controller = createAtmosphereRuntimeController({
+      retainIncumbent: true, shouldOverlap: () => false,
+      adapters: { a: async ({ station }) => {
+        if (station.id === "a" && ++aPreparations === 2) { enterRecovery(); await recoveryGate }
+        if (station.id === "c") throw new Error("C preparation failed")
+        const handle = () => events.push(`dispose:${station.id}`)
+        handle.activate = () => {
+          events.push(`schedule:${station.id}`)
+          if (station.id === "b") throw new Error("B scheduling failed")
+        }
+        handle.fadeIn = () => events.push(`audible:${station.id}`)
+        return handle
+      } },
+    })
+    await controller.start(station("a"))
+    const oldFailure = controller.start(station("b")).catch(error => error.message)
+    await recovering
+    const latestFailure = controller.start(station("c")).catch(async error => {
+      await controller.waitForTransition()
+      return { error: error.message, graphOwned: controller.hasActiveGraph(), stationId: controller.getActiveStationId() }
+    })
+    assert.equal(controller.getActiveStationId(), "a")
+    assert.equal(controller.hasActiveGraph(), false)
+    let observedLatest = false
+    void latestFailure.then(() => { observedLatest = true })
+    await Promise.resolve()
+    assert.equal(observedLatest, false)
+    settleRecovery()
+    assert.equal(await oldFailure, recoveryFails ? "The previous station could not be restored." : "B scheduling failed")
+    assert.deepEqual(await latestFailure, { error: "C preparation failed", graphOwned: !recoveryFails, stationId: recoveryFails ? null : "a" })
+    assert.deepEqual(events, ["schedule:a", "audible:a", "dispose:a", "schedule:b", "dispose:b", ...(recoveryFails ? [] : ["schedule:a", "audible:a"])])
+  })
+}

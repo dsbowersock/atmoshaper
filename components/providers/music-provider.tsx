@@ -19,6 +19,7 @@ import {
 } from "@/lib/atmosphere/storage"
 import { BACKGROUND_STORAGE_KEYS } from "@/lib/background-options"
 import { useAccountShellBootstrap } from "@/components/providers/account-shell-bootstrap-provider"
+import { cancelGenerativeFmPrewarm, currentGenerativeFmPrewarmSignal } from "@/lib/atmosphere/generative-fm-payload-prewarm"
 import { startAbortableGenerativeFmPrewarm } from "@/lib/atmosphere/generative-fm-provider"
 import {
   resolveAtmosphereStationArtworkInput,
@@ -36,6 +37,7 @@ import {
   settleSourceRuntimeStartup,
   transitionAtmospherePlayback,
 } from "@/lib/atmosphere/playback-lifecycle"
+import { canOverlapStationHandoff } from "@/lib/atmosphere/station-handoff-policy"
 import { ATMOSPHERE_PUBLIC_LABELS } from "@/lib/atmosphere/public-labels"
 import { resolveAtmospherePublicTitle } from "@/lib/atmosphere/public-presentation"
 import {
@@ -174,6 +176,15 @@ type RuntimeReadinessState = {
   error: string | null
 }
 
+type PendingStation = {
+  id: string
+  title: string
+  artworkInput?: AtmosphereStationArtworkInput
+  status: "loading" | "failed"
+  phase?: "sequential" | "restoring"
+  error?: string
+}
+
 type PlaybackStartOptions = {
   artworkInput?: AtmosphereStationArtworkInput
   origin?: "in-app" | "media-session"
@@ -246,6 +257,9 @@ interface MusicContextType {
   playbackState: PlaybackState
   loadingProgress: number | null
   loadingStartedAt: number | null
+  pendingStation: PendingStation | null
+  cancelPendingStation: () => void
+  retryPendingStation: () => Promise<void>
   error: string | null
   runtimeReadiness: RuntimeReadinessState
   favorites: string[]
@@ -266,7 +280,7 @@ interface MusicContextType {
   playPreviousStation: () => Promise<void>
   prewarmStation: (
     stationId: string,
-    options?: { includeSamplePayloads?: boolean, signal?: AbortSignal },
+    options?: { includeSamplePayloads?: boolean, signal?: AbortSignal, idle?: boolean },
   ) => Promise<void>
   retryRuntimeReadiness: () => void
   pauseCurrent: () => Promise<void>
@@ -319,6 +333,7 @@ type StoredAtmosphereHydration = {
 
 interface RuntimeAdapterPayload {
   isCurrent: () => boolean
+  signal: AbortSignal
   station: {
     id: string
     title?: string
@@ -363,7 +378,10 @@ type AtmosphereStation = RuntimeAdapterPayload["station"] & {
 }
 
 type AtmosphereRuntimeCleanup = (() => void | Promise<void>) & {
-  dispose?: () => void | Promise<void>
+  dispose?: (seconds?: number) => void | Promise<void>
+  activate?: () => void
+  fadeIn?: () => void
+  waitForSignal?: (signal: AbortSignal) => Promise<void>
 }
 
 type AtmosphereRuntimeAdapter = (
@@ -380,17 +398,23 @@ type AtmosphereRuntimeStopResult = {
 }
 
 type AtmosphereRuntimeController = {
-  start: (station: RuntimeAdapterPayload["station"]) => Promise<AtmosphereRuntimeStartResult>
+  start: (station: RuntimeAdapterPayload["station"], options?: { onTransition?: (phase: "sequential" | "restoring" | undefined) => void }) => Promise<AtmosphereRuntimeStartResult>
   stop: () => AtmosphereRuntimeStopResult
   stopAndWait: () => Promise<AtmosphereRuntimeStopResult>
+  cancelPending: () => Promise<void>
+  waitForTransition: () => Promise<void>
+  hasActiveGraph: () => boolean
   getActiveStationId: () => string | null
 }
 
 type AtmosphereRuntimeModules = {
   getAtmosphereStationById: (stationId: string) => AtmosphereStation
   playableStationIds: string[]
+  supportsPreparedStationPlayback: boolean
   createAtmosphereRuntimeController: (params: {
     adapters: Record<string, AtmosphereRuntimeAdapter>
+    retainIncumbent?: boolean
+    shouldOverlap?: (incumbent: RuntimeAdapterPayload["station"], candidate: RuntimeAdapterPayload["station"]) => boolean
   }) => AtmosphereRuntimeController
   prewarmGenerativeFmPiece: (options: {
     station: RuntimeAdapterPayload["station"]
@@ -403,16 +427,21 @@ type AtmosphereRuntimeModules = {
   getAtmosphereAudioContext: () => EventTarget & { state: unknown }
   startAtmosphereAudioContext: () => Promise<void>
   startGenerativeFmPiece: (options: {
+    deferActivation?: boolean
+    signal?: AbortSignal
     isCurrent?: () => boolean
     onLoadProgress?: (progress: number) => void
     station: RuntimeAdapterPayload["station"]
     volume?: number
+    readVolume?: () => number
   }) => Promise<void | AtmosphereRuntimeCleanup>
   startToneProofDrone: (options?: {
+    deferActivation?: boolean
     baseFrequency?: number
     detuneCents?: number
     fadeSeconds?: number
     volume?: number
+    readVolume?: () => number
     isCurrent?: () => boolean
   }) => Promise<void | AtmosphereRuntimeCleanup>
 }
@@ -434,6 +463,9 @@ const defaultMusicContext: MusicContextType = {
   playbackState: "stopped",
   loadingProgress: null,
   loadingStartedAt: null,
+  pendingStation: null,
+  cancelPendingStation: () => undefined,
+  retryPendingStation: async () => undefined,
   error: null,
   runtimeReadiness: { status: "idle", error: null },
   favorites: defaultStorage.favorites,
@@ -504,6 +536,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [playbackState, setPlaybackState] = useState<PlaybackState>("stopped")
   const [loadingProgress, setLoadingProgress] = useState<number | null>(null)
   const [loadingStartedAt, setLoadingStartedAt] = useState<number | null>(null)
+  const [pendingStation, setPendingStation] = useState<PendingStation | null>(null)
+  const pendingStationRef = useRef<PendingStation | null>(null)
   const [error, setError] = useState<string | null>(null)
   const errorRef = useRef<string | null>(null)
   const [runtimeReadiness, setRuntimeReadiness] = useState<RuntimeReadinessState>({
@@ -523,6 +557,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [resumeAfterInterruptionForSession, setResumeAfterInterruptionForSession] = useState(true)
   const [interruptionNoticeSessionId, setInterruptionNoticeSessionId] = useState<number | null>(null)
   const playbackRequestIdRef = useRef(0)
+  const stationCarrierRequestRef = useRef(0)
   const playbackSessionGenerationRef = useRef(0)
   const stoppedPlayerRetentionTimeoutRef = useRef<number | null>(null)
   const loadingStationIdRef = useRef<string | null>(null)
@@ -737,17 +772,29 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       setRuntimeReadiness({ status: "preparing", error: null })
       runtimeLoadPromiseRef.current = loadAtmosphereRuntimeModules().then((modules) => {
         const controller = modules.createAtmosphereRuntimeController({
+          retainIncumbent: modules.supportsPreparedStationPlayback,
+          shouldOverlap: (incumbent, candidate) => canOverlapStationHandoff({
+            memoryGiB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory,
+            hardwareConcurrency: navigator.hardwareConcurrency,
+            incumbentId: incumbent.id,
+            candidateId: candidate.id,
+          }),
           adapters: {
             "tone-proof-drone": async ({ station, isCurrent }) => modules.startToneProofDrone({
               ...station.runtime?.defaultOptions,
+              deferActivation: modules.supportsPreparedStationPlayback,
               isCurrent,
               volume: volumeRef.current,
+              readVolume: () => volumeRef.current,
             }),
-            "generative-fm-piece": async ({ station, isCurrent }) => modules.startGenerativeFmPiece({
+            "generative-fm-piece": async ({ station, isCurrent, signal }) => modules.startGenerativeFmPiece({
+              deferActivation: modules.supportsPreparedStationPlayback,
               isCurrent,
-              onLoadProgress: (progress) => reportStationLoadProgress(station.id, progress),
+              signal,
+              onLoadProgress: (progress) => { if (isCurrent()) reportStationLoadProgress(station.id, progress) },
               station,
               volume: volumeRef.current,
+              readVolume: () => volumeRef.current,
             }),
           },
         })
@@ -767,6 +814,114 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     return runtimeLoadPromiseRef.current
   }, [reportStationLoadProgress])
+
+  /** Clears only the replacement attempt; the incumbent keeps media ownership. */
+  const clearPendingStation = useCallback(() => {
+    if (!pendingStationRef.current) return
+    pendingStationRef.current = null
+    setPendingStation(null)
+    loadingStationIdRef.current = null
+    setLoadingProgress(null)
+    setLoadingStartedAt(null)
+  }, [])
+
+  /** A new playback owner invalidates pending UI immediately and stops the
+   * controller separately; restoring an old station is no longer desired. */
+  const discardPendingStation = useCallback(() => {
+    if (!pendingStationRef.current) return
+    playbackRequestIdRef.current += 1
+    void runtimeRef.current?.controller.cancelPending()
+    clearPendingStation()
+  }, [clearPendingStation])
+
+  const failRetainedStation = useCallback(() => {
+    playbackLifecycleRef.current = { ...playbackLifecycleRef.current, status: "failed" }
+    setPlaybackState("failed")
+    setError("The previous station could not be restored.")
+    mediaCarrierRef.current?.pauseRetained()
+    const metadata = activeStationMetadataRef.current
+    if (metadata) publishMediaSession(metadata, "paused")
+  }, [publishMediaSession])
+
+  const cancelPendingStation = useCallback(() => {
+    const pending = pendingStationRef.current
+    if (!pending) return
+    const requestId = ++playbackRequestIdRef.current
+    const controller = runtimeRef.current?.controller
+    const transition = controller?.cancelPending()
+    if (pending.status === "failed" || (!pending.phase && controller?.hasActiveGraph())) {
+      clearPendingStation()
+      return
+    }
+    // Once exclusive retirement begins, cancellation must wait for the
+    // incumbent's cached recovery rather than implying it is already audible.
+    const restoring = { ...pending, phase: "restoring" as const }
+    pendingStationRef.current = restoring
+    setPendingStation(restoring)
+    void transition?.then(() => {
+      if (requestId !== playbackRequestIdRef.current) return
+      clearPendingStation()
+      if (!controller?.hasActiveGraph()) failRetainedStation()
+    })
+  }, [clearPendingStation, failRetainedStation])
+
+  const retryPendingStation = useCallback(async () => {
+    const pending = pendingStationRef.current
+    if (pending?.status === "failed") await playStationRef.current(pending.id, { artworkInput: pending.artworkInput })
+  }, [])
+
+  /** Starts a candidate while retaining the live station's lifecycle and metadata. */
+  const replacePlayingStation = useCallback(async (runtime: LoadedAtmosphereRuntime, stationId: string, options: PlaybackStartOptions) => {
+    const requestId = ++playbackRequestIdRef.current
+    void runtime.controller.cancelPending()
+    let candidate: PendingStation = { id: stationId, title: options.artworkInput?.title ?? stationId, artworkInput: options.artworkInput, status: "loading", phase: runtime.controller.hasActiveGraph() ? undefined : "restoring" }
+    const ownCandidate = (next: PendingStation) => {
+      pendingStationRef.current = next
+      setPendingStation(next)
+    }
+    try {
+      const station = runtime.getAtmosphereStationById(stationId)
+      const artwork = options.artworkInput && options.artworkInput.stationId === stationId
+        ? resolveAtmosphereStationArtworkInput(options.artworkInput)
+        : resolveAtmosphereStationArtworkInput(station)
+      candidate = { ...candidate, title: station.title, artworkInput: artwork ?? undefined }
+      ownCandidate(candidate)
+      loadingStationIdRef.current = stationId
+      setLoadingProgress(0.02)
+      setLoadingStartedAt(Date.now())
+      if (!station.enabled) throw new Error(station.disabledReason ?? "This station is not playable yet.")
+      const result = await runtime.controller.start(station, {
+        onTransition(phase) {
+          if (requestId === playbackRequestIdRef.current) ownCandidate({ ...candidate, phase })
+        },
+      })
+      if (requestId !== playbackRequestIdRef.current || result.status !== "active") return
+      const metadata = { id: station.id, title: station.title, artist: getStationArtist(station) }
+      activeStationIdRef.current = station.id
+      activeStationMetadataRef.current = metadata
+      activeStationArtworkRef.current = artwork
+      setActiveStationId(station.id)
+      setActiveStationTitle(station.title)
+      setActiveStationArtwork(artwork)
+      clearPendingStation()
+      publishMediaSession(metadata, "playing")
+      setStorageState((current) => ({
+        ...current,
+        recentStations: [station.id, ...current.recentStations.filter((id) => id !== station.id)].slice(0, 12),
+      }))
+    } catch (caughtError) {
+      if (requestId !== playbackRequestIdRef.current) return
+      // An older exclusive transition may still be reconstructing the retained
+      // incumbent. Its late failure belongs to the latest replacement owner.
+      await runtime.controller.waitForTransition()
+      if (requestId !== playbackRequestIdRef.current) return
+      loadingStationIdRef.current = null
+      setLoadingProgress(null)
+      setLoadingStartedAt(null)
+      if (!runtime.controller.hasActiveGraph()) failRetainedStation()
+      ownCandidate({ ...candidate, phase: undefined, status: "failed", error: caughtError instanceof Error ? caughtError.message : "Audio could not start." })
+    }
+  }, [clearPendingStation, failRetainedStation, publishMediaSession])
 
   /** Loads the shared Tone context before AtmoShaper exposes an actionable audio control. */
   const prepareAtmoShaperAudio = useCallback(async () => {
@@ -1104,19 +1259,24 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     origin,
     requestId,
     sessionGeneration,
+    stationCarrierRequest,
   }: {
     available: boolean
     continueSession: boolean
     origin: PlaybackStartOptions["origin"]
     requestId: number
     sessionGeneration: number
+    stationCarrierRequest?: number
   }) => {
-    if (
-      requestId !== playbackRequestIdRef.current
-      || sessionGeneration !== playbackSessionGenerationRef.current
-    ) return
-
     const lifecycleStatus = playbackLifecycleRef.current.status
+    // Replacing a station does not create a new carrier. Its original held
+    // activation still settles against the same continuing media session.
+    const sameStationCarrier = stationCarrierRequest !== undefined
+      && stationCarrierRequest === stationCarrierRequestRef.current
+      && activePlaybackKindRef.current === "station"
+      && (lifecycleStatus === "loading" || lifecycleStatus === "playing")
+    if (sessionGeneration !== playbackSessionGenerationRef.current
+      || (requestId !== playbackRequestIdRef.current && !sameStationCarrier)) return
     const canPublishNotice = lifecycleStatus !== "failed" && lifecycleStatus !== "stopped"
     const integrationAvailable = Boolean(
       available
@@ -1337,6 +1497,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
    * while an existing committed mixer runtime is reused for layered preview.
    */
   const previewAtmoShaperLayer = useCallback(async (layer: AtmoShaperLayer) => {
+    cancelGenerativeFmPrewarm()
     const sharedRuntime = runtimeRef.current
     const audioContextUnlock = resumeAtmoShaperAudioContext(sharedRuntime).then(
       () => ({ status: "ready" as const }),
@@ -1363,6 +1524,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     atmoShaperPreviewInterruptedRef.current = false
 
     if (activePlaybackKindRef.current === "station") {
+      discardPendingStation()
       cancelStoppedPlayerRetirement()
       const requestId = playbackRequestIdRef.current + 1
       playbackRequestIdRef.current = requestId
@@ -1468,6 +1630,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       setAtmoShaperPreview(failedPreview)
     }
   }, [
+    discardPendingStation,
     cancelStoppedPlayerRetirement,
     commitPlaybackLifecycle,
     ensureInterruptionMonitor,
@@ -1479,7 +1642,27 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     stationId: string,
     options: PlaybackStartOptions = {},
   ) => {
+    cancelGenerativeFmPrewarm()
     cancelStoppedPlayerRetirement()
+    const readyRuntime = runtimeRef.current
+    if (readyRuntime?.supportsPreparedStationPlayback
+      && activePlaybackKindRef.current === "station"
+      && (playbackLifecycleRef.current.status === "playing" || playbackLifecycleRef.current.status === "loading")
+      && readyRuntime.controller.getActiveStationId() !== null
+      && readyRuntime.controller.getActiveStationId() === activeStationIdRef.current) {
+      // A held carrier can leave the first scheduled graph in Loading. A
+      // subsequent accepted selection still has a real incumbent to retain.
+      if (playbackLifecycleRef.current.status === "loading") {
+        commitPlaybackLifecycle({ type: "START_SUCCEEDED", sessionId: playbackLifecycleRef.current.sessionId })
+      }
+      if (pendingStationRef.current && stationId === activeStationIdRef.current) {
+        cancelPendingStation()
+        return
+      }
+      await replacePlayingStation(readyRuntime, stationId, options)
+      return
+    }
+    discardPendingStation()
     const requestId = playbackRequestIdRef.current + 1
     playbackRequestIdRef.current = requestId
     const atmoShaperPreviewStop = stopAtmoShaperPreview()
@@ -1543,6 +1726,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     // Start the carrier before the first await so media ownership is requested
     // in the same user-activation turn as the accepted Play intent.
+    const stationCarrierRequest = ++stationCarrierRequestRef.current
     const carrierStartPromise = mediaCarrierRef.current?.start()
       ?? Promise.resolve({ available: false })
 
@@ -1581,6 +1765,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           origin: options.origin,
           requestId,
           sessionGeneration,
+          stationCarrierRequest,
         })
       })
 
@@ -1670,6 +1855,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       setError(caughtError instanceof Error ? caughtError.message : "Audio could not start.")
     }
   }, [
+    cancelPendingStation,
+    discardPendingStation,
+    replacePlayingStation,
     cancelStoppedPlayerRetirement,
     commitPlaybackLifecycle,
     disposeAtmoShaperRuntime,
@@ -1689,6 +1877,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     recipe: AtmoShaperRecipe,
     options: Pick<PlaybackStartOptions, "origin"> = {},
   ) => {
+    discardPendingStation()
+    cancelGenerativeFmPrewarm()
     const sharedRuntime = runtimeRef.current
     const audioContextUnlock = resumeAtmoShaperAudioContext(sharedRuntime)
     if (sharedRuntime) ensureInterruptionMonitor(sharedRuntime)
@@ -1855,6 +2045,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         sessionGeneration,
       }))
   }, [
+    discardPendingStation,
     cancelStoppedPlayerRetirement,
     commitPlaybackLifecycle,
     disposeAtmoShaperRuntime,
@@ -2334,7 +2525,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       return
     }
 
-    const currentStationId = activeStationIdRef.current
+    const currentStationId = pendingStationRef.current?.status === "loading" ? pendingStationRef.current.id : activeStationIdRef.current
     const currentIndex = currentStationId ? playableStationIds.indexOf(currentStationId) : -1
     const fallbackIndex = direction === 1 ? -1 : 0
     const nextIndex = (currentIndex >= 0 ? currentIndex : fallbackIndex) + direction
@@ -2362,11 +2553,21 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   const prewarmStation = useCallback(async (
     stationId: string,
-    options: { includeSamplePayloads?: boolean, signal?: AbortSignal } = {},
+    options: { includeSamplePayloads?: boolean, signal?: AbortSignal, idle?: boolean } = {},
   ) => {
+    const opportunity = currentGenerativeFmPrewarmSignal()
+    const isPlaying = () => playbackLifecycleRef.current.status === "playing"
+      || atmoShaperPreviewRef.current?.status === "playing"
+    const canPrepare = () => !opportunity.aborted
+      && pendingStationRef.current?.status !== "loading"
+      && playbackLifecycleRef.current.status !== "loading"
+      && atmoShaperPreviewRef.current?.status !== "loading"
+      && !(options.idle && isPlaying())
+    if (!canPrepare()) return
     try {
       const runtime = await startAbortableGenerativeFmPrewarm(getRuntime, options.signal)
       options.signal?.throwIfAborted()
+      if (!canPrepare()) return
       const station = runtime.getAtmosphereStationById(stationId)
       if (!station.enabled || station.runtime?.adapterId !== "generative-fm-piece") {
         return
@@ -2374,7 +2575,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
       await runtime.prewarmGenerativeFmPiece({
         station,
-        includeSamplePayloads: options.includeSamplePayloads ?? false,
+        includeSamplePayloads: options.includeSamplePayloads === true && !isPlaying(),
         signal: options.signal,
       })
     } catch {
@@ -2383,6 +2584,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   }, [getRuntime])
 
   const pauseCurrent = useCallback(async () => {
+    discardPendingStation()
     const requestId = playbackRequestIdRef.current + 1
     playbackRequestIdRef.current = requestId
     commitPlaybackLifecycle({ type: "EXPLICIT_PAUSE" })
@@ -2422,7 +2624,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
       setError(caughtError instanceof Error ? caughtError.message : "Audio could not pause.")
     }
-  }, [commitPlaybackLifecycle, publishMediaSession])
+  }, [discardPendingStation, commitPlaybackLifecycle, publishMediaSession])
 
   /** Resumes AtmoShaper handles in place, while ordinary stations restart as before. */
   const restartCurrent = useCallback(async (
@@ -2508,6 +2710,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       await stopAtmoShaperPreview()
       return
     }
+    discardPendingStation()
     cancelStoppedPlayerRetirement()
     const requestId = playbackRequestIdRef.current + 1
     playbackRequestIdRef.current = requestId
@@ -2564,8 +2767,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         })
         if (!committed) return
       } else if (stoppedPlaybackKind === "station") {
-        await atmoShaperPreviewStop
         runtimeRef.current?.controller.stop()
+        await atmoShaperPreviewStop
       } else {
         await atmoShaperPreviewStop
       }
@@ -2574,6 +2777,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       setError(caughtError instanceof Error ? caughtError.message : "Audio could not stop.")
     }
   }, [
+    discardPendingStation,
     cancelStoppedPlayerRetirement,
     commitPlaybackLifecycle,
     disposeAtmoShaperRuntime,
@@ -2616,6 +2820,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     const current = playbackLifecycleRef.current
     if (current.status !== "playing" && current.status !== "loading") return
+    discardPendingStation()
     playbackRequestIdRef.current += 1
     const transition = commitPlaybackLifecycle({ type: "INTERRUPTION_STARTED" })
     if (activePlaybackKindRef.current === "atmoshaper") {
@@ -2634,7 +2839,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (transition.state.status === "paused") {
       setError(null)
     }
-  }, [commitPlaybackLifecycle, publishMediaSession])
+  }, [discardPendingStation, commitPlaybackLifecycle, publishMediaSession])
 
   const handleInterruptionRecovered = useCallback(() => {
     if (
@@ -2901,6 +3106,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     playbackState,
     loadingProgress,
     loadingStartedAt,
+    pendingStation,
+    cancelPendingStation,
+    retryPendingStation,
     error,
     runtimeReadiness,
     favorites: storageState.favorites,
@@ -2965,6 +3173,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     interruptionNoticeSessionId,
     loadingProgress,
     loadingStartedAt,
+    pendingStation,
+    cancelPendingStation,
+    retryPendingStation,
     pauseCurrent,
     playAtmoShaper,
     playNextStation,
@@ -3079,6 +3290,7 @@ async function loadAtmosphereRuntimeModules(): Promise<AtmosphereRuntimeModules>
   ])
 
   return {
+    supportsPreparedStationPlayback: generativeRuntime.supportsPreparedStationPlayback,
     createAtmosphereRuntimeController: runtimeController.createAtmosphereRuntimeController,
     getAtmosphereStationById: stations.getAtmosphereStationById as AtmosphereRuntimeModules["getAtmosphereStationById"],
     playableStationIds: stations.getPlayableAtmosphereStations().map((station: AtmosphereStation) => station.id),

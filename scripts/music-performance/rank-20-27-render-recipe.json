@@ -1,0 +1,49 @@
+{
+  "didgeridoobeats": {
+    "rendered": [
+      { "group": "didgeridoobeats__vcsl-didgeridoo-sus", "source": "vcsl-didgeridoo-sus", "effect": { "type": "freeverb", "options": { "roomSize": 0.7, "wet": 0.5 } }, "additionalRenderLength": 1 }
+    ],
+    "direct": ["itslucid-lofi-hats", "itslucid-lofi-kick", "itslucid-lofi-snare"]
+  },
+  "buttafingers": {
+    "rendered": [
+      { "group": "buttafingers__vcsl-claves", "source": "vcsl-claves", "effect": { "type": "freeverb", "options": { "roomSize": 0.6 } } }
+    ],
+    "direct": ["vcsl-wine-glasses-slow"]
+  },
+  "lullaby": {
+    "rendered": [
+      { "group": "lullaby__birds", "source": "birds", "effect": { "type": "reverb", "decay": 15 } },
+      { "group": "lullaby__explosion", "source": "explosion", "effect": { "type": "reverb", "decay": 15 } }
+    ],
+    "direct": ["vsco2-piano-mf"]
+  },
+  "ritual": {
+    "rendered": [
+      { "group": "ritual__vcsl-didgeridoo-sus", "source": "vcsl-didgeridoo-sus", "effect": { "type": "reverb", "decay": 30 } },
+      { "group": "ritual__vsco2-violins-susvib", "source": "vsco2-violins-susvib", "notes": ["C#4", "G#4"], "pitchShift": -24, "effect": { "type": "reverb", "decay": 30 } },
+      { "group": "ritual__vcsl-bassdrum-hit-ff", "source": "vcsl-bassdrum-hit-ff", "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }, "additionalRenderLength": 1 },
+      { "group": "ritual__vcsl-darbuka-1-f", "source": "vcsl-darbuka-1-f", "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }, "additionalRenderLength": 1 },
+      { "group": "ritual__vcsl-darbuka-2-f", "source": "vcsl-darbuka-2-f", "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }, "additionalRenderLength": 1 },
+      { "group": "ritual__vcsl-darbuka-3-f", "source": "vcsl-darbuka-3-f", "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }, "additionalRenderLength": 1 },
+      { "group": "ritual__vcsl-darbuka-4-f", "source": "vcsl-darbuka-4-f", "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }, "additionalRenderLength": 1 },
+      { "group": "ritual__vcsl-darbuka-5-f", "source": "vcsl-darbuka-5-f", "effect": { "type": "reverb", "decay": 15, "wet": 0.5 }, "additionalRenderLength": 1 }
+    ],
+    "direct": []
+  },
+  "homage": {
+    "rendered": [
+      { "group": "homage__vsco2-violins-susvib", "source": "vsco2-violins-susvib", "notes": ["C3", "C4"], "pitchShift": -24, "effect": { "type": "reverb", "decay": 50 } }
+    ],
+    "direct": ["vsco2-piano-mf"]
+  },
+  "skyline": {
+    "rendered": [
+      { "group": "skyline__itslucid-lofi-hats", "source": "itslucid-lofi-hats", "ordinals": [8], "effect": { "type": "reverb", "decay": 10, "wet": 0.15 }, "additionalRenderLength": 0.5 },
+      { "group": "skyline__itslucid-lofi-kick", "source": "itslucid-lofi-kick", "ordinals": [0], "effect": { "type": "reverb", "decay": 10, "wet": 0.15 }, "additionalRenderLength": 0.5 },
+      { "group": "skyline__itslucid-lofi-snare", "source": "itslucid-lofi-snare", "ordinals": [10], "effect": { "type": "reverb", "decay": 10, "wet": 0.15 }, "additionalRenderLength": 0.5 },
+      { "group": "skyline__vsco2-violins-susvib", "source": "vsco2-violins-susvib", "notes": ["C4", "G4", "G5"], "pitchShift": -24, "effect": { "type": "reverb", "decay": 30, "wet": 0.5 } }
+    ],
+    "direct": []
+  }
+}

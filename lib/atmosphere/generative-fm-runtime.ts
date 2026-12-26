@@ -3,6 +3,7 @@ import {
   resolveGenerativeFmMediaOrigin,
   resolveGenerativeFmSampleUrl,
   selectGenerativeFmSampleWarmupUrls,
+  selectGenerativeFmPlaybackSampleIndex,
 } from "./generative-fm-sample-index"
 import {
   createBoundedGenerativeFmWebProvider,
@@ -14,7 +15,15 @@ import {
   loadGenerativeFmPieceModule,
   prepareGenerativeFmPlayback,
 } from "./generative-fm-piece-loader"
-import { generativeFmTransportOwner } from "./generative-fm-transport-owner.js"
+import {
+  canWarmGenerativeFmPayloads,
+  cancelGenerativeFmPrewarm,
+  createGenerativeFmPayloadPrewarmer,
+  openGenerativeFmPrewarm,
+  waitForGenerativeFmPayloadDwell,
+} from "./generative-fm-payload-prewarm.js"
+import { createGenerativeFmScheduleScope, generativeFmTransportOwner, runGenerativeFmEndStage } from "./generative-fm-transport-owner.js"
+import { createStationOutput, STATION_FADE_SECONDS, waitForStationFade } from "./station-output"
 import type { InputNode } from "tone/build/esm/core/context/ToneAudioNode"
 
 type HostedCompressedSampleFormat = "opus" | "aac" | "mp3"
@@ -32,14 +41,21 @@ type GenerativeFmRuntimeStation = {
 
 type GenerativeFmRuntimeOptions = {
   destination?: InputNode
+  deferActivation?: boolean
   station: GenerativeFmRuntimeStation
   volume?: number
+  /** Current top-level station volume after asynchronous preparation. */
+  readVolume?: () => number
   onLoadProgress?: (progress: number) => void
   isCurrent?: () => boolean
+  signal?: AbortSignal
 }
 
 type GenerativeFmPlaybackHandle = (() => void) & {
-  dispose(): Promise<void>
+  dispose(seconds?: number): Promise<void>
+  activate?(): void
+  fadeIn?(): void
+  waitForSignal?(signal: AbortSignal): Promise<void>
   setVolume(nextVolume: number, seconds?: number): void
 }
 
@@ -97,22 +113,21 @@ type SamplePayloadPrewarmResult = {
   failedUrlCount: number
 }
 
-type SamplePayloadPrewarmEntry = {
-  promise: Promise<SamplePayloadPrewarmResult>
-  settled: boolean
-  sampleUrlCount: number
-  failedUrlCount: number
-}
+type SamplePayloadPrewarmEntry = SamplePayloadPrewarmResult & { settled: boolean }
 
-let activeVolumeNode: { volume: { value: number, rampTo?: (value: number, seconds: number) => unknown } } | null = null
+type StationOutput = ReturnType<typeof createStationOutput>
+let activeVolumeNode: StationOutput | null = null
+const volumeNodes = new Set<StationOutput>()
 let runtimeModulesPromise: Promise<GenerativeFmRuntimeModules> | null = null
 const preparedRuntimeEntries = new Map<string, PreparedRuntimeCacheEntry>()
 const samplePayloadPrewarmEntries = new Map<string, SamplePayloadPrewarmEntry>()
-const GENERATIVE_FM_HANDOFF_FADE_SECONDS = 1.2
 const SAMPLE_REQUEST_PROGRESS_START = 0.34
 const SAMPLE_REQUEST_PROGRESS_SPAN = 0.34
-const SAMPLE_PAYLOAD_PREWARM_LIMIT = 24
-const SAMPLE_PAYLOAD_PREWARM_CONCURRENCY = 3
+const SAMPLE_PAYLOAD_PREWARM_LIMIT = 12
+const MAX_PREPARED_RUNTIMES = 64
+const samplePayloadPrewarmer = createGenerativeFmPayloadPrewarmer({
+  fetchImpl: (input, init) => fetch(input, init),
+})
 const HOSTED_SAMPLE_FORMAT_PREFERENCE: ReadonlyArray<{
   id: HostedCompressedSampleFormat
   audioType: string
@@ -129,21 +144,31 @@ const HOSTED_SAMPLE_FORMAT_PREFERENCE: ReadonlyArray<{
  */
 export async function startGenerativeFmPiece({
   destination,
+  deferActivation = false,
   isCurrent = () => true,
   onLoadProgress,
   station,
+  signal,
   volume = 0.75,
+  readVolume,
 }: GenerativeFmRuntimeOptions): Promise<GenerativeFmPlaybackHandle> {
   if (typeof window === "undefined") {
     throw new Error("Generative.fm stations can only start in the browser.")
   }
 
+  signal?.throwIfAborted()
+  cancelGenerativeFmPrewarm()
   const startedAt = performance.now()
   reportLoadProgress(onLoadProgress, 0.04)
-  const playbackPreparation = await prepareGenerativeFmPlayback({
-    loadRuntimeModules: loadGenerativeFmRuntimeModules,
-    prepareRuntime: () => getPreparedGenerativeFmRuntime(station, "playback"),
-  })
+  const playbackPreparation = await waitForAbortableGenerativeFmPrewarm(
+    prepareGenerativeFmPlayback({
+      loadRuntimeModules: loadGenerativeFmRuntimeModules,
+      prepareRuntime: () => getPreparedGenerativeFmRuntime(station, "playback"),
+    }),
+    signal,
+  )
+  signal?.throwIfAborted()
+  if (!isCurrent()) return createSilentGenerativeFmHandle()
   const prepared = playbackPreparation.prepared as PreparedGenerativeFmRuntimeResult
   const { preparedAt, toneStartedAt } = playbackPreparation
   reportLoadProgress(onLoadProgress, 0.22)
@@ -152,9 +177,22 @@ export async function startGenerativeFmPiece({
   reportLoadProgress(onLoadProgress, 0.32)
 
   const providerRequestStats = createGenerativeFmProviderRequestStats()
+  // Mixer previews already supply ownership predicates. Limit that predicate
+  // to preparation, since the active graph can still fade out after ownership
+  // transfers and retains its source leases until deactivation.
+  let preparing = true
   const provider = createBoundedGenerativeFmWebProvider({
     provider: createWebProvider(),
+    signal,
+    isCurrent: () => !preparing || isCurrent(),
+    retainUntilRelease: true,
+    privateSourceUrls: graphOwnedMutableSourceUrls(prepared),
     stats: providerRequestStats,
+    onSampleDelivery: (detail) => {
+      window.dispatchEvent(new CustomEvent("massagelab:atmosphere-sample-delivery", {
+        detail: { stationId: station.id, ...detail },
+      }))
+    },
     onSampleProgress: (progress) => {
       const totalUniqueUrlCount = Math.max(1, progress.totalUniqueUrlCount)
       reportLoadProgress(
@@ -162,122 +200,184 @@ export async function startGenerativeFmPiece({
         SAMPLE_REQUEST_PROGRESS_START + (progress.loadedUniqueUrlCount / totalUniqueUrlCount) * SAMPLE_REQUEST_PROGRESS_SPAN,
       )
     },
-  }) as ReturnType<WebProviderFactory>
-  const sampleLibrary = createWebLibrary({ sampleIndex, provider })
-  const output = new Tone.Volume(volumeToDecibels(0))
-  if (destination) output.connect(destination)
-  else output.toDestination()
+  })
+  const sampleLibrary = createWebLibrary({ sampleIndex, provider: provider as ReturnType<WebProviderFactory> })
+  const releaseProvider = () => {
+    provider.release()
+    recordSampleCacheTiming(station.id, provider.getCacheStats(), providerRequestStats)
+  }
+  const output = createStationOutput(station.id, readVolume?.() ?? volume, destination)
+  if (!destination) volumeNodes.add(output)
   let deactivate: () => unknown
   let schedule: () => (() => unknown) | undefined
   try {
     const runtime = await piece({
       context: resolveToneContext(Tone),
-      destination: output,
+      destination: output.source,
       sampleLibrary,
       onProgress: (progress) => reportLoadProgress(onLoadProgress, 0.32 + clampLoadProgress(progress) * 0.56),
     })
     deactivate = runtime[0]
     schedule = runtime[1]
   } catch (error) {
-    output.dispose()
+    volumeNodes.delete(output)
+    runCleanupStep(() => output.dispose())
+    releaseProvider()
     throw error
   }
 
   // A newer request may finish while this piece is preparing. Do not let this
   // stale graph cancel or claim the newer request's shared Tone.Transport.
-  if (!isCurrent()) {
-    deactivate()
-    output.dispose()
+  if (!isCurrent() || signal?.aborted) {
+    runCleanupStep(() => deactivate())
+    volumeNodes.delete(output)
+    runCleanupStep(() => output.dispose())
+    releaseProvider()
     return createSilentGenerativeFmHandle()
   }
+  preparing = false
   const activatedAt = performance.now()
   reportLoadProgress(onLoadProgress, 0.9)
 
-  let transportSession
-  try {
-    transportSession = generativeFmTransportOwner.replace({
-      cancel: () => Tone.Transport.cancel(),
-      schedule,
-      start: () => Tone.Transport.start(),
-    })
-  } catch (error) {
-    deactivate()
-    output.dispose()
-    throw error
-  }
-  reportLoadProgress(onLoadProgress, 0.97)
-
-  const scheduledAt = performance.now()
-  reportLoadProgress(onLoadProgress, 1)
-  const samplePayloadPrewarm = readSamplePayloadPrewarmState(prepared)
-  recordStartupTiming({
-    stationId: station.id,
-    pieceId,
-    sampleFormat: prepared.sampleFormat,
-    usedPrewarm: prepared.usedCompletedPrewarm,
-    usedSamplePayloadPrewarm: samplePayloadPrewarm.settled
-      && samplePayloadPrewarm.sampleUrlCount > samplePayloadPrewarm.failedUrlCount,
-    samplePayloadPrewarmCount: samplePayloadPrewarm.sampleUrlCount,
-    sampleRequestBatchCount: providerRequestStats.batchCount,
-    sampleRequestCount: providerRequestStats.requestCount,
-    sampleRequestMaxBatchSize: providerRequestStats.maxBatchSize,
-    sampleRequestMemoryHitUrlCount: providerRequestStats.memoryHitUrlCount,
-    sampleRequestUniqueUrlCount: providerRequestStats.uniqueUrlCount,
-    sampleRequestUrlCount: providerRequestStats.requestedUrlCount,
-    prepareWaitMs: Math.max(0, preparedAt - toneStartedAt),
-    toneStartMs: Math.max(0, toneStartedAt - startedAt),
-    pieceActivateMs: Math.max(0, activatedAt - Math.max(preparedAt, toneStartedAt)),
-    scheduleMs: scheduledAt - activatedAt,
-    totalMs: scheduledAt - startedAt,
-  })
-  activeVolumeNode = output
-  output.volume.rampTo?.(volumeToDecibels(volume), GENERATIVE_FM_HANDOFF_FADE_SECONDS)
-
+  let scheduleScope: ReturnType<typeof createGenerativeFmScheduleScope> | null = null
+  let endStage: (() => unknown) | undefined
+  let disposed = false
   let cleanupPromise: Promise<void> | null = null
-  const beginCleanup = () => {
-    if (cleanupPromise) return cleanupPromise
-    if (activeVolumeNode === output) {
-      activeVolumeNode = null
-    }
+  let retirementSeconds = Infinity
+  let fadeWait: ReturnType<typeof waitForStationFade> | null = null
+  let firstActivation = true
 
-    try {
-      output.volume.rampTo?.(volumeToDecibels(0), GENERATIVE_FM_HANDOFF_FADE_SECONDS)
-    } catch {
-      // A failed fade must not prevent terminal graph cleanup.
-    }
-
-    // Let the old piece fade under the next station. If no newer station has
-    // claimed the shared Transport by the end of the fade, stop it as part of
-    // the normal user-visible stop path.
-    cleanupPromise = new Promise((resolve) => {
-      window.setTimeout(() => {
-        generativeFmTransportOwner.release(transportSession, {
-          stop: () => Tone.Transport.stop(),
-          cancel: () => Tone.Transport.cancel(),
-        })
-        generativeFmTransportOwner.endSchedule(transportSession)
-        runCleanupStep(deactivate)
-        runCleanupStep(() => output.dispose())
-        resolve()
-      }, Math.ceil(GENERATIVE_FM_HANDOFF_FADE_SECONDS * 1000))
+  function activate() {
+    if (disposed || scheduleScope) return
+    const transportState = Tone.Transport.state
+    const scope = createGenerativeFmScheduleScope(Tone.Transport, {
+      transportAdvancing: transportState === "started",
+      transportStopped: transportState === "stopped",
+      pieceId,
     })
+    try {
+      endStage = scope.run(schedule)
+      generativeFmTransportOwner.acquire(Tone.Transport, scope, {
+        start: () => Tone.Transport.start(),
+        stop: () => Tone.Transport.stop(Tone.immediate()),
+      })
+      scheduleScope = scope
+      output.report("scheduled", { transportState: Tone.Transport.state })
+    } catch (error) {
+      runCleanupStep(() => generativeFmTransportOwner.release(Tone.Transport, scope))
+      finishEndStage()
+      throw error
+    }
+    if (!firstActivation) return
+    firstActivation = false
+    reportLoadProgress(onLoadProgress, 0.97)
+    const scheduledAt = performance.now()
+    reportLoadProgress(onLoadProgress, 1)
+    const samplePayloadPrewarm = readSamplePayloadPrewarmState(prepared)
+    recordStartupTiming({
+      stationId: station.id,
+      pieceId,
+      sampleFormat: prepared.sampleFormat,
+      usedPrewarm: prepared.usedCompletedPrewarm,
+      usedSamplePayloadPrewarm: samplePayloadPrewarm.settled
+        && samplePayloadPrewarm.sampleUrlCount > samplePayloadPrewarm.failedUrlCount,
+      samplePayloadPrewarmCount: samplePayloadPrewarm.sampleUrlCount,
+      sampleRequestBatchCount: providerRequestStats.batchCount,
+      sampleRequestCount: providerRequestStats.requestCount,
+      sampleRequestMaxBatchSize: providerRequestStats.maxBatchSize,
+      sampleRequestMemoryHitUrlCount: providerRequestStats.memoryHitUrlCount,
+      sampleRequestCoalescedUrlCount: providerRequestStats.coalescedUrlCount,
+      sampleRequestDispatchedUrlCount: providerRequestStats.dispatchedUrlCount,
+      sampleCache: provider.getCacheStats(),
+      sampleRequestUniqueUrlCount: providerRequestStats.uniqueUrlCount,
+      sampleRequestUrlCount: providerRequestStats.requestedUrlCount,
+      prepareWaitMs: Math.max(0, preparedAt - toneStartedAt),
+      toneStartMs: Math.max(0, toneStartedAt - startedAt),
+      pieceActivateMs: Math.max(0, activatedAt - Math.max(preparedAt, toneStartedAt)),
+      scheduleMs: scheduledAt - activatedAt,
+      totalMs: scheduledAt - startedAt,
+    })
+  }
+
+  /** The pinned wrapActivate end-stage schedules its gain disposal at audio
+   * now + .1s. It is cleanup, so it must survive the final Transport stop. */
+  function finishEndStage() {
+    const ending = endStage
+    endStage = undefined
+    if (!ending) return
+    runCleanupStep(() => runGenerativeFmEndStage(Tone.Transport, (callback, time) => {
+      const seconds = Math.max(0, Number(time) - Tone.now())
+      return window.setTimeout(() => runCleanupStep(() => callback(Tone.now())), seconds * 1000)
+    }, ending))
+  }
+
+  function endSchedule() {
+    const scope = scheduleScope
+    if (!scope) return
+    scheduleScope = null
+    runCleanupStep(() => generativeFmTransportOwner.release(Tone.Transport, scope))
+    finishEndStage()
+    output.report("unscheduled", { transportState: Tone.Transport.state })
+  }
+
+  function fadeIn() {
+    if (disposed) return
+    // The user may have changed volume while preparing a muted candidate.
+    if (readVolume) output.setVolume(readVolume(), 0)
+    activeVolumeNode = output
+    output.fadeTo(1, STATION_FADE_SECONDS)
+  }
+
+  const beginCleanup = (seconds = STATION_FADE_SECONDS) => {
+    if (cleanupPromise) {
+      if (seconds < retirementSeconds) {
+        retirementSeconds = seconds
+        output.fadeTo(0, seconds)
+        fadeWait?.reschedule(seconds)
+      }
+      return cleanupPromise
+    }
+    retirementSeconds = seconds
+    disposed = true
+    if (activeVolumeNode === output) activeVolumeNode = null
+    runCleanupStep(() => output.fadeTo(0, seconds))
+    cleanupPromise = (async () => {
+      if (seconds > 0 && scheduleScope) {
+        fadeWait = waitForStationFade(seconds)
+        await fadeWait.promise
+      }
+      endSchedule()
+      runCleanupStep(deactivate)
+      volumeNodes.delete(output)
+      runCleanupStep(() => output.dispose())
+      runCleanupStep(releaseProvider)
+    })()
     return cleanupPromise
   }
-  const stop = (() => {
-    void beginCleanup()
-  }) as GenerativeFmPlaybackHandle
+  const stop = (() => { void beginCleanup() }) as GenerativeFmPlaybackHandle
   stop.setVolume = (nextVolume: number, seconds = 0.08) => {
-    if (cleanupPromise) return
-    output.volume.rampTo?.(volumeToDecibels(nextVolume), seconds)
+    if (!disposed) output.setVolume(nextVolume, seconds)
   }
   stop.dispose = beginCleanup
+  stop.activate = activate
+  stop.fadeIn = fadeIn
+  stop.waitForSignal = output.waitForSignal
+  if (!deferActivation) {
+    try {
+      activate()
+      fadeIn()
+    } catch (error) {
+      await beginCleanup(0)
+      throw error
+    }
+  }
   return stop
 }
 
 /**
- * Prepares the hosted sample-index metadata and browser runtime modules without
- * starting Tone or downloading audio sample payloads. The next playback request
- * reuses the same promise so quick hover/tap races do not duplicate work.
+ * Prepares hosted sample-index metadata and browser runtime modules without
+ * starting Tone. Optional payload preparation follows dwell and connection
+ * policy, while the next playback request can reuse the shared metadata promise.
  */
 export async function prewarmGenerativeFmPiece({
   station,
@@ -288,22 +388,28 @@ export async function prewarmGenerativeFmPiece({
     return
   }
 
-  const prepared = await startAbortableGenerativeFmPrewarm(
-    () => getPreparedGenerativeFmRuntime(station, "prewarm"),
-    signal,
-  )
-  signal?.throwIfAborted()
-  if (includeSamplePayloads) {
-    await prewarmGenerativeFmSamplePayloads(prepared, signal)
+  const opportunity = openGenerativeFmPrewarm({ signal })
+  signal = opportunity.signal
+  try {
+    const prepared = await startAbortableGenerativeFmPrewarm(
+      () => getPreparedGenerativeFmRuntime(station, "prewarm"),
+      signal,
+    )
+    signal?.throwIfAborted()
+    if (includeSamplePayloads && !activeVolumeNode && canWarmGenerativeFmPayloads()) {
+      await waitForGenerativeFmPayloadDwell(signal)
+      signal?.throwIfAborted()
+      if (!activeVolumeNode && canWarmGenerativeFmPayloads()) {
+        await prewarmGenerativeFmSamplePayloads(prepared, signal)
+      }
+    }
+  } finally {
+    opportunity.close()
   }
 }
 
 export function setGenerativeFmPieceVolume(volume: number) {
-  if (!activeVolumeNode) {
-    return
-  }
-
-  activeVolumeNode.volume.value = volumeToDecibels(volume)
+  for (const output of volumeNodes) output.setVolume(volume)
 }
 
 /** Returns the callable legacy shape even when an obsolete start allocates no live graph. */
@@ -331,6 +437,8 @@ async function getPreparedGenerativeFmRuntime(
   const cacheKey = preparedRuntimeCacheKey(config)
   const cachedEntry = preparedRuntimeEntries.get(cacheKey)
   if (cachedEntry) {
+    preparedRuntimeEntries.delete(cacheKey)
+    preparedRuntimeEntries.set(cacheKey, cachedEntry)
     const usedCompletedPrewarm = preparedFor === "playback"
       && cachedEntry.preparedFor === "prewarm"
       && cachedEntry.settled
@@ -356,10 +464,11 @@ async function getPreparedGenerativeFmRuntime(
     ...config,
     ...modules,
     piece,
-    sampleIndex,
+    sampleIndex: selectGenerativeFmPlaybackSampleIndex(config.pieceId, sampleIndex),
     preparedFor,
   })).then((prepared) => {
     entry.settled = true
+    trimSettledEntries(preparedRuntimeEntries)
     return prepared
   }).catch((error) => {
     preparedRuntimeEntries.delete(cacheKey)
@@ -436,68 +545,60 @@ function preparedRuntimeCacheKey({ pieceId, sampleFormat, sampleGroups, sampleIn
 }
 
 /**
- * Opportunistically warms selected compressed sample payloads for one prepared
- * runtime configuration. Results are cached by the same runtime key as metadata
- * preparation, WAV remains lazy because it is the large fallback format, and
- * failed warmups collapse to a counted failure result without blocking playback.
+ * These pinned pieces mutate the supplied prepared AudioBuffer through Tone's
+ * reversal or a package-specific buffer property. Keep those exact collections
+ * graph-owned even when their hosted URL matches another cached source.
  */
-function prewarmGenerativeFmSamplePayloads(
+function graphOwnedMutableSourceUrls({ pieceId, sampleIndex }: PreparedGenerativeFmRuntime) {
+  const mutableGroups: Record<string, string[]> = {
+    awash: ["awash__vcsl-ocean-drum"],
+    lullaby: ["explosion"],
+    "western-medicine": [
+      "western-medicine__guitar-harmonics",
+      "western-medicine__vsco2-marimba",
+      "western-medicine__vsco2-harp",
+      "western-medicine__vsco2-piano-mf",
+    ],
+  }
+  return new Set(selectGenerativeFmSampleWarmupUrls({
+    sampleIndex,
+    sampleGroups: mutableGroups[pieceId] ?? [],
+    maxUrls: Number.MAX_SAFE_INTEGER,
+  }))
+}
+
+/** Bound settled metadata and payload bookkeeping to the catalog-sized working set. */
+function trimSettledEntries<T extends { settled: boolean }>(entries: Map<string, T>) {
+  for (const [key, entry] of entries) {
+    if (entries.size <= MAX_PREPARED_RUNTIMES) break
+    if (entry.settled) entries.delete(key)
+  }
+}
+
+/**
+ * Warms compressed samples for a likely selection within the shared queue.
+ * Successful results are remembered for telemetry; unsuccessful or interrupted
+ * work stays retryable and WAV fallback remains lazy.
+ */
+async function prewarmGenerativeFmSamplePayloads(
   prepared: PreparedGenerativeFmRuntime,
   signal?: AbortSignal,
 ): Promise<SamplePayloadPrewarmResult> {
   const cacheKey = preparedRuntimeCacheKey(prepared)
   const existingEntry = samplePayloadPrewarmEntries.get(cacheKey)
-  if (existingEntry) {
-    return waitForAbortableGenerativeFmPrewarm(existingEntry.promise, signal)
-  }
+  if (existingEntry && !existingEntry.failedUrlCount) return existingEntry
 
-  // WAV payloads can still be large; compressed formats already cover the
-  // browsers this branch is trying to speed up, so keep WAV fallback lazy.
-  if (prepared.sampleFormat === "wav") {
-    return Promise.resolve({ sampleUrlCount: 0, failedUrlCount: 0 })
-  }
-
+  if (prepared.sampleFormat === "wav") return { sampleUrlCount: 0, failedUrlCount: 0 }
   const sampleUrls = selectGenerativeFmSampleWarmupUrls({
     sampleIndex: prepared.sampleIndex,
     sampleGroups: prepared.sampleGroups,
     maxUrls: SAMPLE_PAYLOAD_PREWARM_LIMIT,
   })
-
-  // A signalled lab request owns only its optional payload escalation. Keep it
-  // outside the shared in-flight cache so aborting the lab cannot cancel work
-  // already requested by production hover/idle prewarm or by later playback.
-  if (signal) {
-    return warmSamplePayloadUrls(sampleUrls, signal).then((result) => {
-      signal.throwIfAborted()
-      if (!samplePayloadPrewarmEntries.has(cacheKey)) {
-        const completedPromise = Promise.resolve(result)
-        samplePayloadPrewarmEntries.set(cacheKey, {
-          promise: completedPromise,
-          settled: true,
-          sampleUrlCount: result.sampleUrlCount,
-          failedUrlCount: result.failedUrlCount,
-        })
-      }
-      return result
-    })
-  }
-
-  const entry: SamplePayloadPrewarmEntry = {
-    settled: false,
-    sampleUrlCount: sampleUrls.length,
-    failedUrlCount: sampleUrls.length,
-    promise: warmSamplePayloadUrls(sampleUrls, signal).then((result) => {
-      entry.failedUrlCount = result.failedUrlCount
-      entry.settled = true
-      return result
-    }).catch(() => {
-      samplePayloadPrewarmEntries.delete(cacheKey)
-      return { sampleUrlCount: sampleUrls.length, failedUrlCount: sampleUrls.length }
-    }),
-  }
-
-  samplePayloadPrewarmEntries.set(cacheKey, entry)
-  return entry.promise
+  const result = await warmSamplePayloadUrls(sampleUrls, signal)
+  signal?.throwIfAborted()
+  samplePayloadPrewarmEntries.set(cacheKey, { ...result, settled: true })
+  trimSettledEntries(samplePayloadPrewarmEntries)
+  return result
 }
 
 /**
@@ -514,50 +615,9 @@ function readSamplePayloadPrewarmState(prepared: PreparedGenerativeFmRuntime) {
   }
 }
 
-/**
- * Fetches sample payload URLs with bounded browser-side concurrency. Individual
- * fetch failures are counted and swallowed because payload warmup is an
- * optimization; the actual playback path remains responsible for surfacing
- * real runtime loading errors.
- */
-async function warmSamplePayloadUrls(
-  sampleUrls: string[],
-  signal?: AbortSignal,
-): Promise<SamplePayloadPrewarmResult> {
-  signal?.throwIfAborted()
-  if (sampleUrls.length === 0 || typeof fetch !== "function") {
-    return { sampleUrlCount: sampleUrls.length, failedUrlCount: 0 }
-  }
-
-  let failedUrlCount = 0
-  for (let batchStart = 0; batchStart < sampleUrls.length; batchStart += SAMPLE_PAYLOAD_PREWARM_CONCURRENCY) {
-    signal?.throwIfAborted()
-    const batch = sampleUrls.slice(batchStart, batchStart + SAMPLE_PAYLOAD_PREWARM_CONCURRENCY)
-    await Promise.all(batch.map(async (sampleUrl) => {
-      try {
-        const response = await fetch(sampleUrl, {
-          cache: "force-cache",
-          credentials: "omit",
-          mode: "cors",
-          signal,
-        })
-        if (!response.ok) {
-          failedUrlCount += 1
-          return
-        }
-
-        await response.arrayBuffer()
-      } catch {
-        if (signal?.aborted) {
-          signal.throwIfAborted()
-        }
-        failedUrlCount += 1
-      }
-    }))
-    signal?.throwIfAborted()
-  }
-
-  return { sampleUrlCount: sampleUrls.length, failedUrlCount }
+/** Delegate to the page-wide encoded prewarm queue. */
+function warmSamplePayloadUrls(sampleUrls: string[], signal?: AbortSignal) {
+  return samplePayloadPrewarmer.warm(sampleUrls, signal)
 }
 
 function loadGenerativeFmRuntimeModules() {
@@ -589,16 +649,6 @@ async function loadGenerativeFmPiece(pieceId: string): Promise<GenerativeMusicPi
   return loadGenerativeFmPieceModule(pieceId) as Promise<GenerativeMusicPiece>
 }
 
-/**
- * Maps UI volume values from 0..1 onto a conservative -60 dB..-12 dB range.
- * The -12 dB upper cap is intentional so imported Generative.fm pieces stay
- * below unity gain inside AtmoShaper's shared audio graph.
- */
-function volumeToDecibels(volume: number) {
-  const clampedVolume = Math.min(1, Math.max(0, Number.isFinite(volume) ? volume : 0.75))
-  return -60 + clampedVolume * 48
-}
-
 function reportLoadProgress(onLoadProgress: GenerativeFmRuntimeOptions["onLoadProgress"], progress: number) {
   try {
     onLoadProgress?.(clampLoadProgress(progress))
@@ -622,6 +672,9 @@ function recordStartupTiming(detail: {
   sampleRequestCount: number
   sampleRequestMaxBatchSize: number
   sampleRequestMemoryHitUrlCount: number
+  sampleRequestCoalescedUrlCount: number
+  sampleRequestDispatchedUrlCount: number
+  sampleCache: ReturnType<ReturnType<typeof createBoundedGenerativeFmWebProvider>["getCacheStats"]>
   sampleRequestUniqueUrlCount: number
   sampleRequestUrlCount: number
   prepareWaitMs: number
@@ -639,4 +692,15 @@ function recordStartupTiming(detail: {
   } catch {
     // Local storage can be unavailable in private or restricted browser contexts.
   }
+}
+
+/** Captures the source-cache state after the graph has relinquished ownership. */
+function recordSampleCacheTiming(
+  stationId: string,
+  cache: ReturnType<ReturnType<typeof createBoundedGenerativeFmWebProvider>["getCacheStats"]>,
+  requests: ReturnType<typeof createGenerativeFmProviderRequestStats>,
+) {
+  window.dispatchEvent(new CustomEvent("massagelab:atmosphere-sample-cache", {
+    detail: { stationId, cache, requests: { ...requests } },
+  }))
 }

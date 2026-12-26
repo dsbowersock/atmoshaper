@@ -315,6 +315,15 @@
 
   }
 
+  /* Reserve the pending controls only during a replacement attempt. */
+  body.ml-music-player-active.ml-music-player-pending:not(.ml-music-player-rail):not(.ml-music-player-collapsed) {
+    --ml-audio-toolbar-content-height: calc(var(--ml-audio-toolbar-expanded-content-height) + 5rem);
+  }
+
+  body.ml-music-player-active.ml-music-player-pending.ml-music-player-collapsed:not(.ml-music-player-rail) {
+    --ml-audio-toolbar-content-height: 9.5rem;
+  }
+
   body.chimer-running aside,
   body.chimer-alerting aside,
   body.chimer-preview-capture aside,
@@ -3917,6 +3926,25 @@
 
     body.ml-music-player-rail .ml-music-player-toolbar[data-collapsed="true"] .ml-music-player-toolbar-layout > [data-testid="music-player-toolbar-identity"] {
       display: none;
+    }
+
+    /* The pending controls extend into the usable viewport beside the rail.
+       The inset vinyl layer clips its own artwork independently. */
+    body.ml-music-player-rail .ml-music-player-toolbar[data-collapsed="true"][data-pending="true"] .ml-music-player-toolbar-surface {
+      overflow: visible;
+    }
+
+    body.ml-music-player-rail .ml-music-player-toolbar[data-collapsed="true"][data-pending="true"] [data-testid="music-player-toolbar-identity"] {
+      background: hsl(var(--card));
+      border: 1px solid hsl(var(--border));
+      border-radius: 0.5rem;
+      display: block;
+      padding: 0.5rem;
+      pointer-events: auto;
+      position: absolute;
+      right: calc(100% + 0.5rem);
+      width: min(16rem, calc(100dvw - var(--ml-player-right-safe) - 1rem));
+      bottom: 0.5rem;
     }
 
     body.ml-music-player-rail .ml-music-player-toolbar[data-collapsed="true"] .ml-station-vinyl {
