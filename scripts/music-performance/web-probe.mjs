@@ -10,11 +10,15 @@ export function playbackTerminal(controlCount) {
   const controls = window.__atmoPerformance.controls
   const play = controls.findIndex((control, index) => index >= controlCount && /^Play(?:\s|$)/i.test(control.label))
   if (play < 0) return false
-  const terminal = controls.slice(play + 1).find(control => control.label === 'state:playing' || control.label === 'state:failed')
-  if (!terminal) return false
-  if (terminal.label === 'state:failed') return terminal
+  const attempt = controls.slice(play + 1)
+  const failure = attempt.find(control => control.label === 'state:failed')
+  if (failure) return failure
+  // Recovery can reach playing again without another Play. Time the current
+  // transition and wait if the toolbar has moved ahead of the observer.
+  const latest = attempt.findLast(control => control.label.startsWith('state:'))
+  if (latest?.label !== 'state:playing') return false
   const state = document.querySelector('[data-testid="music-player-toolbar"]')?.getAttribute('data-playback-state')
-  return state === 'playing' ? terminal : false
+  return state === 'playing' ? latest : false
 }
 
 /** Tone 14.9.17 uses standardized-audio-context GainNode wrappers. Their
