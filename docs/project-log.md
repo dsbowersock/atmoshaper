@@ -1,5 +1,35 @@
 # AtmoShaper Project Log
 
+## 2026-12-26 — Cold controls, persistence and single-station capture
+
+Draft PR #300 advanced to `6d5773e8`. Hosted Codex review 8080782520
+reported no issues. CodeRabbit correction coverage and current-head checks
+remain open.
+
+The [corrected Little Bells smoke](qa/2026-12-20-music-performance-harness.md#corrected-little-bells-smoke)
+verified both raw hashes and 1,579 packets on `156b9256`. Common marker
+coverage reached 70 seconds. Strict capture remained incomplete at 57.6
+seconds. For the earlier `d8a095c1` run, the owner heard no clicks, breaks
+or distortion in the first flagged pair and quiet station clip. Flags 3
+and 4 remain open.
+
+The [Observable Streams V5 comparison](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-cold-controls)
+matched 30 role digests across four cold controls. Marker coverage reached
+32 seconds in each. Strict capture completed for both seed 8 runs and
+remained incomplete for both seed 7 runs. Warm controls and listening remain open.
+
+The [Pulse-code Modulation persistence trial](qa/2026-12-22-music-performance-292-priority-stations.md#strict-persistence-trial)
+verified all 43 files after a strict transaction. The fresh Downloads
+document returned null pack and metadata at cold reopen. The trial ended
+before Play. Reconciliation verified all 14 prefix hashes and isolated
+the phase-label mismatch to the final failure record.
+
+The [Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
+started at 01:09:17 UTC on `b2969ca4` with `c02d0f1c`. The local merge
+`6b2f01a2` integrated the three independently reviewed QA files for
+aggregate sealing and full ledgers. All 54 focused tests passed. The
+1,800-second result and readback remain pending.
+
 ## 2026-12-26 — Music performance measurements resumed
 
 The isolated native fixture `9b5eb509` on `b2969ca4` passed lint, assembly

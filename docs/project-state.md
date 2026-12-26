@@ -2,7 +2,11 @@
 
 ## December 26 music performance review
 
-Draft PR #300 remains open at `495a5651`. Hosted Codex review 8079940778
+Draft PR #300 remains open at `6d5773e8`. Hosted Codex review 8080782520
+reported no issues there. CodeRabbit correction coverage and current-head
+checks remain open. The local branch includes the single-station runner update.
+
+At `495a5651`, hosted Codex review 8079940778
 reported no issues. CodeRabbit review 6511206337 covered all 22 paths in
 `a6a43c5a..495a5651`. The major finding concerns a Clock observation
 that ends with PCM coverage before a minute rollover when seconds are
@@ -22,14 +26,24 @@ failed cold. Independent opening readback found first digital signal at
 4.010 seconds and a stronger window at 13.889 seconds near piano entry.
 V4 matched all 32 sampler starts to attacks and attributed nine earlier
 starts to setup. Strict coverage reached 2.048 of 32.818 observed seconds.
-The matched current and prior cold and warm comparisons remain open.
+The [V5 cold controls](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-cold-controls)
+matched 30 rendered and decoded roles across current and prior builds.
+Both seeds produced 32 seconds of marker coverage on each build. Strict
+capture completed for both seed 8 runs and failed for both seed 7 runs.
+The quiet seed 8 opening recurred on both builds. Warm controls and
+quality assessment remain open.
 
-The [Little Bells concurrent smoke](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
+The [initial Little Bells concurrent smoke](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
 preserved 70 seconds of common waveform coverage. Legacy timestamp
-coverage stopped at 18.996825 seconds. The aggregate ledger lacks 33
-initial packets and the file contains 107,520 extra bytes. The reviewed
-local runner correction `156b9256` passed 36 focused tests. A new smoke,
-listening and concurrent acceptance remain pending.
+coverage stopped at 18.996825 seconds. The aggregate ledger lacked 33
+initial packets and the file contained 107,520 extra bytes. The reviewed
+local runner correction `156b9256` passed 36 focused tests. The
+[corrected smoke](qa/2026-12-20-music-performance-harness.md#corrected-little-bells-smoke)
+verified 1,579 packets across both streams and 70 seconds of common
+witnessed coverage. Strict coverage reached 57.6 seconds. The owner
+answered “No” to hearing clicks, sudden breaks or distortion in the
+earlier first flagged pair and quiet station clip. Flags 3 and 4 and
+concurrent acceptance remain open.
 
 The separate [Android fixture build](qa/2026-12-20-music-performance-harness.md#december-26-combined-android-fixture-build)
 passed lint, assembly and asset readback. All 810 URL entries and 744
@@ -39,6 +53,11 @@ seed still skipped both voices by design. Three early captures were
 incomplete. The combined unseeded Stratospheric reference reached signal
 in all 40 starts within two seconds. Strict capture completed in 13/20
 cold and 15/20 warm starts. All warm starts exceeded one second.
+
+The [30-minute Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
+started at 01:09:17 UTC. Runner `c02d0f1c` seals single-station PCM and
+retains the full aggregate ledger. Independent Codex review cleared the
+three QA files and 54 focused tests passed. Hold results remain pending.
 
 The owner heard no issues in the installed Spring Again +36 dB aids or the
 original-gain Stream of Consciousness, Soundtrack and Stratospheric excerpts.
@@ -51,7 +70,11 @@ The [installed Pulse-code Modulation trial](qa/2026-12-22-music-performance-292-
 verified the 43-file seed. The legacy cold check showed `Not downloaded`
 before Play and blocked six subsequent stages. A separate readback showed
 the same state five times. Both pack and metadata were absent in the
-Downloads WebView. The persistence boundary remains open.
+Downloads WebView. The [strict persistence trial](qa/2026-12-22-music-performance-292-priority-stations.md#strict-persistence-trial)
+verified the pack after commit. Cold reopen with the same storage key
+again returned null pack and metadata before Play. All 14 prefix hashes
+matched. The final timeline label repeated `cold-reopened` while the
+prefix and status recorded failure. The cause remains open.
 
 The #299 Little Bells diagnostic on runner `eb633224` reproduced renderer
 crash 133 after a Clock click in pinned Chromium. Alternate Chromium 159
@@ -61,8 +84,8 @@ to `noise:white`. All 32 focused tests passed. Concurrent acceptance remains ope
 
 The owner heard no issues in the five +48 dB Little Bells download
 excerpts. In the original-gain Observable Streams cold03 excerpt, the
-owner heard instruments only in the last half second. The quality
-assessment and #296 role comparison remain open.
+owner heard instruments only in the last half second. Listening and quality
+assessment remain open.
 
 ## December 20 music station performance review
 

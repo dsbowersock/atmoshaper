@@ -408,10 +408,43 @@ and all 12 WAV hashes and exact PCM slices in the adjacent
 Its SHA-256 is
 `4b87edfab48e907555e8c296c853f08ab99c452a3cec0a50e9c2f13a63569dda`.
 Six original-gain pairs cover representative, quiet, flagged and late
-peak intervals. Listening and quality disposition remain pending.
+peak intervals. The owner reviewed the first flagged pair and quiet station clip.
 
 Reviewed local correction `156b9256` passed 36 focused tests. It seals
 PCM writes, checks exact file sizes and packet counts, saves both full
 ledgers from packet zero and reports a separate concurrent run disposition
-alongside the legacy result. A fresh smoke must exercise the corrected
-runner. Workload acceptance and physical playback remain open.
+alongside the legacy result. Workload acceptance and physical playback remain open.
+
+### Corrected Little Bells smoke
+
+The `156b9256` runner on `b2969ca4` in Chromium 159.0.8154.6 recorded
+70 seconds of common witnessed coverage at 44.1 kHz. Strict workload
+capture stopped at 57.6 seconds and remained incomplete. Readback verified
+all 1,579 packets and both complete PCM hashes. The aggregate ledger held
+847 packets and 30,356,480 bytes. The station ledger held 732 packets and
+26,234,880 bytes.
+
+Under the same ordinary build directory, the
+`little-bells-dual-witness-smoke-alternate-156b92565618/` report
+`generative-fm-little-bells-01-cold.json` has SHA-256
+`395a35453e1ef66bed0c9d5fda1533727fa7c6f48be2585f291c298fe22099fc`.
+The adjacent `little-bells-dual-witness-smoke-alternate-156b92565618-readback.json`
+has SHA-256
+`71f986f4779d1088db58fc5daabd5b5d5f6c708dbe48d358e456a8a1eb8ed2d8`.
+
+For the earlier `d8a095c1` smoke, the owner answered “No” to hearing
+clicks, sudden breaks or distortion in the first flagged mix and station
+pair and the quiet station clip on the Dell laptop 25 built-in speakers.
+Flags 3 and 4, fade assessment and overall quality remain open.
+The receipt `test-results/music-performance-275/299/owner-2026-12-26-little-bells-mix-first-flag.json`
+has SHA-256
+`f2ce3ca94743213b5d4a43693b7e4e9486ef6b0ea293475ed6701b375278a702`.
+
+### Single-station witness sealing
+
+Independent Codex review covered the three QA files in
+`156b9256..c02d0f1c`. All 54 focused tests passed. The runner now seals
+the aggregate stream before awaiting pending writes for single-station
+captures and preserves the packet-zero ledger including pre-Play frames.
+The regression exercises both aggregate-only and dual witnesses, including
+late packets and a rejected write. Actual long-hold readback remains open.

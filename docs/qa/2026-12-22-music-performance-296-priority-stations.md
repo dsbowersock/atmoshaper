@@ -85,7 +85,32 @@ at frames 468,608, 1,821,568 and 1,879,808 each reported 128 missing and
 independent receipt `observable-current-seed8-v4setup-independent.json`
 has SHA-256
 `13493a89e79167cbe7534ce05433e26bb8900c810ee0628f427f52c7df69c1b3`.
-Current and prior seed pairs, listening and quality disposition remain open.
+
+## December 26 Observable Streams V5 cold controls
+
+Chromium 159.0.8154.6 ran four original-gain cold controls, pairing
+current `b2969ca4` with prior `595ca88c` for seeds 8 and 7. All 30 rendered
+assets and decoded PCM digests matched. Seed 8 matched 99 draws and the
+first 32 attacks. The prior capture included one additional attack. Seed 7
+matched 108 draws and all 33 attacks.
+
+| Seed | Build | Peak in first 5.5 s | First strong window after Play | Strict hold | Marker coverage |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 8 | Current | .000416 | 13.845 s | 32.016 s, complete | 32 s |
+| 8 | Prior | .000420 | 14.271 s | 32.025 s, complete | 32 s |
+| 7 | Current | .030081 | 4.720 s | 28.040 s, incomplete | 32 s |
+| 7 | Prior | .029315 | 5.335 s | .411 s, incomplete | 32 s |
+
+Both builds showed the quiet seed 8 opening and the stronger seed 7
+opening. All four marker windows were contiguous with zero excluded
+frames after signal. Each raw file had bytes beyond its guarded prefix.
+The two seed 7 strict failures, warm controls, listening and quality
+disposition remain open.
+
+The comparison `test-results/music-performance-275/296/observable-matched-cold-v5witness-comparison.json`
+has SHA-256
+`416509630b05b05f90c30a908e201b049d63951d8e97a61dec2d60e7d3b2dee6`.
+All four ledger and four score receipt hashes matched the comparison.
 
 ## Actual local preparation and exact keyed proof — December 22
 

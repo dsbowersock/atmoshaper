@@ -373,6 +373,34 @@ The sibling `readback-v1/observation.json` has SHA-256
 The `readback-v1/campaign.jsonl` SHA-256 is
 `17419f151cda7d37472371f2f625045a8d15a8080740700972f7218a235a7eec`.
 
+### Strict persistence trial
+
+The sibling `persistence-v1/` trial recorded 45 requests and a completed
+strict IndexedDB transaction across the metadata and pack stores. Full
+readback verified 43 files totaling 7,161,893 bytes. The WebView profile
+showed one blob entry totaling 14,056 KiB before disconnect. After force
+stop and cold reopen, the fresh Downloads document used the same storage
+key and reported `Not downloaded`, null pack and metadata and zero files.
+The assertion failed before Play. The storage totals leave the cause open.
+
+The independent `/tmp/music-292-pulse-persistence-reconciliation.json`
+(SHA-256 `4735f6bf3ef5006e45860f1b1a68b6d2714732ae170091b5386ef14d527f489f`)
+verified all 14 timeline prefix hashes. Record 14 alone repeats
+`cold-reopened` because the failure details overwrite the timeline phase.
+The payload matches `status.json` exactly. Both the final prefix and status
+record `failure`. The original timeline SHA-256 is
+`e0136cb577b928e9bb970ee4171f36654e318afbf80d13183492ca87953d5b3f`.
+Native saved playback remains blocked.
+
+## December 26 Stratospheric hold start
+
+The 1,800-second single-station run `run01` started at 01:09:17 UTC on
+`b2969ca4` with runner `c02d0f1c`. Capture started at 01:09:19 UTC.
+The launcher `/tmp/music-292-single-witness-hold.sh` has SHA-256
+`054acf21d8c538cf8f9bb75ac71496a5ddf2c63a2745fa4dd38c855d94ee899f`.
+Completion, raw readback, strict and witnessed coverage and listening
+remain pending.
+
 ## Remaining source-bound campaign
 
 1. The eight current-source preparation fixtures are sealed against the pinned utility and archived source/index/manifest. The separate original-brush fixture and exact source, rendered/decoded comparison and updated sample index are complete. Verify installed old/updated pack compatibility and compare actual application playback.
