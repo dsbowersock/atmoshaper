@@ -112,6 +112,37 @@ has SHA-256
 `416509630b05b05f90c30a908e201b049d63951d8e97a61dec2d60e7d3b2dee6`.
 All four ledger and four score receipt hashes matched the comparison.
 
+## December 26 Observable Streams V5 listening
+
+The owner reported “No issues heard” across the current and prior
+seed 8 openings and piano excerpts at original gain. On a separate
+opening-only comparison the owner heard neither seed 8 opening.
+Both seed 7 openings were audible with no issues heard. All three
+comparisons used Dell laptop speakers at volume 25.
+
+The 5.5-second opening clips start at the first witnessed threshold
+sample. The eight-second piano clips start eight seconds later.
+
+| Excerpts | Current peak | Prior peak |
+| --- | ---: | ---: |
+| Seed 8 opening | .000423433 | .000434557 |
+| Seed 8 piano | .028857835 | .028909924 |
+| Seed 7 opening | .0300805 | .0293145 |
+
+The earlier comparison reports different seed 8 opening peaks. Its
+exact window origin remains unverified. Use the indexed clip ranges
+for the listening results. Warm controls, seed 7 strict capture
+failures and quality disposition remain open.
+
+The `test-results/music-performance-275/296/observable-v5-listening/index.json`
+SHA-256 is `6b05a5043740a5fdad26562712bd5bdd741469ad31e21bb3f1adcc6b91cdb47d`.
+All three receipts matched that index and the six WAV hashes.
+The `owner-2026-12-26-observable-` receipt suffixes and SHA-256 values are
+
+- `seed8.json` `a2baf03f6e132869a570bfefdfd3242b437dae0bd32416be5179722b584eb0ac`
+- `seed8-openings.json` `39c1cf23e85f71c1316c1058a3edd10cd9c2f2f83974500115c465f21e72626f`
+- `seed7-openings.json` `a639eb4d9597c1d109fb3b9ea781365cd93fa7b2f89374c865170a2788d42d04`
+
 ## Actual local preparation and exact keyed proof — December 22
 
 Local stage-only measured source `66ee8a7e6b2bdd7e94028869685b00b4471a0e4d` on integration base `9eb9a34bd60c339ae9955cf0783f9b04a06f8951` combines the independently reviewed shared generic recipe correction `dc76bb5f600123564747a8f0457c9149b6e66361` and unique rank source `dc1218691519f205e9de94d97c6338a112c05232`. Metadata receipt for 64 original JSON files matched SHA-256 `6965feb9b267eca3e9d10d6b9326e8fef3eb960854e03edd74715643bcb25dce` and exact source bytes; recipe SHA-256 `568a176a0e8c43577e3d39abdb5567b3a29ec0126bd7b471aaeb8b0e0a38a04a`. Private pinned-dependency readback was shared with #293 in `test-results/music-performance-275/293/stage-shared-dependency-receipt.txt` SHA-256 `b2ede121acc60a4dc01f5209c14c91a881d936a80f5da4e7f9eb9033077b4f4e`. The other source branches remain independent.

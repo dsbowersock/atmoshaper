@@ -43,8 +43,20 @@ The [V5 cold controls](qa/2026-12-22-music-performance-296-priority-stations.md#
 matched 30 rendered and decoded roles across current and prior builds.
 Both seeds produced 32 seconds of marker coverage on each build. Strict
 capture completed for both seed 8 runs and failed for both seed 7 runs.
-The quiet seed 8 opening recurred on both builds. Warm controls and
-quality assessment remain open.
+The [owner](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-listening)
+heard neither seed 8 opening on laptop speakers. Both seed 7 openings
+were audible with no issues heard. Warm controls and quality assessment
+remain open.
+
+The [#295 pilot](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-web-pilot-and-renderer-diagnostics)
+completed both strict holds only for staged Buttafingers. Its reference
+run stopped after three failed cold attempts. All four renderer traces
+targeted Buttafingers despite two Didgeridoobeats labels. Chromium 148
+crashed twice during carousel navigation. Chromium 159 selected the
+station twice. Neither version reached playback in these diagnostics.
+The corrected Didgeridoobeats traces recorded another Chromium 148
+carousel crash and a Chromium 159 toolbar state of `playing` without
+PCM evidence.
 
 The [initial Little Bells concurrent smoke](qa/2026-12-20-music-performance-harness.md#december-26-little-bells-concurrent-smoke)
 preserved 70 seconds of common waveform coverage. Legacy timestamp
@@ -74,7 +86,12 @@ started at 01:09:17 UTC. Runner `c02d0f1c` seals single-station PCM and
 retains the full aggregate ledger. Independent Codex review cleared the
 three QA files and 54 focused tests passed. Readback verified 1,800
 seconds of contiguous witnessed PCM. Legacy capture stopped at 30.757528
-seconds. Listening and artifact classification remain open.
+seconds. The [boundary readback](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-boundaries)
+verified seven zero spans and three delayed 20-frame tails. The owner
+heard sharp endings in excerpts 04 and 05 and an expected restart in 06.
+The delay source, remaining excerpts and artifact classification stay open.
+The V4 isolation trial stopped before PCM export with 23 decode
+records against 22 expected.
 
 [Matched Pulse-code Modulation restarts](qa/2026-12-22-music-performance-292-priority-stations.md#matched-restart-trials)
 lost both rows after immediate and 30-second idle restarts despite

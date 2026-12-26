@@ -14,8 +14,27 @@ preflight failures. The local delta awaits hosted review and CI.
 
 The [Stratospheric hold](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-start)
 verified 1,800 witnessed seconds and 17,813 aggregate packets. Legacy
-coverage remained incomplete at 30.757528 seconds. Ten excerpts await
-listening and artifact classification.
+coverage remained incomplete at 30.757528 seconds. The [boundary review](qa/2026-12-22-music-performance-292-priority-stations.md#december-26-stratospheric-hold-boundaries)
+verified seven quiet spans. The owner heard sharp endings in excerpts
+04 and 05 and an expected restart in 06. Seven excerpts and artifact
+classification remain open.
+The V4 isolation trial stopped before PCM export with 23 decode
+records against 22 expected.
+
+[Observable Streams V5 listening](qa/2026-12-22-music-performance-296-priority-stations.md#december-26-observable-streams-v5-listening)
+found both seed 8 openings inaudible and both seed 7 openings audible
+on the owner’s laptop speakers. The owner reported no issues in the
+combined seed 8 opening and piano comparison.
+
+The [#295 web pilot](qa/2026-12-22-music-performance-295-ranks20-27.md#december-26-web-pilot-and-renderer-diagnostics)
+completed both strict holds for staged Buttafingers. Its reference
+stopped after three cold failures. A launcher variable collision sent
+both Didgeridoobeats traces to Buttafingers. Across the four diagnostics,
+Chromium 148 crashed twice and Chromium 159 reached selection twice.
+Playback remained untested in these traces.
+The corrected Didgeridoobeats traces recorded another Chromium 148
+carousel crash and a Chromium 159 toolbar state of `playing` without
+PCM evidence.
 
 The [matched Pulse-code Modulation trials](qa/2026-12-22-music-performance-292-priority-stations.md#matched-restart-trials)
 verified 43 files per arm. Both immediate and 30-second idle restarts
