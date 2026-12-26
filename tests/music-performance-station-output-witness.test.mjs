@@ -8,11 +8,35 @@ import assert from 'node:assert/strict'
 import { captureWitnessConfig } from '../scripts/music-performance/capture-witness.mjs'
 import { locateCaptureWitnessInterval } from '../scripts/music-performance/capture-witness-report.mjs'
 import { observeConcurrentWitnessHold, evaluateConcurrentMixStates, evaluateStationOutputWitness, locateConcurrentWitnessInterval } from '../scripts/music-performance/station-output-witness.mjs'
-import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph } from '../scripts/music-performance/provenance.mjs'
+import { assertStationOutputPacket, checkedPcmDestination, validateStationOutputGraph, launchAlternateShell } from '../scripts/music-performance/provenance.mjs'
 import { buildWebProbe, resolveStationOutputNode } from '../scripts/music-performance/web-probe.mjs'
 
 const rate = 128
 const stationGraph = { graphId: 7, aggregateContextId: 0, stationId: 'chosen', route: 'mixer-station' }
+
+test('alternate dual witness launches only the verified headless shell and rejects driver or browser drift', async () => {
+  const launches = []
+  let version = '159.0.8154.6'
+  let closed = false
+  const driver = { launch: async options => {
+    launches.push(options)
+    return { version: () => version, close: async () => { closed = true } }
+  } }
+  await assert.rejects(launchAlternateShell(driver, '1.61.0'), /Playwright/)
+  assert.equal(launches.length, 0)
+  const { profile } = await launchAlternateShell(driver, '1.60.0')
+  assert.deepEqual(launches, [{
+    executablePath: '/home/derrick/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell',
+    headless: true, args: ['--no-sandbox'],
+  }])
+  assert.equal(profile.browserDriver, 'playwright@1.60.0')
+  assert.equal(profile.browserVersion, '159.0.8154.6')
+  assert.equal(profile.browserChannel, 'chromium-headless-shell-1255')
+  assert.equal(profile.executablePath, launches[0].executablePath)
+  version = '148.0.7778.96'
+  await assert.rejects(launchAlternateShell(driver, '1.60.0'), /Chromium/)
+  assert.equal(closed, true)
+})
 
 /** Independent marker starts in the same audio context. Use raw frame offsets
  * rather than the worklet's legacy currentFrame numbering for overlap. */

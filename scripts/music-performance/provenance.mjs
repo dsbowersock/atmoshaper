@@ -2,6 +2,21 @@ import { mkdir } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 
+/** Keep the alternate shell separate from Playwright's bundled browser.
+ * Verify the actual browser version before allowing any measurement. */
+export async function launchAlternateShell(chromium, driverVersion) {
+  if (driverVersion !== '1.60.0') throw Error('Expected Playwright 1.60.0 for the alternate shell.')
+  const executablePath = '/home/derrick/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell'
+  const browser = await chromium.launch({ executablePath, headless: true, args: ['--no-sandbox'] })
+  const browserVersion = browser.version()
+  if (browserVersion !== '159.0.8154.6') {
+    await browser.close()
+    throw Error('Expected Chromium 159.0.8154.6 for the alternate shell.')
+  }
+  const profile = { executablePath, browserVersion, browserChannel: 'chromium-headless-shell-1255', browserDriver: `playwright@${driverVersion}` }
+  return { browser, profile }
+}
+
 /** Parent directories may be shared. The final campaign directory is claimed
  * atomically so a previous or simultaneous run can never mix receipts. */
 export async function makeRunDirectory(path) {

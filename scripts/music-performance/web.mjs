@@ -1,4 +1,5 @@
 import { chromium } from 'playwright'
+import playwright from 'playwright/package.json' with { type: 'json' }
 import { diagnosticFailure, diagnosticPath, traceRenderer } from './renderer-diagnostic.mjs'
 import { centerCarouselItem } from '../../tests/browser/carousel-test-helpers.ts'
 import { execFileSync } from 'node:child_process'
@@ -17,7 +18,9 @@ import { observeConcurrentWitnessHold, evaluateStationOutputWitness } from './st
 import { startConcurrentWorkload, repeatSwitches } from './web-workloads.mjs'
 import { buildStationBranchProbe, createHandoffIndexGate, exerciseHandoff, withHandoffResourceSampling, summarizeHandoffBranches, auditHandoffPcm } from './web-handoffs.mjs'
 import { readStagedSampleFixture } from './staged-sample-route.mjs'
-import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource, validatePcmPayload, validateStationOutputGraph, assertStationOutputPacket, createMeasurementDocumentGuard } from './provenance.mjs'
+import { makeRunDirectory, readServedBuildId, bindBuildProof, checkedPcmDestination, verifyPcmSource,
+  validatePcmPayload, validateStationOutputGraph, assertStationOutputPacket, createMeasurementDocumentGuard,
+  launchAlternateShell } from './provenance.mjs'
 
 const profile = {
   '25': { mbps: 25, latencyMs: 30 },
@@ -42,6 +45,7 @@ const { values } = parseArgs({ options: {
   unprepared: { type: 'boolean' },
   headed: { type: 'boolean' },
   'full-chromium': { type: 'boolean' },
+  'alternate-chromium-shell': { type: 'boolean' },
   'renderer-diagnostic': { type: 'string' },
   concurrent: { type: 'boolean' },
   switches: { type: 'string', default: '0' },
@@ -121,10 +125,17 @@ const runnerWorktreeClean = !execFileSync('git', ['status', '--porcelain', '--un
 // measured profile after an actual headless-shell target crash.
 const browserChannel = values['full-chromium'] ? 'chromium' : null
 const diagnostic = values['renderer-diagnostic']
+const alternateShell = values['alternate-chromium-shell']
 // The early station receipt and its fallback share a bounded failure category.
 // Keep ordinary benchmark details outside the renderer diagnostic profile.
 const captureFailure = stationOutputWitness ? diagnosticFailure : String
-const browserFailure = diagnostic ? diagnosticFailure : String
+const restrictBrowserDetails = diagnostic || alternateShell
+const browserFailure = restrictBrowserDetails ? diagnosticFailure : String
+if (alternateShell && (diagnostic || browserChannel || values.headed || !stationOutputWitness ||
+  !runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
+  bindBuildProof(localBuildId, localBuildId, buildProof).provenSourceRevision !== 'b2969ca4f693bec785831b0ffbaf1b36a46987dc')) {
+  throw Error('The alternate shell requires the exact ordinary build and an exclusive dual-witness profile.')
+}
 if (diagnostic && (!['pinned', 'alternate'].includes(diagnostic) || !stationOutputWitness ||
   selected[0].id !== 'generative-fm-little-bells' || browserChannel || values.headed || seconds !== 5 ||
   !runnerWorktreeClean || localBuildId !== 'wnUcA-RTpMdNbVQKO8yoK' ||
@@ -136,9 +147,14 @@ const executablePath = diagnostic === 'alternate'
   : undefined
 const args = ['--no-sandbox']
 if (diagnostic) args.push('--enable-logging=stderr', '--v=1')
-const browser = await chromium.launch({ headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), executablePath, args })
+const alternate = alternateShell ? await launchAlternateShell(chromium, playwright.version) : null
+const browser = alternateShell ? alternate.browser : await chromium.launch({
+  headless: !values.headed, ...(browserChannel ? { channel: browserChannel } : {}), executablePath, args,
+})
+const browserProfile = alternate?.profile ?? { browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default' }
 const metadata = {
-  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, browserVersion: browser.version(), browserChannel: browserChannel ?? 'playwright-default', viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
+  claimedRunnerRevision: revision, runnerWorktreeClean, expectedLocalBuildId: localBuildId, buildProof, ...browserProfile,
+  viewport: { width: 1440, height: 900 }, host: { platform: platform(), release: release(), arch: arch(), cpu: cpus()[0].model, logicalCpu: cpus().length, memoryBytes: totalmem() },
   handoffCase: handoffCase ?? null, handoffBefore, handoffTarget: handoffTarget?.id ?? null, handoffThird: handoffThird?.id ?? null, handoffReportedMemoryGiB: reportedMemoryGiB ?? null,
   entry: `${origin.origin}/music`, hostWorkload: values['host-workload'], network: { ...network, configuredVia: 'CDP emulateNetworkConditions', uploadMbps: network.mbps },
   stagedSampleFixtureSha256: stagedFixture?.sha256 ?? null,
@@ -268,14 +284,14 @@ async function openPage(context, name, station) {
   cdp.on('Network.requestWillBeSent', event => {
     const url = new URL(event.request.url)
     const media = /\/(?:audio\/)?atmosphere\//i.test(url.pathname)
-    const request = { path: diagnostic ? diagnosticPath(url, media) : url.origin + url.pathname, observedAt: event.timestamp, media }
+    const request = { path: restrictBrowserDetails ? diagnosticPath(url, media) : url.origin + url.pathname, observedAt: event.timestamp, media }
     inFlight.set(event.requestId, request)
     requests.push(request)
   })
   cdp.on('Network.requestServedFromCache', event => { const row = inFlight.get(event.requestId); if (row) row.cache = true })
   cdp.on('Network.responseReceived', event => {
     const row = inFlight.get(event.requestId)
-    if (row) Object.assign(row, { status: event.response.status, cache: Boolean(row.cache || event.response.fromDiskCache), serviceWorker: event.response.fromServiceWorker, mimeType: diagnostic ? undefined : event.response.mimeType, responseTiming: event.response.timing ?? null, headersReceivedAt: event.timestamp })
+    if (row) Object.assign(row, { status: event.response.status, cache: Boolean(row.cache || event.response.fromDiskCache), serviceWorker: event.response.fromServiceWorker, mimeType: restrictBrowserDetails ? undefined : event.response.mimeType, responseTiming: event.response.timing ?? null, headersReceivedAt: event.timestamp })
   })
   cdp.on('Network.loadingFinished', event => { const row = inFlight.get(event.requestId); if (row) Object.assign(row, { transferredBytes: event.encodedDataLength, finishedAt: event.timestamp }); inFlight.delete(event.requestId) })
   cdp.on('Network.loadingFailed', event => { const row = inFlight.get(event.requestId); if (row) row.failed = browserFailure(event.errorText); inFlight.delete(event.requestId) })
